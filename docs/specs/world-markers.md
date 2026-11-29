@@ -126,9 +126,10 @@ in the career when the Blacklist has opened the race, and while a race runs ever
 the Blacklist lists and has not opened shows no race icon, road disc, or entry prompt. In career, a roaming race
 needs an authored engage trigger and its exact stored event ID must be open in the Blacklist or side-event ladder.
 The three first ordinary entries are `15.1.1`, `15.2.1` and `15.3.1`. An open rival with an authored trigger can
-still be entered from the road. The ordinary race-icon pool leaves out rival events, which have their own stock
-icon type. The standalone free-roam marker path and the event launchers in the front end have their own selection rules.
-No start icon shows during a race. The
+still be entered from the road. In the original the ordinary race-icon pools leave out rival events, which have their
+own stock icon type (`MINIMAP_ICON_EVENT_RIVAL`). The rewrite does not draw that icon yet, so an open rival shows
+with its race type's icon **[ours]**. The standalone free-roam marker path and the event launchers in the front end have
+their own selection rules. No start icon shows during a race. The
 safe house and the auto shop keep their own handlers. During a race the rewrite also hides the garage, car lot and safe house
 icons, the free-roam speed-trap icons and every entry disc on the road (`hud.rs`, `effects/world.rs`) **[ours]**.
 

@@ -110,11 +110,6 @@ impl WorldScene {
         locked
     }
 
-    /// A rival's authored road entry uses a separate stock map icon type.
-    pub(in crate::scenes::world) fn ordinary_race_marker(&self, name: &str) -> bool {
-        !self.career_race_locked(name) && !(self.entry.zones.rivals.contains(name) && self.career.handle.is_active())
-    }
-
     pub(super) fn roaming_entry(&self, name: &str) -> RaceEntry {
         self.career
             .handle
