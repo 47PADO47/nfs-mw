@@ -97,7 +97,9 @@ The milestones notification handler `0x551F80` checks career flag bit 9 on the d
 (`0x55233B`). The clear branch passes the pursuit tutorial movie to `FEAnyTutorialScreen::LaunchMovie`
 (`0x525D50`) and sets bit 9. The set branch posts `0xC3960EB9`, which resumes the selected jump. Tutorial
 notification `0x559920` posts that same message to the source package when dismissed with Accept or Start.
-The corresponding private Xbox reference confirms the shared tutorial path for both pursuit and photo-ticket rows.
+**[unconfirmed]** The contributor also reported a private Xbox 360 reference for one tutorial path shared by the
+pursuit and photo-ticket rows. That source is not identified, so it is not counted as evidence here. The PC handler
+above and the capture below are the record; neither was checked separately with a photo-ticket row.
 
 **[live]** One modded PC play capture (executable SHA-256
 `bde12bdd158b7f861078ad4527f5a656f34c6068e4a2120f28044f92f0fa158c`) shows the safe-house milestone sheet

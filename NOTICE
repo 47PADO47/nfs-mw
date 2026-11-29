@@ -222,6 +222,9 @@ Engines, viewers and hook projects
   Lovro Pleše (xan1242), NFSMW_XenonEffects — MIT.
     https://github.com/xan1242/NFSMW_XenonEffects — behavior and configuration reference only.
     No source or textures copied; procedural spark and contrail presentation is new.
+  Lovro Pleše (xan1242), NFSMW_ENISTimeOfDay — MIT.
+    https://github.com/xan1242/NFSMW_ENISTimeOfDay — reference for the four fields the cutscene time-of-day event
+    sets (docs/mods/nfsmw_enistimeofday.md). No code copied.
   MWisBest/OpenNFSTools — no license — reference only (install registry key).
   yugecin/nfsu2-re — no license — reference only. MaxHwoy/hyperlinked — BSD-3-Clause.
   TsyVM/MWEncyclopedia — no license — leads only (contains known errors).
