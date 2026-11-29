@@ -22,4 +22,4 @@ mod environment;
 pub use environment::{Environment, SunMode};
 
 mod readouts;
-pub use readouts::{CameraReadout, PlayerCar, WorldInfo};
+pub use readouts::{CameraReadout, HandlingFeed, HandlingMakers, PlayerCar, WorldInfo};
