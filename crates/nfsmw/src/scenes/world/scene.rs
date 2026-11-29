@@ -18,12 +18,7 @@ impl Scene for WorldScene {
         self.extra.hide_ui
     }
     fn close(&mut self, renderer: &mut dyn RenderBackend) {
-        // The player car goes with the world: its live heat goes into its career record.
-        self.write_driven_heat();
-        renderer.set_night_blend(None);
-        renderer.set_sun_glare(None);
-        self.close_garage_backdrop(renderer);
-        self.release_gpu(renderer);
+        self.close_world(renderer);
     }
     fn garage(&mut self) -> Option<&mut crate::garage::Model> {
         Some(&mut self.garage)
@@ -166,21 +161,23 @@ impl Scene for WorldScene {
     fn environment(&self) -> Option<crate::viewer::Environment> {
         Some(self.environment_state())
     }
-
+    fn career_clock(&self) -> Option<DayClock> {
+        Some(self.day.clone())
+    }
+    fn resume_career_roaming(&mut self) {
+        self.restore_roaming_weather();
+    }
     fn traffic_status(&self) -> Option<String> {
         self.traffic
             .as_ref()
             .map(|traffic| format!("{}\n{}", traffic.population_status(self.traffic_focus()), traffic.pursuit_status()))
     }
-
     fn set_environment(&mut self, value: crate::viewer::Environment) {
         self.configure_environment(value);
     }
-
     fn next_camera_mode(&self, current: CameraMode) -> CameraMode {
         camera_cycle::next_mode(current, self.camera_environment.views.as_ref(), &self.extra_view_keys())
     }
-
     fn takes_camera_setting(&self) -> bool {
         self.players.has_lead()
     }
@@ -481,6 +478,9 @@ impl Scene for WorldScene {
     }
     fn owns_soundtrack(&self) -> bool {
         self.cutscene_playing() || self.photo_shot.is_some()
+    }
+    fn holds_radio(&self) -> bool {
+        self.race.as_ref().is_some_and(|race| race.origin.race.story.dday)
     }
     fn note_nis_audio(&mut self, playing: bool) {
         self.nis.note_voice(playing);

@@ -11,11 +11,7 @@ impl WorldScene {
         self.time_of_day
             .as_ref()
             .and_then(|presets| {
-                nfsmw_data::time_of_day::car_specular_scale(
-                    presets,
-                    self.atmosphere.intensity(),
-                    self.sun.preset_height(),
-                )
+                nfsmw_data::time_of_day::car_specular_scale(presets, self.visible_overcast(), self.sun.preset_height())
             })
             .unwrap_or(1.0)
     }
@@ -29,7 +25,7 @@ impl WorldScene {
     fn atmosphere_inputs(&self) -> Option<nfsmw_data::time_of_day::Atmosphere> {
         nfsmw_data::time_of_day::atmosphere(
             self.time_of_day.as_ref()?,
-            self.atmosphere.intensity(),
+            self.visible_overcast(),
             self.sun.preset_height(),
         )
     }
@@ -68,7 +64,7 @@ impl WorldScene {
         let ambient = std::array::from_fn(|i| (inputs.lighting.ambient[i] + fill[i]).min(1.0));
         Some(blackbox_gfx::SurfaceLight {
             shadow_strength: nfsmw_data::time_of_day::shadows::strength(
-                self.atmosphere.intensity(),
+                self.visible_overcast(),
                 self.sun.preset_height(),
             ),
             ambient,
@@ -78,7 +74,7 @@ impl WorldScene {
             specular: moon(inputs.lighting.specular),
             specular_power: inputs.specular_power,
             reflection_scale: self.wet_road.contribution(),
-            reflective_specular_scale: 1.0 - self.atmosphere.intensity(),
+            reflective_specular_scale: 1.0 - self.visible_overcast(),
         })
     }
 
@@ -87,7 +83,7 @@ impl WorldScene {
     /// shadows and highlights are weak.
     fn moonlight(&self, diffuse: [f32; 3]) -> (f32, [f32; 3]) {
         let [night, share, block] = self.moonlight;
-        let kept = share * (1.0 - block * self.atmosphere.intensity().clamp(0.0, 1.0));
+        let kept = share * (1.0 - block * self.visible_overcast().clamp(0.0, 1.0));
         let keep = 1.0 + (kept - 1.0) * night.clamp(0.0, 1.0);
         (keep, self.moon_colour(diffuse).map(|channel| channel * (1.0 - keep) * 0.35))
     }
