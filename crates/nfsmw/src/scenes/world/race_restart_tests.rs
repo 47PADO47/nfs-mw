@@ -153,3 +153,41 @@ fn career_weather_uses_the_event_and_preserves_the_dday_override_on_exit() {
     assert!(scene.abandon_race());
     assert_eq!(scene.rain.story_override(), 0.0, "ordinary race exit restores regional weather");
 }
+
+#[test]
+#[ignore = "needs installed race data, NIS scenes and the road network; set NFSMW_GAME_DIR"]
+fn a_watched_or_skipped_dday_intro_starts_the_race_under_the_events_light() {
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("set NFSMW_GAME_DIR")).unwrap();
+    let options = Options {
+        at: Some([2151.0, 1399.0]),
+        height: 40.0,
+        heading: 45.0,
+        pitch: -20.0,
+        fog_distance: 1500.0,
+        wait_for_load: true,
+        drive: Some(DriveOptions { car: "BMWM3GTRE46:M3GTRCAREERSTART".into(), script: None }),
+    };
+    let mut scene = WorldScene::open(&dir, options).unwrap();
+    let mut renderer = NullBackend::new(crate::settings::test_caps::native());
+    scene.init(&mut renderer).unwrap();
+    pump(&mut scene, &mut renderer, |s| s.ready());
+    for skip in [false, true] {
+        scene.start_race("16.1.0", RaceOptions { career: true, ..Default::default() }).unwrap();
+        let mut input = ActionState::default();
+        let mut lowest = f32::MAX;
+        let mut frames = 0;
+        while !running(&scene) {
+            let keys: &[_] = if skip && frames % 8 == 0 { &[bevy_input::keyboard::KeyCode::Enter] } else { &[] };
+            input.update_for_test(&crate::input::Bindings::default(), keys, &[], false);
+            scene.update(&mut renderer, &input, STEP);
+            lowest = lowest.min(scene.environment_state().sun_phase);
+            frames += 1;
+            assert!(frames < 60_000, "skip {skip}: the race never started: {}", scene.nis.status());
+        }
+        let sample = scene.story_environment_sample();
+        eprintln!("skip {skip}: frames {frames}, lowest phase in the intro {lowest:.3}, at the start {sample}");
+        assert!(scene.environment_state().sun_phase > 0.9, "skip {skip}: the event requests the end of the day");
+        assert!(sample["overcast"].is_null(), "skip {skip}: no scene cloud cover is left");
+        assert!(scene.abandon_race());
+    }
+}

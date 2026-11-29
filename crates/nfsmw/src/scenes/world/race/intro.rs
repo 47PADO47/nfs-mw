@@ -321,9 +321,9 @@ impl WorldScene {
             }
         }
         let Some(engine) = session.engine.as_mut() else { return };
-        // The scene can override rain temporarily. Racing reapplies the event's chance policy.
+        // A scene moves the sun and can override rain. Racing reapplies the event's time of day and chance policy.
         if session.options.career {
-            self.apply_career_rain(session.origin.race.story.chance_of_rain);
+            self.apply_career_environment(&session.origin.race.story);
         }
         let started = match rolling {
             true => engine.start_now(),

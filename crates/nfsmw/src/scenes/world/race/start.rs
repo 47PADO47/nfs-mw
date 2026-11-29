@@ -291,11 +291,7 @@ impl WorldScene {
         if let Some(phase) = story.sun_phase {
             self.set_story_phase(phase);
         }
-        self.apply_career_rain(story.chance_of_rain);
-    }
-
-    pub(super) fn apply_career_rain(&mut self, chance: Option<f32>) {
-        let dry = chance.is_some_and(crate::weather::forces_dry);
+        let dry = story.chance_of_rain.is_some_and(crate::weather::forces_dry);
         self.rain.set_story_override(if dry { -1.0 } else { 0.0 });
     }
 }
