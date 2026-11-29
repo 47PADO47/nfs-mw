@@ -141,8 +141,10 @@ impl DayClock {
         self.seconds = 0.0;
     }
 
-    /// The full day/night cycle runs on the custom clock; the other modes would hold a phase it ignores.
+    /// The full day/night cycle runs on the custom clock; the other modes would hold a phase it ignores. It also
+    /// leaves the career's daylight orbit, until the next event or scene asks for it again.
     pub(super) fn follow_custom_clock(&mut self) {
+        self.story_orbit = false;
         self.sun_mode = crate::viewer::SunMode::CustomClock;
     }
 
@@ -183,7 +185,6 @@ impl WorldScene {
     /// Switch the full day/night cycle on or off for this frame. Called before anything reads the sun, so shadows,
     /// lighting, sky and automatic lights all use the same evaluation.
     pub(super) fn select_cycle(&mut self, on: bool) {
-        let on = on && !self.day.story_orbit;
         if on {
             self.day.follow_custom_clock();
         }
