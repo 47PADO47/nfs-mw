@@ -16,6 +16,8 @@ pub(crate) struct DayClock {
     rate: f32,
     overcast: Option<f32>,
     azimuth: f32,
+    /// The lighting a scene outside the career took over, until it releases the car.
+    before_scene: Option<story::BeforeScene>,
     cfg: DayNightConfig,
     /// Simulated seconds since the world started.
     seconds: f64,
@@ -36,6 +38,7 @@ impl DayClock {
             rate: 1.0,
             overcast: None,
             azimuth: cfg.sun_azimuth,
+            before_scene: None,
             cfg,
             seconds: 0.0,
             sun_mode: Default::default(),
@@ -130,6 +133,8 @@ impl DayClock {
         let delta = day_night::wrap_hour(value.hour) - self.hour();
         self.manual_clock = true;
         self.story_orbit = false;
+        // An explicit change during a scene outlives it.
+        self.before_scene = None;
         self.azimuth = self.cfg.sun_azimuth;
         self.rate = 1.0;
         self.cloud_seek_seconds += f64::from(delta * self.cfg.seconds_per_hour);

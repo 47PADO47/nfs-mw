@@ -343,6 +343,10 @@ In offline career apply a nonnegative installed race TOD as an orbit phase. An i
 the previous phase. The car-lot jump and first safehouse movie request phase zero. Ordinary safehouse visits
 keep advancing the existing orbit, including its direction, and resume regional weather on departure.
 The restored ENISTimeOfDay action sets phase, update rate, azimuth and overcast from its four finite authored
-fields. A zero rate holds the shot. Clear the cinematic overcast when returning to the frontend. These settings
-use the PC world's daylight orbit even when enhanced sky rendering is enabled. Explicit user clock and cloud
-overrides retain precedence. ENISRain temporarily overrides race policy until the scene releases the car.
+fields. A zero rate holds the shot. These settings use the PC world's daylight orbit even when enhanced sky
+rendering is enabled. A scene only borrows the lighting **[ours]**: when it ends, played out, skipped or stopped, its
+overcast, rate and azimuth end with it, and outside the career the clock also returns to the phase the scene found. A
+career race applies its own TOD again at the countdown or rolling start, so a watched, skipped or restarted intro
+starts under the same light. Explicit user clock and cloud overrides retain precedence, and so does the full day/night
+cycle option, which runs the custom clock in the career too. ENISRain temporarily overrides race policy until the scene
+releases the car.

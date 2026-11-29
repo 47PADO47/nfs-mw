@@ -36,5 +36,6 @@ The car-lot jump and first-safehouse movie path request zero; the latter is conf
 
 The restored cinematic lighting uses the four data fields described in the [ENISTimeOfDay reference](../mods/nfsmw_enistimeofday.md).
 Camera key entries dispatch the active sequence's ICECut tags; stock prologue scene-time observations match the
-authored key boundaries. Clearing residual overcast and a held update rate on frontend return and skip prevents an
-interrupted shot from fixing the weather for the next drive.
+authored key boundaries. The remake ends a scene's overcast, held update rate and azimuth with the scene, however it
+ends, and puts the clock back outside the career, so no shot fixes the weather or the sun for the next drive. A race
+applies its own TOD again when its countdown or roll begins, which matches the green-light phases above.

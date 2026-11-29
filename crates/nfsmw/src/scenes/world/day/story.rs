@@ -2,7 +2,53 @@
 use super::{DayClock, WorldScene, sun_phase_limit};
 use crate::scenes::world::nis::SceneLighting;
 
+/// The clock's lighting as a scene found it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BeforeScene {
+    story_orbit: bool,
+    sun_mode: crate::viewer::SunMode,
+    phase: f64,
+    direction: f64,
+    rate: f32,
+    overcast: Option<f32>,
+    azimuth: f32,
+}
+
 impl DayClock {
+    /// One authored lighting cue of a scene. Outside the career the scene only borrows the clock.
+    fn apply_scene_lighting(&mut self, light: SceneLighting, career: bool) {
+        if !career && self.before_scene.is_none() {
+            self.before_scene = Some(BeforeScene {
+                story_orbit: self.story_orbit,
+                sun_mode: self.sun_mode,
+                phase: self.phase,
+                direction: self.direction,
+                rate: self.rate,
+                overcast: self.overcast,
+                azimuth: self.azimuth,
+            });
+        }
+        self.overcast = (light.overcast >= 0.0).then(|| light.overcast.clamp(0.0, 1.0));
+        if self.manual_clock {
+            return;
+        }
+        self.rate = light.rate;
+        self.azimuth = light.azimuth;
+        self.apply_orbit_phase(light.phase);
+    }
+
+    /// The scene releases the car: its cloud cover and held rate end. The career keeps the phase its story reached.
+    fn end_scene_lighting(&mut self) {
+        let Some(before) = self.before_scene.take() else { return self.clear_story_overcast() };
+        self.story_orbit = before.story_orbit;
+        self.sun_mode = before.sun_mode;
+        self.phase = before.phase;
+        self.direction = before.direction;
+        self.rate = before.rate;
+        self.overcast = before.overcast;
+        self.azimuth = before.azimuth;
+    }
+
     /// A loaded career first opens its safehouse before a driving world exists.
     /// Offline PC boots near phase 0.45 and initially moves toward dawn.
     pub(crate) fn initial_safehouse_clock() -> Self {
@@ -54,14 +100,17 @@ impl WorldScene {
     }
 
     pub(in crate::scenes::world) fn nis_lighting(&mut self, light: SceneLighting) {
-        self.day.overcast = (light.overcast >= 0.0).then(|| light.overcast.clamp(0.0, 1.0));
-        if !self.day.manual_clock {
-            self.day.rate = light.rate;
-            self.day.azimuth = light.azimuth;
-            self.day.apply_orbit_phase(light.phase);
-            self.update_day(0.0, true);
-            self.reflection_last = None;
-        }
+        let career = self.career.handle.is_active();
+        self.day.apply_scene_lighting(light, career);
+        self.update_day(0.0, true);
+        self.reflection_last = None;
+    }
+
+    /// Called wherever a scene ends: played out, skipped or stopped.
+    pub(in crate::scenes::world) fn end_nis_lighting(&mut self) {
+        self.day.end_scene_lighting();
+        self.update_day(0.0, true);
+        self.reflection_last = None;
     }
 
     pub(in crate::scenes::world) fn story_environment_sample(&self) -> serde_json::Value {
@@ -88,6 +137,39 @@ mod tests {
         assert_eq!(clock.sun_phase(), 0.45);
         clock.advance_in_menu(12.0, false);
         assert!((clock.sun_phase() - 0.44).abs() < 1e-6);
+    }
+
+    const CUE: SceneLighting = SceneLighting { phase: 0.2, rate: 0.0, azimuth: 4.3, overcast: 0.1 };
+
+    #[test]
+    fn a_scene_outside_the_career_only_borrows_the_clock() {
+        let mut day = DayClock::new(Default::default());
+        let before = day.environment();
+        day.apply_scene_lighting(CUE, false);
+        day.apply_scene_lighting(SceneLighting { phase: 0.3, ..CUE }, false);
+        assert_eq!((day.sun_phase(), day.overcast, day.rate), (0.3, Some(0.1), 0.0));
+        day.end_scene_lighting();
+        assert_eq!(day.environment(), before);
+        assert_eq!((day.overcast, day.rate, day.azimuth), (None, 1.0, day.cfg.sun_azimuth));
+    }
+
+    #[test]
+    fn a_career_scene_keeps_its_phase_and_ends_its_weather() {
+        let mut day = DayClock::initial_safehouse_clock();
+        day.apply_scene_lighting(CUE, true);
+        day.end_scene_lighting();
+        assert_eq!(day.sun_phase(), 0.2);
+        assert_eq!((day.overcast, day.rate, day.azimuth), (None, 1.0, day.cfg.sun_azimuth));
+    }
+
+    #[test]
+    fn the_full_cycle_takes_the_clock_until_the_story_asks_again() {
+        let mut day = DayClock::initial_safehouse_clock();
+        day.follow_custom_clock();
+        assert_eq!(day.environment().sun_mode, SunMode::CustomClock);
+        assert_eq!(day.hour(), DayClock::new(Default::default()).hour());
+        day.set_story_phase(0.9);
+        assert_eq!((day.environment().sun_mode, day.sun_phase()), (SunMode::OriginalCycle, 0.9));
     }
 
     #[test]
