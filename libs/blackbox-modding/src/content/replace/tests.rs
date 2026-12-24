@@ -135,3 +135,15 @@ fn the_old_trees_profile_is_the_same_set() {
     assert_eq!(set.models[0].targets, [Target::Name("S1".into())]);
     assert_eq!(set.limits, profile.limits);
 }
+
+#[test]
+fn a_set_for_one_city_replaces_no_texture_of_the_game() {
+    let set = |entries: &str| {
+        let text =
+            format!("format = 1\n[set]\nalways = true\ncity = \"west\"\n[files]\ngeometry = \"A.BIN\"\n{entries}");
+        parse_replace_set("one", &text)
+    };
+    let model = "[[model]]\ntarget = \"XT_A\"\nmodel = \"B\"\n[[texture]]\nname = \"NEW\"\nfile = \"NEW.dds\"\n";
+    assert_eq!(set(model).unwrap().city.as_deref(), Some("west"));
+    assert!(set("[[texture]]\ntarget = \"ROAD\"\nfile = \"NEW.dds\"\n").is_err());
+}

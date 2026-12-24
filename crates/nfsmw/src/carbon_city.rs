@@ -55,6 +55,12 @@ impl CarbonCity {
     }
 }
 
+/// The city as a part of the game a mod can need: `[requires] features = ["palmont"]` (`docs/specs/mod-requirements.md`).
+pub fn feature() -> blackbox_modding::host::FeatureOffer {
+    let on = std::env::var_os("NFSC_GAME_DIR").is_some() || CarbonCity::load().install().is_some();
+    blackbox_modding::host::FeatureOffer { id: "palmont".to_owned(), name: "Palmont".to_owned(), on }
+}
+
 fn table(path: &Path) -> Result<toml::Table> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,

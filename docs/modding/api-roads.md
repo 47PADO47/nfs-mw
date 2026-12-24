@@ -32,7 +32,7 @@ brightness = 1.0                       # of the asphalt, not of the paint
 - An amount multiplies what F8 says: 1 is as F8 says, 0 is none of it, 4 is the most. What is switched off in F8 stays off.
 - The roads of the game and of Carbon's Palmont are known already. A file needs the lists only for textures the game does not know or
   that belong in another list; the lists may be left out.
-- What is left out keeps the look's own value: 1 for everything, except in `palmont`, which has few leaves and more oil and rubber.
+- What is left out keeps the look's own value: 1 for everything, except in `palmont`, which has few leaves and tyre marks and more oil.
 - Two mods can work on the same look. The later one in the load order counts.
 - A look other than `rockport` may have lanes of 3 to 6 m a picture and junction pictures of 10 or 20 m.
 - `join_tint` is for the roads that lead from Rockport to Palmont. They start with Rockport's amounts and with their asphalt times this

@@ -70,13 +70,13 @@ pub(super) fn of(hash: u32) -> Option<(bool, bool)> {
 /// Rockport's west highway, and the bridge just before Palmont.
 const JOIN: [f32; 2] = [-640.0, -3500.0];
 
-/// A city without trees along most of its streets: few leaves, more oil and rubber.
+/// A city without trees along most of its streets: few leaves, more oil.
 pub(crate) fn look() -> RoadLook {
     let run = JOIN[1] - JOIN[0];
     RoadLook {
         tone: 0.8,
         stains: 1.3,
-        skids: 1.5,
+        skids: 0.5,
         leaves: 0.3,
         join: [1.0 / run, 0.0, -JOIN[0] / run],
         ..RoadLook::default()

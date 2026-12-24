@@ -50,6 +50,8 @@ pub fn visible(flags: u32, view_flags: u32) -> bool {
 pub struct PreparedReflection {
     /// The solid of each LOD slot, 0 for none.
     keys: [u32; 4],
+    /// The section it is in.
+    section: usize,
     transform: Mat4,
     bounds: Aabb,
     radius: f32,
@@ -81,6 +83,7 @@ pub fn prepare_reflections(data: &SectionData) -> Vec<PreparedReflection> {
             }
             out.push(PreparedReflection {
                 keys: std::array::from_fn(|slot| info.solid_keys.get(slot).copied().unwrap_or(0)),
+                section: data.index,
                 transform: Mat4::from_cols_array_2d(&inst.matrix_columns()),
                 bounds: Aabb::new(inst.bbox_min, inst.bbox_max),
                 radius: info.radius,
@@ -104,7 +107,10 @@ pub fn resolve_reflections(
     let mut out = Vec::new();
     for item in prepared {
         let lods = std::array::from_fn(|slot| {
-            Some(item.keys[slot]).filter(|&hash| hash != 0).and_then(|hash| own.mesh(hash, shared)).map(|m| m.0)
+            Some(item.keys[slot])
+                .filter(|&hash| hash != 0)
+                .and_then(|hash| own.mesh_in(item.section, hash, shared))
+                .map(|m| m.0)
         });
         if lods.iter().all(Option::is_none) {
             continue;
@@ -117,7 +123,7 @@ pub fn resolve_reflections(
             continue;
         }
         let local_bounds = std::array::from_fn(|slot| {
-            let hash = &item.keys[slot];
+            let hash = &own.key_in(item.section, item.keys[slot], shared);
             let source = match own.meshes.contains_key(hash) {
                 true => own,
                 false => shared,
