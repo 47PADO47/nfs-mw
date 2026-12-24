@@ -109,3 +109,61 @@ fn placed_release_can_remove_later_fragment_ids_during_the_same_cleanup_pass() {
     assert_eq!(world.len(), 1);
     assert_eq!(world.fragment_count(), 0);
 }
+
+#[test]
+fn a_part_that_came_off_leaves_the_reflection_rays_too() {
+    use crate::scenes::world::{detail::DetailState, resident, scenery_groups::SceneryGroups, visibility};
+    use blackbox_scenery::ModelNode;
+
+    let node = |name_hash, flags, child_count, first_child| ModelNode {
+        name_hash,
+        model_hash: name_hash,
+        flags,
+        parent: 0,
+        child_count,
+        first_child,
+    };
+    let (whole, sign) = (MeshHandle::from_raw(5), MeshHandle::from_raw(6));
+    let hierarchy = ModelHierarchy { name_hash: 1, nodes: vec![node(10, 0, 1, 1), node(11, 0, 0, 0)] };
+    let mut placed = vec![super::super::tests::placement(7, Vec3::Y * 20.0, 100.0, false, 0.0)];
+    placed[0].lods[0] = Some(whole);
+    placed[0].parts = Some(Arc::new(ModelParts {
+        hierarchy: Arc::new(hierarchy),
+        meshes: BTreeMap::from([(0, whole), (1, sign)]),
+        available: BTreeSet::from([0, 1]),
+    }));
+    let mut world = PropWorld::default();
+    world.add_tile(0, &mut placed);
+    let id = placed[0].prop_id;
+    let lens = crate::viewer::camera::Lens::look_at(Vec3::ZERO, Vec3::Y * 100.0, 60.0, 0.1, 1.6);
+    let camera = visibility::Camera {
+        view_proj: lens.view_proj(),
+        position: lens.position.to_array(),
+        forward: lens.forward.to_array(),
+        fov_y_radians: lens.fov_y_degrees.to_radians(),
+        light_dir: [0.0, 0.0, -1.0],
+    };
+    let cull = resident::TileCull::build(&placed);
+    let collision = blackbox_collision::CollisionWorld::new(None);
+    let meshes = |world: &PropWorld| {
+        let tile = resident::CullTile { placed: &placed, cull: &cull, collision: &collision };
+        let mut out = Vec::new();
+        visibility::collect_around(
+            std::iter::once(tile),
+            &camera,
+            &blackbox_scenery::layout::MOST_WANTED.lod,
+            world,
+            &SceneryGroups::default(),
+            (60.0, 0.0),
+            &mut DetailState::default(),
+            None,
+            &mut out,
+        );
+        out.iter().map(|i| i.mesh).collect::<Vec<_>>()
+    };
+    assert_eq!(meshes(&world), [whole, sign]);
+    world.scenery.models.get_mut(&id).unwrap().hidden_parts.insert(11);
+    assert_eq!(meshes(&world), [whole], "the piece that broke off");
+    world.scenery.models.get_mut(&id).unwrap().hidden_parts.insert(10);
+    assert!(meshes(&world).is_empty(), "nothing is left of it");
+}
