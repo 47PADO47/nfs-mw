@@ -462,12 +462,12 @@ madelrandel-blip/NFSMW-Recompiled (Xbox 360 port identification):
 https://github.com/madelrandel-blip/NFSMW-Recompiled
 No code copied. PC bezel contour and bilinear-footprint coverage independently implemented.
 
-Reflection integration filtering references
-
 Jonathan Dupuy and Anis Benyoub, Sampling Visible GGX Normals with Spherical Caps (2023)
   https://arxiv.org/abs/2306.05044
   Mathematical reference for the independently implemented BRDF table in gpu/glossy/dfg.rs.
   No source or precomputed data copied.
+
+Reflection integration filtering references
 -------------------------------------------
 Google Filament (Apache-2.0), pre-filtered importance sampling theory:
 https://google.github.io/filament/main/filament.html

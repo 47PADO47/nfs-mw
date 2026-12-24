@@ -85,9 +85,11 @@ fn cluster(group: &Group, grid: f32) -> Group {
                 clusters.len() as u32 - 1
             });
             let c = &mut clusters[id as usize];
-            for k in 0..3 {
-                c.position[k] += p[k];
-                c.normal[k] += f32::from(group.normals[i][k]);
+            for (sum, value) in c.position.iter_mut().zip(p) {
+                *sum += value;
+            }
+            for (sum, value) in c.normal.iter_mut().zip(&group.normals[i]) {
+                *sum += f32::from(*value);
             }
             c.uv[0] += group.uvs[i][0];
             c.uv[1] += group.uvs[i][1];
