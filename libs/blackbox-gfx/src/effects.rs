@@ -54,6 +54,8 @@ pub struct FlameAppearance {
     pub hot_core: f32,
     /// Absent for continuous jets and backfires.
     pub billow: Option<FlameBillow>,
+    /// Present for a rolling fireball on a curved path, which takes its shape from here instead of from `bend`.
+    pub fireball: Option<crate::Fireball>,
     /// Combined tip displacement. The first 35% stays straight; the rest bends quadratically.
     pub bend: Vec3,
     /// Optional contact plane in local coordinates, with signed distance in world metres.
@@ -75,6 +77,7 @@ impl Default for FlameAppearance {
             turbulence: 1.0,
             hot_core: 0.0,
             billow: None,
+            fireball: None,
             bend: Vec3::ZERO,
             contact_plane: Vec4::ZERO,
             radial_scale: 1.0,

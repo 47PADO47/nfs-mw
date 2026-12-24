@@ -73,6 +73,13 @@ fn the_exhaust_page_changes_the_flame_and_not_the_car() {
     assert_eq!(request.car, "RACER");
     assert_eq!(request.exhaust, super::ExhaustSelection::aggressive());
     ui.model.applied = request;
-    let back = ui.drive(|pass| driver::choose(pass, "Flame look", "Default")).expect("and so does the way back");
-    assert_eq!(back.exhaust, super::ExhaustSelection::default());
+    let request = ui.drive(|pass| driver::choose(pass, "Flame type", "Street race")).expect("the other type too");
+    assert_eq!(ui.settings.exhaust_style.kind, crate::settings::FlameKind::Fireball);
+    ui.model.applied = request;
+    let request = ui.drive(|pass| driver::choose(pass, "Flame colours", "Purple haze")).expect("and its colours");
+    assert_eq!(request.exhaust.street.colours(), crate::settings::StreetFlame::COLOURS[1].1);
+    ui.model.applied = request;
+    let back = ui.drive(|pass| driver::choose(pass, "Flame type", "Jet")).expect("and so does the way back");
+    assert_eq!(back.exhaust.style().length, super::ExhaustSelection::aggressive().length, "each keeps its own values");
+    assert_eq!(back.exhaust.street.colours(), crate::settings::StreetFlame::COLOURS[1].1);
 }

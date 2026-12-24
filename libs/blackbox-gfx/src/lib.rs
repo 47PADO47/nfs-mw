@@ -19,6 +19,8 @@ pub mod distortion;
 pub mod effects;
 pub use distortion::{DistortionRegion, ScreenDistortion};
 pub mod error;
+pub mod fireball;
+pub use fireball::Fireball;
 pub mod experiments;
 pub mod focus;
 pub mod frame;

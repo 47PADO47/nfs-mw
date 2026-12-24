@@ -5,7 +5,9 @@ mod burst;
 mod burst_render;
 mod contact;
 mod embers;
+mod fireball;
 mod motion;
+mod puffs;
 mod surge;
 
 #[cfg(test)]
@@ -20,6 +22,10 @@ pub(super) struct Enhanced {
     pub appearance: crate::garage::ExhaustSelection,
     motion: motion::Motion,
     surge: surge::Surge,
+    burn: fireball::Burn,
+    puffs: puffs::Puffs,
+    /// Pressure of the latest burn, held while its last gas burns out.
+    burn_strength: f32,
     visual_motion: Option<motion::Motion>,
     visual_position: Option<Vec3>,
     visual_time: Option<f32>,
@@ -68,6 +74,8 @@ impl Enhanced {
         let motion = self.visual_motion.get_or_insert_with(Default::default);
         motion.step(dt, pose, velocity);
         let speed = motion.speed;
+        let shown = motion.velocity;
+        self.advance_fireball(dt, pose, shown);
         let rate = self.flow_rate(speed);
         match &mut self.visual_time {
             Some(time) => *time += dt * rate,
@@ -77,6 +85,9 @@ impl Enhanced {
         match &mut self.visual_strength {
             Some(strength) => *strength += (self.pressure - *strength) * response,
             None => self.visual_strength = Some(self.nitrous),
+        }
+        if self.was_burning {
+            self.burn_strength = self.visual_strength.unwrap_or(self.nitrous).max(self.burn_strength - 4.0 * dt);
         }
     }
 
@@ -197,6 +208,8 @@ impl Enhanced {
         self.preview = None;
         self.motion = motion::Motion::default();
         self.surge = Default::default();
+        self.burn = Default::default();
+        self.puffs = Default::default();
         self.was_burning = false;
         self.nitrous = 0.0;
         self.pressure = 0.0;
@@ -228,6 +241,13 @@ impl Enhanced {
         };
         if self.burst_preview.is_some() && self.preview.is_none() {
             return self.burst_geometry(pipes, texture, motion, out);
+        }
+        if self.appearance.kind == crate::settings::FlameKind::Fireball {
+            if !self.was_burning && self.preview.is_none() {
+                self.burst_geometry(pipes, texture, motion, out);
+            }
+            self.fireballs(pipes, texture, out);
+            return true;
         }
         let surge = self.surge.phase().filter(|_| self.preview.is_none());
         if self.preview.is_none() && nitrous <= 0.01 && surge.is_none() {
@@ -349,6 +369,9 @@ impl Enhanced {
     ) {
         for volume in &mut layer.flames[start..] {
             let (root, tail) = match volume.blue {
+                true if volume.appearance.fireball.is_some() => {
+                    (self.appearance.street.root, self.appearance.street.body)
+                }
                 true => (self.appearance.root, self.appearance.tail),
                 false => (self.backfire_style.root, self.backfire_style.tail),
             };

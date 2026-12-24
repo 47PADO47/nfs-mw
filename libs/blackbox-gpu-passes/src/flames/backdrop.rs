@@ -46,6 +46,30 @@ fn region(boxes: &[Mat4], view_proj: Mat4, width: u32, height: u32) -> [u32; 4] 
     [start.x as u32, start.y as u32, extent.x as u32, extent.y as u32]
 }
 
+/// The part of the view that `boxes` cover. A box that reaches behind the eye may cover all of it.
+pub(super) fn cover(boxes: &[Mat4], view_proj: Mat4, width: u32, height: u32) -> Option<[u32; 4]> {
+    let behind = |model: &Mat4| {
+        let clip = view_proj * *model;
+        let corners = (0..8).map(|i| Vec3::new((i & 1) as f32, ((i >> 1) & 1) as f32, ((i >> 2) & 1) as f32));
+        corners.filter(|at| (clip * (*at - Vec3::splat(0.5)).extend(1.0)).w <= 1e-5).count()
+    };
+    if boxes.iter().any(|model| (1..8).contains(&behind(model))) {
+        return Some([0, 0, width, height]);
+    }
+    let bounds = region(boxes, view_proj, width, height);
+    (bounds[2] > 0 && bounds[3] > 0).then_some(bounds)
+}
+
+/// The size of a texture that holds `width` by `height` and what `old` held, with some room to grow.
+pub(super) fn grown(device: &wgpu::Device, old: Option<wgpu::Extent3d>, width: u32, height: u32) -> wgpu::Extent3d {
+    let grow = |n: u32| n.max(1).next_multiple_of(128).min(device.limits().max_texture_dimension_2d);
+    wgpu::Extent3d {
+        width: grow(width.max(old.map_or(0, |s| s.width))),
+        height: grow(height.max(old.map_or(0, |s| s.height))),
+        depth_or_array_layers: 1,
+    }
+}
+
 impl Backdrop {
     pub fn capture(
         &mut self,
@@ -62,12 +86,7 @@ impl Backdrop {
         let [x, y, width, height] = bounds;
         let old = self.views.get(&format).map(|view| view.texture().size());
         if old.is_none_or(|size| size.width < width || size.height < height) {
-            let grow = |n: u32| n.max(1).next_multiple_of(128).min(device.limits().max_texture_dimension_2d);
-            let size = wgpu::Extent3d {
-                width: grow(width.max(old.map_or(0, |s| s.width))),
-                height: grow(height.max(old.map_or(0, |s| s.height))),
-                depth_or_array_layers: 1,
-            };
+            let size = grown(device, old, width, height);
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("hot gas background"),
                 size,
@@ -105,5 +124,9 @@ mod tests {
         assert_eq!(region(&[outside], Mat4::IDENTITY, 1024, 512), [0; 4]);
         let edge = Mat4::from_translation(Vec3::Y) * centred;
         assert_eq!(region(&[edge], Mat4::IDENTITY, 1024, 512), [442, 0, 140, 38]);
+        assert_eq!(cover(&[centred, outside], Mat4::IDENTITY, 1024, 512), Some([442, 218, 140, 76]));
+        assert_eq!(cover(&[outside], Mat4::IDENTITY, 1024, 512), None);
+        let eye = glam::camera::rh::proj::directx::perspective_infinite_reverse(1.0, 2.0, 0.1);
+        assert_eq!(cover(&[Mat4::IDENTITY], eye, 1024, 512), Some([0, 0, 1024, 512]), "the eye is inside");
     }
 }

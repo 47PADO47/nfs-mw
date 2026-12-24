@@ -59,6 +59,42 @@ revision `347d21543c58554f452fb8b4c9d4efa302fececf`, was evaluated for its layer
 rocket plume and deterministic comparison workflow. No code or assets were copied.
 The rocket plume was not selected as the car flame's visual target.
 
+## Street race flame
+
+The flame type Street race replaces the steady jet with burning gas that shoots out of the pipe, flares and tears apart.
+Its shader, `fireball.wgsl`, is this project's own work and uses neither the THREE.Fire
+lookup nor the simplex port. The visual target is the nitrous of early 2000s street racing films.
+
+- Gas leaves the pipe at about 18 m/s and is braked by the air. Its age at any point of the path follows from that drag,
+  so one frame shows about a tenth of a second of combustion and nothing in it repeats a few frames later.
+- Fuel, direction and the point where the stream breaks up are drawn at random as the gas leaves and travel with it.
+  Bursts, gaps, kinks and loose tongues run down the flame instead of a pulse of its size.
+- Detail comes from a 64-voxel tiling noise volume in coordinates that move with the gas: streaks near the pipe, folds
+  where it slows. It burns in thin sheets where it meets air. Old gas is thin, so the hot stream shows from behind.
+- The path is a quadratic curve in world metres. Air across the pipe stops the gas sooner and sweeps it back, air along
+  the pipe draws it out. Rear and side pipes therefore need no separate shapes.
+- Ignition is a short, larger blast. After release the last gas leaves the pipe and burns out. Both run on the
+  picture's clock, so Speedbreaker slows them.
+- `Fireball::supply` is the shader's fuel function on the CPU. The light on the road and the bodywork, the sparks and
+  the smoke follow it, so they flicker with the flame.
+- Sparks and puffs of gas come with ignition and the hardest bursts, a last puff with the release.
+- Pipes closer together than 24 cm share their gas: a quad exhaust burns as two broad flames.
+- Wall and road contact, refraction and brightness adaptation work as for the jet.
+
+All fireballs of a view first add up in a floating-point picture of their own. It is then toned, bent and laid over the
+scene once. Blending them one by one would let the thin edge of one stream dim the bright core of its neighbour, which
+leaves an outline between them. The ray march always covers the whole length of the flame, so the hot part at the pipe
+also shows from straight behind.
+
+Three colours run along the flame: the stream at the pipe, the fire it bursts into and the last wisps that tear off.
+Street race (blue, pale yellow, orange) is the default set.
+
+It has its own settings, `StreetFlame`, and the jet keeps its own, so switching the type changes neither. Everything is
+relative to 100%. The gas always leaves along the pipe; rise, wind and turns grow with the distance from it. The
+`[street_flame]` table also holds the chosen type, because versions without this flame refuse a whole
+`[exhaust_style]` with values they do not know but keep tables they do not know. A `[fireball_exhaust]` table of an
+earlier build is read once and left alone.
+
 ## Heat, reflections and combustion
 
 - Capture a small region of the rendered scene before drawing the jets. Shift
@@ -75,7 +111,8 @@ The rocket plume was not selected as the car flame's visual target.
 
 ## Scope and checks
 
-F6 > Exhaust exposes Default, Compact and Aggressive starting points,
+F6 > Exhaust first asks for the flame type and then shows the settings of that type. The rest of this section is about
+the jet. It has Default, Compact and Aggressive as starting points,
 root/tail tints, length, width, brightness, density and motion controls. Edited
 values show Custom. Default uses root RGB 90/200/255 and tail RGB 247/228/172.
 Either previous exact default pair in legacy car presets follows the new default
@@ -184,7 +221,8 @@ checks visibility and opaque depth clipping. The ignored installed-game check
 `installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames`
 engages NOS through the real driving input and captures matched original/enhanced
 rear and side views of an upgraded M3 GTR. `NFSMW_EFFECTS_CAPTURE_DIR` optionally
-receives captures. `NFSMW_EXHAUST_SEQUENCE` adds a fixed-camera hold, shift and
+receives captures. `NFSMW_EXHAUST_LOOK` (the name of a colour set, such as `Street race`) captures the street race flame, `NFSMW_EXHAUST_HOUR` sets the hour
+and `NFSMW_EXHAUST_FLANK` films the sequence from beside the car. `NFSMW_EXHAUST_SEQUENCE` adds a fixed-camera hold, shift and
 release. `NFSMW_EXHAUST_DRIVE_SEQUENCE` adds a chase run. `NFSMW_EXHAUST_4K`
 overrides the capture resolution to 3840x2160. `NFSMW_EXHAUST_DEFAULTS` uses
 factory exhaust sliders. `NFSMW_EXHAUST_WET` forces the wet road for static views. Use `NFSMW_EXHAUST_CAR` for a
