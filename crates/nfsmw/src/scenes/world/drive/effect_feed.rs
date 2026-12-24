@@ -73,6 +73,7 @@ pub(super) fn car_state(pose: &CarPose, t: &Telemetry, velocity: Vec3, throttle:
         throttle,
         exhaust_load: t.exhaust_load(throttle),
         nitrous: t.nos_burning,
+        bottle: t.nos,
     }
 }
 

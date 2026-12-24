@@ -42,6 +42,8 @@ pub struct StreetFlame {
     pub rise: u16,
     /// How much the passing air and turns bend it.
     pub wind: u16,
+    /// How much all of this varies with the burn, the engine, the speed and the bottle.
+    pub dynamic: u16,
 }
 
 impl Default for StreetFlame {
@@ -63,6 +65,7 @@ impl Default for StreetFlame {
             blast: 100,
             rise: 100,
             wind: 100,
+            dynamic: 100,
         }
     }
 }
@@ -109,6 +112,7 @@ impl StreetFlame {
             &mut self.blast,
             &mut self.rise,
             &mut self.wind,
+            &mut self.dynamic,
         ] {
             clamp(value, Self::AMOUNT);
         }

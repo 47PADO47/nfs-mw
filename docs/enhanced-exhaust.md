@@ -89,6 +89,14 @@ also shows from straight behind.
 Three colours run along the flame: the stream at the pipe, the fire it bursts into and the last wisps that tear off.
 Street race (blue, pale yellow, orange) is the default set.
 
+Dynamic makes the flame vary by itself: it grows while the nitrous is held and with the load of the engine, stretches,
+narrows and bends more with speed, swells slowly, starves and sputters when the bottle runs out, and starts with a blast
+of a different strength every time. The other sliders stay the middle of it; at 0% the flame burns exactly as they say.
+
+Race opponents burn in the player's style too, each in the next set of colours, slightly different in size and with half
+the smoke. Beyond 60 m theirs leave out smoke, sparks and contact, beyond 200 m they are not drawn. The two spare light
+slots go to the player's flame, or to the nearest opponent's while the player's is out. Police cars keep the original flame.
+
 It has its own settings, `StreetFlame`, and the jet keeps its own, so switching the type changes neither. Everything is
 relative to 100%. The gas always leaves along the pipe; rise, wind and turns grow with the distance from it. The
 `[street_flame]` table also holds the chosen type, because versions without this flame refuse a whole

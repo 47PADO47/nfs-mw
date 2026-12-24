@@ -150,11 +150,9 @@ impl WorldScene {
             self.rain_splash.reclaim(&mut layer);
             return;
         };
-        drive.flames.set_enhanced(self.tuning.enhanced_exhaust && renderer.info().renderer == "blackbox");
+        let enhanced = self.tuning.enhanced_exhaust && renderer.info().renderer == "blackbox";
+        drive.flames.set_enhanced(enhanced);
         drive.maintain_flames(renderer, &self.dir, self.physics.database());
-        if let Some(traffic) = self.traffic.as_mut() {
-            traffic.maintain_cop_flames(renderer, &self.dir, self.physics.database(), self.exhaust_flames, position);
-        }
         drive.maintain_tire_smoke(renderer, &self.dir);
         drive.maintain_rider(renderer, &self.dir);
         let arrested = self.traffic.as_ref().is_some_and(|traffic| traffic.arrest_active());
@@ -163,6 +161,10 @@ impl WorldScene {
         drive.effects.set_tint(self.tuning.smoke_tint);
         let mut appearance = self.garage.applied.exhaust.clone();
         appearance.set_style(self.tuning.exhaust_style);
+        if let Some(traffic) = self.traffic.as_mut() {
+            let (db, look) = (self.physics.database(), enhanced.then_some(&appearance));
+            traffic.maintain_car_flames(renderer, &self.dir, db, self.exhaust_flames, look, position);
+        }
         drive.flames.set_appearance(&appearance);
         drive.flames.set_preview(self.garage_open && !self.garage.shop && self.garage.exhaust_preview);
         drive.flames.set_backfire(
@@ -247,10 +249,14 @@ impl WorldScene {
         );
         drive.vehicle_effects.textured(forward, &self.residency.shared.materials, &mut layer.textured);
         drive.flames.geometry_in_world(position, forward, self.residency.collision(), layer);
-        self.local_scratch.submit(renderer, &layer.flames, self.impact_fx.wall.spill(position));
+        let mut lit = 0..layer.flames.len();
         if let Some(traffic) = self.traffic.as_mut() {
-            traffic.cop_flame_geometry(position, forward, self.residency.collision(), layer);
+            let nearest = traffic.car_flame_geometry(position, forward, self.residency.collision(), layer);
+            if lit.is_empty() {
+                lit = nearest;
+            }
         }
+        self.local_scratch.submit(renderer, &layer.flames[lit], self.impact_fx.wall.spill(position));
         self.explosions.textured(position, forward, &mut layer.textured);
         self.heli_wash.textured(position, forward, &mut layer.textured);
         self.finish_flares.textured(position, forward, &mut layer.textured);
@@ -264,7 +270,7 @@ impl WorldScene {
         self.rain_splash.reclaim(layer);
         drive.flames.reclaim(layer);
         if let Some(traffic) = self.traffic.as_mut() {
-            traffic.reclaim_cop_flames(layer);
+            traffic.reclaim_car_flames(layer);
         }
         drive.effects.reclaim_built();
     }
