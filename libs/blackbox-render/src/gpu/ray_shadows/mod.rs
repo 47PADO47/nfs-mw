@@ -34,7 +34,7 @@ struct Params {
 struct SunView<'a> {
     options: &'a blackbox_gfx::RenderExperiments,
     view_proj: glam::Mat4,
-    rays: &'a wgpu::BindGroup,
+    rays: &'a [wgpu::BindGroup; 2],
     cache: Option<&'a wgpu::PipelineCache>,
     motion: Option<&'a super::temporal::EffectMotion>,
     /// Whether the frame goes to a temporal upscaler, which averages a sample pattern that changes per frame.
@@ -82,7 +82,7 @@ pub(super) struct RayShadows {
     layout: wgpu::BindGroupLayout,
     /// The RT scene layout of the trace pipelines, and its bind group for one `ray_reflections` generation.
     scene_layout: wgpu::BindGroupLayout,
-    scene: Option<(u64, wgpu::Buffer, wgpu::BindGroup)>,
+    scene: Option<(u64, wgpu::Buffer, [wgpu::BindGroup; 2])>,
     pipeline: wgpu::RenderPipeline,
     float_pipeline: wgpu::RenderPipeline,
     raw: Option<wgpu::TextureView>,
@@ -161,7 +161,11 @@ impl<'a> Trace<'a> {
     ) -> wgpu::RenderPipeline {
         let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("RT sun shadow visibility"),
-            bind_group_layouts: &[Some(self.scene), Some(receivers.unwrap_or(self.receivers))],
+            bind_group_layouts: &[
+                Some(self.scene),
+                Some(receivers.unwrap_or(self.receivers)),
+                Some(&super::ray_reflections::detail_layout(self.device)),
+            ],
             immediate_size: 0,
         });
         let targets: Vec<_> = formats
@@ -333,7 +337,8 @@ impl RayShadows {
                 };
                 let mut pass = adaptive::begin(encoder, "RT sun shadow ray march", views);
                 pass.set_pipeline(pipeline);
-                pass.set_bind_group(0, rays, &[]);
+                pass.set_bind_group(0, &rays[0], &[]);
+                pass.set_bind_group(2, &rays[1], &[]);
                 pass.set_bind_group(1, group, &[]);
                 pass.draw(0..3, 0..1);
             }
@@ -449,7 +454,7 @@ impl Renderer {
                 layout: &pass.scene_layout,
                 entries: &rt.bindings.entries(globals),
             });
-            pass.scene = Some((rt.generation, globals.clone(), group));
+            pass.scene = Some((rt.generation, globals.clone(), [group, rt.bindings.detail.clone()]));
         }
         let rays = pass.scene.as_ref().map(|(_, _, group)| group.clone()).unwrap();
         if let Some(surfaces) = &self.surfaces {

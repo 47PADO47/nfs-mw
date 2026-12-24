@@ -15,8 +15,8 @@ pub(super) struct Adaptive {
 /// What both passes bind besides the scout's own targets.
 pub(super) struct Inputs<'a> {
     pub params: &'a wgpu::Buffer,
-    /// The RT scene, and the parameters with depth and normals.
-    pub scene: &'a wgpu::BindGroup,
+    /// The RT scene with its detail textures, and the parameters with depth and normals.
+    pub scene: &'a [wgpu::BindGroup; 2],
     pub receivers: &'a wgpu::BindGroup,
     pub targets: &'a Targets,
 }
@@ -69,7 +69,8 @@ impl Adaptive {
         let Some((_, cells)) = &self.cells else { return };
         let mut pass = begin(encoder, "RT sun shadow scout", [&cells[0], &cells[1]]);
         pass.set_pipeline(&self.scout);
-        pass.set_bind_group(0, inputs.scene, &[]);
+        pass.set_bind_group(0, &inputs.scene[0], &[]);
+        pass.set_bind_group(2, &inputs.scene[1], &[]);
         pass.set_bind_group(1, inputs.receivers, &[]);
         pass.draw(0..3, 0..1);
         drop(pass);
@@ -92,7 +93,8 @@ impl Adaptive {
         });
         let mut pass = begin(encoder, "RT sun shadow edges", output);
         pass.set_pipeline(&self.refine);
-        pass.set_bind_group(0, inputs.scene, &[]);
+        pass.set_bind_group(0, &inputs.scene[0], &[]);
+        pass.set_bind_group(2, &inputs.scene[1], &[]);
         pass.set_bind_group(1, group, &[]);
         pass.draw(0..3, 0..1);
     }

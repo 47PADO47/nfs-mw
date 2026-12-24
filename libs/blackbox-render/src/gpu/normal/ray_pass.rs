@@ -6,7 +6,8 @@ pub(super) struct RayPass {
     layout: wgpu::PipelineLayout,
     scene_layout: wgpu::BindGroupLayout,
     pub enabled: bool,
-    pub group: Option<wgpu::BindGroup>,
+    /// The scene and its detail textures, groups 0 and 4.
+    pub group: Option<[wgpu::BindGroup; 2]>,
     pub pipelines: HashMap<wgpu::TextureFormat, pipeline::FaceSets>,
 }
 impl RayPass {
@@ -23,16 +24,17 @@ impl RayPass {
             label: Some("wet-road RT scene"),
             entries: &super::super::ray_reflections::layout_entries(),
         });
+        let detail = super::super::ray_reflections::detail_layout(device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("wet-road RT pipeline"),
-            bind_group_layouts: &[Some(&scene_layout), Some(materials), Some(shadows), instances],
+            bind_group_layouts: &[Some(&scene_layout), Some(materials), Some(shadows), instances, Some(&detail)],
             immediate_size: 0,
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("wet-road RT shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "enable wgpu_ray_query;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                     instance_view::instance_source(include_str!("../../shaders/normal.wgsl"), instances.map(|_| 3)),
                     crate::shadow_receiver_source("2"),
                     include_str!("../../shaders/ray_reflection.wgsl"),
@@ -54,11 +56,12 @@ impl RayPass {
         bindings: &super::super::ray_reflections::Bindings,
         globals: &wgpu::Buffer,
     ) {
-        self.group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let scene = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("shared wet-road RT scene"),
             layout: &self.scene_layout,
             entries: &bindings.entries(globals),
-        }));
+        });
+        self.group = Some([scene, bindings.detail.clone()]);
     }
     /// Build the redraw's pipelines, once there is a ray scene for it to read.
     pub fn prepare(

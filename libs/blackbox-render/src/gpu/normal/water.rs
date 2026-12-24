@@ -185,13 +185,13 @@ impl Renderer {
         let format = target.texture().format();
         let store = self.draw_list.store.bind_group();
         let mut pass = resume(encoder, target, depth);
-        let globals = normal
-            .ray
-            .as_ref()
-            .filter(|ray| ray.enabled)
-            .and_then(|ray| ray.group.as_ref())
-            .unwrap_or(&self.shared.bindings.globals_bind_group);
-        pass.set_bind_group(0, globals, &[]);
+        match normal.ray.as_ref().filter(|ray| ray.enabled).and_then(|ray| ray.group.as_ref()) {
+            Some([scene, detail]) => {
+                pass.set_bind_group(0, scene, &[]);
+                pass.set_bind_group(4, detail, &[]);
+            }
+            None => pass.set_bind_group(0, &self.shared.bindings.globals_bind_group, &[]),
+        }
         // Scenery reads u32 slots after the glossy matrix prefix, exactly as the base draw does.
         pass.set_vertex_buffer(1, self.instances.buffer.slice(self.draw_list.store.main_offset()..));
         for (index, mode) in BLEND_ORDER.into_iter().take(REDRAWN_MODES).enumerate() {

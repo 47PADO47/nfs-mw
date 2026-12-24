@@ -1,4 +1,4 @@
-enable wgpu_ray_query;
+enable wgpu_ray_query, wgpu_binding_array;
 // Central or finite-disc sun visibility. Samples are world-anchored; the opt-in frame cycle varies them.
 // `cycle`: frames that share one sample set, this frame's turn, screen-space sample noise (1) or white noise per pixel
 // and frame (2), rays of a small surface or the frame number of the white noise.
@@ -11,7 +11,8 @@ struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, 
 @group(0) @binding(5) var rt_sampler: sampler;
 struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
 @group(0) @binding(6) var<uniform> rt_control: RtControl;
-@group(0) @binding(9) var rt_detail_textures: texture_2d_array<f32>;
+// The textures near the camera, read at full detail; `rt_control.scene.z` is the finest side in pixels a ray may read.
+@group(2) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
 struct Params { inverse: mat4x4<f32>, view_proj: mat4x4<f32>, camera: vec4<f32>, sun: vec4<f32>, screen: vec4<f32>, tuning: vec4<f32>, soft: vec4<f32>, cycle: vec4<f32> };
 @group(1) @binding(0) var<uniform> params: Params;
 @group(1) @binding(1) var depth: texture_depth_2d;
@@ -24,7 +25,11 @@ fn unproject(uv: vec2<f32>, d: f32) -> vec3<f32> {
     return p.xyz/p.w;
 }
 fn alpha(layer:u32,uv:vec2<f32>)->f32 {
-    if (layer&32768u)!=0u { return textureSampleLevel(rt_detail_textures,rt_sampler,uv,i32(layer&32767u),0.0).a; }
+    if (layer&32768u)!=0u {
+        let slot=layer&32767u; let size=textureDimensions(rt_detail_textures[slot]);
+        let level=log2(f32(max(size.x,size.y))/f32(rt_control.scene.z));
+        return textureSampleLevel(rt_detail_textures[slot],rt_sampler,uv,max(level,0.0)).a;
+    }
     return textureSampleLevel(rt_textures,rt_sampler,uv,i32(layer),0.0).a;
 }
 @vertex fn vs_main(@builtin(vertex_index) i:u32)->@builtin(position) vec4<f32> {

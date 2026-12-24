@@ -201,6 +201,9 @@ impl<'a> SceneDraw<'a> {
         };
         let Some(pipeline) = pick(Face::Both) else { return };
         pass.set_bind_group(0, car_ray.map_or(&view.globals, |ray| &ray.group), &[]);
+        if let Some(ray) = car_ray {
+            pass.set_bind_group(4, &ray.detail, &[]);
+        }
         pass.set_pipeline(pipeline);
         let mut bound_face = Face::Both;
         let glossy_pipeline = matches!(shading, Shading::Glossy(_));

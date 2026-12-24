@@ -22,7 +22,8 @@ pub(in crate::gpu) struct Bindings {
     pub control: wgpu::Buffer,
     pub winding: wgpu::Buffer,
     pub materials: wgpu::Buffer,
-    pub detail: wgpu::TextureView,
+    /// The full-detail textures (`detail.rs`), bound as a group of their own.
+    pub detail: wgpu::BindGroup,
 }
 pub(super) fn storage(device: &wgpu::Device, label: &str, bytes: &[u8]) -> wgpu::Buffer {
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -32,15 +33,15 @@ pub(super) fn storage(device: &wgpu::Device, label: &str, bytes: &[u8]) -> wgpu:
     })
 }
 impl Bindings {
-    pub(super) fn new(device: &wgpu::Device, atlas: &Atlas, detail: &Atlas) -> Self {
+    pub(super) fn new(device: &wgpu::Device, atlas: &Atlas, detail: wgpu::BindGroup) -> Self {
         let tlas = tlas(device, 1);
         Self {
             tlas,
             vertices: storage(device, "RT empty vertices", &[]),
             triangles: storage(device, "RT empty triangles", &[]),
             atlas: atlas.view.clone(),
-            detail: detail.view.clone(),
-            sampler: atlas.sampler.clone(),
+            detail,
+            sampler: atlas.resampler.sampler.clone(),
             materials: storage(device, "RT hit materials", &vec![0; MAX_MATERIALS * MATERIAL_STRIDE]),
             winding: storage(device, "RT instance winding", &vec![0; MAX_INSTANCES * 8]),
             control: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -50,7 +51,7 @@ impl Bindings {
             }),
         }
     }
-    pub fn entries<'a>(&'a self, globals: &'a wgpu::Buffer) -> [wgpu::BindGroupEntry<'a>; 10] {
+    pub fn entries<'a>(&'a self, globals: &'a wgpu::Buffer) -> [wgpu::BindGroupEntry<'a>; 9] {
         [
             wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 1, resource: self.tlas.as_binding() },
@@ -61,11 +62,10 @@ impl Bindings {
             wgpu::BindGroupEntry { binding: 6, resource: self.control.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 7, resource: self.winding.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 8, resource: self.materials.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::TextureView(&self.detail) },
         ]
     }
 }
-pub(in crate::gpu) fn layout_entries() -> [wgpu::BindGroupLayoutEntry; 10] {
+pub(in crate::gpu) fn layout_entries() -> [wgpu::BindGroupLayoutEntry; 9] {
     let buffer = |binding, ty| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
@@ -110,15 +110,5 @@ pub(in crate::gpu) fn layout_entries() -> [wgpu::BindGroupLayoutEntry; 10] {
         buffer(6, wgpu::BufferBindingType::Uniform),
         buffer(7, wgpu::BufferBindingType::Storage { read_only: true }),
         buffer(8, wgpu::BufferBindingType::Storage { read_only: true }),
-        wgpu::BindGroupLayoutEntry {
-            binding: 9,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2Array,
-                multisampled: false,
-            },
-            count: None,
-        },
     ]
 }

@@ -16,6 +16,7 @@ pub(in crate::gpu) struct RayPass {
     layout: wgpu::PipelineLayout,
     scene_layout: wgpu::BindGroupLayout,
     pub group: wgpu::BindGroup,
+    pub detail: wgpu::BindGroup,
     pipelines: HashMap<(wgpu::TextureFormat, u8, Face), wgpu::RenderPipeline>,
 }
 impl RayPass {
@@ -37,6 +38,7 @@ impl RayPass {
                 Some(&shared.bindings.texture_layout),
                 Some(&layouts.scene),
                 Some(&layouts.material),
+                Some(&crate::gpu::ray_reflections::detail_layout(device)),
             ],
             immediate_size: 0,
         });
@@ -45,7 +47,7 @@ impl RayPass {
             label: Some("car RT shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "enable wgpu_ray_query;\n{}\n{}\n{}",
+                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}",
                     source,
                     crate::shadow_receiver_source("3"),
                     include_str!("../../shaders/ray_reflection.wgsl")
@@ -53,7 +55,7 @@ impl RayPass {
                 .into(),
             ),
         });
-        Self { shader, layout, scene_layout, group, pipelines: HashMap::new() }
+        Self { shader, layout, scene_layout, group, detail: bindings.detail.clone(), pipelines: HashMap::new() }
     }
     fn group(
         device: &wgpu::Device,
@@ -74,6 +76,7 @@ impl RayPass {
         globals: &wgpu::Buffer,
     ) {
         self.group = Self::group(device, &self.scene_layout, bindings, globals);
+        self.detail = bindings.detail.clone();
     }
     /// Build what `format` lacks, on worker threads: a cold driver cache spends up to a second on each.
     fn prepare(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {

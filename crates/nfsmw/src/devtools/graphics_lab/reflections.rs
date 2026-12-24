@@ -5,7 +5,7 @@ use crate::settings::{MirrorTint, ReflectionSize, reflection_res};
 use blackbox_gfx::reflection::{content::ReflectionContent, distance::ReflectionDistance, lod::ReflectionLod};
 
 /// The names of the RT texture budgets, with the memory each takes.
-const RT_TEXTURES: [&str; 4] = ["Low (0.2 GB)", "Balanced (0.4 GB)", "High (1.2 GB)", "Very high (2.2 GB)"];
+const RT_TEXTURES: [&str; 4] = ["Low", "Balanced", "High", "Very high"];
 
 pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
     let all = profiles::defaults(settings);

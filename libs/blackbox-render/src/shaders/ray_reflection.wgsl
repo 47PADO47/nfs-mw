@@ -13,7 +13,8 @@ struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
 fn rt_triangle_index(custom:u32,instance:u32,geometry:u32,primitive:u32)->u32 {
     return custom+primitive+select(0u,rt_instance[instance].x>>1u,geometry!=0u);
 }
-@group(0) @binding(9) var rt_detail_textures: texture_2d_array<f32>;
+// The textures near the camera, read at full detail; `rt_control.scene.z` is the finest side in pixels a ray may read.
+@group(4) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
 
 fn rt_normal(bits:u32)->vec3<f32> {
     if bits==0x80008000u { return vec3(0.0); }
@@ -28,7 +29,11 @@ fn rt_tex(triangle:vec4<u32>,bary:vec3<f32>,lod:f32)->vec4<f32> {
     return rt_sample(triangle.w&65535u,uv,lod);
 }
 fn rt_sample(layer:u32,uv:vec2<f32>,lod:f32)->vec4<f32> {
-    if (layer&32768u)!=0u { return textureSampleLevel(rt_detail_textures,rt_sampler,uv,i32(layer&32767u),clamp(lod+log2(f32(textureDimensions(rt_detail_textures).x)/128.0),0.0,f32(textureNumLevels(rt_detail_textures)-1u))); }
+    if (layer&32768u)!=0u {
+        let slot=layer&32767u; let size=textureDimensions(rt_detail_textures[slot]); let side=f32(max(size.x,size.y));
+        let level=max(lod+log2(side/128.0),log2(side/f32(rt_control.scene.z)));
+        return textureSampleLevel(rt_detail_textures[slot],rt_sampler,uv,max(level,0.0));
+    }
     return textureSampleLevel(rt_textures,rt_sampler,uv,i32(layer),clamp(lod,0.0,7.0));
 }
 struct RtHitMaterial {

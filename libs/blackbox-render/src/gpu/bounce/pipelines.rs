@@ -61,9 +61,10 @@ impl Pipelines {
         });
         let own = own_layout(device);
         let lamps = lamp_layout(device);
+        let detail = ray_reflections::detail_layout(device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("bounce light rays"),
-            bind_group_layouts: &[Some(&own), Some(&rays), Some(&lamps)],
+            bind_group_layouts: &[Some(&own), Some(&rays), Some(&lamps), Some(&detail)],
             immediate_size: 0,
         });
         Self {
@@ -118,6 +119,7 @@ impl Pipelines {
                     texture(8, &shadows.local),
                 ],
             ),
+            rt.bindings.detail.clone(),
         ];
         run("bounce light rays", &self.trace, &groups, half);
         // Without motion there is no usable history either; any image does for the binding.

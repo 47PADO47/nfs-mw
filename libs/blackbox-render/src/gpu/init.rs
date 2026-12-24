@@ -196,14 +196,16 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         && ["BLACKBOX_RT_REFLECTIONS", "BLACKBOX_RT_SHADOWS"]
             .iter()
             .any(|name| std::env::var(name).is_ok_and(|v| v == "1"))
-        && adapter.limits().max_bind_groups >= 4
+        && adapter.limits().max_bind_groups >= 5
         && adapter.limits().max_sampled_textures_per_shader_stage >= RAY_SAMPLED_TEXTURES
-        && adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+        && adapter.limits().max_binding_array_elements_per_shader_stage >= super::ray_reflections::DETAIL_SLOTS
+        && adapter.features().contains(super::ray_reflections::FEATURES);
     if rays {
-        required_features |= wgpu::Features::EXPERIMENTAL_RAY_QUERY;
+        required_features |= super::ray_reflections::FEATURES;
         limits = limits.using_minimum_supported_acceleration_structure_values();
         limits.max_texture_array_layers = adapter.limits().max_texture_array_layers.min(2048);
-        limits.max_bind_groups = 4;
+        limits.max_bind_groups = 5;
+        limits.max_binding_array_elements_per_shader_stage = super::ray_reflections::DETAIL_SLOTS;
         // The wet-road RT pass binds its scene's two textures beside the 20 of the normal material and receiver groups.
         limits.max_sampled_textures_per_shader_stage = RAY_SAMPLED_TEXTURES;
         log::info!("Vulkan hardware reflection ray queries enabled");
