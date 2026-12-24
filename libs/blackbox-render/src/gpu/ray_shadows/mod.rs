@@ -80,9 +80,6 @@ const WHITE_NOISE: f32 = 2.0;
 pub(super) struct RayShadows {
     buffer: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
-    /// The RT scene layout of the trace pipelines, and its bind group for one `ray_reflections` generation.
-    scene_layout: wgpu::BindGroupLayout,
-    scene: Option<(u64, wgpu::Buffer, [wgpu::BindGroup; 2])>,
     pipeline: wgpu::RenderPipeline,
     float_pipeline: wgpu::RenderPipeline,
     raw: Option<wgpu::TextureView>,
@@ -128,14 +125,12 @@ fn receiver_entries() -> [wgpu::BindGroupLayoutEntry; 3] {
 struct Trace<'a> {
     device: &'a wgpu::Device,
     shader: wgpu::ShaderModule,
-    scene: &'a wgpu::BindGroupLayout,
     receivers: &'a wgpu::BindGroupLayout,
     cache: Option<&'a wgpu::PipelineCache>,
 }
 impl<'a> Trace<'a> {
     fn new(
         device: &'a wgpu::Device,
-        scene: &'a wgpu::BindGroupLayout,
         receivers: &'a wgpu::BindGroupLayout,
         cache: Option<&'a wgpu::PipelineCache>,
     ) -> Self {
@@ -143,7 +138,7 @@ impl<'a> Trace<'a> {
             label: Some("RT sun shadow visibility"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/ray_shadow.wgsl").into()),
         });
-        Self { device, shader, scene, receivers, cache }
+        Self { device, shader, receivers, cache }
     }
     /// Visibility and coverage only, for hard or unfiltered shadows.
     fn mask(&self) -> wgpu::RenderPipeline {
@@ -159,13 +154,10 @@ impl<'a> Trace<'a> {
         receivers: Option<&wgpu::BindGroupLayout>,
         formats: &[wgpu::TextureFormat],
     ) -> wgpu::RenderPipeline {
+        let [scene, uniforms] = &super::ray_reflections::layouts(self.device);
         let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("RT sun shadow visibility"),
-            bind_group_layouts: &[
-                Some(self.scene),
-                Some(receivers.unwrap_or(self.receivers)),
-                Some(&super::ray_reflections::detail_layout(self.device)),
-            ],
+            bind_group_layouts: &[Some(scene), Some(receivers.unwrap_or(self.receivers)), Some(uniforms)],
             immediate_size: 0,
         });
         let targets: Vec<_> = formats
@@ -208,17 +200,11 @@ impl RayShadows {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("sun RT scene"),
-            entries: &super::ray_reflections::layout_entries(),
-        });
-        let trace = Trace::new(device, &scene_layout, &layout, cache);
+        let trace = Trace::new(device, &layout, cache);
         let (pipeline, float_pipeline) = (trace.mask(), trace.filtered("fs_filtered", None));
         Self {
             buffer,
             layout,
-            scene_layout,
-            scene: None,
             pipeline,
             float_pipeline,
             raw: None,
@@ -324,7 +310,7 @@ impl RayShadows {
         match (&self.raw, &self.surface) {
             (Some(raw), Some(surface)) if adaptive => {
                 let pass = self.adaptive.get_or_insert_with(|| {
-                    let trace = Trace::new(device, &self.scene_layout, layout, cache);
+                    let trace = Trace::new(device, layout, cache);
                     adaptive::Adaptive::new(device, &receiver_entries(), |entry, own| trace.filtered(entry, own))
                 });
                 let inputs = adaptive::Inputs { params: buffer, scene: rays, receivers: group, targets: surfaces };
@@ -445,18 +431,7 @@ impl Renderer {
                 glossy.rebind_shadows(&self.device, &self.shared.shadows);
             }
         }
-        let rt = self.ray_reflections.as_ref().unwrap();
-        let globals = &self.shared.bindings.globals;
-        // The scene group only changes with the RT scene's resources, not with its per-frame TLAS rebuild.
-        if pass.scene.as_ref().is_none_or(|(generation, bound, _)| *generation != rt.generation || bound != globals) {
-            let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("sun RT scene"),
-                layout: &pass.scene_layout,
-                entries: &rt.bindings.entries(globals),
-            });
-            pass.scene = Some((rt.generation, globals.clone(), [group, rt.bindings.detail.clone()]));
-        }
-        let rays = pass.scene.as_ref().map(|(_, _, group)| group.clone()).unwrap();
+        let rays = self.ray_reflections.as_ref().unwrap().groups.clone();
         if let Some(surfaces) = &self.surfaces {
             let view = SunView {
                 options: &self.experiments,

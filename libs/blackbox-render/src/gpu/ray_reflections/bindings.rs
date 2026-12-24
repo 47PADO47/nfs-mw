@@ -22,8 +22,8 @@ pub(in crate::gpu) struct Bindings {
     pub control: wgpu::Buffer,
     pub winding: wgpu::Buffer,
     pub materials: wgpu::Buffer,
-    /// The full-detail textures (`detail.rs`), bound as a group of their own.
-    pub detail: wgpu::BindGroup,
+    /// The full-detail textures (`detail.rs`).
+    pub detail: Vec<wgpu::TextureView>,
 }
 pub(super) fn storage(device: &wgpu::Device, label: &str, bytes: &[u8]) -> wgpu::Buffer {
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -33,7 +33,7 @@ pub(super) fn storage(device: &wgpu::Device, label: &str, bytes: &[u8]) -> wgpu:
     })
 }
 impl Bindings {
-    pub(super) fn new(device: &wgpu::Device, atlas: &Atlas, detail: wgpu::BindGroup) -> Self {
+    pub(super) fn new(device: &wgpu::Device, atlas: &Atlas, detail: Vec<wgpu::TextureView>) -> Self {
         let tlas = tlas(device, 1);
         Self {
             tlas,
@@ -51,64 +51,70 @@ impl Bindings {
             }),
         }
     }
-    pub fn entries<'a>(&'a self, globals: &'a wgpu::Buffer) -> [wgpu::BindGroupEntry<'a>; 9] {
-        [
-            wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
+    /// The groups every pass with rays binds: what the rays read, then the uniforms (`layouts`).
+    pub(super) fn groups(&self, device: &wgpu::Device, globals: &wgpu::Buffer) -> [wgpu::BindGroup; 2] {
+        let detail: Vec<_> = self.detail.iter().collect();
+        let scene = [
+            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureViewArray(&detail) },
             wgpu::BindGroupEntry { binding: 1, resource: self.tlas.as_binding() },
             wgpu::BindGroupEntry { binding: 2, resource: self.vertices.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 3, resource: self.triangles.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&self.atlas) },
             wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-            wgpu::BindGroupEntry { binding: 6, resource: self.control.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 7, resource: self.winding.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 8, resource: self.materials.as_entire_binding() },
-        ]
+            wgpu::BindGroupEntry { binding: 6, resource: self.winding.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 7, resource: self.materials.as_entire_binding() },
+        ];
+        let uniforms = [
+            wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 1, resource: self.control.as_entire_binding() },
+        ];
+        let [scene_layout, uniform_layout] = &layouts(device);
+        let group = |label, layout, entries: &[wgpu::BindGroupEntry<'_>]| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(label), layout, entries })
+        };
+        [group("RT scene", scene_layout, &scene), group("RT uniforms", uniform_layout, &uniforms)]
     }
 }
-pub(in crate::gpu) fn layout_entries() -> [wgpu::BindGroupLayoutEntry; 9] {
-    let buffer = |binding, ty| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
-        count: None,
+
+/// The group of the ray scene in a pass that draws materials with rays. When a draw changes a group, wgpu binds every
+/// later one again and looks at each texture, buffer and acceleration structure in it, so the scene goes first.
+pub(in crate::gpu) const SCENE_GROUP: u32 = 0;
+/// The group of the uniforms in such a pass. A group with an array may hold no uniform buffer, so they are apart.
+pub(in crate::gpu) const UNIFORM_GROUP: u32 = 4;
+
+/// `source`, a shader that keeps the view's globals in group 0, with them in [`UNIFORM_GROUP`].
+pub(in crate::gpu) fn with_uniform_group(source: &str) -> String {
+    source.replace("@group(0)", &format!("@group({UNIFORM_GROUP})"))
+}
+
+/// The layouts of [`Bindings::groups`].
+pub(in crate::gpu) fn layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 2] {
+    let stages = wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE;
+    let rays = wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE;
+    let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry { binding, visibility, ty, count: None };
+    let buffer = |ty| wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None };
+    let table = |binding| entry(binding, rays, buffer(wgpu::BufferBindingType::Storage { read_only: true }));
+    let texture = |view_dimension| wgpu::BindingType::Texture {
+        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+        view_dimension,
+        multisampled: false,
     };
-    [
+    let scene = [
         wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
+            count: std::num::NonZeroU32::new(super::detail::SLOTS),
+            ..entry(0, rays, texture(wgpu::TextureViewDimension::D2))
         },
-        wgpu::BindGroupLayoutEntry {
-            binding: 1,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::AccelerationStructure { vertex_return: false },
-            count: None,
-        },
-        buffer(2, wgpu::BufferBindingType::Storage { read_only: true }),
-        buffer(3, wgpu::BufferBindingType::Storage { read_only: true }),
-        wgpu::BindGroupLayoutEntry {
-            binding: 4,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2Array,
-                multisampled: false,
-            },
-            count: None,
-        },
-        wgpu::BindGroupLayoutEntry {
-            binding: 5,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-            count: None,
-        },
-        buffer(6, wgpu::BufferBindingType::Uniform),
-        buffer(7, wgpu::BufferBindingType::Storage { read_only: true }),
-        buffer(8, wgpu::BufferBindingType::Storage { read_only: true }),
-    ]
+        entry(1, rays, wgpu::BindingType::AccelerationStructure { vertex_return: false }),
+        table(2),
+        table(3),
+        entry(4, rays, texture(wgpu::TextureViewDimension::D2Array)),
+        entry(5, rays, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
+        table(6),
+        table(7),
+    ];
+    let uniform = buffer(wgpu::BufferBindingType::Uniform);
+    let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
+    };
+    [layout("RT scene", &scene), layout("RT uniforms", &[entry(0, stages, uniform), entry(1, rays, uniform)])]
 }

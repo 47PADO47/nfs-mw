@@ -85,7 +85,7 @@ impl Normal {
     /// Only this path can leave the unpooled film to the base draw. In particular a request
     /// for RT on a device without a bound RT pipeline still needs the screen-space redraw.
     pub(super) fn pooled_rays(&self, options: &blackbox_gfx::RenderExperiments) -> bool {
-        options.puddle_ripples && options.ray_road_reflections && self.ray.as_ref().is_some_and(|r| r.group.is_some())
+        options.puddle_ripples && options.ray_road_reflections && self.ray.as_ref().is_some_and(|r| r.groups.is_some())
     }
 
     pub(super) fn rebind_water(&mut self, device: &wgpu::Device) {
@@ -160,7 +160,7 @@ impl Renderer {
         if let Some(timing) = &mut self.timing {
             timing.open(encoder, super::super::timing::pair::ROAD);
         }
-        let ray = normal.ray.as_ref().filter(|r| r.enabled && r.group.is_some());
+        let ray = normal.ray.as_ref().filter(|r| r.enabled && r.groups.is_some());
         if ray.is_none() || self.experiments.ray_road_screen_reuse > 0.0 {
             let previous = normal.water.screen.color.clone();
             normal.water.screen.capture(&self.device, encoder, target, depth);
@@ -188,10 +188,10 @@ impl Renderer {
         let format = target.texture().format();
         let store = self.draw_list.store.bind_group();
         let mut pass = resume(encoder, target, depth);
-        match normal.ray.as_ref().filter(|ray| ray.enabled).and_then(|ray| ray.group.as_ref()) {
-            Some([scene, detail]) => {
-                pass.set_bind_group(ray_reflections::DETAIL_GROUP, detail, &[]);
+        match normal.ray.as_ref().filter(|ray| ray.enabled).and_then(|ray| ray.groups.as_ref()) {
+            Some([scene, uniforms]) => {
                 pass.set_bind_group(ray_reflections::SCENE_GROUP, scene, &[]);
+                pass.set_bind_group(ray_reflections::UNIFORM_GROUP, uniforms, &[]);
             }
             None => pass.set_bind_group(0, &self.shared.bindings.globals_bind_group, &[]),
         }

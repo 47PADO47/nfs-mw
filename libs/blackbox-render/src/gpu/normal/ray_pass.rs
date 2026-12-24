@@ -4,10 +4,9 @@ use super::*;
 pub(super) struct RayPass {
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
-    scene_layout: wgpu::BindGroupLayout,
     pub enabled: bool,
-    /// The scene and its detail textures, `SCENE_GROUP` and `DETAIL_GROUP`.
-    pub group: Option<[wgpu::BindGroup; 2]>,
+    /// The ray scene and the uniforms, `SCENE_GROUP` and `UNIFORM_GROUP`.
+    pub groups: Option<[wgpu::BindGroup; 2]>,
     pub pipelines: HashMap<wgpu::TextureFormat, pipeline::FaceSets>,
 }
 impl RayPass {
@@ -20,14 +19,10 @@ impl RayPass {
         if !device.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) {
             return None;
         }
-        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("wet-road RT scene"),
-            entries: &super::super::ray_reflections::layout_entries(),
-        });
-        let detail = super::super::ray_reflections::detail_layout(device);
+        let [scene, uniforms] = super::super::ray_reflections::layouts(device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("wet-road RT pipeline"),
-            bind_group_layouts: &[Some(&detail), Some(materials), Some(shadows), instances, Some(&scene_layout)],
+            bind_group_layouts: &[Some(&scene), Some(materials), Some(shadows), instances, Some(&uniforms)],
             immediate_size: 0,
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -35,7 +30,7 @@ impl RayPass {
             source: wgpu::ShaderSource::Wgsl(
                 format!(
                     "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
-                    super::super::ray_reflections::with_scene_group(&instance_view::instance_source(
+                    super::super::ray_reflections::with_uniform_group(&instance_view::instance_source(
                         include_str!("../../shaders/normal.wgsl"),
                         instances.map(|_| 3)
                     )),
@@ -51,20 +46,7 @@ impl RayPass {
                 .into(),
             ),
         });
-        Some(Self { enabled: true, shader, layout, scene_layout, group: None, pipelines: HashMap::new() })
-    }
-    pub fn set_scene(
-        &mut self,
-        device: &wgpu::Device,
-        bindings: &super::super::ray_reflections::Bindings,
-        globals: &wgpu::Buffer,
-    ) {
-        let scene = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("shared wet-road RT scene"),
-            layout: &self.scene_layout,
-            entries: &bindings.entries(globals),
-        });
-        self.group = Some([scene, bindings.detail.clone()]);
+        Some(Self { enabled: true, shader, layout, groups: None, pipelines: HashMap::new() })
     }
     /// Build the redraw's pipelines, once there is a ray scene for it to read.
     pub fn prepare(
@@ -75,7 +57,7 @@ impl RayPass {
         store: bool,
         cache: Option<&wgpu::PipelineCache>,
     ) {
-        if self.group.is_none() {
+        if self.groups.is_none() {
             return;
         }
         let (shader, layout) = (&self.shader, &self.layout);

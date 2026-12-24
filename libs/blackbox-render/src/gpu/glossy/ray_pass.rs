@@ -14,9 +14,7 @@ use std::collections::HashMap;
 pub(in crate::gpu) struct RayPass {
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
-    scene_layout: wgpu::BindGroupLayout,
-    group: wgpu::BindGroup,
-    detail: wgpu::BindGroup,
+    groups: [wgpu::BindGroup; 2],
     pipelines: HashMap<(wgpu::TextureFormat, u8, Face), wgpu::RenderPipeline>,
 }
 impl RayPass {
@@ -24,25 +22,21 @@ impl RayPass {
         device: &wgpu::Device,
         shared: &crate::gpu::resources::Shared,
         layouts: &Layouts,
-        bindings: &crate::gpu::ray_reflections::Bindings,
+        groups: &[wgpu::BindGroup; 2],
     ) -> Self {
-        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("car RT scene"),
-            entries: &crate::gpu::ray_reflections::layout_entries(),
-        });
-        let group = Self::group(device, &scene_layout, bindings, &shared.bindings.globals);
+        let [scene, uniforms] = crate::gpu::ray_reflections::layouts(device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("car RT pipeline"),
             bind_group_layouts: &[
-                Some(&crate::gpu::ray_reflections::detail_layout(device)),
+                Some(&scene),
                 Some(&shared.bindings.texture_layout),
                 Some(&layouts.scene),
                 Some(&layouts.material),
-                Some(&scene_layout),
+                Some(&uniforms),
             ],
             immediate_size: 0,
         });
-        let source = crate::gpu::ray_reflections::with_scene_group(super::RAY_SHADER);
+        let source = crate::gpu::ray_reflections::with_uniform_group(super::RAY_SHADER);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("car RT shader"),
             source: wgpu::ShaderSource::Wgsl(
@@ -55,33 +49,16 @@ impl RayPass {
                 .into(),
             ),
         });
-        Self { shader, layout, scene_layout, group, detail: bindings.detail.clone(), pipelines: HashMap::new() }
+        Self { shader, layout, groups: groups.clone(), pipelines: HashMap::new() }
     }
-    fn group(
-        device: &wgpu::Device,
-        layout: &wgpu::BindGroupLayout,
-        bindings: &crate::gpu::ray_reflections::Bindings,
-        globals: &wgpu::Buffer,
-    ) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("shared car RT scene"),
-            layout,
-            entries: &bindings.entries(globals),
-        })
-    }
-    pub fn set_scene(
-        &mut self,
-        device: &wgpu::Device,
-        bindings: &crate::gpu::ray_reflections::Bindings,
-        globals: &wgpu::Buffer,
-    ) {
-        self.group = Self::group(device, &self.scene_layout, bindings, globals);
-        self.detail = bindings.detail.clone();
+    pub fn set_scene(&mut self, groups: &[wgpu::BindGroup; 2]) {
+        self.groups = groups.clone();
     }
     /// Bind the ray scene, which no material changes.
     pub fn bind(&self, pass: &mut wgpu::RenderPass<'_>) {
-        pass.set_bind_group(crate::gpu::ray_reflections::DETAIL_GROUP, &self.detail, &[]);
-        pass.set_bind_group(crate::gpu::ray_reflections::SCENE_GROUP, &self.group, &[]);
+        let [scene, uniforms] = &self.groups;
+        pass.set_bind_group(crate::gpu::ray_reflections::SCENE_GROUP, scene, &[]);
+        pass.set_bind_group(crate::gpu::ray_reflections::UNIFORM_GROUP, uniforms, &[]);
     }
     /// Build what `format` lacks, on worker threads: a cold driver cache spends up to a second on each.
     fn prepare(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
@@ -172,7 +149,7 @@ impl Renderer {
         let Some(rt) = &self.ray_reflections else { return };
         let Some(glossy) = &mut self.glossy else { return };
         let ray =
-            glossy.ray.get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.bindings));
+            glossy.ray.get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.groups));
         ray.prepare(&self.device, format);
     }
 }

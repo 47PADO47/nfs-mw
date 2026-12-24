@@ -14,11 +14,11 @@ struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
 @group(1) @binding(3) var<storage, read> rt_triangles: array<vec4<u32>>;
 @group(1) @binding(4) var rt_textures: texture_2d_array<f32>;
 @group(1) @binding(5) var rt_sampler: sampler;
-@group(1) @binding(6) var<uniform> rt_control: RtControl;
-@group(1) @binding(7) var<storage, read> rt_instance: array<vec2<u32>>;
-@group(1) @binding(8) var<storage, read> rt_materials: array<RtMaterial>;
+@group(3) @binding(1) var<uniform> rt_control: RtControl;
+@group(1) @binding(6) var<storage, read> rt_instance: array<vec2<u32>>;
+@group(1) @binding(7) var<storage, read> rt_materials: array<RtMaterial>;
 // The textures near the camera, read at full detail; `rt_control.scene.z` is the finest side in pixels a ray may read.
-@group(3) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
+@group(1) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
 @group(0) @binding(1) var depth: texture_depth_2d;
 @group(0) @binding(2) var normals: texture_2d<f32>;
 @group(0) @binding(3) var out_light: texture_storage_2d<rgba16float, write>;

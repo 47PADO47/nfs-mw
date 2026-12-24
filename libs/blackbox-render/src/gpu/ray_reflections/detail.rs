@@ -10,7 +10,6 @@ pub(in crate::gpu) const SLOTS: u32 = 384;
 const SMALL: u32 = 128;
 
 pub(super) struct Detail {
-    layout: wgpu::BindGroupLayout,
     resampler: Resampler,
     white: wgpu::TextureView,
     slots: HashMap<usize, u32>,
@@ -22,7 +21,7 @@ pub(super) struct Detail {
     outdated: HashSet<usize>,
     /// The finest side the rays read, in pixels.
     size: u32,
-    /// `views` changed since the last [`Detail::group`].
+    /// `views` changed since the last [`Detail::array`].
     changed: bool,
 }
 
@@ -31,7 +30,6 @@ impl Detail {
         let (size, capacity) = super::cache::budget(quality);
         let white = copy(device, 1).create_view(&Default::default());
         Self {
-            layout: layout(device),
             resampler,
             views: vec![white.clone(); SLOTS as usize],
             white,
@@ -137,52 +135,14 @@ impl Detail {
         }
     }
     /// The array for the shaders, when it differs from the last one given.
-    pub fn group(&mut self, device: &wgpu::Device) -> Option<wgpu::BindGroup> {
-        std::mem::take(&mut self.changed).then(|| {
-            let views: Vec<_> = self.views.iter().collect();
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("RT detail textures"),
-                layout: &self.layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureViewArray(&views),
-                }],
-            })
-        })
+    pub fn array(&mut self) -> Option<Vec<wgpu::TextureView>> {
+        std::mem::take(&mut self.changed).then(|| self.views.clone())
     }
 }
 
 /// A square texture of `side` pixels with all its levels.
 fn copy(device: &wgpu::Device, side: u32) -> wgpu::Texture {
     super::resample::target(device, "RT detail texture copy", side, 1)
-}
-
-/// The group of the array in a pass that draws the scene with rays. When a draw changes a group, wgpu binds every later
-/// one again and looks at each texture in it, so the array goes first and the small ray scene takes the last place.
-pub(in crate::gpu) const GROUP: u32 = 0;
-/// The group of the ray scene and the view's globals in such a pass.
-pub(in crate::gpu) const SCENE_GROUP: u32 = 4;
-
-/// `source`, a shader that keeps the view's globals in group 0, with them in [`SCENE_GROUP`].
-pub(in crate::gpu) fn with_scene_group(source: &str) -> String {
-    source.replace("@group(0)", &format!("@group({SCENE_GROUP})"))
-}
-
-/// The layout of the array. It has a group of its own: a group with an array may hold no uniform buffer.
-pub(in crate::gpu) fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("RT detail textures"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: std::num::NonZeroU32::new(SLOTS),
-        }],
-    })
 }
 
 #[cfg(test)]

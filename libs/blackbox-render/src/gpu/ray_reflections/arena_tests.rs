@@ -58,7 +58,7 @@ fn growth_keeps_the_meshes_that_were_there() {
     assert!(device.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY), "run with BLACKBOX_RT_REFLECTIONS=1");
     let mut atlas = Atlas::new(device);
     let mut detail = Detail::new(device, atlas.resampler.clone(), 1);
-    let mut bindings = Bindings::new(device, &atlas, detail.group(device).expect("a new array"));
+    let mut bindings = Bindings::new(device, &atlas, detail.array().expect("a new array"));
     let mut arena = Arena::default();
     let meshes = [triangles(3), triangles(5), triangles(400)];
     for (id, mesh) in meshes.iter().enumerate() {

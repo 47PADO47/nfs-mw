@@ -26,8 +26,8 @@ fn a_texture_with_levels_is_shown_itself_and_one_without_gets_them() {
     let (device, queue) = (&renderer.device, &renderer.queue);
     assert!(device.features().contains(super::super::FEATURES), "run with BLACKBOX_RT_REFLECTIONS=1");
     let mut detail = Detail::new(device, Resampler::new(device), 3);
-    assert!(detail.group(device).is_some(), "a new array is bound once");
-    assert!(detail.group(device).is_none());
+    assert!(detail.array().is_some(), "a new array is bound once");
+    assert!(detail.array().is_none());
     let mut encoder = device.create_command_encoder(&Default::default());
     let (whole, flat) = (source(device, LEVELS), source(device, 1));
     let shown = detail.slot(device, &mut encoder, 1, &whole).expect("a free slot");
@@ -35,7 +35,7 @@ fn a_texture_with_levels_is_shown_itself_and_one_without_gets_them() {
     let copied = detail.slot(device, &mut encoder, 2, &flat).expect("a free slot");
     let copy = detail.views[copied as usize].texture().clone();
     assert_eq!((copy.width(), copy.mip_level_count()), (512, LEVELS));
-    assert!(detail.bytes() > 0 && detail.group(device).is_some());
+    assert!(detail.bytes() > 0 && detail.array().is_some());
 
     // The texture moved: its slot follows. The flat one has a new picture: its copy is drawn again in place.
     let moved = source(device, LEVELS - 1);

@@ -10,9 +10,9 @@ struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, 
 @group(0) @binding(4) var rt_textures: texture_2d_array<f32>;
 @group(0) @binding(5) var rt_sampler: sampler;
 struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
-@group(0) @binding(6) var<uniform> rt_control: RtControl;
+@group(2) @binding(1) var<uniform> rt_control: RtControl;
 // The textures near the camera, read at full detail; `rt_control.scene.z` is the finest side in pixels a ray may read.
-@group(2) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
+@group(0) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
 struct Params { inverse: mat4x4<f32>, view_proj: mat4x4<f32>, camera: vec4<f32>, sun: vec4<f32>, screen: vec4<f32>, tuning: vec4<f32>, soft: vec4<f32>, cycle: vec4<f32> };
 @group(1) @binding(0) var<uniform> params: Params;
 @group(1) @binding(1) var depth: texture_depth_2d;

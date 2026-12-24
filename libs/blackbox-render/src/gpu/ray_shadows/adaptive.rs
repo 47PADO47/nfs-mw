@@ -15,7 +15,7 @@ pub(super) struct Adaptive {
 /// What both passes bind besides the scout's own targets.
 pub(super) struct Inputs<'a> {
     pub params: &'a wgpu::Buffer,
-    /// The RT scene with its detail textures, and the parameters with depth and normals.
+    /// The RT scene with its uniforms, and the parameters with depth and normals.
     pub scene: &'a [wgpu::BindGroup; 2],
     pub receivers: &'a wgpu::BindGroup,
     pub targets: &'a Targets,

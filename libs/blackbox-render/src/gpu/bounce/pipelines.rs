@@ -9,7 +9,6 @@ const OPEN: &str = include_str!("../../shaders/bounce_open.wgsl");
 
 pub(super) struct Pipelines {
     trace: wgpu::ComputePipeline,
-    rays: wgpu::BindGroupLayout,
     accumulate: wgpu::ComputePipeline,
     blurs: [wgpu::ComputePipeline; BLURS],
     resolve: wgpu::ComputePipeline,
@@ -52,38 +51,23 @@ impl Pipelines {
                 cache,
             })
         };
-        let rays = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("bounce light ray scene"),
-            entries: &ray_reflections::layout_entries().map(|mut entry| {
-                entry.visibility = wgpu::ShaderStages::COMPUTE;
-                entry
-            }),
-        });
+        let [rays, uniforms] = ray_reflections::layouts(device);
         let own = own_layout(device);
         let lamps = lamp_layout(device);
-        let detail = ray_reflections::detail_layout(device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("bounce light rays"),
-            bind_group_layouts: &[Some(&own), Some(&rays), Some(&lamps), Some(&detail)],
+            bind_group_layouts: &[Some(&own), Some(&rays), Some(&lamps), Some(&uniforms)],
             immediate_size: 0,
         });
         Self {
             trace: pipeline(&tracing, "trace_bounce", Some(&layout), &[]),
-            rays,
             accumulate: pipeline(&denoising, "accumulate", None, &[]),
             blurs: std::array::from_fn(|i| pipeline(&denoising, "blur", None, &[("SPACING", f64::from(1 << i))])),
             resolve: pipeline(&denoising, "resolve", None, &[]),
         }
     }
 
-    pub fn encode(
-        &self,
-        device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
-        sources: &Sources<'_>,
-        rt: &Scene,
-        globals: &wgpu::Buffer,
-    ) {
+    pub fn encode(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, sources: &Sources<'_>, rt: &Scene) {
         let Sources { params, surfaces, motion, images, shadows } = *sources;
         let mut run = |label, pipeline: &wgpu::ComputePipeline, groups: &[wgpu::BindGroup], size: (u32, u32)| {
             let mut pass =
@@ -102,6 +86,7 @@ impl Pipelines {
             entries.extend_from_slice(textures);
             bind(&pipeline.get_bind_group_layout(0), &entries)
         };
+        let [rays, uniforms] = &rt.groups;
         let half = Images::half(images.size);
         let [first, second] = &images.work;
         let surface = images.surface();
@@ -110,7 +95,7 @@ impl Pipelines {
                 &self.trace,
                 &[texture(1, &surfaces.depth), texture(2, &surfaces.normals), texture(3, first), texture(4, surface)],
             ),
-            bind(&self.rays, &rt.bindings.entries(globals)),
+            rays.clone(),
             bind(
                 &self.trace.get_bind_group_layout(2),
                 &[
@@ -119,7 +104,7 @@ impl Pipelines {
                     texture(8, &shadows.local),
                 ],
             ),
-            rt.bindings.detail.clone(),
+            uniforms.clone(),
         ];
         run("bounce light rays", &self.trace, &groups, half);
         // Without motion there is no usable history either; any image does for the binding.

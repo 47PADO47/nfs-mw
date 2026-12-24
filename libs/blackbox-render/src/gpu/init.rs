@@ -341,7 +341,7 @@ fn assemble(
     let timing = super::timing::Timing::new(&device, &queue);
     let display = super::display::Display::new(&output, adapter);
     let activity = super::activity::Monitor::new(matches!(output, Output::Window { .. }));
-    let ray_reflections = super::ray_reflections::Scene::new(&device, &queue);
+    let ray_reflections = super::ray_reflections::Scene::new(&device, &queue, &shared.bindings.globals);
     let mut renderer = Renderer {
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         dlss: None,

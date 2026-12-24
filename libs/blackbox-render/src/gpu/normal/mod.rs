@@ -93,14 +93,9 @@ pub(super) struct Normal {
 }
 
 impl Normal {
-    pub(super) fn set_ray_bindings(
-        &mut self,
-        device: &wgpu::Device,
-        rt: super::ray_reflections::Bindings,
-        globals: &wgpu::Buffer,
-    ) {
+    pub(super) fn set_ray_scene(&mut self, groups: &[wgpu::BindGroup; 2]) {
         if let Some(ray) = &mut self.ray {
-            ray.set_scene(device, &rt, globals);
+            ray.groups = Some(groups.clone());
         }
     }
     fn new(
@@ -272,7 +267,7 @@ impl Normal {
             return;
         }
         let pipelines = match (water_pass, &self.ray) {
-            (true, Some(ray)) if ray.enabled && ray.group.is_some() => ray.pipelines.get(&format),
+            (true, Some(ray)) if ray.enabled && ray.groups.is_some() => ray.pipelines.get(&format),
             _ => self.pipelines.get(&(format, self.clip)),
         };
         let Some(pipelines) = pipelines else { return };
@@ -394,10 +389,10 @@ impl Renderer {
                 &self.shared.bindings.sampler,
             )
         });
-        if normal.ray.as_ref().is_some_and(|ray| ray.group.is_none())
+        if normal.ray.as_ref().is_some_and(|ray| ray.groups.is_none())
             && let Some(rt) = &self.ray_reflections
         {
-            normal.set_ray_bindings(&self.device, rt.bindings.clone(), &self.shared.bindings.globals);
+            normal.set_ray_scene(&rt.groups);
         }
         normal.set_projected(&self.device, self.projected.as_ref().map(|p| p.output()));
         let reflection = match desc.reflection {

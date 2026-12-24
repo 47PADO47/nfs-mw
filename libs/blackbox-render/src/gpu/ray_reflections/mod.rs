@@ -25,10 +25,8 @@ use std::collections::HashMap;
 type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
 pub(super) use bindings::Bindings;
-pub(super) use bindings::layout_entries;
-pub(super) use detail::{
-    GROUP as DETAIL_GROUP, SCENE_GROUP, SLOTS as DETAIL_SLOTS, layout as detail_layout, with_scene_group,
-};
+pub(super) use bindings::{SCENE_GROUP, UNIFORM_GROUP, layouts, with_uniform_group};
+pub(super) use detail::SLOTS as DETAIL_SLOTS;
 /// What the adapter must have: ray queries, and an array of textures that every ray indexes on its own (`detail.rs`).
 pub(super) const FEATURES: wgpu::Features = wgpu::Features::EXPERIMENTAL_RAY_QUERY
     .union(wgpu::Features::TEXTURE_BINDING_ARRAY)
@@ -53,8 +51,8 @@ pub(super) struct Scene {
     camera: glam::Vec3,
     ranked_at: Option<glam::Vec3>,
     pub bindings: Bindings,
-    /// Bumped whenever `bindings` change resources, so users can keep bind groups made from them.
-    pub generation: u64,
+    /// The groups of `bindings`, made again whenever those change resources; the TLAS is rebuilt in place.
+    pub groups: [wgpu::BindGroup; 2],
     selected: Vec<usize>,
     arena: arena::Arena,
     offscreen: Vec<Instance>,
@@ -75,14 +73,15 @@ pub(super) struct Scene {
     preparing: preparing::Preparing,
 }
 impl Scene {
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Self> {
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, globals: &wgpu::Buffer) -> Option<Self> {
         if !device.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) {
             return None;
         }
         let atlas = atlas::Atlas::new(device);
         let mut detail = detail::Detail::new(device, atlas.resampler.clone(), 1);
-        let shown = detail.group(device).expect("a new array is a changed one");
+        let shown = detail.array().expect("a new array is a changed one");
         let bindings = Bindings::new(device, &atlas, shown);
+        let groups = bindings.groups(device, globals);
         let mut encoder = device.create_command_encoder(&Default::default());
         encoder.build_acceleration_structures(std::iter::empty(), [&bindings.tlas]);
         queue.submit([encoder.finish()]);
@@ -96,7 +95,7 @@ impl Scene {
             camera: glam::Vec3::ZERO,
             ranked_at: None,
             bindings,
-            generation: 0,
+            groups,
             selected: Vec::new(),
             arena: arena::Arena::default(),
             offscreen: Vec::new(),
@@ -150,10 +149,10 @@ impl Scene {
     pub fn resize_texture(&mut self, handle: usize) {
         self.detail.outdate(handle);
     }
-    /// Bind the detail textures as they are now. True when they changed since the last call.
-    fn bind_detail(&mut self, device: &wgpu::Device) -> bool {
-        let Some(group) = self.detail.group(device) else { return false };
-        self.bindings.detail = group;
+    /// Take the detail textures as they are now. True when they changed since the last call.
+    fn take_detail(&mut self) -> bool {
+        let Some(array) = self.detail.array() else { return false };
+        self.bindings.detail = array;
         true
     }
     pub fn set_instances(&mut self, instances: &[Instance]) {
@@ -250,7 +249,7 @@ impl Scene {
                     ("texture_MiB", (self.atlas.bytes() + self.detail.bytes()) as f64 / 1048576.0),
                 ],
             );
-            return self.bind_detail(device);
+            return self.take_detail();
         }
         self.previous = keys;
         self.previous_emission = emission;
@@ -368,7 +367,7 @@ impl Scene {
             queue.write_buffer(&self.bindings.winding, 0, bytemuck::cast_slice(&winding));
         }
         self.live_count = count;
-        changed | self.bind_detail(device)
+        changed | self.take_detail()
     }
 }
 impl Renderer {
@@ -437,7 +436,7 @@ impl Renderer {
         }
         let changed = rt.prepare(&self.device, &self.queue, encoder, instances, &self.texture_views) || resized;
         if changed {
-            rt.generation = rt.generation.wrapping_add(1);
+            rt.groups = rt.bindings.groups(&self.device, &self.shared.bindings.globals);
         }
         self.queue.write_buffer(
             &rt.bindings.control,
@@ -453,10 +452,10 @@ impl Renderer {
             && let Some(glossy) = &mut self.glossy
             && let Some(ray) = &mut glossy.ray
         {
-            ray.set_scene(&self.device, &rt.bindings, &self.shared.bindings.globals);
+            ray.set_scene(&rt.groups);
         }
         if changed && let Some(normal) = &mut self.normal {
-            normal.set_ray_bindings(&self.device, rt.bindings.clone(), &self.shared.bindings.globals);
+            normal.set_ray_scene(&rt.groups);
         }
     }
 }
