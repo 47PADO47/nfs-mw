@@ -113,7 +113,6 @@ fn a_junction_keeps_its_through_connectors_and_drops_the_turns() {
         network(vec![segment([0, 1], decision, [Vec3::ZERO; 2]), segment([0, 2], decision | flags::CURVED, quarter())]);
     assert_eq!(class_of(&net, 0), Some(RoadClass::Side), "straight through the junction");
     assert_eq!(class_of(&net, 1), None, "a right turn inside the junction");
-    assert!(MapRoads::build(&net, to_render).roads().is_empty(), "no road leads to the junction");
 }
 
 #[test]

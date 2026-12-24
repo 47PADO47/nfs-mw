@@ -45,15 +45,11 @@ pub fn critical_damage(viewport: [f32; 2]) -> HudState {
 }
 
 /// The events of `notify-preempt` on `frame`. The first frame puts up a Low notice (a bounty milestone) and two Medium
-/// ones (a checkpoint and a lap), which fill the three places; on [`PREEMPT_FRAME`] a Critical one (a roadblock) arrives and
+/// ones (the wrong way and a lap), which fill the three places; on [`PREEMPT_FRAME`] a Critical one (a roadblock) arrives and
 /// displaces the least urgent, the Low one. Free roam is not intense, so the Low notice is not held back.
 pub fn preempt_events(frame: u64) -> Vec<HudEvent> {
     match frame {
-        0 => vec![
-            HudEvent::BountyMilestone { bounty: 150_000 },
-            HudEvent::Checkpoint { number: 3, total: 8 },
-            HudEvent::Lap { lap: 2, laps: 3 },
-        ],
+        0 => vec![HudEvent::BountyMilestone { bounty: 150_000 }, HudEvent::WrongWay, HudEvent::Lap { lap: 2, laps: 3 }],
         PREEMPT_FRAME => vec![HudEvent::RoadblockReported],
         _ => Vec::new(),
     }

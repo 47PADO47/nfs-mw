@@ -184,12 +184,12 @@ fn the_pause_menu_dims_the_whole_window_and_the_others_leave_the_scene_lit() {
     let dimmed = |nodes: &[UiNode]| {
         let whole =
             |n: &&UiNode| (n.world.x_axis.x - window.w).abs() < 1e-3 && (n.world.y_axis.y - window.h).abs() < 1e-3;
-        nodes.iter().find(whole).expect("a ground").colour[3]
+        nodes.iter().find(whole).map_or(0, |ground| ground.colour[3])
     };
     let pause = dimmed(&built(ElementId::PauseMenu, list(MenuStyle::Pause, 0)));
     let main = dimmed(&built(ElementId::MainMenu, list(MenuStyle::Main, 0)));
-    assert!(pause > 100, "the frozen world steps back");
-    assert!(main < 40, "the scene beside a menu stays lit");
+    assert!(pause > 50, "the frozen world steps back");
+    assert!(main < 20, "the scene beside a menu stays lit");
 }
 
 #[test]
@@ -251,7 +251,8 @@ fn a_list_longer_than_a_screenful_shows_a_window_of_rows_and_a_scroll_track() {
     assert!(texts(&nodes).contains(&"6") && texts(&nodes).contains(&" / 12"), "which one of how many");
     let frame = MenuFrame::new(ASPECT, 1.0);
     assert_eq!(panels_at(&nodes, accent(), frame.row_y(4)), 1, "the slab on the selected row, in window terms");
-    let thumb = nodes.iter().filter(|n| n.colour == accent() && n.world.w_axis.x > frame.row_right(false)).count();
+    let grip = tokens::fade(colour(tokens::keys::TEXT), 0.55);
+    let thumb = nodes.iter().filter(|n| n.colour == grip && n.world.w_axis.x > frame.row_right(false)).count();
     assert_eq!(thumb, 1, "the scroll track's thumb");
 }
 

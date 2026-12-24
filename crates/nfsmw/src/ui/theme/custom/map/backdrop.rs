@@ -1,12 +1,14 @@
-//! The ground behind the map: a faint, soft shadow in the theme's scrim colour, strongest in the middle and gone before
-//! the edge, so thin lines stay readable over a bright sky without a plate to be seen. High contrast deepens it. It is
-//! far lighter than the full-screen map's backdrop (`full_map/chrome.rs`), which dims the whole scene.
+//! The ground behind the map, in the theme's scrim colour. The minimap is over the road, so it stands on a dark disc,
+//! painted like the face of the dial in the other corner. The on-screen map has a faint, soft shadow, strongest in the
+//! middle and gone before the edge, so thin lines stay readable over a bright sky without a plate to be seen. High
+//! contrast deepens both. The full-screen map's backdrop (`full_map/chrome.rs`) dims the whole scene.
 
-use blackbox_ui::{LayoutCx, token_keys};
+use blackbox_ui::{LayoutCx, Rect, token_keys};
 
 use super::draw::colour;
 use super::modes::Spot;
 use super::place::Area;
+use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::shape::Shape;
 use crate::ui::theme::custom::tokens::fade;
 
@@ -32,7 +34,15 @@ pub fn ground(area: &Area, spot: Spot, high_contrast: bool, alpha: f32, cx: &Lay
         (false, Spot::Screen) => SCREEN_SHARE,
         (false, _) => PLATE_SHARE,
     };
-    let reach = area.half * REACH;
     let tint = plate_colour(cx, share, alpha);
+    if spot == Spot::Corner {
+        let side = area.half * 2.0 / art::DIAL_FACE;
+        return Shape::new().at_depth(PLATE_Z).texture(
+            art::DIAL,
+            Rect::new(area.centre.x, area.centre.y, side.x, side.y),
+            tint,
+        );
+    }
+    let reach = area.half * REACH;
     Shape::new().at_depth(PLATE_Z).light((area.centre.x, area.centre.y), (reach.x, reach.y), tint)
 }

@@ -83,8 +83,8 @@ mod tests {
         let nodes = built(ElementId::MainMenu, pictured());
         assert_eq!((textured(&nodes, 4242), textured(&nodes, 4343)), (1, 1), "each picture is drawn once");
         let x = |nodes: &[UiNode], label: &str| text_at(nodes, label).world.w_axis.x;
-        assert!(x(&nodes, "Career") > x(&plain, "Career") + 1.0, "the label makes room for the picture");
-        let column = (x(&nodes, "Career") - x(&nodes, "Challenge Series")).abs();
+        assert!(x(&nodes, "CAREER") > x(&plain, "CAREER") + 1.0, "the label makes room for the picture");
+        let column = (x(&nodes, "QUICK RACE") - x(&nodes, "CHALLENGE SERIES")).abs();
         assert!(column < 0.5, "an entry without a picture keeps the column: {column}");
     }
 

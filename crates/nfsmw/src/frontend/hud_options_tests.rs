@@ -132,9 +132,9 @@ fn every_row_has_a_title_and_a_value() {
 fn the_preview_reads_the_result_in_words() {
     let (mut s, mut c) = defaults();
     s.ui_style = UiStyle::Custom;
-    assert_eq!(note(&s, String::new()), "On-screen map, balanced information");
+    assert_eq!(note(&s, String::new()), "Minimap, balanced information");
     HudSetting::HighContrast.step(&mut s, &mut c, true);
-    assert_eq!(note(&s, String::new()), "On-screen map, balanced information, high contrast");
+    assert_eq!(note(&s, String::new()), "Minimap, balanced information, high contrast");
     HudSetting::Preset.step(&mut s, &mut c, false);
     assert!(note(&s, String::new()).starts_with("Minimap, minimal information"));
     HudSetting::FreeRoamExtras.step(&mut s, &mut c, true);

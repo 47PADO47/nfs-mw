@@ -52,11 +52,6 @@ hud-cluster-mph = MPH
 # The gear box: reverse and neutral (forward gears are their number).
 hud-cluster-gear-reverse = R
 hud-cluster-gear-neutral = N
-hud-cluster-gear = GEAR
-hud-cluster-nitrous = NITROUS
-# The speed breaker.
-hud-cluster-speedbreaker = SPEEDBREAKER
-hud-cluster-boost = BOOST
 # The advanced row. $rpm is whole rpm; $psi and $g are numbers with one decimal; $load is a whole percentage.
 hud-cluster-rpm = { $rpm } rpm
 hud-cluster-psi = { $psi } psi
@@ -127,7 +122,6 @@ hud-gap-level = LEVEL
 # The gap's size alone, on the rival's row of the leaderboard.
 hud-gap-size = { $seconds } s
 # The race strip's headings.
-hud-strip-position = Pos
 hud-strip-lap = Lap
 hud-strip-final-lap = Final lap
 # A checkpoint race's gate.

@@ -15,7 +15,7 @@ fn the_critical_event_displaces_the_low_notice() {
         notifications.take_events(&state, NotificationLevel::All);
         notifications.tick(1.0 / 60.0, intense(&state));
     }
-    assert_eq!(visible(&notifications), [NoticeId::Bounty, NoticeId::Checkpoint, NoticeId::Lap]);
+    assert_eq!(visible(&notifications), [NoticeId::Bounty, NoticeId::WrongWay, NoticeId::Lap]);
     let state = HudScenario::NotifyPreempt.state(PREEMPT_FRAME, VIEWPORT);
     notifications.take_events(&state, NotificationLevel::All);
     let shown = visible(&notifications);

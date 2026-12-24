@@ -145,8 +145,13 @@ mod tests {
         assert_eq!(custom.row_at(on_custom, &list(MenuStyle::Sub), DEFAULT_ASPECT), Some(2));
         let on_remastered = Vec2::new(remastered::left_edge(DEFAULT_ASPECT) + 100.0, remastered::row_y(1));
         assert_eq!(ListGeometry::Remastered.row_at(on_remastered, &list(MenuStyle::Sub), DEFAULT_ASPECT), Some(1));
-        let scrolled = MenuList { first: 1, ..list(MenuStyle::Sub) };
-        assert_eq!(custom.row_at(on_custom, &scrolled, DEFAULT_ASPECT), Some(3), "the window's first entry counts");
+        let entries = (0..12).map(|i| MenuEntry::plain(format!("Row {i}"), true)).collect();
+        let scrolled = MenuList { first: 2, entries, ..list(MenuStyle::Sub) };
+        assert_eq!(
+            custom.row_at(on_custom, &scrolled, DEFAULT_ASPECT),
+            Some(3),
+            "the window starts one row before the frontend's"
+        );
     }
 
     #[test]
@@ -175,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn the_custom_list_window_matches_the_frontends() {
-        assert_eq!(custom_layout::MAX_ROWS, remastered::MAX_ROWS, "both looks show the entries the window holds");
+    fn the_custom_list_shows_every_row_of_the_frontends_window() {
+        const { assert!(custom_layout::MAX_ROWS >= remastered::MAX_ROWS) };
     }
 }

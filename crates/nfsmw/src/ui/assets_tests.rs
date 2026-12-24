@@ -118,6 +118,7 @@ fn masked_and_unmasked_presenter_uploads_apply_alpha_coverage_once() {
             mod_mark: Image { width: 0, height: 0, rgba: Vec::new(), blend: 1 },
             rider_mark: Image { width: 0, height: 0, rgba: Vec::new(), blend: 1 },
             language_fonts: HashMap::new(),
+            look: LookFonts::default(),
         };
         let tree = UiTree { nodes: vec![node(0, None), node(1, Some(2))], draw_order: vec![0, 1] };
         let screen = Screen { width: 640.0, height: 480.0, pixels_per_point: 1.0 };
@@ -208,6 +209,7 @@ fn assets_with(texture: Texture) -> UiAssets {
         mod_mark: blank(),
         rider_mark: blank(),
         language_fonts: HashMap::new(),
+        look: LookFonts::default(),
     }
 }
 

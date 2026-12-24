@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use blackbox_ui::{BuildCx, Component, DrawList, LayoutCx, Rect, Skin, Theme, UiNode};
+use blackbox_ui::{BuildCx, DrawList, LayoutCx, NodeKind, Rect, Skin, Theme, UiNode};
 
 use super::super::tokens::{Colours, CustomLook, skin};
 use super::super::{CustomFeed, CustomFeedCell, CustomTheme, RadioFeedCell};
@@ -67,10 +67,14 @@ fn text<'a>(nodes: &'a [UiNode], text: &str) -> &'a UiNode {
     nodes.iter().rev().find(|node| node.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("no {text:?} drawn"))
 }
 
-/// The ticks of the rev ring in order: the only turned quads with no texture.
+/// The ticks of the rev ring in order: the only turned quads with no texture and one colour (their soft sides fade).
 fn segments(nodes: &[UiNode]) -> Vec<&UiNode> {
     let turned = |node: &&UiNode| node.world.x_axis.y.abs() > 1e-3 && node.world.x_axis.x.abs() > 1e-3;
-    nodes.iter().filter(|node| node.text.is_none() && node.texture.is_none()).filter(turned).collect()
+    let plain = |node: &&UiNode| {
+        let even = node.corner_colours.is_none_or(|corners| corners.iter().all(|corner| *corner == corners[0]));
+        even && matches!(node.kind, NodeKind::Image { texture: 0, .. })
+    };
+    nodes.iter().filter(plain).filter(turned).collect()
 }
 
 fn cruising() -> HudState {

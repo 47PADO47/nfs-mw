@@ -196,7 +196,7 @@ mod tests {
         let image = image(CHEVRON).expect("a texture");
         assert!(alpha(&image, 0.5, 0.4) > 250, "the body");
         assert_eq!((alpha(&image, 0.5, 0.9), alpha(&image, 0.1, 0.2)), (0, 0), "the notch and beside the tip");
-        assert!(alpha(&image, 0.2, 0.86) > 200, "a back corner");
+        assert!(alpha(&image, 0.15, 0.86) > 200, "a back corner");
     }
 
     #[test]

@@ -50,7 +50,7 @@ fn the_minimap_sits_in_the_bottom_left_corner_and_grows_with_the_hud() {
             let area = area(MapMode::Compact, &frame);
             let (x, y) = frame.point(Anchor::BottomLeft);
             assert!(near(area.centre.x - area.half.x, x) && near(area.centre.y + area.half.y, y), "{shape:?}");
-            assert!(near(area.half.x, COMPACT_HALF[0] * frame.content().h * scale));
+            assert!(near(area.half.x, COMPACT_HALF[0] * frame.content().h * frame.scale()));
             assert_eq!(area.clip, Clip::Circle { centre: area.centre, radius: area.half.x });
         }
     }
@@ -61,7 +61,7 @@ fn the_on_screen_map_clears_the_top_columns_where_they_leave_room() {
     for shape in SHAPES {
         for scale in [0.75, 1.0] {
             let frame = HudBox::new(shape, scale);
-            let column = frame.safe().max_x() - SIDE_RESERVE * scale;
+            let column = frame.safe().max_x() - SIDE_RESERVE * frame.scale();
             for mode in ON_SCREEN {
                 let area = area(mode, &frame);
                 let squeezed = near(area.half.x, MIN_HALF_WIDTH);

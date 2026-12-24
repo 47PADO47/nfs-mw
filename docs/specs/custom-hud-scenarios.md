@@ -42,7 +42,7 @@ nfsmw view-world --drive --at 2150,1399 --no-traffic --ui-style custom --hud-sce
 | `escape` | got away at 4:05, the bounty banked |
 | `takedown` | `pursuit-active` with the takedown line up (a Civic Cruiser, 500 bounty) |
 | `critical-damage` | rear-left tyre blown, front-right punctured, heavy body damage, still driving |
-| `notify-preempt` | a Low notice (bounty) and two Medium ones (a checkpoint and a lap) up; on frame 30 a Critical one (roadblock) displaces the Low |
+| `notify-preempt` | a Low notice (bounty) and two Medium ones (the wrong way and a lap) up; on frame 30 a Critical one (roadblock) displaces the Low |
 | `map-centered` | free roam with a GPS route, left in 300 m then right, the map Centered |
 | `map-expanded` | the same with the map Expanded |
 

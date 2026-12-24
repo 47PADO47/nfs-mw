@@ -5,7 +5,7 @@ use blackbox_ui::{Component, DrawList, LayoutCx, Rect, Roles, Skin, Tokens, UiNo
 
 use super::{FullMap, FullMapCell, FullMapSnapshot};
 use crate::frontend::world_map::{Chrome, WorldMapFrame};
-use crate::ui::theme::custom::map::backdrop::plate_colour;
+use crate::ui::theme::custom::map::backdrop::{SCREEN_SHARE, plate_colour};
 use crate::ui::theme::custom::menu::MenuLook;
 use crate::ui::theme::custom::tokens::{CustomLook, Motion, skin};
 use crate::ui::theme::default_skin;
@@ -118,17 +118,17 @@ fn closing_the_map_starts_the_next_opening_from_nothing() {
 }
 
 #[test]
-fn the_full_maps_backdrop_is_clearly_stronger_than_the_hud_maps_plate() {
+fn the_full_maps_backdrop_is_clearly_stronger_than_the_on_screen_maps_ground() {
     let skin = themed_skin(&tokens(SCRIM, OVERLAY), MenuLook::default());
     let cx = LayoutCx::new(&skin, 0.0);
-    let hud = plate_colour(&cx, 1.0)[3];
-    assert!(hud > 0, "the HUD map has a plate");
-    assert!(u16::from(SCRIM[3]) >= 2 * u16::from(hud), "the scrim alone is at least twice the HUD plate: {hud}");
+    let hud = plate_colour(&cx, SCREEN_SHARE, 1.0)[3];
+    assert!(hud > 0, "the on-screen map has a ground");
+    assert!(u16::from(SCRIM[3]) >= 2 * u16::from(hud), "the scrim alone is at least twice that: {hud}");
     assert!(u16::from(OVERLAY[3]) > 2 * u16::from(hud), "and the plate under the picture is stronger still");
     // With the built-in palette, whose values are the product's.
     let bevy = crate::ui::theme::custom::palette::bevy();
     let built_in = themed_skin(&bevy, MenuLook::default());
-    let hud = plate_colour(&LayoutCx::new(&built_in, 0.0), 1.0)[3];
+    let hud = plate_colour(&LayoutCx::new(&built_in, 0.0), SCREEN_SHARE, 1.0)[3];
     let roles = bevy.resolved_roles();
     assert!(roles.scrim[3] > 2 * hud && roles.overlay[3] > roles.scrim[3], "{hud} {:?}", roles.scrim);
 }

@@ -88,6 +88,9 @@ fn the_roads_far_away_are_not_drawn() {
     assert_eq!(built(&CustomFeedCell::new(), feed(on_map(Some(roads(far))), MapMode::Centered)).len(), bare);
 }
 
+/// How far the on-screen map can show at zoom 1: half its diagonal, metres.
+const REACH_M: f32 = 975.0;
+
 #[test]
 fn a_still_car_keeps_its_cached_roads() {
     let cell = CustomFeedCell::new();
@@ -98,7 +101,8 @@ fn a_still_car_keeps_its_cached_roads() {
         let moved = MapPosition { position: [step as f32 * 5.0, 0.0], ..car() };
         let hud = HudState { map_car: Some(moved), ..on_map(Some(network.clone())) };
         assert!(!built(&cell, feed(hud, MapMode::Centered)).is_empty());
-        let queried = cell.map_memory().with(|memory| memory.local.refresh(&network, [step as f32 * 5.0, 0.0], 300.0));
+        let queried =
+            cell.map_memory().with(|memory| memory.local.refresh(&network, [step as f32 * 5.0, 0.0], REACH_M));
         assert!(!queried, "frame {step} reused the cached set");
     }
 }
@@ -141,15 +145,11 @@ fn tile_nodes(nodes: &[UiNode]) -> usize {
 }
 
 #[test]
-fn the_games_picture_is_drawn_from_its_tiles_and_replaces_the_roads() {
+fn the_games_picture_is_drawn_from_its_tiles_where_there_are_no_roads() {
     let through = vec![vec![[-100.0, 0.0], [100.0, 0.0]]];
-    let plain = HudState { map_picture: None, ..on_map(Some(roads(through.clone()))) };
-    assert_eq!(
-        tile_nodes(&built(&CustomFeedCell::new(), feed(plain, MapMode::Centered))),
-        0,
-        "roads without a picture"
-    );
-    let pictured = HudState { map_picture: Some(picture()), ..on_map(Some(roads(through))) };
+    let both = HudState { map_picture: Some(picture()), ..on_map(Some(roads(through))) };
+    assert_eq!(tile_nodes(&built(&CustomFeedCell::new(), feed(both, MapMode::Centered))), 0, "the roads win");
+    let pictured = HudState { map_picture: Some(picture()), ..on_map(None) };
     let nodes = built(&CustomFeedCell::new(), feed(pictured, MapMode::Centered));
     assert!(tile_nodes(&nodes) > 0, "the tiles under the car draw");
     let hidden = HudState { map_picture: Some(picture()), ..on_map(None) };
@@ -194,7 +194,7 @@ fn built_with_icons(feed: CustomFeed, icons: Vec<UiNode>) -> Vec<UiNode> {
 }
 
 #[test]
-fn the_games_icons_draw_the_marks_and_the_arrow_where_the_package_has_them() {
+fn the_games_icons_draw_the_marks_but_not_the_arrow_where_the_package_has_them() {
     let path = vec![[0.0, 0.0], [100.0, 0.0]];
     let route = NavRoute { next_turn: None, target: [100.0, 0.0], path };
     let hud = HudState { route: Some(route), ..on_map(None) };
@@ -204,8 +204,8 @@ fn the_games_icons_draw_the_marks_and_the_arrow_where_the_package_has_them() {
     let icons = vec![icon_node("MMICON_CHECKPOINT", 4242), icon_node("PLAYERCARINDICATOR", 777)];
     let with = built_with_icons(feed(hud.clone(), MapMode::Centered), icons);
     assert!(uses(&with, 4242), "the route's end is the checkpoint icon");
-    assert!(uses(&with, 777), "the arrow is the game's");
+    assert!(!uses(&with, 777), "the arrow is the look's own");
     let without = built_with_icons(feed(hud, MapMode::Centered), Vec::new());
-    assert!(!uses(&without, 4242) && !uses(&without, 777), "no package icon: the shapes");
+    assert!(!uses(&without, 4242), "no package icon: the shapes");
     assert!(!without.is_empty());
 }

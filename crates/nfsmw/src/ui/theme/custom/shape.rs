@@ -77,12 +77,13 @@ impl Shape {
         if rect.w <= 0.0 || rect.h <= 0.0 {
             return self;
         }
+        if self.lean == 0.0 {
+            self.gradient(rect, [left, right, right, left]);
+            return self;
+        }
         let feather = FEATHER.min(rect.w / 4.0);
         let core = Rect::new(rect.x, rect.y, rect.w - feather, rect.h);
         self.gradient(core, [left, right, right, left]);
-        if self.lean == 0.0 {
-            return self;
-        }
         let side = |x: f32| Rect::new(rect.x + x * rect.w / 2.0, rect.y, feather, rect.h);
         self.piece(side(-1.0), [clear(left), left, left, clear(left)], 0, FULL);
         self.piece(side(1.0), [right, clear(right), clear(right), right], 0, FULL);
