@@ -38,8 +38,7 @@ impl Renderer {
         let ray =
             glossy.ray.as_ref().filter(|_| self.experiments.ray_car_reflections && self.ray_reflections.is_some());
         if let Some(ray) = ray {
-            pass.set_bind_group(0, &ray.group, &[]);
-            pass.set_bind_group(4, &ray.detail, &[]);
+            ray.bind(&mut pass);
         }
         let pick = |mode, face| match ray {
             Some(ray) => ray.get(target.texture().format(), mode, face),

@@ -1,20 +1,21 @@
-@group(0) @binding(1) var rt_scene: acceleration_structure;
+@group(4) @binding(1) var rt_scene: acceleration_structure;
 // `colour`: RGBA8. `normal`: octahedral, see `rt_normal`. `surface`: 1 + normal map layer (0: none), shadow mode in the top four bits.
 struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, surface: u32 };
-@group(0) @binding(2) var<storage,read> rt_vertices: array<RtVertex>;
-@group(0) @binding(3) var<storage,read> rt_triangles: array<vec4<u32>>;
-@group(0) @binding(4) var rt_textures: texture_2d_array<f32>;
-@group(0) @binding(5) var rt_sampler: sampler;
+@group(4) @binding(2) var<storage,read> rt_vertices: array<RtVertex>;
+@group(4) @binding(3) var<storage,read> rt_triangles: array<vec4<u32>>;
+@group(4) @binding(4) var rt_textures: texture_2d_array<f32>;
+@group(4) @binding(5) var rt_sampler: sampler;
 struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
-@group(0) @binding(6) var<uniform> rt_control: RtControl;
+@group(4) @binding(6) var<uniform> rt_control: RtControl;
 // Per TLAS instance: bit 0 baked winding flip, bits 1.. the triangle index where the mesh's second
 // (opaque) BLAS geometry starts.
-@group(0) @binding(7) var<storage,read> rt_instance: array<vec2<u32>>;
+@group(4) @binding(7) var<storage,read> rt_instance: array<vec2<u32>>;
 fn rt_triangle_index(custom:u32,instance:u32,geometry:u32,primitive:u32)->u32 {
     return custom+primitive+select(0u,rt_instance[instance].x>>1u,geometry!=0u);
 }
 // The textures near the camera, read at full detail; `rt_control.scene.z` is the finest side in pixels a ray may read.
-@group(4) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
+// Group 0, because a draw's new material binds every later group again (`ray_reflections/detail.rs`).
+@group(0) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
 
 fn rt_normal(bits:u32)->vec3<f32> {
     if bits==0x80008000u { return vec3(0.0); }
@@ -40,7 +41,7 @@ struct RtHitMaterial {
     diffuse_min: vec4<f32>, diffuse_range: vec4<f32>, specular_min: vec4<f32>,
     specular_range: vec4<f32>, params: vec4<f32>, surface: vec4<f32>, live: vec4<f32>
 };
-@group(0) @binding(8) var<storage,read> rt_materials: array<RtHitMaterial>;
+@group(4) @binding(8) var<storage,read> rt_materials: array<RtHitMaterial>;
 fn rt_linear(c:vec3<f32>)->vec3<f32> {
     let v=max(c,vec3(0.0)); return select(pow((v+0.055)/1.055,vec3(2.4)),v/12.92,v<=vec3(0.04045));
 }

@@ -15,8 +15,8 @@ pub(in crate::gpu) struct RayPass {
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
     scene_layout: wgpu::BindGroupLayout,
-    pub group: wgpu::BindGroup,
-    pub detail: wgpu::BindGroup,
+    group: wgpu::BindGroup,
+    detail: wgpu::BindGroup,
     pipelines: HashMap<(wgpu::TextureFormat, u8, Face), wgpu::RenderPipeline>,
 }
 impl RayPass {
@@ -34,15 +34,15 @@ impl RayPass {
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("car RT pipeline"),
             bind_group_layouts: &[
-                Some(&scene_layout),
+                Some(&crate::gpu::ray_reflections::detail_layout(device)),
                 Some(&shared.bindings.texture_layout),
                 Some(&layouts.scene),
                 Some(&layouts.material),
-                Some(&crate::gpu::ray_reflections::detail_layout(device)),
+                Some(&scene_layout),
             ],
             immediate_size: 0,
         });
-        let source = super::RAY_SHADER;
+        let source = crate::gpu::ray_reflections::with_scene_group(super::RAY_SHADER);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("car RT shader"),
             source: wgpu::ShaderSource::Wgsl(
@@ -77,6 +77,11 @@ impl RayPass {
     ) {
         self.group = Self::group(device, &self.scene_layout, bindings, globals);
         self.detail = bindings.detail.clone();
+    }
+    /// Bind the ray scene, which no material changes.
+    pub fn bind(&self, pass: &mut wgpu::RenderPass<'_>) {
+        pass.set_bind_group(crate::gpu::ray_reflections::DETAIL_GROUP, &self.detail, &[]);
+        pass.set_bind_group(crate::gpu::ray_reflections::SCENE_GROUP, &self.group, &[]);
     }
     /// Build what `format` lacks, on worker threads: a cold driver cache spends up to a second on each.
     fn prepare(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {

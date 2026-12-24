@@ -6,7 +6,7 @@ pub(super) struct RayPass {
     layout: wgpu::PipelineLayout,
     scene_layout: wgpu::BindGroupLayout,
     pub enabled: bool,
-    /// The scene and its detail textures, groups 0 and 4.
+    /// The scene and its detail textures, `SCENE_GROUP` and `DETAIL_GROUP`.
     pub group: Option<[wgpu::BindGroup; 2]>,
     pub pipelines: HashMap<wgpu::TextureFormat, pipeline::FaceSets>,
 }
@@ -27,7 +27,7 @@ impl RayPass {
         let detail = super::super::ray_reflections::detail_layout(device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("wet-road RT pipeline"),
-            bind_group_layouts: &[Some(&scene_layout), Some(materials), Some(shadows), instances, Some(&detail)],
+            bind_group_layouts: &[Some(&detail), Some(materials), Some(shadows), instances, Some(&scene_layout)],
             immediate_size: 0,
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -35,7 +35,10 @@ impl RayPass {
             source: wgpu::ShaderSource::Wgsl(
                 format!(
                     "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
-                    instance_view::instance_source(include_str!("../../shaders/normal.wgsl"), instances.map(|_| 3)),
+                    super::super::ray_reflections::with_scene_group(&instance_view::instance_source(
+                        include_str!("../../shaders/normal.wgsl"),
+                        instances.map(|_| 3)
+                    )),
                     crate::shadow_receiver_source("2"),
                     include_str!("../../shaders/ray_reflection.wgsl"),
                     include_str!("../../shaders/ray_road.wgsl"),

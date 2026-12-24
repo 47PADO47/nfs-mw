@@ -200,9 +200,9 @@ impl<'a> SceneDraw<'a> {
             None => self.pipelines.get(mode, shading, prepared_depth, face),
         };
         let Some(pipeline) = pick(Face::Both) else { return };
-        pass.set_bind_group(0, car_ray.map_or(&view.globals, |ray| &ray.group), &[]);
-        if let Some(ray) = car_ray {
-            pass.set_bind_group(4, &ray.detail, &[]);
+        match car_ray {
+            Some(ray) => ray.bind(pass),
+            None => pass.set_bind_group(0, &view.globals, &[]),
         }
         pass.set_pipeline(pipeline);
         let mut bound_face = Face::Both;

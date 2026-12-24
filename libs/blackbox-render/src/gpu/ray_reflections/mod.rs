@@ -26,7 +26,9 @@ type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
 pub(super) use bindings::Bindings;
 pub(super) use bindings::layout_entries;
-pub(super) use detail::{SLOTS as DETAIL_SLOTS, layout as detail_layout};
+pub(super) use detail::{
+    GROUP as DETAIL_GROUP, SCENE_GROUP, SLOTS as DETAIL_SLOTS, layout as detail_layout, with_scene_group,
+};
 /// What the adapter must have: ray queries, and an array of textures that every ray indexes on its own (`detail.rs`).
 pub(super) const FEATURES: wgpu::Features = wgpu::Features::EXPERIMENTAL_RAY_QUERY
     .union(wgpu::Features::TEXTURE_BINDING_ARRAY)

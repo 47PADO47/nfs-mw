@@ -1,6 +1,9 @@
 //! Current-frame road reflection snapshot and selective receiver redraw.
 use super::*;
-use crate::gpu::glossy::{screen::Screen, screen_draw::resume};
+use crate::gpu::{
+    glossy::{screen::Screen, screen_draw::resume},
+    ray_reflections,
+};
 
 /// The blend modes of the pooled-road redraw: the first of `BLEND_ORDER`, opaque and alpha-tested.
 pub(super) const REDRAWN_MODES: usize = 2;
@@ -187,8 +190,8 @@ impl Renderer {
         let mut pass = resume(encoder, target, depth);
         match normal.ray.as_ref().filter(|ray| ray.enabled).and_then(|ray| ray.group.as_ref()) {
             Some([scene, detail]) => {
-                pass.set_bind_group(0, scene, &[]);
-                pass.set_bind_group(4, detail, &[]);
+                pass.set_bind_group(ray_reflections::DETAIL_GROUP, detail, &[]);
+                pass.set_bind_group(ray_reflections::SCENE_GROUP, scene, &[]);
             }
             None => pass.set_bind_group(0, &self.shared.bindings.globals_bind_group, &[]),
         }
