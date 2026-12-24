@@ -1,20 +1,27 @@
 //! Immutable per-mesh BLAS and compact CPU hit-shading sidecar.
-use super::vertex::Vertex;
+use super::{triangles::Triangles, vertex::Vertex};
 use blackbox_gfx::{BlendMode, MeshDesc, Shading};
 use wgpu::util::DeviceExt;
 
+/// The hit data of a mesh while the passes over its draws still change it. [`Draft::finish`] keeps it as a [`Mesh`].
+pub(super) struct Draft {
+    pub vertices: Vec<Vertex>,
+    /// Three corners and the hit flags, in draw order.
+    pub triangles: Vec<[u32; 4]>,
+    pub textures: Vec<usize>,
+}
 pub(super) struct Mesh {
     pub blas: Option<wgpu::Blas>,
     pub center: glam::Vec3,
     pub radius: f32,
-    pub vertices: Vec<Vertex>,
-    pub triangles: Vec<[u32; 4]>,
+    pub vertices: Box<[Vertex]>,
+    pub triangles: Triangles,
     pub textures: Vec<usize>,
     /// Alpha-tested triangles, stored first. The rest form a second, `OPAQUE` BLAS geometry whose
-    /// shadow-ray hits commit without shader involvement; see [`Mesh::partition_cutouts`].
+    /// shadow-ray hits commit without shader involvement; see [`Draft::finish`].
     pub cutouts: u32,
 }
-impl Mesh {
+impl Draft {
     pub fn new(desc: &MeshDesc<'_>, layers: &[Option<u32>]) -> Option<Self> {
         let vertices: Vec<_> = desc
             .vertices
@@ -72,7 +79,20 @@ impl Mesh {
         if triangles.is_empty() {
             return None;
         }
-        let textures = textures.into_iter().collect();
+        Some(Self { vertices, triangles, textures: textures.into_iter().collect() })
+    }
+    /// Moves alpha-tested triangles (flag bit 24) ahead of opaque ones, keeping each group's order.
+    /// Runs once after per-draw passes that walk `triangles` in draw order. Opaque-blend triangles
+    /// then form their own BLAS geometry flagged `OPAQUE`: the sun-shadow query confirms such hits
+    /// unconditionally anyway, and reflection rays force every hit non-opaque. A hit in geometry 1 is
+    /// at triangle `cutouts + primitive_index`; the reflection shader reads `cutouts` from the
+    /// instance's winding word.
+    pub fn finish(self) -> Mesh {
+        let Self { vertices, triangles, textures } = self;
+        let (mut ordered, opaque): (Vec<[u32; 4]>, Vec<[u32; 4]>) =
+            triangles.iter().partition(|t| t[3] & (1 << 24) != 0);
+        let cutouts = ordered.len() as u32;
+        ordered.extend(opaque);
         let mut low = glam::Vec3::splat(f32::INFINITY);
         let mut high = glam::Vec3::splat(f32::NEG_INFINITY);
         for v in &vertices {
@@ -82,30 +102,21 @@ impl Mesh {
         }
         let center = (low + high) * 0.5;
         let radius = (high - low).length() * 0.5;
-        Some(Self { blas: None, center, radius, vertices, triangles, textures, cutouts: 0 })
+        let triangles = Triangles::new(&ordered, vertices.len());
+        Mesh { blas: None, center, radius, vertices: vertices.into_boxed_slice(), triangles, textures, cutouts }
     }
-    /// Moves alpha-tested triangles (flag bit 24) ahead of opaque ones, keeping each group's order.
-    /// Runs once after per-draw passes that walk `triangles` in draw order. Opaque-blend triangles
-    /// then form their own BLAS geometry flagged `OPAQUE`: the sun-shadow query confirms such hits
-    /// unconditionally anyway, and reflection rays force every hit non-opaque. A hit in geometry 1 is
-    /// at triangle `cutouts + primitive_index`; the reflection shader reads `cutouts` from the
-    /// instance's winding word.
-    pub fn partition_cutouts(&mut self) {
-        let (mut cutouts, opaque): (Vec<_>, Vec<_>) = self.triangles.iter().partition(|t| t[3] & (1 << 24) != 0);
-        self.cutouts = cutouts.len() as u32;
-        cutouts.extend(opaque);
-        self.triangles = cutouts;
-    }
+}
+impl Mesh {
     /// Create the BLAS and its inputs, unless the mesh has one. [`Builds::submit`] fills it.
     pub fn build(&mut self, device: &wgpu::Device, builds: &mut Builds) {
         if self.blas.is_some() {
             return;
         }
         let vertices = &self.vertices;
-        let indices: Vec<u32> = self.triangles.iter().flat_map(|t| t[..3].iter().copied()).collect();
+        let indices: Vec<u32> = self.triangles.corners().flatten().collect();
         let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("RT BLAS vertices"),
-            contents: bytemuck::cast_slice(vertices),
+            contents: bytemuck::cast_slice::<Vertex, u8>(vertices),
             usage: wgpu::BufferUsages::BLAS_INPUT,
         });
         let index_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {

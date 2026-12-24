@@ -31,7 +31,7 @@ fn triangles(count: u16) -> mesh::Mesh {
         tangents: None,
         secondary_uvs: None,
     };
-    mesh::Mesh::new(&desc, &[Some(1)]).expect("triangles")
+    mesh::Draft::new(&desc, &[Some(1)]).expect("triangles").finish()
 }
 
 fn read<T: bytemuck::Pod>(device: &wgpu::Device, queue: &wgpu::Queue, buffer: &wgpu::Buffer) -> Vec<T> {
@@ -73,7 +73,7 @@ fn growth_keeps_the_meshes_that_were_there() {
     let hits: Vec<[u32; 4]> = read(device, queue, &bindings.triangles);
     for (id, mesh) in meshes.iter().enumerate() {
         let first = arena.offset(id).unwrap() as usize;
-        for (hit, source) in hits[first..].iter().zip(&mesh.triangles) {
+        for (hit, source) in hits[first..].iter().zip(mesh.triangles.corners()) {
             for corner in 0..3 {
                 assert_eq!(vertices[hit[corner] as usize], mesh.vertices[source[corner] as usize], "mesh {id}");
             }

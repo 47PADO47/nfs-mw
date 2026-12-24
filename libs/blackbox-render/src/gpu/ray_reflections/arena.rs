@@ -83,16 +83,16 @@ impl Arena {
                 layer
             }
         };
-        let mut placed = mesh.vertices.clone();
+        let mut placed = mesh.vertices.to_vec();
         for vertex in &mut placed {
             if let Some(handle) = vertex.normal_map() {
                 vertex.set_normal_map(layer_of(handle).map(|layer| layer as usize));
             }
         }
         let base = vertices.start as u32;
-        let hits = mesh.triangles.iter().map(|t| {
-            let layer = layer_of((t[3] & 65535) as usize).unwrap_or(white);
-            [t[0] + base, t[1] + base, t[2] + base, (t[3] & !65535) | layer]
+        let hits = mesh.triangles.corners().zip(mesh.triangles.flags()).map(|([a, b, c], flags)| {
+            let layer = layer_of((flags & 65535) as usize).unwrap_or(white);
+            [a + base, b + base, c + base, (flags & !65535) | layer]
         });
         self.uploads.push(Upload {
             first_vertex: vertices.start,

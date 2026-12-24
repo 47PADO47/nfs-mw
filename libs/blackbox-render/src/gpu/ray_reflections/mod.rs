@@ -14,6 +14,7 @@ mod staging;
 mod surfaces;
 #[cfg(test)]
 mod tests;
+mod triangles;
 mod vertex;
 
 use super::Renderer;
