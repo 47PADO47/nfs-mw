@@ -30,6 +30,8 @@ Carbon's track has the same chunks as this game's. Its layouts differ where [the
   have a prop by the same name, Rockport's shape and parts stay.
 - **What is kept.** The zones whose centre lies in the free-roam city. The other canyons, the test tracks and the
   prologue's district are left out, with every section only they list.
+  Every road that is kept runs through kept zones only: on a road without one the game stays in the last zone, and the land
+  ahead is missing until the next zone begins.
 - **The ocean** (`I99`) is added to what every zone of Palmont shows. Few of Carbon's zones list it, and the bottom of this
   game's sky would show there.
 - **Collision.** Carbon keeps the packs of all tiles in one section (`Z0`). A pack belongs to the tile whose number is its own

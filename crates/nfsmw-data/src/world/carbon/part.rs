@@ -14,7 +14,9 @@ pub enum Part {
 }
 
 /// The city in Carbon's map (low and high corner): the other canyons, the test areas and the prologue's district lie outside.
-const CITY: [[f32; 2]; 2] = [[400.0, -2700.0], [6900.0, 4300.0]];
+/// It has to hold the middle of every zone its roads cross: where a road has no zone the game stays in the last one, and what
+/// the road leads to is missing until the next begins. Three zones at the west shore have theirs at x 185 to 360.
+const CITY: [[f32; 2]; 2] = [[0.0, -2700.0], [6900.0, 4300.0]];
 /// The lower half of one of the canyons, from the bend where the road from Rockport comes in down to the shore.
 const CANYON: [[f32; 2]; 2] = [[-800.0, 10_700.0], [1400.0, 11_900.0]];
 /// How far the canyon moves (x, y, height).
@@ -135,5 +137,7 @@ mod tests {
             assert!([low, high].iter().all(|&p| Part::at(p) == part && part.holds(p) && joined(p)));
         }
         assert!(!joined([-2000.0, 5600.0]));
+        assert!(joined([185.0, 1832.0]), "the zone farthest west in the city");
+        assert!(!joined([-1151.0, 7877.0]) && !joined([-1531.0, 2228.0]), "the nearest zones of Carbon's other places");
     }
 }

@@ -51,3 +51,5 @@ mod drive_tests;
 mod install_tests;
 #[cfg(test)]
 mod police_tests;
+#[cfg(test)]
+mod zone_tests;
