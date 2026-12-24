@@ -6,6 +6,7 @@ use blackbox_ui::menu::nav;
 
 use super::options::{self, Control, Data, Row, Title};
 use super::{Cx, Pick, Way, WidgetMenu, mod_options};
+use crate::frontend::options_about;
 use crate::i18n::t;
 use crate::ui::Text;
 use crate::ui::theme::remastered::menu::layout::{MAX_ROWS, window_start};
@@ -63,9 +64,10 @@ impl WidgetMenu {
         let title = self.with_title(self.selected);
         self.top = window_start(window_start(self.top, title, self.rows.len()), self.selected, self.rows.len());
         self.entries = self.rows.iter().map(|row| entry_of(cx, row)).collect();
+        let about = self.rows.get(self.selected).map(|row| options_about::about(row.setting)).unwrap_or_default();
         self.note = match self.args.category {
-            super::super::logic::Category::Hud => options::hud_options::note(cx.settings),
-            _ => String::new(),
+            super::super::logic::Category::Hud => options::hud_options::note(cx.settings, about),
+            _ => about,
         };
     }
 

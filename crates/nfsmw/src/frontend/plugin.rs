@@ -389,7 +389,7 @@ fn update(
             phases.end("startup");
             fe.end_game_frame(host, &mut env);
             phases.end("end of game");
-            fe.sync_backdrop(host);
+            fe.frame_backdrop(host, env.settings.ui_style);
             fe.sync_car_loading(host);
             phases.end("backdrop");
             // A menu step that stalls the frame is worth a line in the log: it says which screen it started on and which

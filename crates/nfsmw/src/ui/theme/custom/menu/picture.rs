@@ -7,15 +7,13 @@
 use blackbox_ui::{Component, DEFAULT_Z, Image, Rect};
 
 use super::Parts;
+use super::list::row_colour;
 use crate::ui::theme::custom::notify::icon::icon;
-use crate::ui::theme::custom::tokens::{fade, keys};
 use crate::ui::theme::{MenuEntry, MenuList};
 
 /// A picture's side and the gap after it, at scale 1.
 pub(super) const SIZE: f32 = 22.0;
 const GAP: f32 = 9.0;
-/// A disabled entry's picture alpha.
-const DISABLED_ALPHA: u8 = 95;
 /// The catalogue id of the pictogram an entry with no picture draws (an id with no pictogram of its own is the ringed
 /// dot).
 const FALLBACK: &str = "entry";
@@ -34,31 +32,20 @@ pub(super) fn shift(list: &MenuList, scale: f32) -> f32 {
 }
 
 impl Parts<'_, '_> {
-    /// The picture of `entry` on the row at `y`: its texture, or the fallback pictogram when it has none.
-    pub(super) fn picture(&mut self, entry: &MenuEntry, y: f32) {
+    /// The picture of `entry` with its left edge at `(x, y)`: its texture, or the fallback pictogram when it has none.
+    /// On the selected row it is in the text colour of the slab. It draws at `come` (0 to 1) of its alpha.
+    pub(super) fn picture(&mut self, entry: &MenuEntry, selected: bool, (x, y): (f32, f32), come: f32) {
         let side = SIZE * self.frame().scale();
-        let rect = Rect::new(self.frame().text_left() + side / 2.0, y, side, side);
+        let rect = Rect::new(x + side / 2.0, y, side, side);
+        let (key, alpha) = row_colour(entry, selected);
+        let tint = self.colour(key, alpha * come);
         let Some(icon_texture) = entry.icon else {
-            self.pictogram(entry, rect);
+            self.add(icon(FALLBACK, shrunk(rect), tint, DEFAULT_Z));
             return;
         };
-        let alpha = match entry.enabled {
-            true => 255,
-            false => DISABLED_ALPHA,
-        };
-        let mut image = Image::raw(icon_texture.texture).with_uv(icon_texture.uv).with_tint([255, 255, 255, alpha]);
+        let mut image = Image::raw(icon_texture.texture).with_uv(icon_texture.uv).with_tint(tint);
         image.layout(self.cx(), rect);
         self.add(image);
-    }
-
-    /// The fallback pictogram in the secondary text colour (at half alpha when disabled).
-    fn pictogram(&mut self, entry: &MenuEntry, rect: Rect) {
-        let Some(colour) = self.cx().skin.colour(keys::TEXT_SECONDARY) else { return };
-        let opacity = match entry.enabled {
-            true => 1.0,
-            false => super::list::DISABLED,
-        };
-        self.add(icon(FALLBACK, shrunk(rect), fade(colour, opacity), DEFAULT_Z));
     }
 }
 

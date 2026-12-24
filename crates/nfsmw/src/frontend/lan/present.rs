@@ -139,8 +139,8 @@ impl ClickMap {
             return Some((row, side));
         };
         let frame = MenuFrame::new(self.aspect, text_size);
-        let shown = custom_place::shown(self.count.saturating_sub(self.first));
-        let row = frame.row_at(point, shown, self.wide)? + self.first;
+        let first = custom_place::first_shown(self.first, self.count);
+        let row = frame.row_at(point, custom_place::shown(self.count - first), self.wide)? + first;
         let side = match frame.side_at(point.x) {
             CustomSide::Left => place::Side::Left,
             CustomSide::Middle => place::Side::Middle,

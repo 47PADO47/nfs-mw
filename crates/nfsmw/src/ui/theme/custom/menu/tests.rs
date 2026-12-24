@@ -17,6 +17,9 @@ use crate::ui::theme::{
 
 pub(super) const ASPECT: f32 = 16.0 / 9.0;
 
+/// The look the lists are built in: with motion reduced every part is where it ends up.
+pub(super) const AT_REST: MenuLook = MenuLook::AT_REST;
+
 pub(super) fn hints() -> Vec<MenuHint> {
     vec![
         MenuHint { keys: vec![Prompt::Key("Enter".into())], label: "Accept".into(), action: Some(Action::MenuAccept) },
@@ -91,7 +94,12 @@ pub(super) fn built_with(theme: &CustomTheme, slot: ElementId, look: MenuLook, t
 pub(super) fn built(slot: ElementId, list: MenuList) -> Vec<UiNode> {
     let cell = MenuListCell::new();
     cell.set(slot.slot(), list);
-    built_with(&theme(&cell), slot, MenuLook::default(), 0.0)
+    built_with(&theme(&cell), slot, AT_REST, 0.0)
+}
+
+/// The colour of `key` in the skin the tests draw with.
+pub(super) fn colour(key: &str) -> [u8; 4] {
+    skin(AT_REST).colour(key).expect("a Custom colour")
 }
 
 pub(super) fn texts(nodes: &[UiNode]) -> Vec<&str> {
@@ -127,8 +135,7 @@ fn the_custom_theme_draws_the_menus_and_leaves_the_track_select_and_career_scree
         assert!(super::SLOTS.contains(&slot), "{} is drawn since PR 11b", slot.name());
     }
     assert!(theme.element(ElementId::TrackSelect.slot(), &cx).is_none(), "the track select stays Original");
-    for slot in [ElementId::CarLot, ElementId::RapSheet, ElementId::RegionUnlock, ElementId::MemoryCard, ElementId::Sms]
-    {
+    for slot in [ElementId::CarLot, ElementId::RapSheet, ElementId::RegionUnlock, ElementId::Sms] {
         assert!(theme.element(slot.slot(), &cx).is_none(), "{} stays Original", slot.name());
     }
 }
@@ -142,53 +149,57 @@ fn a_slot_with_no_list_draws_nothing() {
 #[test]
 fn the_title_rows_and_hints_are_the_list_in_one_column() {
     let nodes = built(ElementId::MainMenu, list(MenuStyle::Main, 0));
-    assert_eq!(texts(&nodes), ["MAIN MENU", "Career", "Challenge Series", "Quick Race", "Enter", "Accept", "Back"]);
+    assert_eq!(texts(&nodes), ["MAIN MENU", "CAREER", "CHALLENGE SERIES", "QUICK RACE", "ENTER", "ACCEPT", "BACK"]);
     let frame = MenuFrame::new(ASPECT, 1.0);
-    for (i, label) in ["Career", "Challenge Series", "Quick Race"].iter().enumerate() {
+    for (i, label) in ["CAREER", "CHALLENGE SERIES", "QUICK RACE"].iter().enumerate() {
         let node = text_at(&nodes, label);
         assert!((node.world.w_axis.y - frame.row_y(i)).abs() < 1e-3, "{label} sits on its row");
     }
     let x = |label: &str| text_at(&nodes, label).world.w_axis.x;
-    assert_eq!(x("Career"), x("Quick Race"), "one left edge for every row");
+    assert_eq!(x("CHALLENGE SERIES"), x("QUICK RACE"), "one left edge for every row");
+    assert!(x("CAREER") > x("QUICK RACE"), "the selected one steps out");
     let glyphs = nodes.iter().filter(|n| matches!(n.kind, NodeKind::Image { texture, .. } if texture == ATLAS)).count();
     assert_eq!(glyphs, 1, "the controller glyph of the Back hint");
 }
 
 #[test]
-fn only_the_selected_row_has_the_raised_plate_and_the_accent_bar() {
+fn only_the_selected_row_has_the_accents_slab() {
     let c = Colours::BRIEF;
     let frame = MenuFrame::new(ASPECT, 1.0);
     let nodes = built(ElementId::MainMenu, list(MenuStyle::Main, 2));
     assert_eq!(panels_at(&nodes, accent(), frame.row_y(2)), 1, "the bar on the selected row");
     assert_eq!(panels_at(&nodes, accent(), frame.row_y(0)), 0, "and on no other");
-    assert!(panels_at(&nodes, c.surface_raised, frame.row_y(2)) > 0, "the raised plate under it");
-    assert_eq!(panels_at(&nodes, c.surface_raised, frame.row_y(0)), 0);
-    assert_eq!(text_at(&nodes, "Quick Race").colour, c.text, "the selected row is the primary colour");
-    assert_eq!(text_at(&nodes, "Career").colour, c.text_secondary, "the others the secondary");
-    let disabled = text_at(&nodes, "Challenge Series").colour;
-    assert_eq!(disabled[..3], c.text_secondary[..3]);
-    assert!(disabled[3] < c.text_secondary[3], "a disabled row is fainter");
+    assert_eq!(text_at(&nodes, "QUICK RACE").colour, colour(tokens::keys::ON_ACCENT), "in the colour that reads on it");
+    let idle = text_at(&nodes, "CAREER").colour;
+    assert_eq!(idle[..3], c.text[..3], "the others in the primary colour");
+    let disabled = text_at(&nodes, "CHALLENGE SERIES").colour;
+    assert_eq!(disabled[..3], c.text[..3]);
+    assert!(disabled[3] < idle[3], "a disabled row is fainter");
 }
 
 #[test]
-fn the_pause_menu_dims_the_whole_window_and_the_others_a_column() {
+fn the_pause_menu_dims_the_whole_window_and_the_others_leave_the_scene_lit() {
     let window = MenuFrame::new(ASPECT, 1.0).window();
-    let widest = |nodes: &[UiNode]| nodes.iter().map(|n| n.world.x_axis.x).fold(0.0_f32, f32::max);
-    let pause = built(ElementId::PauseMenu, list(MenuStyle::Pause, 0));
-    assert!((widest(&pause) - window.w).abs() < 1e-3, "the scrim covers the frozen world");
-    let main = built(ElementId::MainMenu, list(MenuStyle::Main, 0));
-    assert!(widest(&main) < window.w / 2.0, "the list's scrim is a column down the left");
+    // The ground over the whole window: how dark it makes the scene.
+    let dimmed = |nodes: &[UiNode]| {
+        let whole =
+            |n: &&UiNode| (n.world.x_axis.x - window.w).abs() < 1e-3 && (n.world.y_axis.y - window.h).abs() < 1e-3;
+        nodes.iter().find(whole).expect("a ground").colour[3]
+    };
+    let pause = dimmed(&built(ElementId::PauseMenu, list(MenuStyle::Pause, 0)));
+    let main = dimmed(&built(ElementId::MainMenu, list(MenuStyle::Main, 0)));
+    assert!(pause > 100, "the frozen world steps back");
+    assert!(main < 40, "the scene beside a menu stays lit");
 }
 
 #[test]
 fn a_settings_page_shows_its_values_chevrons_slider_and_description() {
     let nodes = built(ElementId::OptionTable, options(0));
     let shown = texts(&nodes);
-    for text in ["HUD", "Preset", "Balanced", "\u{2039}", "\u{203A}", "80%", "Open"] {
+    for text in ["HUD", "PRESET", "BALANCED", "80%", "OPEN"] {
         assert!(shown.contains(&text), "{text:?} is drawn");
     }
-    assert!(shown.contains(&"Centered map, balanced information"), "the description line");
-    assert_eq!(shown.iter().filter(|t| **t == "\u{2039}").count(), 1, "only a cycling value has chevrons");
+    assert!(shown.iter().any(|text| text.starts_with("Centered map")), "the card about the selected row");
     let frame = MenuFrame::new(ASPECT, 1.0);
     let column = frame.value_column(frame.row_y(1));
     let segments = nodes
@@ -196,44 +207,63 @@ fn a_settings_page_shows_its_values_chevrons_slider_and_description() {
         .filter(|n| matches!(n.kind, NodeKind::Image { texture: 0, .. }))
         .filter(|n| (n.world.w_axis.y - column.y).abs() < 0.5 && n.world.w_axis.x < column.max_x())
         .filter(|n| n.world.w_axis.x > column.min_x())
+        // Not the soft sides of a segment.
+        .filter(|n| n.world.x_axis.x > 1.0)
         .count();
     assert_eq!(segments, SEGMENTS, "the slider's ten segments");
-    let selected = text_at(&nodes, "\u{203A}");
-    assert_eq!(selected.colour, accent(), "the selected row's chevrons are the accent");
+}
+
+/// The middles, across, of the strokes of the chevrons in the value column of row `i`. A stroke is above or below the
+/// row's middle, which the window and the segments are on.
+fn strokes(nodes: &[UiNode], i: usize) -> Vec<f32> {
+    let frame = MenuFrame::new(ASPECT, 1.0);
+    let column = frame.value_column(frame.row_y(i));
+    nodes
+        .iter()
+        .filter(|n| matches!(n.kind, NodeKind::Image { texture: 0, .. }))
+        .filter(|n| (1.0..frame.pitch() / 2.0).contains(&(n.world.w_axis.y - column.y).abs()))
+        .map(|n| n.world.w_axis.x)
+        .filter(|x| (column.min_x()..column.max_x()).contains(x))
+        .collect()
 }
 
 #[test]
 fn the_nudged_chevron_moves_out_for_a_moment() {
     let still = built(ElementId::OptionTable, MenuList { nudge: None, ..options(0) });
     let nudged = built(ElementId::OptionTable, options(0));
-    let x = |nodes: &[UiNode], text: &str| text_at(nodes, text).world.w_axis.x;
-    assert!(x(&nudged, "\u{203A}") > x(&still, "\u{203A}"), "the right chevron was pressed");
-    assert_eq!(x(&nudged, "\u{2039}"), x(&still, "\u{2039}"), "the left one stays");
+    let ends = |nodes: &[UiNode]| {
+        let strokes = strokes(nodes, 0);
+        (strokes.iter().copied().fold(f32::MAX, f32::min), strokes.iter().copied().fold(f32::MIN, f32::max))
+    };
+    assert!(ends(&nudged).1 > ends(&still).1, "the right chevron was pressed");
+    assert_eq!(ends(&nudged).0, ends(&still).0, "the left one stays");
+    assert!(strokes(&still, 2).is_empty(), "only a cycling value has chevrons");
 }
 
 #[test]
-fn a_list_longer_than_a_screenful_shows_eight_rows_and_a_scroll_track() {
+fn a_list_longer_than_a_screenful_shows_a_window_of_rows_and_a_scroll_track() {
     let entries = (0..12).map(|i| MenuEntry::plain(format!("Row {i}"), true)).collect();
     let long = MenuList { entries, first: 2, selected: 5, ..list(MenuStyle::Sub, 0) };
     let nodes = built(ElementId::Categories, long);
-    let rows = texts(&nodes).iter().filter(|t| t.starts_with("Row ")).count();
+    let rows = texts(&nodes).iter().filter(|t| t.starts_with("ROW ")).count();
     assert_eq!(rows, super::layout::MAX_ROWS);
-    assert!(!texts(&nodes).contains(&"Row 1"), "the window starts at the first shown entry");
+    assert!(!texts(&nodes).contains(&"ROW 0"), "the window starts one before the frontend's");
+    assert!(texts(&nodes).contains(&"6") && texts(&nodes).contains(&" / 12"), "which one of how many");
     let frame = MenuFrame::new(ASPECT, 1.0);
-    assert_eq!(panels_at(&nodes, accent(), frame.row_y(3)), 1, "the bar on the selected row, in window terms");
-    let track = nodes.iter().filter(|n| n.colour == Colours::BRIEF.rule).count();
-    assert!(track >= 1, "the scroll track");
+    assert_eq!(panels_at(&nodes, accent(), frame.row_y(4)), 1, "the slab on the selected row, in window terms");
+    let thumb = nodes.iter().filter(|n| n.colour == accent() && n.world.w_axis.x > frame.row_right(false)).count();
+    assert_eq!(thumb, 1, "the scroll track's thumb");
 }
 
 #[test]
 fn the_dialog_is_a_centred_plate_with_its_answers() {
     let nodes = built(ElementId::Dialog, dialog(1));
-    assert_eq!(texts(&nodes), ["QUIT", "Quit the game?", "Yes", "No", "Enter", "Accept", "Back"]);
-    let yes = text_at(&nodes, "Yes");
-    let no = text_at(&nodes, "No");
+    assert_eq!(texts(&nodes), ["QUIT", "Quit the game?", "YES", "NO", "ENTER", "ACCEPT", "BACK"]);
+    let yes = text_at(&nodes, "YES");
+    let no = text_at(&nodes, "NO");
     assert_eq!(yes.world.w_axis.x, no.world.w_axis.x, "the answers are one under the other");
     assert!(no.world.w_axis.y > yes.world.w_axis.y);
-    assert_eq!(no.colour, Colours::BRIEF.text, "the selected answer is the primary colour");
+    assert_eq!(no.colour, colour(tokens::keys::ON_ACCENT), "the selected answer reads on the accent");
     assert_eq!(panels_at(&nodes, accent(), no.world.w_axis.y), 1, "the bar on the selected answer");
     let list = dialog(1);
     let hit = |point: Vec2| dialog_row_at(point, &list, ASPECT, 1.0);
@@ -277,21 +307,20 @@ fn the_text_size_spreads_the_rows_and_the_hud_scale_does_not_reach_the_menus() {
     cell.set(ElementId::MainMenu.slot(), list(MenuStyle::Main, 0));
     let y = |look: MenuLook| {
         let nodes = built_with(&theme(&cell), ElementId::MainMenu, look, 0.0);
-        text_at(&nodes, "Quick Race").world.w_axis.y - text_at(&nodes, "Career").world.w_axis.y
+        text_at(&nodes, "QUICK RACE").world.w_axis.y - text_at(&nodes, "CAREER").world.w_axis.y
     };
     assert!(y(MenuLook::new(1.3, false)) > y(MenuLook::new(1.0, false)), "a larger text size spreads the rows");
 }
 
 #[test]
-fn a_title_entry_is_centred_on_the_plate_in_the_primary_colour_and_takes_no_plate() {
+fn a_title_entry_names_its_section_in_the_accent_and_takes_no_slab() {
     let entries =
         vec![MenuEntry::plain("Career", true), MenuEntry::title("Experimental"), MenuEntry::plain("Quick Race", true)];
     let nodes = built(ElementId::MainMenu, MenuList { entries, ..list(MenuStyle::Main, 0) });
     let frame = MenuFrame::new(ASPECT, 1.0);
-    let (career, title, quick) =
-        (text_at(&nodes, "Career"), text_at(&nodes, "Experimental"), text_at(&nodes, "Quick Race"));
-    assert!((title.world.w_axis.y - frame.row_y(1)).abs() < 1.0, "it sits on its row");
-    assert_eq!(title.colour, career.colour, "in the primary colour the selected row has");
-    assert_ne!(title.colour, quick.colour, "and not the secondary colour of an ordinary row");
-    assert!(title.world.w_axis.x > quick.world.w_axis.x + 30.0, "centred on the plate, not at the text inset");
+    let (title, quick) = (text_at(&nodes, "EXPERIMENTAL"), text_at(&nodes, "QUICK RACE"));
+    assert!((title.world.w_axis.y - frame.row_y(1)).abs() < frame.pitch() / 4.0, "it sits on its row");
+    assert_eq!(title.colour, accent());
+    assert_eq!(title.world.w_axis.x, quick.world.w_axis.x, "at the rows' left edge");
+    assert_eq!(panels_at(&nodes, accent(), frame.row_y(1)), 0, "no slab");
 }

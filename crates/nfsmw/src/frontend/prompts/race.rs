@@ -36,6 +36,7 @@ pub(super) fn hints(footer: Footer, bindings: &Bindings, device: InputDevice) ->
             hints.push(hint(Action::MenuButton2, L::Game(page)));
             hints.push(hint(Action::MenuButton1, L::Game(0xF893_AFA1)));
         }
+        Footer::PursuitResults { page } => hints.push(hint(Action::MenuButton2, L::Game(page))),
         _ => return None,
     }
     Some(hints)

@@ -21,6 +21,7 @@ const FILES: &[(&str, &str, &str)] = &[
     ("en", "menus.ftl", include_str!("../../i18n/en/menus.ftl")),
     ("en", "options.ftl", include_str!("../../i18n/en/options.ftl")),
     ("en", "options-graphics.ftl", include_str!("../../i18n/en/options-graphics.ftl")),
+    ("en", "options-about.ftl", include_str!("../../i18n/en/options-about.ftl")),
     ("en", "options-hud.ftl", include_str!("../../i18n/en/options-hud.ftl")),
     ("en", "prompts.ftl", include_str!("../../i18n/en/prompts.ftl")),
     ("en", "race.ftl", include_str!("../../i18n/en/race.ftl")),

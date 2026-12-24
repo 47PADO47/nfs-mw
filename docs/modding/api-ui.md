@@ -62,7 +62,7 @@ never reused.
 | 10 | `RadioCard` | 43 | `RegionUnlock` |
 | 11 | `BustedOverlay` | 44 | `MemoryCard` |
 | 12 | `PoliceRadar` | 45 | `Sms` |
-| 13 | `RaceStatus` |  |  |
+| 13 | `RaceStatus` | 33 | `RaceResults` |
 | 14 | `Leaderboard` |  |  |
 | 15 | `BountyRow` |  |  |
 | 16 | `Banner` |  |  |

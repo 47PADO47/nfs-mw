@@ -5,8 +5,10 @@
 use glam::Vec2;
 
 use super::{Env, Pick, Screen, Screens};
-use crate::frontend::logic::Way;
-use crate::ui::theme::{MenuHint, MenuList};
+use crate::frontend::logic::{Footer, Way};
+use crate::frontend::prompts::HintLabel;
+use crate::input::Action;
+use crate::ui::theme::{MenuHint, MenuList, MenuStyle};
 
 impl Screens {
     /// The screen's list with the footer hints and the window's aspect filled in.
@@ -22,6 +24,11 @@ impl Screens {
             .map(|(keys, label, action)| MenuHint { keys, label: label.text(), action })
             .collect();
         list.aspect = self.aspect;
+        if offers_accept(&list, screen.logic.footer()) {
+            let keys = vec![crate::ui::prompts::for_action(bindings, Action::MenuAccept, device)];
+            let label = HintLabel::Accept.text();
+            list.hints.insert(0, MenuHint { keys, label, action: Some(Action::MenuAccept) });
+        }
         Some(list)
     }
 
@@ -59,6 +66,17 @@ impl Screens {
             true
         });
     }
+}
+
+/// Whether the footer of `list` has to add Accept to what `footer` gives: a menu of places to go says how to go there,
+/// also where the original's footer leaves it out (its main menu shows only Quit).
+fn offers_accept(list: &MenuList, footer: Footer) -> bool {
+    let menu = matches!(list.style, MenuStyle::Main | MenuStyle::Sub | MenuStyle::Pause);
+    let known = list.hints.iter().any(|hint| hint.action == Some(Action::MenuAccept));
+    menu && !known
+        && !list.has_values()
+        && !list.entries.is_empty()
+        && matches!(footer, Footer::Standard | Footer::BackOnly)
 }
 
 /// The pad a vertical menu sees: Up and Down do what Left and Right do on the icon row, and Left and Right nothing. The

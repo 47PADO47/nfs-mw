@@ -10,7 +10,7 @@ use crate::frontend::logic::Way;
 use crate::input::Action;
 use crate::settings::{Settings, UiStyle};
 use crate::ui::theme::custom::menu::layout::{self as custom_layout, MenuFrame, Side as CustomSide};
-use crate::ui::theme::custom::menu::{blacklist_row_at, dialog_row_at, hint_at as custom_hint_at};
+use crate::ui::theme::custom::menu::{blacklist_row_at, dialog_row_at, hint_at as custom_hint_at, report_row_at};
 use crate::ui::theme::remastered::menu::layout as remastered;
 use crate::ui::theme::{MenuHint, MenuList, MenuStyle};
 
@@ -36,7 +36,6 @@ impl ListGeometry {
 
     /// The entry of `list` under a point, on a window `aspect` wide.
     pub fn row_at(self, point: Vec2, list: &MenuList, aspect: f32) -> Option<usize> {
-        let rest = list.entries.len().saturating_sub(list.first);
         let Self::Custom { text_size } = self else {
             return remastered_row_at(point, list, aspect);
         };
@@ -46,8 +45,13 @@ impl ListGeometry {
         if list.style == MenuStyle::Blacklist {
             return blacklist_row_at(point, list, aspect, text_size);
         }
+        if list.style == MenuStyle::Report {
+            return report_row_at(point, list, aspect, text_size);
+        }
         let frame = MenuFrame::new(aspect, text_size);
-        frame.row_at(point, custom_layout::shown(rest), list.has_values()).map(|row| list.first + row)
+        let count = list.entries.len();
+        let first = custom_layout::first_shown(list.first, count);
+        frame.row_at(point, custom_layout::shown(count - first), list.has_values()).map(|row| first + row)
     }
 
     /// Which way a click at `point` presses a settings row: back on the left chevron, forward on the right.

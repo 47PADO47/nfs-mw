@@ -14,10 +14,12 @@
 
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BUTTON0};
 
-use super::logic::{Command, Cx, ScreenLogic};
+use super::logic::{Command, Cx, Footer, ListScreen, ScreenLogic};
 use super::post_race::lap_time;
 use super::pursuit_pages::{self, LINES, Line, Mark};
 use crate::i18n::fmt::grouped;
+use crate::ui::UiAssets;
+use crate::ui::theme::{Headline, MenuList};
 use crate::viewer::{PursuitPage, PursuitReport, RaceAnswer};
 
 /// The heading and its shadow.
@@ -42,6 +44,10 @@ const CHALLENGE_ROWS: usize = 6;
 const CHASE_LABELS: [u32; 7] =
     [0x4D64_888D, 0xA999_F6E2, 0x23F6_E732, 0x0291_C816, 0x29DA_BA15, 0xD9BB_7D2D, 0xB7DF_FF96];
 
+/// The row of the cost to the state on both reports, and its label.
+const COST_ROW: usize = 5;
+const COST_LABEL: u32 = CHASE_LABELS[COST_ROW];
+
 /// The page the screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shown {
@@ -54,11 +60,39 @@ enum Shown {
 pub struct PursuitResultsLogic {
     report: PursuitReport,
     shown: Shown,
+    /// Whether the look in use draws the page itself (`Cx::screen_list_look`).
+    listed: bool,
 }
 
 impl PursuitResultsLogic {
     pub fn new(report: PursuitReport) -> Self {
-        Self { report, shown: Shown::Pursuit }
+        Self { report, shown: Shown::Pursuit, listed: false }
+    }
+
+    /// The language label of the page's heading.
+    fn heading(&self) -> u32 {
+        match self.shown {
+            Shown::Pursuit => PURSUIT_HEADING,
+            Shown::Infractions => INFRACTIONS_HEADING,
+            Shown::Milestones => MILESTONES_HEADING,
+        }
+    }
+
+    /// The language label of the button that goes to the next page.
+    fn next_label(&self) -> u32 {
+        match self.next() {
+            Shown::Pursuit => TO_PURSUIT,
+            Shown::Infractions => TO_INFRACTIONS,
+            Shown::Milestones => TO_MILESTONES,
+        }
+    }
+
+    fn lines(&self) -> Vec<Line> {
+        match self.shown {
+            Shown::Pursuit => self.pursuit_lines(),
+            Shown::Infractions => pursuit_pages::infractions(&self.report.committed),
+            Shown::Milestones => pursuit_pages::milestones(&self.report.milestones),
+        }
     }
 
     /// The page after this one: a challenge has no milestones page.
@@ -113,26 +147,24 @@ fn cost(value: f32) -> String {
 impl PursuitResultsLogic {
     /// The page shown: its heading, the button's name of the next page, and its lines.
     fn show(&self, cx: &mut Cx) {
-        let heading = crate::i18n::game_or_error(match self.shown {
-            Shown::Pursuit => PURSUIT_HEADING,
-            Shown::Infractions => INFRACTIONS_HEADING,
-            Shown::Milestones => MILESTONES_HEADING,
-        });
+        let heading = crate::i18n::game_or_error(self.heading());
         cx.text_object(HEADING, &heading);
         cx.text_object(HEADING_SHADOW, &heading);
-        let button = match self.next() {
-            Shown::Pursuit => TO_PURSUIT,
-            Shown::Infractions => TO_INFRACTIONS,
-            Shown::Milestones => TO_MILESTONES,
-        };
-        cx.text_object(PAGE_BUTTON, &crate::i18n::game_or_error(button));
-        let lines = match self.shown {
-            Shown::Pursuit => self.pursuit_lines(),
-            Shown::Infractions => pursuit_pages::infractions(&self.report.committed),
-            Shown::Milestones => pursuit_pages::milestones(&self.report.milestones),
-        };
+        cx.text_object(PAGE_BUTTON, &crate::i18n::game_or_error(self.next_label()));
+        let lines = self.lines();
         for n in 0..LINES {
             pursuit_pages::draw(cx, n, lines.get(n as usize));
+        }
+    }
+
+    /// What the results say first: how long the chase took, and what it cost.
+    fn headline(&self) -> Headline {
+        let cost = grouped(i64::from(self.report.cost_to_state));
+        Headline {
+            figure: lap_time(self.report.secs),
+            won: self.report.evasion.is_some(),
+            facts: vec![(crate::i18n::game_or_error(COST_LABEL), cost)],
+            ..Headline::default()
         }
     }
 
@@ -157,7 +189,38 @@ impl PursuitResultsLogic {
 
 impl ScreenLogic for PursuitResultsLogic {
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Results);
         self.show(cx);
+    }
+
+    fn tick(&mut self, cx: &mut Cx, _dt: f32) {
+        self.listed = cx.screen_list_look(ListScreen::Results);
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn footer(&self) -> Footer {
+        match self.listed {
+            true => Footer::PursuitResults { page: self.next_label() },
+            false => Footer::Standard,
+        }
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        if !self.listed {
+            return None;
+        }
+        // The time and the cost are the headline of the first page, so its lines leave them out; not when one of them is
+        // what the challenge asked for.
+        let first = self.shown == Shown::Pursuit;
+        let goal = self.report.goal.map(|(row, _)| row).filter(|_| first);
+        let spoken = |row: usize| first && goal != Some(row) && [0, COST_ROW].contains(&row);
+        let lines = self.lines().into_iter().enumerate();
+        let lines = lines.filter(|(row, _)| !spoken(*row)).map(|(row, line)| line.entry(goal == Some(row)));
+        let title = crate::i18n::game_or_error(self.heading());
+        Some(pursuit_pages::list_of(title, self.headline(), lines))
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
