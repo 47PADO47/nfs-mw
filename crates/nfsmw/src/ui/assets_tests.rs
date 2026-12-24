@@ -109,6 +109,7 @@ fn masked_and_unmasked_presenter_uploads_apply_alpha_coverage_once() {
         let assets = UiAssets {
             fonts: HashMap::new(),
             textures: HashMap::from([(1, picture), (2, mask)]),
+            parked: Parked::default(),
             aliases: HashMap::new(),
             font_native: HashMap::new(),
             custom: CustomFontSet::default(),
@@ -199,6 +200,7 @@ fn assets_with(texture: Texture) -> UiAssets {
     UiAssets {
         fonts: HashMap::new(),
         textures: HashMap::from([(texture.name_hash, texture)]),
+        parked: Parked::default(),
         aliases: HashMap::new(),
         font_native: HashMap::new(),
         custom: CustomFontSet::default(),
