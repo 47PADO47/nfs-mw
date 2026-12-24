@@ -148,6 +148,8 @@ such a copy (a plan grid of 16 m cells) and a few distance tests to the road pie
 - **When.** A file is read and decoded the first time a section holding the texture loads, on a loader thread, once for all sections. The
   file may be a [lazy file](api-content.md#lazy-files): a mod can make a texture from another game's file by byte range at that moment.
   A file that cannot be read is logged once and the game's texture stays.
+  Big pictures get their finest levels only near the camera ([texture streaming](../texture-streaming.md)). DDS files and plain packs in
+  DXT formats cost the least memory, because those levels stay in the file.
 - **At start.** The sets the saved choices make take effect when the install is handed to the mods (`Mods::set_install`), before any scene
   loads the world: the shared sets and the global textures are rewritten once, when they load, so a set that took effect in the first frame
   would miss what loads before it (found by running a texture set offscreen: with the saved choice only published in the first frame the

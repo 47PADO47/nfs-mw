@@ -69,6 +69,7 @@ impl Residency {
             && self.has_zone
             && self.arrived.iter().all(|data| !self.wanted_set.contains(&data.index))
             && self.wanted_resident()
+            && (self.lockstep || self.shared.stream.sharp())
     }
 
     /// The current zone, e.g. `D14`.

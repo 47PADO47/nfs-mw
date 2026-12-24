@@ -42,7 +42,9 @@ fn reflection_only_placements_keep_all_slots_without_entering_normal_or_prop_fee
 fn data() -> SectionData {
     SectionData {
         decoded: Vec::new(),
+        finer: Vec::new(),
         index: 0,
+        shared: false,
         solids: vec![],
         textures: vec![],
         anims: vec![],

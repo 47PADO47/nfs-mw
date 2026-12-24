@@ -286,6 +286,10 @@ impl RenderBackend for NullBackend {
         self.texture_replacements += usize::from(replaced);
         replaced
     }
+    /// Nothing is drawn, so a texture without its finest levels is as good as a whole one.
+    fn resizes_textures(&self) -> bool {
+        true
+    }
     fn redirect_texture(&mut self, from: TextureHandle, to: Option<TextureHandle>) {
         match to {
             Some(to) => self.redirects.insert(from, to),

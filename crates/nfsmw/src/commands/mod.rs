@@ -82,6 +82,8 @@ pub fn run(cli: Cli) -> Result<()> {
     // The seed and the stock rules are set before the settings, the mods or any random source is read.
     if let Some(view) = command.view_args() {
         crate::parity::init(view.parity_options());
+        // The mods and a world may be read before there is a renderer to ask, which then has its say.
+        crate::scenes::world::texture_stream::set_enabled(true);
     }
     if let Some(race_run) = command.race_run() {
         crate::parity::race_run::init(race_run.options(|name| std::env::var(name).ok()));

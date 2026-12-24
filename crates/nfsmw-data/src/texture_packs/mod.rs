@@ -206,6 +206,11 @@ pub fn active() -> Option<&'static TexturePacks> {
     PACKS.get()
 }
 
+/// Whether some source has a file for the texture with this name hash.
+pub fn names(hash: u32) -> bool {
+    active().is_some_and(|packs| packs.best.contains_key(&hash))
+}
+
 /// How many game textures have been replaced so far (a texture loaded twice counts twice).
 pub fn replaced() -> usize {
     REPLACED.load(Ordering::Relaxed)

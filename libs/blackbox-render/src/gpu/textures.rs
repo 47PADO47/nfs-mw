@@ -20,7 +20,8 @@ impl Renderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            // Read by a resize (`texture_resize.rs`), which copies the levels it keeps.
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         for (level, data) in desc.mips.iter().enumerate() {
@@ -48,6 +49,11 @@ impl Renderer {
                 size.mip_level_size(level as u32, wgpu::TextureDimension::D2).physical_size(format),
             );
         }
+        self.keep_texture(&texture)
+    }
+
+    /// Give `texture` a handle to draw it by.
+    pub(super) fn keep_texture(&mut self, texture: &wgpu::Texture) -> TextureHandle {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = self.diffuse_group(&view, None, None);
         let slot = self.textures.insert(bind_group);

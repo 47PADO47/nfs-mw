@@ -30,5 +30,6 @@ pub fn create(
     renderer.set_max_frame_latency(settings.swapchain.frame_latency);
     // Without vsync the surface starts in the platform's own mode (Immediate where offered); Mailbox is opt-in.
     renderer.set_mailbox(settings.swapchain.present_mode == crate::settings::PresentMode::Mailbox);
+    crate::scenes::world::texture_stream::set_enabled(renderer.resizes_textures());
     Ok(Box::new(renderer))
 }

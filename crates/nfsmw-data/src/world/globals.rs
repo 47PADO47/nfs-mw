@@ -20,6 +20,8 @@ pub const GLOBAL_MODEL_FILES: &[&str] = &["GLOBAL/INGAMEA.BUN"];
 #[derive(Default)]
 pub struct GlobalTextures {
     pub textures: Vec<Texture>,
+    /// What the textures lack that came without their finest levels ([`super::Picture`]).
+    pub finer: Vec<super::FinerLevels>,
     pub anims: Vec<TextureAnim>,
     /// UV scrolling of global textures, such as the activity markers' `OBJ_CHECKPOINT_SCROLL`.
     pub scrolls: Vec<TextureScroll>,

@@ -13,6 +13,7 @@ use nfsmw_data::world::Streamer;
 use nfsmw_data::world::carbon::CarbonSections;
 
 use super::MAX_IN_FLIGHT;
+use crate::scenes::world::texture_stream;
 use crate::scenes::world::zone::Zones;
 
 /// A streamer that is already working, and the map tiles it was asked for besides the shared sets.
@@ -36,6 +37,9 @@ pub fn begin(
     let streamer = Streamer::spawn_joined(stream, joined, sections.to_vec(), threads);
     // Before the first request: a section that loads without it would keep the game's own models for good (a mod's replacement set).
     streamer.set_rewrite(Box::new(crate::modding::content::replace::rewrite));
+    if texture_stream::enabled() {
+        streamer.set_coarse(Box::new(texture_stream::may_coarsen));
+    }
     request_shared(&streamer, sections);
     let mut zones = Zones::new(visible.clone(), sections);
     let requested = first_tiles(&mut zones, sections, at);

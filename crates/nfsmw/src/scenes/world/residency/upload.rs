@@ -52,6 +52,7 @@ impl Residency {
         resources.emitters = std::mem::take(&mut data.emitters);
         resources.anims = std::mem::take(&mut data.anims);
         resources.scrolls = std::mem::take(&mut data.scrolls);
+        let spans = take_spans(&mut data);
         // The loader may have adjusted a row of parked cars in the tile's vertex data.
         let prepared = take_prepared(&mut data, &self.catalog, &self.override_groups);
         resources.upload_textures(renderer, &data);
@@ -66,6 +67,10 @@ impl Residency {
             for pack in data.collision {
                 self.insert_collision(pack, data.index);
             }
+        }
+        resources.texture_uses = self.shared.uses_of(&prepared.placed, spans);
+        for frame in resources.anims.iter().flat_map(|anim| &anim.frames) {
+            self.shared.stream.pin(*frame);
         }
         resources.reflection_placed = resolve_reflections(&prepared.reflections, &resources, &self.shared);
         if let Some(parking) = prepared.parking {
@@ -92,9 +97,11 @@ mod tests {
     fn arrived_tile(index: usize) -> SectionData {
         SectionData {
             index,
+            shared: false,
             solids: Vec::new(),
             textures: Vec::new(),
             decoded: Vec::new(),
+            finer: Vec::new(),
             anims: Vec::new(),
             scrolls: Vec::new(),
             scenery: Vec::new(),

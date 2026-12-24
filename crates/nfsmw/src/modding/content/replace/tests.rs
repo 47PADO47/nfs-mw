@@ -17,7 +17,8 @@ use super::{Active, TEST_LOCK, active, rewrite, set_active};
 /// The old trees profile as a set, merged: what the one mechanism makes of a profile.
 pub(super) fn build(profile: &ModelSwapProfile, models: Vec<Solid>, textures: Vec<Texture>) -> Active {
     let set = Arc::new(from_model_swap("x", profile));
-    Active::build(vec![LoadedSet { owner: "mod".into(), order: 0, set, models, added: textures, replaced: Vec::new() }])
+    let pictures = textures.into_iter().map(Into::into).collect();
+    Active::build(vec![LoadedSet { owner: "mod".into(), order: 0, set, models, added: pictures, replaced: Vec::new() }])
 }
 
 /// `model` fitted into the local solid `stock`.
@@ -255,9 +256,11 @@ fn texture(name: &str) -> Texture {
 fn section(solids: Vec<Solid>) -> SectionData {
     SectionData {
         index: 0,
+        shared: false,
         solids,
         textures: vec![texture("STOCKTEX")],
         decoded: vec![None],
+        finer: Vec::new(),
         anims: Vec::new(),
         scrolls: Vec::new(),
         scenery: Vec::new(),
@@ -296,7 +299,7 @@ fn a_section_gets_the_models_for_its_solids_and_no_copy_of_the_textures() {
     let names: Vec<&str> = data.textures.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names, ["STOCKTEX"], "the textures stay in the pack: the world uploads them once, into the shared sets");
     assert_eq!(data.decoded.len(), data.textures.len());
-    let packed: Vec<&str> = pack.textures().iter().map(|t| t.name.as_str()).collect();
+    let packed: Vec<&str> = pack.textures().iter().map(|t| t.texture.name.as_str()).collect();
     assert_eq!(packed, ["MW12_LEAF", "UNUSED"]);
 }
 
@@ -305,12 +308,12 @@ fn two_sets_that_share_a_pack_add_its_textures_once() {
     let one = |id: &str, solid: &str| {
         let models = vec![tree("MW12_TREE_L0", "MW12_LEAF", 10.0, 3.0, 0)];
         let set = Arc::new(from_model_swap(id, &profile(solid, "MW12_TREE_L0")));
-        let added = vec![texture("MW12_LEAF"), texture("UNUSED")];
+        let added = vec![texture("MW12_LEAF").into(), texture("UNUSED").into()];
         LoadedSet { owner: "mod".into(), order: 0, set, models, added, replaced: Vec::new() }
     };
     let both = Active::build(vec![one("trees", "XT_STOCK"), one("bushes", "XT_BUSH")]);
     assert_eq!(both.swaps(), 2);
-    let names: Vec<&str> = both.textures().iter().map(|t| t.name.as_str()).collect();
+    let names: Vec<&str> = both.textures().iter().map(|t| t.texture.name.as_str()).collect();
     assert_eq!(names, ["MW12_LEAF", "UNUSED"], "the textures of a shared pack exist once in the world");
 }
 

@@ -73,6 +73,7 @@ mod nitrous_screen;
 mod photo_shot;
 pub mod players;
 mod tail_light_trails;
+pub(crate) mod texture_stream;
 #[cfg(test)]
 pub(crate) use ai::{ArrestFixture, handbrake, open_arrest_fixture};
 use car_loader::load_car;

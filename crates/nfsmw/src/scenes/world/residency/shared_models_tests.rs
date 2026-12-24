@@ -26,9 +26,11 @@ fn set(name: &str, height: f32) -> SectionData {
     changing.bounds_max[2] = height;
     SectionData {
         index: SHARED,
+        shared: false,
         solids: vec![changing, solid("same", 2)],
         textures: Vec::new(),
         decoded: Vec::new(),
+        finer: Vec::new(),
         anims: Vec::new(),
         scrolls: Vec::new(),
         scenery: Vec::new(),

@@ -90,6 +90,7 @@ mod temporal;
 mod temporal_tests;
 #[cfg(test)]
 mod test_support;
+mod texture_resize;
 mod textures;
 mod timing;
 mod ui;

@@ -138,6 +138,32 @@ pub trait RenderBackend {
         false
     }
 
+    /// Whether block-compressed textures can be given more or fewer levels while they are drawn
+    /// ([`begin_texture_resize`](Self::begin_texture_resize)).
+    fn resizes_textures(&self) -> bool {
+        false
+    }
+
+    /// Begin to give a texture other levels: returns a texture of `size` that ends in the same smallest level and holds the levels both
+    /// have. The two sizes must be levels of one picture. The caller writes the levels that are new
+    /// ([`write_texture_rows`](Self::write_texture_rows)) and then ends with [`finish_texture_resize`](Self::finish_texture_resize),
+    /// or gives up by destroying the returned texture. `None` when the backend or the texture cannot do it.
+    fn begin_texture_resize(&mut self, _handle: TextureHandle, _size: [u32; 2]) -> Option<TextureHandle> {
+        None
+    }
+
+    /// Write whole rows of level `level` of a texture that is being resized, from texel row `first_row` (a multiple of the block
+    /// height) down, as many as `bytes` holds. Returns whether they were written.
+    fn write_texture_rows(&mut self, _handle: TextureHandle, _level: u32, _first_row: u32, _bytes: &[u8]) -> bool {
+        false
+    }
+
+    /// Everything that draws `handle` draws the levels of `resized` from the next frame on; `resized` is no handle any more. Not for the
+    /// textures of a sky material. Returns whether it was done: `false` when `handle` is gone.
+    fn finish_texture_resize(&mut self, _handle: TextureHandle, _resized: TextureHandle) -> bool {
+        false
+    }
+
     /// Set the authored diffuse UV translation, in texture repeats.
     fn set_texture_uv_offset(&mut self, _texture: TextureHandle, _offset: [f32; 2]) {}
 

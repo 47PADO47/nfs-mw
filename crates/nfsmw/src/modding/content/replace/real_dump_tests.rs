@@ -146,8 +146,12 @@ fn report_what_the_sets_do_to_the_installed_world() {
         let geometry = std::fs::read(mod_dir.join("files").join(set.geometry.as_ref().unwrap())).unwrap();
         let models = blackbox_solid::read_solids(&geometry).unwrap();
         let pack = std::fs::read(mod_dir.join("files").join(set.textures.as_ref().unwrap())).unwrap();
-        let added: Vec<_> =
-            blackbox_tpk::read_texture_packs(&pack).unwrap().into_iter().flat_map(|pack| pack.textures).collect();
+        let added: Vec<_> = blackbox_tpk::read_texture_packs(&pack)
+            .unwrap()
+            .into_iter()
+            .flat_map(|pack| pack.textures)
+            .map(Into::into)
+            .collect();
         for model in &set.models {
             if let blackbox_modding::content::ReplaceTarget::Name(name) = &model.targets[0] {
                 listed.insert(name.clone());

@@ -14,12 +14,16 @@ use blackbox_tpk::{Texture, TextureAnim};
 pub struct SectionData {
     /// Index into [`super::WorldIndex::sections`].
     pub index: usize,
+    /// Whether this is a shared set, which stays loaded, and not a map tile.
+    pub shared: bool,
     pub solids: Vec<Solid>,
     pub textures: Vec<Texture>,
     /// The RGBA8 of each texture in `textures` that the renderer needs decoded (`Texture::needs_decode`), in the
     /// same order; `None` for the others. The loader thread fills it ([`SectionData::decode_for_upload`]), so the
     /// upload copies these instead of decoding on the render thread.
     pub decoded: Vec<Option<Vec<u8>>>,
+    /// What the textures lack that were read without their finest levels (`coarse.rs`).
+    pub finer: Vec<super::coarse::FinerLevels>,
     /// Animated textures (water, signals) defined in this section.
     pub anims: Vec<TextureAnim>,
     pub scrolls: Vec<blackbox_tpk::TextureScroll>,
@@ -123,9 +127,11 @@ pub(super) fn parse_with(index: usize, bytes: &[u8], format: &Format) -> Result<
     let decoded = vec![None; textures.len()];
     Ok(SectionData {
         index,
+        shared: false,
         solids,
         textures,
         decoded,
+        finer: Vec::new(),
         anims,
         scrolls,
         scenery,
@@ -238,8 +244,10 @@ mod tests {
     fn section(textures: Vec<Texture>) -> SectionData {
         SectionData {
             index: 0,
+            shared: false,
             solids: Vec::new(),
             decoded: Vec::new(),
+            finer: Vec::new(),
             textures,
             anims: Vec::new(),
             scrolls: Vec::new(),

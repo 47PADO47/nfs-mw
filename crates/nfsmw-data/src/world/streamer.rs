@@ -1,7 +1,7 @@
 //! Background loading of sections: a few worker threads read and parse
 //! sections on request; the caller polls for results each frame.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use blackbox_streaming::StreamingSection;
 
 use super::carbon::CarbonSections;
+use super::coarse::{self, MayCoarsen};
 use super::{SectionData, load_section, parse_section};
 
 pub enum StreamerEvent {
@@ -47,6 +48,7 @@ struct Control {
     cancelled: Vec<AtomicBool>,
     prepare: OnceLock<Box<Prepare>>,
     rewrite: OnceLock<Box<Prepare>>,
+    may_coarsen: OnceLock<Box<MayCoarsen>>,
 }
 
 impl Control {
@@ -56,6 +58,7 @@ impl Control {
             cancelled: (0..sections).map(|_| AtomicBool::new(false)).collect(),
             prepare: OnceLock::new(),
             rewrite: OnceLock::new(),
+            may_coarsen: OnceLock::new(),
         }
     }
 
@@ -153,6 +156,12 @@ impl Streamer {
         let _ = self.control.rewrite.set(rewrite);
     }
 
+    /// Have the workers read the shared sets from now on without the finest levels of the big textures `may` accepts
+    /// ([`SectionData::finer`]). Only the first call counts.
+    pub fn set_coarse(&self, may: Box<MayCoarsen>) {
+        let _ = self.control.may_coarsen.set(may);
+    }
+
     pub fn request(&self, index: usize) {
         let Some(tx) = &self.requests else { return };
         self.control.set_cancelled(index, false);
@@ -190,17 +199,32 @@ impl Drop for Streamer {
 
 /// What a worker reads a section from: its own handle of the stream file, or the function that makes the section.
 enum Reader<'a> {
-    File(std::fs::File, Option<&'a CarbonSections>),
+    File(std::fs::File, Arc<Path>, Option<&'a CarbonSections>),
     Made(&'a SectionReader),
 }
 
 impl Reader<'_> {
     /// The whole section `index`, parsed.
-    fn load(&mut self, index: usize, section: &StreamingSection) -> anyhow::Result<SectionData> {
+    fn load(
+        &mut self,
+        index: usize,
+        section: &StreamingSection,
+        may_coarsen: Option<&MayCoarsen>,
+    ) -> anyhow::Result<SectionData> {
         match self {
-            Reader::File(_, Some(joined)) if joined.holds(index) => joined.load(index),
-            Reader::File(file, joined) => {
-                let mut data = load_section(file, index, section)?;
+            Reader::File(_, _, Some(joined)) if joined.holds(index) => joined.load(index),
+            Reader::File(file, path, joined) => {
+                let coarse = match may_coarsen.filter(|_| !section.is_spatial()) {
+                    Some(may) => {
+                        let may = |name: &str, hash| may(name, hash) && !crate::texture_packs::names(hash);
+                        coarse::load(file, path, index, section, &may)?
+                    }
+                    None => None,
+                };
+                let mut data = match coarse {
+                    Some(data) => data,
+                    None => load_section(file, index, section)?,
+                };
                 if let Some(joined) = joined {
                     joined.clear_rockport(&mut data);
                 }
@@ -220,8 +244,8 @@ impl Reader<'_> {
         section: &StreamingSection,
     ) -> anyhow::Result<Vec<blackbox_collision::CollisionPack>> {
         match self {
-            Reader::File(_, Some(joined)) if joined.holds(index) => joined.collision(index),
-            Reader::File(file, joined) => {
+            Reader::File(_, _, Some(joined)) if joined.holds(index) => joined.collision(index),
+            Reader::File(file, _, joined) => {
                 let mut packs = super::section::load_collision(file, section)?;
                 if let Some(joined) = joined {
                     joined.clear_collision(&mut packs);
@@ -246,7 +270,7 @@ fn worker(
 ) {
     let mut file = match source {
         Source::File(path, joined) => match std::fs::File::open(path) {
-            Ok(f) => Reader::File(f, joined.as_deref()),
+            Ok(f) => Reader::File(f, path.as_path().into(), joined.as_deref()),
             Err(e) => {
                 log::error!("cannot open {}: {e}", path.display());
                 return;
@@ -278,8 +302,10 @@ fn worker(
             }
             Request::Full(index) => index,
         };
-        let event = match sections.get(index).map(|s| file.load(index, s)) {
+        let may_coarsen = control.may_coarsen.get().map(Box::as_ref);
+        let event = match sections.get(index).map(|s| file.load(index, s, may_coarsen)) {
             Some(Ok(mut data)) => {
+                data.shared = sections.get(index).is_some_and(|section| !section.is_spatial());
                 // Replacement textures are read here, where the file's place in the layers is known. A world built in
                 // memory has no file, and its maker chooses its textures.
                 if let Source::File(path, joined) = source
@@ -339,9 +365,11 @@ mod tests {
         streamer.set_rewrite(Box::new(|data| data.index = 9));
         let mut data = SectionData {
             index: 0,
+            shared: false,
             solids: Vec::new(),
             textures: Vec::new(),
             decoded: Vec::new(),
+            finer: Vec::new(),
             anims: Vec::new(),
             scrolls: Vec::new(),
             scenery: Vec::new(),

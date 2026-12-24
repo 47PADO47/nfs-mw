@@ -9,7 +9,9 @@ use nfsmw_data::world::{GlobalTextures, PropCatalog, SectionData, Streamer, Stre
 
 use super::keys;
 use super::props::PropWorld;
-use super::resident::{Placed, SectionResources, resolve_placed, resolve_reflections, take_prepared};
+use super::resident::{
+    Placed, SectionResources, model_spans, resolve_placed, resolve_reflections, take_prepared, take_spans,
+};
 use super::zone::Zones;
 mod cull;
 mod lights;
@@ -24,6 +26,7 @@ mod shared_textures;
 mod shared_upload;
 pub(super) mod start;
 mod texture_detail;
+mod textures;
 mod traffic_support;
 mod upload;
 use crate::modding::content::scenery::MapPack;
@@ -306,6 +309,7 @@ impl Residency {
         self.unload_unwanted(renderer);
         self.request_wanted();
         self.request_mod();
+        self.stream_textures(renderer, centres);
         self.settled = self.settled || self.complete();
     }
 

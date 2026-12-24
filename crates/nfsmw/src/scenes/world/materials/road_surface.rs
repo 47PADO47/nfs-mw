@@ -69,9 +69,10 @@ pub(crate) fn upload_detail(
 ) {
     let Some(field) = detail_field() else { return };
     let atlas = active
-        .and_then(|set| set.textures().iter().find(|t| t.name == "ROAD_LEAF_ATLAS"))
+        .and_then(|set| set.textures().iter().find(|picture| picture.texture.name == "ROAD_LEAF_ATLAS"))
+        .and_then(|picture| picture.whole().ok())
         .filter(|t| t.width == field.size && t.height == field.size)
-        .and_then(|texture| blackbox_tpk::decode_rgba8(texture));
+        .and_then(|texture| blackbox_tpk::decode_rgba8(&texture));
     renderer.set_surface_detail_with_leaves(field, atlas.as_deref());
 }
 

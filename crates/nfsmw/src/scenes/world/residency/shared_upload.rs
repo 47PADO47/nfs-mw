@@ -117,7 +117,7 @@ impl SharedUpload {
                 self.next_set(Stage::Globals);
             }
             Stage::Globals => {
-                self.shared.upload_texture_list(renderer, &self.globals.textures, &[]);
+                self.shared.upload_streamed(renderer, &self.globals.textures, &[], &self.globals.finer);
                 // Before any road material is made (`Stage::Meshes`): the asphalt detail field (`road_surface`).
                 if let Some(field) = super::super::materials::road_surface::detail_field() {
                     renderer.set_surface_detail(field);
@@ -132,12 +132,14 @@ impl SharedUpload {
                 self.shared.anims.extend(self.pending.iter().flat_map(|d| d.anims.iter().cloned()));
                 self.shared.scrolls.extend(self.pending.iter().flat_map(|d| d.scrolls.iter().copied()));
                 self.shared.emitters.extend(self.pending.iter().flat_map(|d| d.emitters.iter().cloned()));
+                self.shared.pin_frames();
                 self.stage = Stage::Meshes;
                 self.next = 0;
             }
             Stage::Meshes => {
-                if let Some(data) = self.pending.get(self.next) {
+                if let Some(data) = self.pending.get_mut(self.next) {
                     self.shared.upload_meshes(renderer, data, &empty);
+                    self.shared.learn_spans(take_spans(data));
                 }
                 self.next_set(Stage::GlobalSolids);
             }
@@ -145,6 +147,7 @@ impl SharedUpload {
                 // The shared models of InGameA.bun (sky domes and the other SKY_* models); a stream solid of the
                 // same name wins.
                 self.shared.upload_solid_list(renderer, &self.globals.solids, &empty, true);
+                self.shared.learn_spans(model_spans(&self.globals.solids));
                 self.shared.marker_shapes = super::super::effects::entry_rings::shapes(&self.globals.solids);
                 let solids = self.pending.iter().flat_map(|data| &data.solids).chain(&self.globals.solids);
                 self.sky = Some(super::super::sky::Sky::upload(renderer, solids, &self.shared));
@@ -201,6 +204,8 @@ pub(super) fn place_set(
     let empty = SectionResources::default();
     let prepared = take_prepared(data, catalog, groups);
     let (objects, unresolved) = resolve_placed(&prepared.placed, shared, &empty);
+    let uses = shared.uses_of(&prepared.placed, Vec::new());
+    shared.texture_uses.extend(uses);
     let mut reflected = resolve_reflections(&prepared.reflections, shared, &empty);
     for reflected in &mut reflected {
         reflected.player_index = reflected.player_index.map(|i| i + placed.len());
@@ -270,9 +275,11 @@ mod tests {
     fn empty_set() -> SectionData {
         SectionData {
             index: 0,
+            shared: false,
             solids: Vec::new(),
             textures: Vec::new(),
             decoded: Vec::new(),
+            finer: Vec::new(),
             anims: Vec::new(),
             scrolls: Vec::new(),
             scenery: Vec::new(),

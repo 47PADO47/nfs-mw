@@ -144,6 +144,10 @@ impl Scene {
         self.atlas.outdate(handle);
         self.detail.outdate(handle);
     }
+    /// The texture shows the same picture with other levels: only what shows it at full detail follows.
+    pub fn resize_texture(&mut self, handle: usize) {
+        self.detail.outdate(handle);
+    }
     /// Bind the detail textures as they are now. True when they changed since the last call.
     fn bind_detail(&mut self, device: &wgpu::Device) -> bool {
         let Some(group) = self.detail.group(device) else { return false };
