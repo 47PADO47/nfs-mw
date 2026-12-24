@@ -2,13 +2,12 @@
 //! section 1.1; `docs/specs/story-flow-2.md` F-01 to F-03). A movie plays full screen while the world stands still, with
 //! its sound and subtitles. The console's `movie` plays one for a test.
 
-use ea_audio::Pcm;
 use game_install::GameDir;
 
 use super::WorldScene;
 use crate::input::{Action, ActionState};
 use crate::movie::{MoviePlayback, show_subtitles};
-use crate::viewer::Fullscreen;
+use crate::viewer::{Clip, Fullscreen};
 
 const USAGE: &str = "usage: movie <name> | movie stop";
 
@@ -79,7 +78,7 @@ impl StoryMovie {
     }
 
     /// The sound of the movie, once: the caller plays it.
-    pub fn take_clip(&mut self) -> Option<Pcm> {
+    pub fn take_clip(&mut self) -> Option<Clip> {
         self.playing.as_mut()?.take_clip()
     }
 

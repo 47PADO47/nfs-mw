@@ -1,6 +1,6 @@
 //! The sounds a scene owns follow the scene: a scene that leaves the window takes them along, and a movie's sound
 //! stops with its movie, also when the movie was skipped or stopped while the scene stays (the world's story movies).
-use super::{Audio, pcm};
+use super::{Audio, pcm, volume};
 use crate::viewer::Scene;
 
 impl Audio {
@@ -31,7 +31,7 @@ impl Audio {
     /// or stopped while its scene stays in the window.
     pub(crate) fn follow_clip(&mut self, scene: &mut dyn Scene) {
         if let Some(clip) = scene.take_clip()
-            && let Err(e) = self.play_music(pcm::sound(&clip))
+            && let Err(e) = self.play_music(pcm::sound(&clip.pcm).volume(volume::decibels(clip.gain)))
         {
             log::warn!("the scene's sound: {e}");
         }

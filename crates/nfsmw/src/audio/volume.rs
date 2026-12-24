@@ -7,6 +7,9 @@ use kira::Decibels;
 pub enum Group {
     Sfx,
     World,
+    /// The songs and the pursuit music have tracks of their own inside this group, and movies play outside the groups, so
+    /// only the tests play straight into it.
+    #[cfg_attr(not(test), expect(dead_code))]
     Music,
     Engine,
     /// The HUD's own cues (`hud/notify`): `[custom_hud] hud_volume`.

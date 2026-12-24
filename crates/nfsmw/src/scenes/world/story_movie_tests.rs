@@ -2,7 +2,7 @@
 //! behind while the world stays in the window. Headless: the real mixer renders into memory.
 use super::StoryMovie;
 use crate::audio::Audio;
-use crate::viewer::Scene;
+use crate::viewer::{Clip, Scene};
 use game_install::GameDir;
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ impl Scene for World {
     fn frame(&mut self, _: f32) -> (blackbox_gfx::FrameParams, &[blackbox_gfx::Instance]) {
         unreachable!()
     }
-    fn take_clip(&mut self) -> Option<ea_audio::Pcm> {
+    fn take_clip(&mut self) -> Option<Clip> {
         self.0.take_clip()
     }
     fn clip_playing(&self) -> bool {

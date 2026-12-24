@@ -30,3 +30,11 @@ and the first two scheduled data words before handing the result to the
 percentage converter. Only the phone selector for group 1 and line 6
 gets the saturated twofold gain. The career phone table maps this to
 message 95. Replaying a message uses the same selector in the rewrite.
+
+### Movies
+
+- **Date:** 2026-12-24.
+- **Checked in the PC 1.3 executable** (the hash above), for behaviour only: the table of levels by file name, how a name
+  is matched, the one place the level is set, its conversion to a gain, and that no option is read on the way.
+- **Implemented:** `crates/nfsmw/src/movie/level.rs`, `audio/scene_sound.rs`. Written from the facts in the spec.
+- **Known difference:** the master volume moves a movie here.
