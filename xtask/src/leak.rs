@@ -46,10 +46,12 @@ fn has_exe_address(line: &str) -> bool {
     })
 }
 
-/// The only media exceptions: reviewed independently licensed images, each pinned byte-for-byte by fingerprint.
+/// The only media exceptions: reviewed independently licensed images and fonts, each pinned byte-for-byte by fingerprint.
 /// Updating an asset requires reviewing its source/licence and fingerprint here.
 const REVIEWED_MEDIA: &[(&str, u64)] = &[
     ("assets/effects/three-fire.png", 0x44250738a007c6e5),
+    ("assets/fonts/saira.ttf", 0xbe2c_7a92_b8fe_5cf7),
+    ("assets/fonts/saira-stencil-one.ttf", 0x26db_bdca_242c_02fd),
     ("assets/input-prompts/kenney-xbox.png", 0xda7a_10ea_8ad2_ea78),
     ("assets/discord/discord.png", 0xdbef_44cb_d040_d484),
     ("assets/mods/mod-manager.png", 0xc589_bd95_d57a_200f),
@@ -163,6 +165,16 @@ mod tests {
         let data = include_bytes!("../../assets/road/asphalt-detail.png");
         assert!(check_file("assets/road/asphalt-detail.png", data).is_empty());
         assert!(!check_file("assets/road/other.png", data).is_empty());
+    }
+
+    #[test]
+    fn the_reviewed_fonts_are_pinned_and_other_fonts_are_not() {
+        let data = include_bytes!("../../assets/fonts/saira.ttf");
+        assert!(check_file("assets/fonts/saira.ttf", data).is_empty());
+        assert!(!check_file("assets/fonts/other.ttf", data).is_empty());
+        let stencil = include_bytes!("../../assets/fonts/saira-stencil-one.ttf");
+        assert!(check_file("assets/fonts/saira-stencil-one.ttf", stencil).is_empty());
+        assert!(!check_file("assets/fonts/saira.ttf", stencil).is_empty());
     }
 
     #[test]

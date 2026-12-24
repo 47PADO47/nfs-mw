@@ -1,11 +1,13 @@
-//! The Custom HUD's fonts, read from the operating system: a condensed face for numbers and a neutral face for labels.
-//! Nothing is bundled or redistributed. The files are read where the system keeps them, once, the first time a Custom
-//! string is drawn or measured. When no candidate of a role loads, the caller draws the bundled egui font instead
-//! (`ui/raster_text.rs`). Spec: `docs/specs/custom-hud-fonts.md`.
+//! The Custom look's fonts. Its own faces are bundled ([`bundled`]) and hold Latin letters; a string with other letters is
+//! drawn in the operating system's font for the role, read where the system keeps it, once, the first time it is needed.
+//! When neither has the letters, the caller draws the bundled egui font (`ui/raster_text.rs`). Spec:
+//! `docs/specs/custom-hud-fonts.md`.
 //!
+//! - `bundled`: the look's own two faces.
 //! - `windows`: the files tried on Windows (Bahnschrift with its axes set per role, then Arial Narrow and Segoe UI).
 //! - `linux`: the bounded search of the system and user font folders for known file names.
 
+mod bundled;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
 #[cfg(any(target_os = "windows", test))]
@@ -17,28 +19,34 @@ mod tests;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use ab_glyph::{FontArc, FontVec, VariableFont};
+use ab_glyph::{Font, FontArc, FontVec, VariableFont};
 
 /// What a Custom string shows, which picks the face it is drawn in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
-    /// Speed, gear, position and times: a condensed, heavier face.
+    /// Times, counts and distances: the reading face, heavier.
     Numeric,
     /// Secondary labels and notifications: a neutral face.
     Label,
     /// Spaced captions: the label face at its full width, a little lighter.
     LabelWide,
+    /// Menu entries, names and headlines: the reading face at its heaviest.
+    Display,
+    /// The speed, the place, titles and short calls: the stencil, with tabular digits.
+    DisplayNumeric,
 }
 
 impl Role {
     /// Every role, in the order of the per-role arrays of this module.
-    pub const ALL: [Role; 3] = [Role::Numeric, Role::Label, Role::LabelWide];
+    pub const ALL: [Role; 5] = [Role::Numeric, Role::Label, Role::LabelWide, Role::Display, Role::DisplayNumeric];
 
     fn index(self) -> usize {
         match self {
             Role::Numeric => 0,
             Role::Label => 1,
             Role::LabelWide => 2,
+            Role::Display => 3,
+            Role::DisplayNumeric => 4,
         }
     }
 }
@@ -61,16 +69,30 @@ impl Candidate {
     }
 }
 
-/// The fonts of the roles, in `Role::ALL` order, once. `None` for a role no candidate served.
-static FONTS: OnceLock<[Option<FontArc>; 3]> = OnceLock::new();
+/// The look's own faces, in `Role::ALL` order, once.
+static BUNDLED: OnceLock<[Option<FontArc>; 5]> = OnceLock::new();
+/// The system's fonts of the roles, in `Role::ALL` order, once. `None` for a role no candidate served.
+static FONTS: OnceLock<[Option<FontArc>; 5]> = OnceLock::new();
 
-/// The system font of `role`, or `None` when none of its candidates loads (the caller draws its fallback).
-pub fn font(role: Role) -> Option<&'static FontArc> {
+/// The font that draws `text` in `role`: the look's own, or the system's when the text has letters the look's own lacks.
+/// `None` when neither has them all (the caller draws its fallback).
+pub fn font(role: Role, text: &str) -> Option<&'static FontArc> {
+    let own = BUNDLED.get_or_init(|| Role::ALL.map(bundled::load))[role.index()].as_ref();
+    own.filter(|font| draws(font, text)).or_else(|| system(role).filter(|font| draws(font, text)))
+}
+
+/// The system font of `role`, or `None` when none of its candidates loads.
+fn system(role: Role) -> Option<&'static FontArc> {
     FONTS.get_or_init(load_all)[role.index()].as_ref()
 }
 
+/// Whether `font` has every letter of `text`.
+fn draws(font: &FontArc, text: &str) -> bool {
+    text.chars().all(|ch| ch.is_whitespace() || ch.is_control() || font.glyph_id(ch).0 != 0)
+}
+
 /// Loads every role from this platform's candidates and logs, once per role, which file served it.
-fn load_all() -> [Option<FontArc>; 3] {
+fn load_all() -> [Option<FontArc>; 5] {
     let candidates = platform();
     Role::ALL.map(|role| {
         let tried = &candidates[role.index()];
@@ -109,14 +131,14 @@ fn report(role: Role, tried: &[Candidate], found: Option<&Candidate>) {
 
 /// The candidates of each role on Windows: the system font folder, `%WINDIR%\Fonts`.
 #[cfg(target_os = "windows")]
-fn platform() -> [Vec<Candidate>; 3] {
+fn platform() -> [Vec<Candidate>; 5] {
     let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
     windows::candidates(&windir.join("Fonts"))
 }
 
 /// The candidates of each role on Linux: the system fonts and the user's own, searched by file name.
 #[cfg(target_os = "linux")]
-fn platform() -> [Vec<Candidate>; 3] {
+fn platform() -> [Vec<Candidate>; 5] {
     let mut roots = vec![PathBuf::from("/usr/share/fonts")];
     if let Some(home) = std::env::var_os("HOME") {
         roots.push(PathBuf::from(home).join(".local/share/fonts"));
@@ -126,15 +148,16 @@ fn platform() -> [Vec<Candidate>; 3] {
 
 /// The candidates of each role on macOS: DIN Condensed for numbers, then Avenir Next Condensed, then Helvetica.
 #[cfg(target_os = "macos")]
-fn platform() -> [Vec<Candidate>; 3] {
+fn platform() -> [Vec<Candidate>; 5] {
     let din = Candidate::new("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf", 0, &[]);
     let avenir = Candidate::new("/System/Library/Fonts/Avenir Next Condensed.ttc", 0, &[]);
     let helvetica = Candidate::new("/System/Library/Fonts/Helvetica.ttc", 0, &[]);
-    [vec![din, avenir.clone(), helvetica.clone()], vec![avenir, helvetica.clone()], vec![helvetica]]
+    let condensed = vec![din, avenir.clone(), helvetica.clone()];
+    [condensed.clone(), vec![avenir, helvetica.clone()], vec![helvetica], condensed.clone(), condensed]
 }
 
 /// No known font folders: every role falls back to the bundled font.
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-fn platform() -> [Vec<Candidate>; 3] {
+fn platform() -> [Vec<Candidate>; 5] {
     Default::default()
 }

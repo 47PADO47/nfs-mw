@@ -24,14 +24,25 @@ pub const LABEL_FILES: &[&str] =
 /// Spaced captions: a neutral regular face at its full width.
 pub const LABEL_WIDE_FILES: &[&str] = &["NotoSans-Regular.ttf", "LiberationSans-Regular.ttf", "DejaVuSans.ttf"];
 
+/// Titles and calls: the heaviest condensed face, or failing that a bold one.
+pub const DISPLAY_FILES: &[&str] = &[
+    "NotoSans-CondensedBlack.ttf",
+    "NotoSans-CondensedBold.ttf",
+    "DejaVuSansCondensed-Bold.ttf",
+    "LiberationSansNarrow-Bold.ttf",
+    "LiberationSans-Bold.ttf",
+    "DejaVuSans-Bold.ttf",
+];
+
 /// The candidates of each role, in `Role::ALL` order, found under `roots`. The folders are walked once for every role.
-pub fn candidates(roots: &[PathBuf]) -> [Vec<Candidate>; 3] {
-    let wanted: Vec<&str> = NUMERIC_FILES.iter().chain(LABEL_FILES).chain(LABEL_WIDE_FILES).copied().collect();
+pub fn candidates(roots: &[PathBuf]) -> [Vec<Candidate>; 5] {
+    let files = [NUMERIC_FILES, LABEL_FILES, LABEL_WIDE_FILES, DISPLAY_FILES];
+    let wanted: Vec<&str> = files.iter().flat_map(|names| names.iter().copied()).collect();
     let found = search(roots, &wanted, SEARCH_DEPTH);
     let pick = |names: &[&str]| -> Vec<Candidate> {
         names.iter().filter_map(|name| found.get(*name)).map(|path| Candidate::new(path.clone(), 0, &[])).collect()
     };
-    [pick(NUMERIC_FILES), pick(LABEL_FILES), pick(LABEL_WIDE_FILES)]
+    [NUMERIC_FILES, LABEL_FILES, LABEL_WIDE_FILES, DISPLAY_FILES, DISPLAY_FILES].map(pick)
 }
 
 /// The first path of each of `names` under `roots`, by file name. A root reads `depth` levels of folders, itself
