@@ -52,6 +52,13 @@ fn road_place(uv: vec2<f32>, dx: vec3<f32>, dy: vec3<f32>, ux: vec2<f32>, uy: ve
     let per_v = length((dy * ux.x - dx * uy.x) / det);
     place.per_u = per_u;
     place.per_v = per_v;
+    if uv_offset.road.x > 0.5 {
+        // The other looks: lanes of 3.5 to 6 m, crossings that repeat every 8 to 10 m, junction squares of 10 and 20 m.
+        place.lane = smoothstep(3.0, 3.4, per_u) * (1.0 - smoothstep(6.0, 7.0, per_u));
+        place.crossing = place.lane * (1.0 - smoothstep(12.0, 20.0, per_v));
+        place.junction = smoothstep(7.5, 9.0, min(per_u, per_v)) * (1.0 - smoothstep(24.0, 30.0, max(per_u, per_v)));
+        return place;
+    }
     place.lane = 1.0 - smoothstep(0.3, 0.6, abs(per_u - 4.0));
     place.crossing = place.lane * smoothstep(4.0, 8.0, abs(per_v - 40.0));
     place.junction = 1.0 - smoothstep(1.0, 2.0, abs(per_u - 10.0));
@@ -92,23 +99,25 @@ fn road_variation(world: vec2<f32>, place: RoadPlace, mask: f32, tilt: vec2<f32>
     let grime = (grime_field - ROAD_GRIME_MEAN) * road_octave(footprint, l / 4.0);
     // Weights chosen so that a single view, which sees only a few of the largest patches, keeps its average within about
     // 2 % (docs/specs/road-surface-detail.md).
-    var x = s * asphalt * (0.4 * tone - 0.2 * grime);
+    let patchy = s * road_look.wear.x;
+    var x = patchy * asphalt * (0.4 * tone - 0.2 * grime);
     let gloss = road_noise(world, l / 3.0, 8.0) - 0.5;
     // The specular map scales the sun's highlight, which can dominate a sunlit view: kept mild for the same reason.
-    var rough = s * asphalt * (0.08 * gloss + 0.05 * grime);
-    var shine = 1.0 - s * asphalt * (0.5 * gloss + 0.3 * grime);
+    var rough = patchy * asphalt * (0.08 * gloss + 0.05 * grime);
+    var shine = 1.0 - patchy * asphalt * (0.5 * gloss + 0.3 * grime);
     // The lane's cross-section: polished wheel paths at about a quarter and three quarters across, the centre between.
     let path = 1.0 - smoothstep(0.03, 0.09, min(abs(place.u - 0.27), abs(place.u - 0.73)));
     let centre = 1.0 - smoothstep(0.06, 0.14, abs(place.u - 0.5));
     let along = road_noise(world, 0.5 * l, 5.0);
     let lane = place.lane * place.sharp;
     if (flags & ROAD_WHEEL_PATHS) != 0u {
-        let wear = s * lane * asphalt * (0.4 + 0.6 * along);
+        let wear = s * road_look.wear.y * lane * asphalt * (0.4 + 0.6 * along);
         x += 0.05 * wear * (path - ROAD_CENTRE_BALANCE * centre);
         rough -= 0.08 * wear * path;
     }
     road_oil = 0.0;
     if (flags & ROAD_STAINS) != 0u {
+        let dirty = s * road_look.wear.w;
         // Oil drips down the lane centre, darker and smoother; centred over the lane so the road keeps its mean.
         // These purely arithmetic noise fields are visible only inside their road markings.
         // Keep the mean correction outside the gate even when the octave has faded away.
@@ -118,21 +127,21 @@ fn road_variation(world: vec2<f32>, place: RoadPlace, mask: f32, tilt: vec2<f32>
             let drips = smoothstep(0.55, 0.75, road_noise(world, 1.5, 12.0)) * octave;
             oil = lane * asphalt * centre * drips * (0.5 + 0.5 * road_noise(world, 20.0, 13.0));
         }
-        x -= 0.3 * s * (oil - lane * asphalt * ROAD_CENTRE_MEAN * ROAD_DRIP_MEAN * 0.75);
-        rough -= 0.12 * s * oil;
-        road_oil = oil * s;
+        x -= 0.3 * dirty * (oil - lane * asphalt * ROAD_CENTRE_MEAN * ROAD_DRIP_MEAN * 0.75);
+        rough -= 0.12 * dirty * oil;
+        road_oil = oil * dirty;
         // Tyre rubber and drips where cars wait and turn: crosswalk and stop-line strips and intersections.
         let waiting = max(place.crossing * (path + centre), place.junction);
         if waiting * asphalt > 0.0 {
             let rubber = waiting * asphalt * smoothstep(0.45, 0.75, road_noise(world, 3.0, 14.0));
-            x -= 0.25 * s * rubber;
+            x -= 0.25 * dirty * rubber;
         }
         // Skid marks: two tyre tracks 1.6 m apart in some 12 m cells, more of them on curves.
         let cell = vec2<i32>(floor(world / 12.0));
         let odds = 0.06 + 0.3 * smoothstep(0.005, 0.03, place.curve);
         let offset = 0.15 + 0.3 * wet_hash(cell + vec2(5, 9));
         let tracks = 1.0 - smoothstep(0.02, 0.05, min(abs(place.u - offset), abs(place.u - offset - 0.4)));
-        let streak = step(wet_hash(cell), odds) * lane * asphalt * tracks;
+        let streak = step(wet_hash(cell), odds * road_look.more.x) * lane * asphalt * tracks;
         if streak > 0.0 {
             let skid = streak * smoothstep(0.3, 0.7, road_noise(world, 4.0, 15.0));
             x -= 0.3 * s * skid;
@@ -140,11 +149,11 @@ fn road_variation(world: vec2<f32>, place: RoadPlace, mask: f32, tilt: vec2<f32>
         }
         // Tar-sealed cracks and fresh patches: the darkest asphalt is glossier (sealant and new binder).
         let tar = asphalt * smoothstep(0.13, 0.07, road_luma(authored));
-        rough -= 0.15 * s * tar;
-        shine *= 1.0 + 0.6 * s * tar;
+        rough -= 0.15 * dirty * tar;
+        shine *= 1.0 + 0.6 * dirty * tar;
     }
     var colour = authored * road_linear(x);
-    colour *= vec3(road_linear(0.1 * s * asphalt * warm), 1.0, road_linear(-0.1 * s * asphalt * warm));
+    colour *= vec3(road_linear(0.1 * patchy * asphalt * warm), 1.0, road_linear(-0.1 * patchy * asphalt * warm));
     if (flags & ROAD_PAINT_WEAR) != 0u {
         let v = road_paint_variation(world, place, mask, colour, tilt, relief, footprint, path, along);
         colour = v.rgb;
@@ -162,7 +171,7 @@ fn road_variation(world: vec2<f32>, place: RoadPlace, mask: f32, tilt: vec2<f32>
 // Paint wear, dirt and ghost lines. Returns the colour and the roughness offset.
 fn road_paint_variation(world: vec2<f32>, place: RoadPlace, mask: f32, colour: vec3<f32>, tilt: vec2<f32>,
     relief: Parallax, footprint: f32, path: f32, along: f32) -> vec4<f32> {
-    let s = light.variation.x;
+    let s = light.variation.x * road_look.wear.z;
     let l = 1.0 / light.variation.y;
     var out = colour;
     var rough = 0.0;

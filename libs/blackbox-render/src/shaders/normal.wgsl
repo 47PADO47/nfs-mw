@@ -8,11 +8,11 @@ struct Globals {
     scatter_mie: vec4<f32>, to_sun: vec4<f32>, surface_ambient: vec4<f32>, surface_diffuse: vec4<f32>,
     camera_right: vec4<f32>, clip_plane: vec4<f32>,
 };
-struct Offset { value: vec4<f32>, material: vec4<f32> };
+struct Offset { value: vec4<f32>, material: vec4<f32>, road: vec4<f32> };
 // parallax: depth in metres (0 off), most samples, fade distance. road: detail strength (0 off), repeats per metre, fade
 // distance, on. paint: on, retroreflection, markers, RT film sky. variation: strength (0 off), 1 / scale, flags, on
 // (`road_surface.wgsl`).
-struct Light { specular: vec4<f32>, reflection: vec4<f32>, water: vec4<f32>, wet_tuning: vec4<f32>, parallax: vec4<f32>, controls: vec4<f32>, road: vec4<f32>, paint: vec4<f32>, variation: vec4<f32> };
+struct Light { specular: vec4<f32>, reflection: vec4<f32>, water: vec4<f32>, wet_tuning: vec4<f32>, parallax: vec4<f32>, controls: vec4<f32>, road: vec4<f32>, paint: vec4<f32>, variation: vec4<f32>, looks: array<vec4<f32>, 16> };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var diffuse_texture: texture_2d<f32>;
 @group(1) @binding(1) var normal_texture: texture_2d<f32>;

@@ -272,6 +272,7 @@ fn local_highlight_responds_to_the_strength_control() {
             roughness: None,
             uv_offset: [0.0; 2],
             surface: Default::default(),
+            road: Default::default(),
         })
         .expect("normal material");
     let vertices = [[-2.0, -2.0, 0.0], [-2.0, 2.0, 0.0], [2.0, 2.0, 0.0], [2.0, -2.0, 0.0]].map(|position| Vertex {

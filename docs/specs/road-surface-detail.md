@@ -254,6 +254,28 @@ camera pose, the headlight sum the retroreflection sees at the markers times the
 small amber dashes no brighter than the headlit paint. The local-light sum at grazing marker pixels (cone, falloff or
 shadow visibility) needs a look before the gain can do its work.
 
+## Looks
+
+The roads of each place have a **look** (`RoadTraits::look`, `RoadLook`): factors on what the options say, so one set of options
+serves cities of different styles. Look 0 is Rockport's, all ones, and takes the options as they are. Look 1 is Palmont's
+(`materials/road_surface/palmont.rs` lists Carbon's textures by stored name): 0.3 of the leaves, 1.3 of the stains, 1.5 times the
+chance of a skid mark and 0.8 of the tone. Mods change a look or add one (`roads/`,
+[modding/api-roads.md](../modding/api-roads.md)); four fit. An amount can be a setting of the mod, read every frame.
+
+- **Rows.** Four rows of the lighting uniform per look (`road_rows.rs`): tone, wheel paths, worn paint, stains; skid marks, leaves,
+  detail, brightness; the tint of the join; the join. The material's uniform carries the number of its look and whether it is concrete.
+- **Layout.** Measured on Carbon's city: its strips are 4 m by 40 m as Rockport's, some of the motorways' 5 m and of the squares' edges 6 m;
+  crossings repeat every 8 m; junction squares are 20 m. For a look other than 0 a lane is 3.4 to 6 m a unit of u, a crossing less than
+  12 to 20 m a unit of v, and a junction 9 to 24 m both ways.
+- **Paint.** Carbon's plain concrete reaches 0.58 in its darkest channel and 0.14 of yellow, above look 0's thresholds. Its white lines
+  reach 0.76 or more and its yellow ones 0.36, so the other looks ask for 0.55 to 0.68 and 0.17 to 0.27.
+- **Concrete** shows the asphalt's grain at 0.35 of its strength and has the dry roughness of a sidewalk.
+- **Join.** The exit from Rockport's highway, the canyon road and the bridge carry Palmont's textures. Their look runs from look 0's at
+  x -640 to Palmont's at x -3500, together with a tint that brings the asphalt to the colour of Rockport's at the start.
+
+Look 0's material, thresholds and layout are the ones from before looks. `a_look_changes_its_own_roads_only_and_joins_the_first` checks
+that giving other looks leaves its pixels alone.
+
 ## Off state and cost
 
 - All options off: the lighting uniform's three new rows are zero, `shade` skips every new branch on a uniform value,

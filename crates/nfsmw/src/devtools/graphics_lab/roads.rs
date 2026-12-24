@@ -22,7 +22,7 @@ fn asphalt(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) 
         let value = &mut o.road_detail_distance;
         kit::slider(ui, "Detail distance", value, 5.0..=120.0, d.road_detail_distance, Fmt::METRES, "");
     }
-    let help = "Tone, grime and wear differ from street to street, so the road stops repeating.";
+    let help = "Tone, grime and wear differ from street to street. Road mods set how much per city (F3).";
     kit::toggle(ui, "Road variation", &mut o.road_variation, d.road_variation, help);
     if o.road_variation {
         let value = &mut o.road_variation_strength;
