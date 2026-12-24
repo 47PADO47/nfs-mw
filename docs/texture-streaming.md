@@ -42,7 +42,8 @@ Every 6 m, and when the resident world changes, the stream compares this with wh
 - 260 m beyond that point they are given back.
 - The world counts as loaded only when nothing in sight lacks them, so a loading screen never ends on a coarse wall.
 
-At most 2 MiB per frame are written while the world is shown.
+At most 2 MiB per frame are written while the world is shown, and 8 MiB while
+something in view lacks its finest levels, which happens when the camera jumps.
 
 ## How a texture changes size
 

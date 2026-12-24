@@ -35,8 +35,10 @@ const MAX_READING: usize = 4;
 const CONCEALED_MAX_READING: usize = 16;
 /// Textures given back in one frame at most: each is a small copy on the GPU.
 const DROPS_PER_FRAME: usize = 2;
-/// Bytes of finer levels written per frame while the world is shown, and before.
+/// Bytes of finer levels written per frame while the world is shown, while something in view lacks its finest levels (the camera
+/// jumped: a car does not outrun the stream), and before the world is shown.
 const BYTES_PER_FRAME: usize = 2 * 1024 * 1024;
+const LATE_BYTES_PER_FRAME: usize = 8 * 1024 * 1024;
 const CONCEALED_BYTES_PER_FRAME: usize = 64 * 1024 * 1024;
 
 /// Whether the renderer in use can change the levels of a texture, so that textures are streamed.
@@ -174,8 +176,13 @@ impl TextureStream {
             self.looked = Some(Look { centres: centres.to_vec(), view: self.view, revision });
         }
         self.receive(renderer);
-        self.write(renderer, if shown { BYTES_PER_FRAME } else { CONCEALED_BYTES_PER_FRAME });
-        self.request(if shown { MAX_READING } else { CONCEALED_MAX_READING });
+        let (bytes, reads) = match (shown, self.sharp()) {
+            (true, true) => (BYTES_PER_FRAME, MAX_READING),
+            (true, false) => (LATE_BYTES_PER_FRAME, CONCEALED_MAX_READING),
+            (false, _) => (CONCEALED_BYTES_PER_FRAME, CONCEALED_MAX_READING),
+        };
+        self.write(renderer, bytes);
+        self.request(reads);
         self.give_back(renderer);
     }
 
