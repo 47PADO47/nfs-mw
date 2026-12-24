@@ -68,7 +68,7 @@ fn every_letter_is_painted_inside_the_picture() {
         assert!(u32::from(glyph.u) + u32::from(glyph.width) < width);
         assert!(u32::from(glyph.v) + u32::from(glyph.height) < height);
     }
-    assert!(made.picture().rgba.chunks_exact(4).filter(|pixel| pixel[3] == 255).count() > 1000);
+    assert!(made.picture().rgba.as_chunks::<4>().0.iter().filter(|pixel| pixel[3] == 255).count() > 1000);
 }
 
 #[test]
