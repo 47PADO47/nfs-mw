@@ -25,13 +25,12 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     let moments = changes.game_moments.map(|v| v.merge(table.get("game_moments"))).transpose()?;
     let detail = changes.detail.map(|v| v.merge(table.get("detail"))).transpose()?;
     let appearance = changes.appearance.map(|v| v.merge(table.get("appearance"))).transpose()?;
+    if let Some(style) = changes.exhaust_style {
+        style.write(&mut table)?;
+    }
     let mut put = |key: &str, value: Value| {
         table.insert(key.to_owned(), value);
     };
-    if let Some(style) = changes.exhaust_style {
-        style.validate()?;
-        put("exhaust_style", Value::try_from(style)?);
-    }
     if let Some(style) = changes.spark_tuning {
         put("spark_tuning", style.to_value()?);
     }

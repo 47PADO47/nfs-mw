@@ -11,7 +11,7 @@ use crate::scenes::world::vehicle_effects::geometry::{glow, streak};
 use crate::settings::BackfireStyle;
 
 const MAX_AGE: f32 = 0.26;
-const MAX_SPRAYS: usize = 3;
+const MAX_SPRAYS: usize = 5;
 
 #[derive(Default)]
 pub(super) struct Sprays {
@@ -24,6 +24,9 @@ struct Source {
     velocity: Vec3,
     seed: u32,
     count: u32,
+    /// Launch speed, relative to a backfire's.
+    vigour: f32,
+    brightness: f32,
     age: f32,
     presented: bool,
 }
@@ -46,17 +49,38 @@ impl Sprays {
         if random(seed ^ 7) >= chance * load.min(1.0) {
             return;
         }
-        if self.live.len() == MAX_SPRAYS {
-            self.live.remove(0);
-        }
-        self.live.push(Source {
+        self.push(Source {
             pose: car.to_world,
             velocity: car.velocity,
             seed,
             count: min + (extra * random(seed ^ 29)) as u32,
+            vigour: 1.0,
+            brightness: f32::from(style.brightness) / 100.0,
             age: 0.0,
             presented: false,
         });
+    }
+
+    /// Sparks from the nitrous flame itself, thrown by the car as it is drawn.
+    pub fn throw(&mut self, pose: Mat4, velocity: Vec3, count: u32) {
+        if count == 0 {
+            return;
+        }
+        self.serial = self.serial.wrapping_add(1);
+        let seed = self.serial.wrapping_mul(0x9e37_79b9);
+        self.push(Source { pose, velocity, seed, count, vigour: 1.7, brightness: 1.3, age: 0.0, presented: true });
+    }
+
+    #[cfg(test)]
+    pub fn is_empty(&self) -> bool {
+        self.live.is_empty()
+    }
+
+    fn push(&mut self, source: Source) {
+        if self.live.len() == MAX_SPRAYS {
+            self.live.remove(0);
+        }
+        self.live.push(source);
     }
 
     pub fn step(&mut self, dt: f32) {
@@ -111,7 +135,8 @@ impl Ember {
         let angle = random(key ^ 1) * std::f32::consts::TAU;
         let spread = 0.15 + random(key ^ 3) * 0.29;
         let cone = Vec3::new(angle.cos() * spread, angle.sin() * spread, 1.0);
-        let launch = pipe.transform_vector3(cone).normalize_or_zero() * (4.4 + 4.1 * random(key ^ 5)) + Vec3::Z * 0.48;
+        let launch = pipe.transform_vector3(cone).normalize_or_zero() * (4.4 + 4.1 * random(key ^ 5)) * source.vigour
+            + Vec3::Z * 0.48;
         Some(Self {
             start,
             inherited: source.velocity,
@@ -158,16 +183,11 @@ impl Ember {
 
 impl Enhanced {
     pub fn embers(&self, pipes: &[Mat4], world: &CollisionWorld, camera: Vec3, forward: Vec3, layer: &mut EffectLayer) {
-        let style = &self.backfire_style;
         if !self.enabled
             || self.texture.is_none()
             || self.preview.is_some()
             || self.burst_preview.is_some()
             || pipes.is_empty()
-            || style.size == 0
-            || style.brightness == 0
-            || style.duration == 0
-            || style.variation == 0
         {
             return;
         }
@@ -176,7 +196,7 @@ impl Enhanced {
         for source in &self.sparks.live {
             for index in 0..source.count {
                 if let Some(ember) = Ember::sample(source, pipes, index, offset) {
-                    ember.draw(world, camera, forward, f32::from(style.brightness) / 100.0, layer);
+                    ember.draw(world, camera, forward, source.brightness, layer);
                 }
             }
         }

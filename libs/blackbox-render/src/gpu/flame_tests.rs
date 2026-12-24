@@ -128,6 +128,51 @@ fn flame_volumes_clip_at_opaque_surfaces_and_change_with_time() {
         shot(&frame, &EffectLayer::default(), None).rgba,
         "cooled gas emits no light"
     );
+    let mut gas_and_ball = layer.clone();
+    let ball = blackbox_gfx::Fireball {
+        nozzle: Vec3::new(4.0, 0.0, 0.0),
+        control: Vec3::Y * 0.5,
+        tip: Vec3::new(0.6, 0.8, 0.0),
+        rise: 0.0,
+        tips: [1.0, 0.5, 0.2],
+        nozzle_radius: 0.05,
+        radius: 0.4,
+        front: 1.5,
+        back: -1.0,
+        core: 1.0,
+        glow: 1.0,
+        erratic: 1.0,
+    };
+    let volume = &mut gas_and_ball.flames[0];
+    volume.to_world = ball.bounds();
+    volume.appearance.billow = None;
+    volume.appearance.fireball = Some(ball);
+    let burning = shot(&frame, &gas_and_ball, None);
+    assert!(energy(&burning) > 1000, "the fireball must be drawn");
+    assert_eq!(energy(&shot(&frame, &gas_and_ball, Some(2.5))), 0, "and hidden by an opaque surface before it");
+    let mut neighbours = gas_and_ball.clone();
+    let mut other = neighbours.flames[0].clone();
+    let beside = blackbox_gfx::Fireball { nozzle: ball.nozzle + Vec3::new(-0.3, 0.15, 0.0), ..ball };
+    other.seed += 7.17;
+    other.to_world = beside.bounds();
+    other.appearance.fireball = Some(beside);
+    neighbours.flames.push(other);
+    let both = shot(&frame, &neighbours, None);
+    // The hue may shift between two colours of gas, so compare the strongest channel.
+    let level = |p: &[u8; 4]| p[0].max(p[1]).max(p[2]);
+    let darker = |(both, one): (&[u8; 4], &[u8; 4])| level(both) + 1 < level(one);
+    let pixels = both.rgba.as_chunks::<4>().0.iter().zip(burning.rgba.as_chunks::<4>().0);
+    assert_eq!(
+        pixels.filter(|p| darker(*p)).count(),
+        0,
+        "neighbouring streams add up, without an outline between them"
+    );
+    neighbours.flames.swap(0, 1);
+    assert_eq!(both.rgba, shot(&frame, &neighbours, None).rgba, "in any order");
+    gas_and_ball.flames[0].time += 0.1;
+    assert_ne!(burning.rgba, shot(&frame, &gas_and_ball, None).rgba, "it must roll");
+    gas_and_ball.flames[0].appearance.fireball = Some(blackbox_gfx::Fireball { back: 1.5, ..ball });
+    assert_eq!(energy(&shot(&frame, &gas_and_ball, None)), 0, "nothing is left once the last gas has gone");
     let gas = layer.flames.pop().unwrap();
     assert_eq!(energy(&shot(&frame, &layer, None)), 0, "clearing must remove uploaded volumes");
     let mut edge_image = |layer: &EffectLayer| {

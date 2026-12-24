@@ -29,6 +29,21 @@ fn capture(renderer: &mut Renderer, frame: &FrameParams, instances: &[Instance],
     renderer.read_output().unwrap().unwrap()
 }
 
+/// `NFSMW_EXHAUST_LOOK` captures the street-race flame in one of its named colours instead of the default jet.
+/// `NFSMW_EXHAUST_STYLE` sets its sliders, in the form of the `[street_flame]` table.
+fn look() -> crate::garage::ExhaustSelection {
+    use crate::settings::StreetFlame;
+    let Ok(name) = std::env::var("NFSMW_EXHAUST_LOOK") else { return Default::default() };
+    let mut look = crate::garage::ExhaustSelection::street();
+    if let Ok(style) = std::env::var("NFSMW_EXHAUST_STYLE") {
+        look.street = toml::from_str(&style).unwrap();
+    }
+    if let Some((_, colours)) = StreetFlame::COLOURS.iter().find(|(known, _)| known.eq_ignore_ascii_case(&name)) {
+        look.street.set_colours(*colours);
+    }
+    look
+}
+
 #[test]
 #[ignore = "requires an installed game and a native GPU"]
 fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames() {
@@ -130,6 +145,10 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
         std::fs::write(path.with_file_name("capture-setup.json"), serde_json::to_string_pretty(&metadata).unwrap())
             .unwrap();
     }
+    if let Some(hour) = std::env::var("NFSMW_EXHAUST_HOUR").ok().and_then(|hour| hour.parse().ok()) {
+        let sun_mode = crate::viewer::Environment::default().sun_mode;
+        scene.day.configure(crate::viewer::Environment { hour, sun_mode, ..scene.day.environment() });
+    }
     let idle = ActionState::default();
     let started = Instant::now();
     while !scene.ready() {
@@ -166,7 +185,8 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
     let (custom_frame, custom_instances) = scene.frame(aspect);
     renderer.render(&custom_frame, custom_instances).unwrap();
     save("custom-colours", &renderer.read_output().unwrap().unwrap());
-    customized.exhaust = Default::default();
+    customized.exhaust = look();
+    scene.tuning.exhaust_style = customized.exhaust.style();
     scene.apply_garage_selection(&mut renderer, customized).unwrap();
     scene.upload_effects(&mut renderer);
 
@@ -216,8 +236,13 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
     }
 
     // Freeze the camera and car pose while previewing the flame's flow at 216 km/h.
-    let eye = pose.transform().transform_point3(Vec3::new(-3.5, -1.2, 0.8));
-    let target = pose.transform().transform_point3(Vec3::new(-1.8, 0.0, 0.4));
+    // `NFSMW_EXHAUST_FLANK` moves the camera beside the car, where side pipes are seen.
+    let (eye, target) = match std::env::var_os("NFSMW_EXHAUST_FLANK") {
+        Some(_) => (Vec3::new(-1.9, -3.2, 0.9), Vec3::new(-0.1, -0.9, 0.3)),
+        None => (Vec3::new(-3.5, -1.2, 0.8), Vec3::new(-1.8, 0.0, 0.4)),
+    };
+    let eye = pose.transform().transform_point3(eye);
+    let target = pose.transform().transform_point3(target);
     let frame = FrameParams { view: look_at_mat4(eye, target, Vec3::Z), camera_position: eye, ..base };
     let sequence = std::env::var_os("NFSMW_EXHAUST_SEQUENCE").is_some();
     if sequence {

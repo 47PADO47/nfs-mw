@@ -342,3 +342,58 @@ fn only_loaded_events_can_throw_embers_and_the_particles_cool_in_flight() {
     loaded.step(0.2, &car, None);
     assert!(frame(&loaded).is_empty());
 }
+
+#[test]
+fn a_fireball_lights_follows_the_look_and_burns_out_after_release() {
+    let pipes = [Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2)];
+    let mut effect = effect();
+    effect.appearance = crate::garage::ExhaustSelection::street();
+    let mut out = Vec::new();
+    let frames = |effect: &mut Enhanced, burning: bool, count: usize| {
+        for _ in 0..count {
+            effect.step(1.0 / 60.0, &state(burning), None);
+            effect.advance_visual(1.0 / 60.0, state(burning).to_world);
+        }
+        let mut out = Vec::new();
+        assert!(effect.geometry(&pipes, &mut out));
+        out
+    };
+    assert!(frames(&mut effect, false, 3).is_empty());
+    let first = frames(&mut effect, true, 1);
+    let ball = first.iter().find_map(|v| v.appearance.fireball).unwrap();
+    assert!(ball.front < 0.5, "it grows out of the pipe");
+    assert!(first.iter().any(|v| v.appearance.billow.is_some()) && !effect.sparks.is_empty(), "smoke and sparks fly");
+    let steady = frames(&mut effect, true, 60);
+    let is_fire = |v: &&FlameVolume| v.appearance.fireball.is_some();
+    assert_eq!(steady.iter().filter(is_fire).count(), 1, "one flame a pipe");
+    let steady: Vec<_> = steady.iter().filter(is_fire).cloned().collect();
+    let ball = steady[0].appearance.fireball.unwrap();
+    assert!(ball.nozzle.abs_diff_eq(state(true).to_world.transform_point3(Vec3::ZERO), 1e-4));
+    assert!(ball.front > 1.2 && ball.back < 0.0 && ball.length() > 0.5);
+    assert_eq!(steady[0].appearance.root_color[2], 1.0);
+    let dying = frames(&mut effect, false, 5);
+    let last = dying.iter().find_map(|v| v.appearance.fireball).unwrap();
+    assert!(last.back > 0.0, "the last gas leaves the pipe");
+    assert!(frames(&mut effect, false, 30).is_empty());
+    (effect.appearance.street.sparks, effect.appearance.street.smoke) = (0, 0);
+    effect.sparks.clear();
+    assert!(frames(&mut effect, true, 40).iter().all(|v| v.appearance.fireball.is_some()));
+    assert!(effect.sparks.is_empty(), "both can be switched off");
+    effect.disconnect();
+    effect.geometry(&pipes, &mut out);
+    assert!(out.is_empty());
+    effect.set_preview(true);
+    effect.geometry(&pipes, &mut out);
+    assert!(out[0].appearance.fireball.is_some(), "the F6 page shows it on a parked car");
+    let end = |out: &[FlameVolume]| {
+        let ball = out[0].appearance.fireball.unwrap();
+        (ball.along(0.05).z - ball.control.z * 0.095, ball.along(1.0).z)
+    };
+    let usual = end(&out);
+    out.clear();
+    effect.appearance.street.rise = 0;
+    effect.appearance.width = 0;
+    effect.geometry(&pipes, &mut out);
+    let level = end(&out);
+    assert!((usual.0 - level.0).abs() < 1e-3 && usual.1 > level.1 + 0.2, "it rises at its end, not at the pipe");
+}
