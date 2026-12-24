@@ -92,11 +92,15 @@ impl Layouts {
                 },
             ],
         });
+        let [maps, pictures, list] = crate::gpu::surface_layers::layout(crate::LAYER_BINDING);
         let material = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("glossy material"),
             entries: &[
                 uniform(0),
                 uniform(1),
+                maps,
+                pictures,
+                list,
                 wgpu::BindGroupLayoutEntry {
                     binding: 8,
                     visibility: wgpu::ShaderStages::FRAGMENT,

@@ -5,7 +5,6 @@
 // Two offsets of the texture and how far the pixel is from the first to the second (before the colour is known).
 struct TileShift { a: vec2<f32>, b: vec2<f32>, blend: f32, soft: f32 };
 
-fn tile_varies(code: f32) -> bool { return code > 0.0 && shadow_data.debug.y > 0.5; }
 fn tile_cell(code: f32) -> f32 { return code - 8.0 * floor(code / 8.0); }
 fn tile_bits(code: f32) -> u32 { return u32(code / 8.0); }
 fn tile_axis(code: f32) -> u32 { return tile_bits(code) & 3u; }

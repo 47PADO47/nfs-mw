@@ -1,7 +1,9 @@
 //! Scenery record layouts per game.
 
+mod carbon;
 mod most_wanted;
 
+pub use carbon::CARBON;
 pub use most_wanted::MOST_WANTED;
 
 /// `SceneryInfo`: which solid (per LOD) a scenery object uses.
@@ -20,6 +22,36 @@ pub struct InfoLayout {
     pub hierarchy_hash: usize,
 }
 
+/// How the nine rotation values are stored.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RotationValues {
+    /// `i16`, divided by this.
+    Fixed(f32),
+    /// `f32`.
+    Float,
+}
+
+impl RotationValues {
+    /// Bytes per value.
+    pub(crate) fn size(self) -> usize {
+        match self {
+            Self::Fixed(_) => 2,
+            Self::Float => 4,
+        }
+    }
+
+    /// `value` as it is stored.
+    pub(crate) fn stored(self, value: f32) -> Vec<u8> {
+        match self {
+            Self::Fixed(scale) => {
+                let fixed = (value * scale).round().clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16;
+                fixed.to_le_bytes().to_vec()
+            }
+            Self::Float => value.to_le_bytes().to_vec(),
+        }
+    }
+}
+
 /// `SceneryInstance`: one placed copy.
 #[derive(Debug, Clone)]
 pub struct InstanceLayout {
@@ -31,10 +63,9 @@ pub struct InstanceLayout {
     pub preculler_index: usize,
     pub lighting_context: usize,
     pub position: usize,
-    /// 9 × `i16`, row-major 3×3 (rows are the transformed x, y, z axes; may include scale).
+    /// 9 values, row-major 3×3 (rows are the transformed x, y, z axes; may include scale).
     pub rotation: usize,
-    /// Divide the `i16` rotation values by this.
-    pub rotation_scale: f32,
+    pub rotation_values: RotationValues,
     pub info_index: usize,
 }
 

@@ -145,6 +145,10 @@ pub trait RenderBackend {
     /// normal-mapped materials are created: they take it over from their diffuse texture.
     fn set_texture_variation(&mut self, _texture: TextureHandle, _variation: crate::TextureVariation) {}
 
+    /// Give the variation maps, the decal pictures and the placed decals of the world (`TextureVariation::map`,
+    /// `TextureVariation::decals`). They stay until replaced.
+    fn set_surface_layers(&mut self, _layers: &crate::SurfaceLayers) {}
+
     /// Mark a scenery texture whose bright lens inserts return headlight beams toward their source.
     fn set_texture_retroreflective(&mut self, _texture: TextureHandle) {}
 

@@ -146,6 +146,19 @@ pub fn load(dir: &Path, file: Option<&str>, main: Option<&str>) -> Result<Effect
     effective(own.as_deref(), main)
 }
 
+/// `merged` over `base`, what the host itself fills in. The bits of `sources` stay those of the player's and the author's files, so a
+/// mod still sees whether anyone wrote settings for it.
+pub fn over_base(base: &Table, merged: Effective) -> Result<Effective, ConfigError> {
+    if base.is_empty() {
+        return Ok(merged);
+    }
+    let mut table = base.clone();
+    merge(&mut table, parse(&merged.text, "the merged configuration")?);
+    let text = toml::to_string(&table)
+        .map_err(|error| ConfigError::Parse { source_name: "the merged configuration", message: error.to_string() })?;
+    Ok(Effective { text, sources: merged.sources })
+}
+
 fn parse(text: &str, source_name: &'static str) -> Result<Table, ConfigError> {
     text.parse::<Table>().map_err(|error| ConfigError::Parse { source_name, message: error.to_string() })
 }

@@ -33,6 +33,9 @@ impl Residency {
             }
             let bytes = data.upload_bytes();
             if !lockstep && spent > 0 && spent + bytes > budget {
+                if refreshing {
+                    self.refresh.insert(data.index); // it still replaces the tile, in a later frame
+                }
                 self.arrived.push_front(data);
                 break;
             }
@@ -84,6 +87,7 @@ impl Residency {
 mod tests {
     use super::super::shadow_tests::fixture;
     use super::*;
+    use crate::modding::content::replace::TEST_LOCK;
 
     fn arrived_tile(index: usize) -> SectionData {
         SectionData {
@@ -133,6 +137,8 @@ mod tests {
 
     #[test]
     fn a_tile_streamed_again_replaces_the_resident_one_and_a_stray_arrival_does_not() {
+        // Replacements that change meanwhile would stream the tile again.
+        let _lock = TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let (mut residency, mut renderer) = fixture();
         residency.update(&mut renderer, -1.0, 0.0);
         residency.tiles.insert(99, TileState::Requested);
@@ -148,6 +154,34 @@ mod tests {
         assert!(residency.refresh.is_empty(), "the refresh was taken");
         assert_ne!(residency.visual_revision, first, "the tile was uploaded again");
         assert!(matches!(residency.tiles.get(&99), Some(TileState::Resident { .. })));
+    }
+
+    #[test]
+    fn a_tile_streamed_again_that_waits_for_the_next_frames_budget_still_replaces_the_resident_one() {
+        let (mut residency, mut renderer) = fixture();
+        residency.update(&mut renderer, -1.0, 0.0);
+        residency.settled = true;
+        for index in [98, 99] {
+            let resident = TileState::Resident { resources: Default::default(), placed: vec![], packs: vec![] };
+            residency.tiles.insert(index, resident);
+            residency.refresh.insert(index);
+            let mut tile = arrived_tile(index);
+            let vertex =
+                blackbox_solid::Vertex { position: [0.0; 3], normal: [0.0; 3], color_bgra: [0; 4], uv: [0.0; 2] };
+            let mut big = crate::scenes::world::resident::mesh_lifetime_tests::solid("big", index as u32);
+            big.vertices = vec![vertex; UPLOAD_BYTES_PER_FRAME / 32];
+            tile.solids.push(big);
+            residency.arrived.push_back(tile);
+        }
+        residency.upload_arrived(&mut renderer);
+        assert_eq!(residency.arrived.len(), 1, "the second one is over the budget");
+        assert_eq!(residency.refresh.len(), 1, "and is still waited for");
+        residency.upload_arrived(&mut renderer);
+        assert!(residency.refresh.is_empty());
+        for index in [98, 99] {
+            let Some(TileState::Resident { resources, .. }) = residency.tiles.get(&index) else { panic!() };
+            assert!(resources.meshes.contains_key(&(index as u32)), "tile {index} has its new model");
+        }
     }
 
     #[test]

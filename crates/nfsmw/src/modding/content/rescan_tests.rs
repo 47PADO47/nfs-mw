@@ -26,7 +26,7 @@ fn install() -> Option<game_install::GameDir> {
 fn content_made_after_start_up_reaches_the_scenes_that_are_already_open() {
     let Some(dir) = install() else { return };
     let folder = mod_folder("late");
-    let mods = [ModDir { id: "example.late".to_owned(), dir: folder.clone(), priority: 0 }];
+    let mods = [ModDir { id: "example.late".to_owned(), dir: folder.clone(), priority: 0, settings: Vec::new() }];
     let held_by_a_scene = dir.clone();
     assert!(!held_by_a_scene.exists("CARS/LATECAR/GEOMETRY.BIN"));
     assert!(!car_mods::published().iter().any(|car| car.folder == "LATECAR"));

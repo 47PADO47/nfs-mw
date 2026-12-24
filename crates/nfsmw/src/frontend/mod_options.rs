@@ -31,18 +31,28 @@ pub struct Shown {
     pub data: Data,
 }
 
-/// The rows of the Mods page: the UI theme choice when a mod registered a theme, then one switch per listed mod, then the
-/// mods' own rows in the order they registered them. None without mods.
+/// The rows of the Mods page: the UI theme choice when a mod registered a theme, then the switch of each listed mod with the mod's own
+/// rows under it. None without mods.
 pub fn rows(mods: Option<&Mods>) -> Vec<Row> {
     let Some(mods) = mods else {
         return Vec::new();
     };
     let theme = theme_row(has_ui_themes(mods.bridge()));
-    let switches =
-        (0..mods.manager().rows().len()).map(|index| Row { setting: Setting::ModManaged(index), title: MOD_TITLE });
-    let registered =
-        menu_rows(mods.bridge()).into_iter().map(|info| Row { setting: Setting::Mod(info.handle), title: MOD_TITLE });
-    theme.into_iter().chain(switches).chain(registered).collect()
+    let ids: Vec<String> = mods.manager().rows().into_iter().map(|row| row.id).collect();
+    theme.into_iter().chain(under_their_mods(&ids, &menu_rows(mods.bridge()))).collect()
+}
+
+/// A switch for each mod of `ids`, each followed by the rows of `registered` that are the mod's. The rows of a mod that is not listed
+/// come last.
+fn under_their_mods(ids: &[String], registered: &[RowInfo]) -> Vec<Row> {
+    let row = |setting| Row { setting, title: MOD_TITLE };
+    let mut out = Vec::with_capacity(ids.len() + registered.len());
+    for (index, id) in ids.iter().enumerate() {
+        out.push(row(Setting::ModManaged(index)));
+        out.extend(registered.iter().filter(|info| info.owner == *id).map(|info| row(Setting::Mod(info.handle))));
+    }
+    out.extend(registered.iter().filter(|info| !ids.contains(&info.owner)).map(|info| row(Setting::Mod(info.handle))));
+    out
 }
 
 /// A row an option mod added to the Gameplay page, with the section it is declared in.
@@ -181,7 +191,7 @@ pub fn change(mods: Option<&Mods>, setting: Setting, forward: bool) {
     match setting {
         Setting::ModTheme => step_ui_theme_choice(mods.bridge(), forward),
         Setting::ModManaged(index) => {
-            if let Err(e) = mods.manager().toggle(index) {
+            if let Err(e) = mods.switch(index) {
                 log::warn!("mod manager: {e}");
             }
         }
@@ -198,12 +208,16 @@ fn describe_theme(chosen: Option<String>) -> Shown {
     Shown { label: t!("options-mods-ui-theme"), control: Control::Toggle, data }
 }
 
-/// A switch shows its mod's title, the switch's value, and a note when the next start will change what this run did.
+/// A switch shows its mod's title, the switch's value, and a note when the next start will change what this run did or the game left
+/// the mod out.
 fn describe_switch(switch: &Switch) -> Shown {
     let id = switch.title.as_str();
     let label = match (switch.loaded, switch.enabled) {
         (true, false) => t!("options-mods-restart-to-unload", id = id),
-        (false, true) => t!("options-mods-restart-to-load", id = id),
+        (false, true) => match &switch.reason {
+            Some(reason) => t!("options-mods-left-out", id = id, reason = reason.as_str()),
+            None => t!("options-mods-restart-to-load", id = id),
+        },
         _ => switch.title.clone(),
     };
     let data = match switch.enabled {

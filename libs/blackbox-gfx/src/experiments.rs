@@ -196,6 +196,12 @@ pub struct RenderExperiments {
     /// Break up the repetition of tiled terrain, cliff and concrete textures the game flags
     /// (`RenderBackend::set_texture_variation`). Off keeps every texture as authored.
     pub texture_variation: bool,
+    /// Vary the same textures with the picture in place (variation maps, wear), instead of `texture_variation`.
+    pub surface_variation: bool,
+    /// Strength of the wear that comes with it.
+    pub surface_wear: f32,
+    /// Draw the decals the game placed on world surfaces (`RenderBackend::set_surface_layers`).
+    pub surface_decals: bool,
     /// Parallax occlusion mapping on normal-mapped scenery whose normal map carries a height in alpha (a texture mod's
     /// DXT5 normal map). Maps without alpha read as flat and keep their look.
     pub parallax: bool,
@@ -379,6 +385,9 @@ impl Default for RenderExperiments {
             world_skylight: false,
             world_skylight_strength: 0.65,
             texture_variation: false,
+            surface_variation: true,
+            surface_wear: 1.0,
+            surface_decals: true,
             parallax: false,
             parallax_depth: 4.0,
             parallax_steps: 24,

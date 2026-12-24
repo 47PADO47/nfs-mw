@@ -14,6 +14,9 @@ pub const MODS_FOLDER: &str = "mods";
 
 /// The host's offer. The interfaces are added when the runtime starts (`ModRuntime::start_with`), so a mod that requires
 /// one of them loads only when the game offers it.
+///
+/// A part of the game that can be switched and that mods build on (another city) is listed in `features` under the id mods write in
+/// `[requires] features`. There is none yet.
 pub fn offer() -> HostOffer {
     HostOffer::new(GAME_ID, env!("CARGO_PKG_VERSION"))
 }

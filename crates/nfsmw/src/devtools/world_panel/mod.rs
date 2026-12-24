@@ -3,6 +3,7 @@
 
 mod apply;
 mod camera;
+mod carbon;
 mod overlays;
 mod places;
 mod police;
@@ -119,7 +120,10 @@ fn world_page(ui: &mut egui::Ui, page: usize, view: &mut View, asks: &mut Vec<As
             }
         }
         1 => camera::show(ui, state, view.settings, &mut actions),
-        2 => places::show(ui, state, &mut actions),
+        2 => {
+            places::show(ui, state, &mut actions);
+            carbon::show(ui, &mut actions);
+        }
         TRAFFIC => traffic::on_the_road(ui, state),
         POLICE => police::show(ui, state, &mut actions, asks),
         5 => spawn::show(ui, state, view.spawner, asks),

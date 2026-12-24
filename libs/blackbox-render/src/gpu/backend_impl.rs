@@ -322,6 +322,11 @@ impl RenderBackend for Renderer {
         Renderer::set_texture_variation(self, texture, variation);
     }
 
+    fn set_surface_layers(&mut self, layers: &blackbox_gfx::SurfaceLayers) {
+        self.touch_scene();
+        self.upload_surface_layers(layers);
+    }
+
     fn set_texture_retroreflective(&mut self, handle: TextureHandle) {
         self.touch_scene();
         self.mark_retroreflective(handle);

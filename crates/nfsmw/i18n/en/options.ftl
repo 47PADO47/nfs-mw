@@ -126,6 +126,8 @@ options-mods-press = Press
 # A mod's switch when the next start changes what this run did. $id is the mod's id.
 options-mods-restart-to-unload = { $id } (restart to unload)
 options-mods-restart-to-load = { $id } (restart to load)
+# A mod that is on, but that the game left out. $reason says why.
+options-mods-left-out = { $id } ({ $reason })
 
 options-free-roam-map-mode = Free Roam Map Mode
 options-race-map-mode = Race Map Mode

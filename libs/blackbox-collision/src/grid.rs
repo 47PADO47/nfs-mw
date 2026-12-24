@@ -109,6 +109,29 @@ impl Grid {
         Self { min: [min[0], 0.0, min[1]], edge, rows, cols, nodes: vec![None; cells] }
     }
 
+    /// The same grid with whole cells added on every side until it covers the xz box `low`-`high`; what it lists stays where
+    /// it is in the world. `None` when that takes more cells than an index can number.
+    pub fn grown(&self, low: [f32; 2], high: [f32; 2]) -> Option<Self> {
+        let before = |min: f32, low: f32| ((min - low) / self.edge).ceil().max(0.0) as u32;
+        let after = |min: f32, cells: u32, high: f32| {
+            ((high - (min + cells as f32 * self.edge)) / self.edge).ceil().max(0.0) as u32
+        };
+        let (left, down) = (before(self.min[0], low[0]), before(self.min[2], low[1]));
+        let cols = left + self.cols + after(self.min[0], self.cols, high[0]);
+        let rows = down + self.rows + after(self.min[2], self.rows, high[1]);
+        if u64::from(rows) * u64::from(cols) > 1 << 16 {
+            return None;
+        }
+        let min = [self.min[0] - left as f32 * self.edge, self.min[2] - down as f32 * self.edge];
+        let mut grid = Self::empty(min, self.edge, rows, cols);
+        for node in self.nodes.iter().flatten() {
+            let (row, col) = (u32::from(node.index) / self.cols, u32::from(node.index) % self.cols);
+            let at = grid.node_index(row + down, col + left);
+            grid.nodes[at] = Some(GridNode { index: at as u16, ..node.clone() });
+        }
+        Some(grid)
+    }
+
     /// Lists `reference` in every cell the xz box `low`-`high` touches. A box outside the grid is listed in the cells nearest
     /// to it (the cells clamp, as a query's do).
     pub fn add(&mut self, reference: InstanceRef, low: [f32; 2], high: [f32; 2]) {

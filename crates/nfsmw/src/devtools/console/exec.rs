@@ -5,6 +5,7 @@ use bevy_ecs::prelude::*;
 use bevy_time::Time;
 use bevy_window::{PrimaryWindow, Window};
 
+use super::dev_parse::DevCommand;
 use super::parse::{self, Command};
 use super::{Console, dev_cmd, gfx_cmd, net_cmd, settings_cmd};
 use crate::app::Host;
@@ -75,7 +76,7 @@ pub fn execute(
         let result = match parse::parse(&line) {
             Ok(None) => continue,
             Ok(Some(Command::Keys)) => Ok(bindings.describe()),
-            Ok(Some(Command::Mods)) => Ok(crate::modding::listing(mods.as_deref())),
+            Ok(Some(Command::Mods(words))) => crate::modding::answer(mods.as_deref(), &words),
             Ok(Some(Command::Help(about))) => {
                 Ok(help(host.scene.commands(), &crate::modding::help_entries(mods.as_deref()), &about))
             }
@@ -90,6 +91,11 @@ pub fn execute(
             }
             Ok(Some(Command::Bindings { name, args })) => {
                 crate::input::commands::run(&mut bindings, &settings, &name, &args)
+            }
+            Ok(Some(Command::Dev(DevCommand::Surfaces { walls, decals }))) => {
+                let lighting = &mut settings.appearance.lighting;
+                (lighting.surface_variation, lighting.surface_decals) = (walls, decals);
+                Ok(format!("varied surfaces {walls}, decals {decals}"))
             }
             Ok(Some(Command::Dev(command))) => {
                 let mut then = Vec::new();
@@ -147,7 +153,7 @@ fn run(
         Command::Monitors => Ok(modes.monitors.clone()),
         Command::Gfx => gfx(settings, host),
         Command::Keys => Err("keys is answered by the console before commands run".into()),
-        Command::Mods => Err("mods is answered by the console before commands run".into()),
+        Command::Mods(_) => Err("mods is answered by the console before commands run".into()),
         Command::Bindings { .. } => Err("bindings are answered by the console before commands run".into()),
         Command::Net(_) => Err("net commands are answered by the console before commands run".into()),
         Command::Dev(_) => {

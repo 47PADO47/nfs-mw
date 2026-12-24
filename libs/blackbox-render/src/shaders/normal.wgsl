@@ -153,47 +153,12 @@ fn parallax_uv(in: Output) -> Parallax {
 }
 fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     if CLIP_PLANE && dot(globals.clip_plane, vec4<f32>(in.world, 1.0)) < 0.0 { discard; }
-    // Texture variation (`texture_variation.wgsl`): the three maps move together.
-    let tile_code = uv_offset.material.z;
-    let varies = tile_varies(tile_code);
-    let shifts = varies && tile_shifts(tile_code);
-    var shift = TileShift(vec2(0.0), vec2(0.0), 0.0, 0.3);
-    relief_shift = vec2(0.0);
-    if shifts {
-        shift = tile_shift(in.uv, vec2<f32>(textureDimensions(diffuse_texture)), in.world, tile_code);
-        relief_shift = select(shift.a, shift.b, shift.blend > 0.5);
-    }
+    place_material(in.uv, in.world);
     let relief = parallax_uv(in);
-    var tex: vec4<f32>;
-    var normal_tex: vec4<f32>;
-    var spec_tex: vec4<f32>;
-    if shifts {
-        let at = relief.uv+shift.a;
-        let bt = relief.uv+shift.b;
-        let first = textureSampleGrad(diffuse_texture,material_sampler,at,relief.gx,relief.gy);
-        let second = textureSampleGrad(diffuse_texture,material_sampler,bt,relief.gx,relief.gy);
-        let w = tile_blend(shift,first.rgb,second.rgb);
-        tex = mix(first,second,w);
-        normal_tex = mix(textureSampleGrad(normal_texture,material_sampler,at,relief.gx,relief.gy),
-            textureSampleGrad(normal_texture,material_sampler,bt,relief.gx,relief.gy),w);
-        spec_tex = mix(textureSampleGrad(specular_texture,material_sampler,at,relief.gx,relief.gy),
-            textureSampleGrad(specular_texture,material_sampler,bt,relief.gx,relief.gy),w);
-    } else if light.parallax.x > 0.0 {
-        tex = textureSampleGrad(diffuse_texture,material_sampler,relief.uv,relief.gx,relief.gy);
-        normal_tex = textureSampleGrad(normal_texture,material_sampler,relief.uv,relief.gx,relief.gy);
-        spec_tex = textureSampleGrad(specular_texture,material_sampler,relief.uv,relief.gx,relief.gy);
-    } else {
-        tex = textureSampleBias(diffuse_texture,material_sampler,in.uv,globals.fog_range.z);
-        normal_tex = textureSampleBias(normal_texture,material_sampler,in.uv,globals.fog_range.z);
-        spec_tex = textureSampleBias(specular_texture,material_sampler,in.uv,globals.fog_range.z);
-    }
-    if varies {
-        let footprint = max(length(dpdx(in.world)),length(dpdy(in.world)));
-        tex = vec4(tex.rgb*tile_tone(in.world,footprint,tile_code),tex.a);
-        if tile_stains(tile_code) {
-            tex = vec4(tex.rgb*tile_stain(diffuse_texture,material_sampler,relief.uv,relief.gx,relief.gy,in.world,tile_code),tex.a);
-        }
-    }
+    let maps = read_material(in.uv, in.world, relief);
+    var tex = maps.colour;
+    let normal_tex = maps.normal;
+    var spec_tex = maps.specular;
     var n = unit(2.0*normal_tex.rgb-vec3(1.0));
     // A contract texture's alpha is its paint mask (docs/specs/road-surface-detail.md, "Paint mask channel"): keep it, and
     // put the stand-in reflection mask where the shading reads one. Stock materials never take this branch.
@@ -204,6 +169,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     var road = RoadShading(0.0, 0.0);
     let road_on = road_surface_on();
     if road_on { road = road_surface(in, relief, &tex, &spec_tex, &n); }
+    tex = vec4(material_decals(in.world,tex.rgb),tex.a);
     let l = unit(in.light);
     let v = unit(in.eye);
     let d = dot(n,l);

@@ -44,6 +44,8 @@ pub(super) fn run(
             hud_scenarios::switch(scenario);
             Ok(scenario.name().to_owned())
         }
+        // `exec` answers it: the switches are settings.
+        DevCommand::Surfaces { .. } => Ok(String::new()),
         DevCommand::Lines(lines) => {
             then.extend(lines);
             Ok(String::new())

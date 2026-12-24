@@ -320,6 +320,22 @@ fn distant_prelit_buildings_keep_day_and_near_lighting() {
 #[test]
 #[ignore = "needs a GPU"]
 fn masked_emissive_material_follows_instance_power() {
+    let [off, on] = emissive(BlendMode::Opaque);
+    assert!(on[0] > off[0] + 10, "off={off:?} on={on:?}");
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn a_card_of_added_light_is_gone_without_power() {
+    let [off, on] = emissive(BlendMode::Additive);
+    let mut empty = renderer();
+    empty.render(&frame(), &[]).unwrap();
+    assert_eq!(off, empty.read_output().unwrap().unwrap().pixel(32, 32).unwrap());
+    assert!(on[0] > off[0] + 10, "off={off:?} on={on:?}");
+}
+
+/// The middle pixel of a grey emissive square, without power and with it.
+fn emissive(blend: BlendMode) -> [[u8; 4]; 2] {
     let _gpu = test_support::serial();
     let mut r = renderer();
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
@@ -346,21 +362,15 @@ fn masked_emissive_material_follows_instance_power() {
             index_count: 6,
             base_vertex: 0,
             texture: Some(texture),
-            blend: BlendMode::Opaque,
+            blend,
             shading: Shading::WorldEmissive,
             two_sided: true,
         }],
     });
     let mut instance = Instance::new(mesh, Mat4::IDENTITY);
-    r.render(&frame(), &[instance]).unwrap();
-    let before = r.read_output().unwrap().unwrap();
-    instance.emission = 1.0;
-    r.render(&frame(), &[instance]).unwrap();
-    let after = r.read_output().unwrap().unwrap();
-    assert!(
-        after.pixel(32, 32).unwrap()[0] > before.pixel(32, 32).unwrap()[0] + 10,
-        "before={:?} after={:?}",
-        before.pixel(32, 32),
-        after.pixel(32, 32)
-    );
+    [0.0, 1.0].map(|power| {
+        instance.emission = power;
+        r.render(&frame(), &[instance]).unwrap();
+        r.read_output().unwrap().unwrap().pixel(32, 32).unwrap()
+    })
 }

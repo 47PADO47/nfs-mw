@@ -4,6 +4,7 @@ use super::targets::{MATERIAL_FORMAT, NORMAL_FORMAT, Targets};
 use crate::gpu::cull::{FACES, Face};
 use crate::gpu::draw_list::{instance_store, instance_view, run};
 use crate::gpu::meshes::GpuMesh;
+use crate::gpu::surface_layers::{self, Views};
 use crate::gpu::{Renderer, pipelines::VERTEX_ATTRIBUTES};
 use blackbox_gfx::{BlendMode, DrawRange, FrameParams, Instance, Shading};
 
@@ -17,10 +18,11 @@ const OUTPUT_BEGIN: &str = "// surface output: begin";
 const OUTPUT_END: &str = "// surface output: end";
 
 /// The prepass shader with a second target for the surface colour and roughness.
-fn material_source(source: &str) -> String {
+pub(crate) fn material_source(source: &str) -> String {
     let (before, rest) = source.split_once(OUTPUT_BEGIN).expect("surface output block");
     let (_, after) = rest.split_once(OUTPUT_END).expect("surface output block end");
-    format!("{before}{}{after}", include_str!("../../shaders/surface_material.wgsl"))
+    let layers = crate::texture_variation_source(0, 1);
+    format!("{before}{}{after}\n{layers}", include_str!("../../shaders/surface_material.wgsl"))
 }
 
 pub(super) struct Prepass {
@@ -36,7 +38,10 @@ pub(super) struct Prepass {
     tree_cutout: wgpu::RenderPipeline,
     prelit_cutout: wgpu::RenderPipeline,
     matrix: wgpu::Buffer,
+    layout: wgpu::BindGroupLayout,
     group: wgpu::BindGroup,
+    /// The surface layers `group` was made with (only while `material`).
+    layers: Option<Views>,
     /// Instances are read from the instance store, bound at group 2.
     store: bool,
 }
@@ -48,30 +53,33 @@ impl Prepass {
         material: bool,
         cache: Option<&wgpu::PipelineCache>,
     ) -> Self {
+        let [maps, pictures, list] = surface_layers::layout(1);
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("contact camera matrix"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                maps,
+                pictures,
+                list,
+            ][..if material { 4 } else { 1 }],
         });
         let matrix = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("contact camera matrix"),
-            size: 80,
+            size: 96,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("contact camera matrix"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: matrix.as_entire_binding() }],
-        });
+        let layers = material.then(|| Views::empty(device));
+        let group = camera_group(device, &layout, &matrix, layers.as_ref());
         let store = instance_store::supported(device);
         let instances = store.then(|| instance_store::layout(device));
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -142,7 +150,9 @@ impl Prepass {
             tree_cutout: make("fs_tree_cutout", Face::Both, SCENERY),
             prelit_cutout: make("fs_prelit_cutout", Face::Both, SCENERY),
             matrix,
+            layout,
             group,
+            layers,
             store,
         }
     }
@@ -158,9 +168,15 @@ impl Prepass {
         instances: &[Instance],
         snapshot: Option<&mut StaticDepth>,
     ) {
-        let mut camera = [0.0f32; 20];
+        if self.layers.as_ref().is_some_and(|bound| *bound != renderer.shared.shadows.surface) {
+            self.layers = Some(renderer.shared.shadows.surface.clone());
+            self.group = camera_group(&renderer.device, &self.layout, &self.matrix, self.layers.as_ref());
+        }
+        let mut camera = [0.0f32; 24];
         camera[..16].copy_from_slice(&renderer.world_to_clip(frame).to_cols_array());
         camera[16] = mip_bias;
+        camera[17..20].copy_from_slice(&frame.camera_position.to_array());
+        camera[20] = renderer.experiments.surface_layer_switches();
         renderer.queue.write_buffer(&self.matrix, 0, bytemuck::cast_slice(&camera));
         let only = snapshot.is_some().then_some(false);
         let mut dynamic_runs = Vec::new();
@@ -346,4 +362,20 @@ impl Prepass {
 struct Binder<'a> {
     pipeline: Option<&'a wgpu::RenderPipeline>,
     texture: Option<&'a wgpu::BindGroup>,
+}
+
+/// Group 0: the camera, and the surface layers when the surface colour is drawn.
+fn camera_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    matrix: &wgpu::Buffer,
+    layers: Option<&Views>,
+) -> wgpu::BindGroup {
+    let mut entries = vec![wgpu::BindGroupEntry { binding: 0, resource: matrix.as_entire_binding() }];
+    entries.extend(layers.into_iter().flat_map(|layers| layers.entries(1)));
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("contact camera matrix"),
+        layout,
+        entries: &entries,
+    })
 }

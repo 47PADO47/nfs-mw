@@ -89,3 +89,15 @@ fn rejects_nonfinite_and_unordered_times() {
         assert!(Package::parse(&blob(&r)).is_err());
     }
 }
+
+#[test]
+fn the_2006_layout_skips_the_engine_word_and_reads_past_the_entry_action() {
+    let mut r = records();
+    r[1].2 = words(&[tag(*b"iN", 0), 1, 0x27DB, 10, tag(*b"eS", 0)]);
+    r[3].2 = words(&[1, 0, tag(*b"eA", 0), 1, 30, 20, tag(*b"eA", 0)]);
+    let p = Package::parse_with(&blob(&r), &crate::LAYOUT_2006).unwrap();
+    assert_eq!(p.engines[0].systems[&10].states[&20].responses[&30].action, tag(*b"eA", 0));
+    assert!(Package::parse(&blob(&r)).is_err(), "the 2005 layout reads the engine word as a system");
+    r[3].2[8..12].copy_from_slice(&tag(*b"el", 0).to_le_bytes());
+    assert!(Package::parse_with(&blob(&r), &crate::LAYOUT_2006).is_err(), "an entry action must be an action");
+}

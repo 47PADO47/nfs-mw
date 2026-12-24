@@ -161,6 +161,17 @@ impl GameDir {
         self.overlays.iter().any(|o| o.id == id) || late.iter().any(|o| o.id == id)
     }
 
+    /// The files the layer `id` serves, as lower-case paths in no order. None for a layer that is not there.
+    pub fn layer_files(&self, id: &str) -> Vec<String> {
+        let layer = self.overlays_top_down().into_iter().find(|o| o.id == id);
+        layer.map(|o| o.files.keys().cloned().collect()).unwrap_or_default()
+    }
+
+    /// Whether the install itself has the file, whatever the layers above it serve.
+    pub fn in_install(&self, rel: &str) -> bool {
+        key(rel).is_some_and(|k| self.files.contains_key(&k))
+    }
+
     /// Every overlay, highest first: by priority, and at equal priority the one added last (late layers after the
     /// start-up ones).
     fn overlays_top_down(&self) -> Vec<&Overlay> {

@@ -132,14 +132,14 @@ impl Renderer {
 
     /// How a tiled texture varies (`texture_scroll.z` in `scene.wgsl`, `texture_variation.wgsl`).
     pub fn set_texture_variation(&mut self, handle: TextureHandle, variation: blackbox_gfx::TextureVariation) {
-        self.write_texture_params(handle, |p| p[2] = variation.code());
+        self.write_texture_params(handle, |p| [p[2], p[3]] = [variation.code(), variation.layer_code()]);
     }
 
     pub(super) fn mark_retroreflective(&mut self, handle: TextureHandle) {
         self.write_texture_params(handle, |p| p[3] = 1.0);
     }
 
-    /// Change the per-texture uniform (UV offset in xy, variation code in z), creating it on first use.
+    /// Change the per-texture uniform (UV offset in xy, variation code in z, layer code or retroreflection in w), creating it on first use.
     fn write_texture_params(&mut self, handle: TextureHandle, change: impl FnOnce(&mut [f32; 4])) {
         let Some(view) = self.texture_views.get(&handle.raw()) else { return };
         if !self.texture_scrolls.contains_key(&handle.raw()) {

@@ -28,6 +28,7 @@ pub fn from_model_swap(value: &str, profile: &ModelSwapProfile) -> ReplaceSet {
         value: value.to_owned(),
         value_label: value.to_owned(),
         always: false,
+        when: None,
         priority: 0,
         limits: profile.limits,
         geometry: Some(profile.geometry.clone()),

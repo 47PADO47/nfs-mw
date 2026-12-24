@@ -42,7 +42,7 @@ remains separate from its synthetic road tests.
 [Physical player city acceptance](ai-pursuit-physical-target-acceptance.md) uses
 the BMW's real physics while retaining the separate recorded-target stress.
 
-Mods: [mod-manager.md](mod-manager.md) (the Mods page of the options: the listed mods, their on/off switches and when they take effect). [mod-save-data.md](mod-save-data.md) (per-profile data a mod keeps in the save: the `bb.saves` interface, the file, save and delete).
+Mods: [mod-manager.md](mod-manager.md) (the Mods page of the options: the listed mods, their on/off switches and when they take effect). [mod-requirements.md](mod-requirements.md) (other games, parts of the game and other mods a mod needs; the settings a manifest declares). [mod-save-data.md](mod-save-data.md) (per-profile data a mod keeps in the save: the `bb.saves` interface, the file, save and delete).
 
 Rendering: [backface-culling.md](backface-culling.md) (which faces the original draws: texture flags, the car effect,
 mirrored scenery and reflection views).

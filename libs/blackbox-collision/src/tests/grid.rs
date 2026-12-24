@@ -181,3 +181,16 @@ fn reused_candidate_buffer_matches_fresh_ones_and_brute_force() {
     }
     assert!(hits > 0, "the segments must actually hit the ground");
 }
+
+#[test]
+fn a_grown_grid_lists_the_same_things_at_the_same_places() {
+    let mut grid = crate::Grid::empty([0.0, 0.0], 10.0, 3, 3);
+    let (old, new) = (crate::InstanceRef::new(1, 2), crate::InstanceRef::new(3, 4));
+    grid.add(old, [21.0, 11.0], [22.0, 12.0]);
+    let mut grown = grid.grown([-25.0, 0.0], [30.0, 45.0]).unwrap();
+    assert_eq!((grown.min[0], grown.cols, grown.rows), (-30.0, 6, 5));
+    grown.add(new, [-24.0, 41.0], [-23.0, 42.0]);
+    let at = |x: f32, z: f32| grown.instances_along([x, 0.0, z], [x + 0.5, 0.0, z + 0.5]);
+    assert_eq!((at(21.0, 11.0), at(-24.0, 41.0), at(5.0, 5.0)), (vec![old], vec![new], vec![]));
+    assert!(grid.grown([-1.0e6, 0.0], [1.0e6, 0.0]).is_none());
+}

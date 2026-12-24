@@ -178,3 +178,14 @@ fn the_listing_says_when_there_are_no_mods() {
     assert_eq!(console::lines(&[], &[]), "no mods found in the mods folders");
     assert!(console::listing(None).contains("without them"));
 }
+
+#[test]
+fn a_part_of_an_id_finds_the_one_mod_that_has_it() {
+    let rows: Vec<_> = ["app.canyon", "app.canyon-extra", "app.trees"]
+        .map(|id| super::manager::Row { id: id.to_owned(), ..Default::default() })
+        .into();
+    assert_eq!(console::find(&rows, "app.canyon"), Ok(0), "a whole id is that mod");
+    assert_eq!(console::find(&rows, "tree"), Ok(2));
+    assert!(console::find(&rows, "canyon").unwrap_err().contains("app.canyon-extra"));
+    assert!(console::find(&rows, "none").is_err());
+}

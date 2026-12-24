@@ -169,20 +169,21 @@ fn store_shader_variants_validate() {
                 instance_source(include_str!("../shaders/scene.wgsl"), Some(3)),
                 include_str!("../shaders/world_surface.wgsl"),
                 receiver,
-                include_str!("../shaders/texture_variation.wgsl")
+                crate::texture_variation_source(2, crate::LAYER_BINDING)
             ),
         ),
         (
             "normal",
             format!(
-                "{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 instance_source(include_str!("../shaders/normal.wgsl"), Some(3)),
                 receiver,
                 include_str!("../shaders/road_reflection.wgsl"),
                 include_str!("../shaders/road_probe.wgsl"),
                 include_str!("../shaders/road_surface.wgsl"),
                 include_str!("../shaders/road_variation.wgsl"),
-                include_str!("../shaders/texture_variation.wgsl")
+                crate::texture_variation_source(2, crate::LAYER_BINDING),
+                include_str!("../shaders/normal_maps.wgsl")
             ),
         ),
         ("window", format!("{}\n{}", instance_source(include_str!("../shaders/window.wgsl"), Some(3)), receiver)),

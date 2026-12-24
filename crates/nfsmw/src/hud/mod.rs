@@ -40,6 +40,8 @@ mod install_tests;
 mod interact_prompt;
 #[cfg(test)]
 mod interact_prompt_tests;
+/// The pictures of a world with NFS: Carbon's city joined to Rockport.
+pub(crate) mod joined_map;
 mod launch_needle;
 mod leaderboard;
 #[cfg(test)]

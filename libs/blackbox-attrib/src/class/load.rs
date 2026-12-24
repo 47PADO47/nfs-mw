@@ -66,7 +66,7 @@ pub(crate) fn read_class(vault: &Vault, export: &Export, vault_index: usize) -> 
         key,
         fields,
         layout_size: vault.u32(at(l.layout_size))?,
-        layout_count: vault.u32(at(l.layout_count))?,
+        layout_count: u32::from(vault.u16(at(l.layout_count))?),
         collection_reserve: vault.u32(at(l.collection_reserve))?,
         vault: vault_index,
     })

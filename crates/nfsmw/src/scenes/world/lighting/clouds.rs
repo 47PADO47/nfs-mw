@@ -55,6 +55,7 @@ impl Clouds {
             return rain.clamp(0.0, 1.0);
         }
         let Some(layer) = &self.layer else { return 0.0 };
+        let position = nfsmw_data::world::carbon::weather_place(position);
         let Some(set) = layer.set_at(position[0], position[1]) else { return 0.0 };
         let (Some(intensity), Some(threshold)) = (layer.float(set, 0), layer.float(set, 1)) else { return 0.0 };
         selected_target(intensity, threshold, free_roam_gate(position[0]))

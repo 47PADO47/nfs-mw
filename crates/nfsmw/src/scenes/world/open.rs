@@ -75,6 +75,7 @@ impl WorldScene {
         let group_table = std::mem::take(&mut index.scenery_groups);
         let mut physics = physics?;
         physics.set_sequences(index.sequences.clone());
+        physics.set_joined_props(index.joined_props.clone());
         let globals = globals?;
         let pending_car = car?;
         if let Some(environment) = &audio_environment {
@@ -118,13 +119,15 @@ impl WorldScene {
         // The traffic world holds `Rc`s, so it is made in `build`; the road network and the helicopter sheet are read here.
         let road_network = index.road_network.clone();
         let props = PropCatalog::new(index.prop_bounds.clone(), physics.database())
-            .with_hierarchies(index.model_hierarchies.clone());
+            .with_hierarchies(index.model_hierarchies.clone())
+            .with_joined(&index.joined_props);
         // The loader threads place each section's scenery as far as it needs no renderer. A catalog of their own,
         // built from the same tables, keeps them off the one the frame thread uses.
         prepare_on_loaders(
             &started.streamer,
             PropCatalog::new(index.prop_bounds.clone(), physics.database())
-                .with_hierarchies(index.model_hierarchies.clone()),
+                .with_hierarchies(index.model_hierarchies.clone())
+                .with_joined(&index.joined_props),
             override_groups.clone(),
         );
         log::info!("{} props have collision bounds", props.len());
@@ -176,9 +179,7 @@ impl WorldScene {
                 world.request_nis_cop();
                 world.set_roadblock_physics(&props);
                 world.set_track_barriers(std::mem::take(&mut index.track_barriers));
-                if let Some(sheet) = heli_sheet {
-                    world.set_heli_sheet(sheet);
-                }
+                world.set_heli_sheet(heli_sheet, index.joined_heights.take());
             }
             // The Custom map's roads: simplified once per network, then shared with the HUD every frame.
             let map_roads = traffic.as_ref().map(|world| {
@@ -364,7 +365,7 @@ impl WorldScene {
                     }
                 }),
                 cop_health: Default::default(),
-                moment: Default::default(),
+                moment: moment::Moment::with_joined(std::mem::take(&mut index.joined_markers)),
                 moment_shots: Default::default(),
                 nis: Default::default(),
                 story_movie: Default::default(),
@@ -391,9 +392,9 @@ fn start_streaming(
     world: Option<&str>,
 ) -> Result<(WorldIndex, super::residency::start::Started)> {
     let index = WorldIndex::open(dir, DEFAULT_TRACK)?;
-    let index = match world {
-        Some(id) => index.without_city(id),
-        None => index,
+    let (index, joined) = match world {
+        Some(id) => (index.without_city(id), None),
+        None => super::carbon::join(index),
     };
     let stream =
         dir.resolve(&index.stream_file).with_context(|| format!("{} is missing", index.stream_file))?.to_path_buf();
@@ -401,7 +402,7 @@ fn start_streaming(
     crate::modding::content::replace::set_roads(index.road_network.as_ref());
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 6));
     let at = at.unwrap_or_else(|| index.centre());
-    let started = super::residency::start::begin(stream, &index.sections, &index.visible, at, threads);
+    let started = super::residency::start::begin(stream, joined, &index.sections, &index.visible, at, threads);
     Ok((index, started))
 }
 

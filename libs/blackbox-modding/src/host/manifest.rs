@@ -10,6 +10,12 @@ use serde::Deserialize;
 
 use crate::abi::AbiVersion;
 
+use super::setting::{RawSetting, Setting, settings};
+
+mod needs;
+
+pub use needs::InstallNeed;
+
 /// The file name every mod folder carries.
 pub const MANIFEST_FILE: &str = "mod.toml";
 
@@ -17,7 +23,7 @@ pub const MANIFEST_FILE: &str = "mod.toml";
 const MAX_ID_BYTES: usize = 64;
 
 /// A parsed and checked `mod.toml`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Manifest {
     /// Unique id, lower case: `a-z`, `0-9`, `_`, `-`, `.`.
     pub id: String,
@@ -25,6 +31,8 @@ pub struct Manifest {
     pub name: String,
     /// Mod version (semver).
     pub version: Version,
+    /// What the mod does, in a sentence or two, for the mod manager.
+    pub description: Option<String>,
     /// Author names, as written.
     pub authors: Vec<String>,
     /// License, as written. The host does not check it.
@@ -44,6 +52,16 @@ pub struct Manifest {
     pub optional_interfaces: Vec<InterfaceRequirement>,
     /// Other mods this one needs, with semver requirements.
     pub dependencies: Vec<Dependency>,
+    /// Mods this one does not run beside: it is refused while one of them, in one of these versions, is there.
+    pub conflicts: Vec<Dependency>,
+    /// Mods this one is better with. Only shown.
+    pub recommends: Vec<Dependency>,
+    /// Other games whose files the mod reads.
+    pub installs: Vec<InstallNeed>,
+    /// Parts of the game that must be there and on, by the ids the game gives them.
+    pub features: Vec<String>,
+    /// The settings the mod declares; the game shows them and keeps their values.
+    pub settings: Vec<Setting>,
     /// Mods that must load before this one, if they are present. A hint, not a requirement.
     pub load_after: Vec<String>,
     /// Mods that must load after this one, if they are present. A hint, not a requirement.
@@ -167,6 +185,12 @@ pub enum ManifestError {
     /// The mod names itself as a dependency or in a load-order hint.
     #[error("mod {0} names itself")]
     SelfReference(String),
+    /// The key an `[installs]` table names is not a key.
+    #[error("install {id}: {key:?} is not the name of a setting")]
+    InvalidInstall { id: String, key: String },
+    /// A `[[setting]]` entry is not a setting.
+    #[error("setting {id:?}: {reason}")]
+    InvalidSetting { id: String, reason: &'static str },
     /// The `config` path is not a relative path inside the mod folder.
     #[error("config {file:?} is not a path inside the mod folder: {reason}")]
     InvalidConfig { file: String, reason: &'static str },
@@ -205,11 +229,19 @@ struct RawManifest {
     #[serde(default)]
     library: RawLibrary,
     #[serde(default)]
-    requires: RawInterfaces,
+    requires: RawRequires,
     #[serde(default)]
     optional: RawInterfaces,
     #[serde(default)]
     dependencies: BTreeMap<String, String>,
+    #[serde(default)]
+    conflicts: BTreeMap<String, String>,
+    #[serde(default)]
+    recommends: BTreeMap<String, String>,
+    #[serde(default)]
+    installs: BTreeMap<String, needs::RawInstall>,
+    #[serde(default, rename = "setting")]
+    settings: Vec<RawSetting>,
     #[serde(default)]
     load: RawLoad,
     #[serde(default)]
@@ -221,6 +253,7 @@ struct RawModule {
     id: String,
     name: String,
     version: String,
+    description: Option<String>,
     #[serde(default)]
     authors: Vec<String>,
     license: Option<String>,
@@ -242,6 +275,14 @@ struct RawLibrary {
     windows: Option<String>,
     linux: Option<String>,
     macos: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+struct RawRequires {
+    #[serde(default)]
+    interfaces: BTreeMap<String, String>,
+    #[serde(default)]
+    features: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -277,6 +318,8 @@ fn validate(raw: RawManifest) -> Result<Manifest, ManifestError> {
     let games = game_support(raw.games.supported)?;
     let library = library(raw.library)?;
     let dependencies = dependencies(&id, raw.dependencies)?;
+    let conflicts = needs::others(&id, raw.conflicts)?;
+    let recommends = needs::others(&id, raw.recommends)?;
     let load_after = references(&id, raw.load.after)?;
     let load_before = references(&id, raw.load.before)?;
     let config = config_file(raw.module.config)?;
@@ -284,6 +327,7 @@ fn validate(raw: RawManifest) -> Result<Manifest, ManifestError> {
         id,
         name,
         version,
+        description: raw.module.description.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()),
         authors: raw.module.authors,
         license: raw.module.license,
         config,
@@ -293,6 +337,11 @@ fn validate(raw: RawManifest) -> Result<Manifest, ManifestError> {
         required_interfaces: interfaces(raw.requires.interfaces)?,
         optional_interfaces: interfaces(raw.optional.interfaces)?,
         dependencies,
+        conflicts,
+        recommends,
+        installs: needs::installs(raw.installs)?,
+        features: needs::features(raw.requires.features)?,
+        settings: settings(raw.settings)?,
         load_after,
         load_before,
         priority: raw.content.priority,

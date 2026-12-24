@@ -148,6 +148,19 @@ fn f7_and_f11_open_their_panel_take_over_from_the_other_and_close_it() {
 }
 
 #[test]
+fn f3_opens_the_mods_and_gives_way_like_the_others() {
+    let mut app = app();
+    let up = |app: &App| app.world().resource::<DevPanels>().mods;
+    press(&mut app, KeyCode::F3);
+    assert!(up(&app) && app.world().resource::<UiFocus>().0);
+    press(&mut app, KeyCode::F7);
+    assert!(!up(&app));
+    press(&mut app, KeyCode::F3);
+    press(&mut app, KeyCode::F3);
+    assert!(!up(&app) && !app.world().resource::<UiFocus>().0);
+}
+
+#[test]
 fn the_garage_opens_from_the_menu_and_a_shop_transaction_is_left_alone() {
     let mut app = app();
     ask(&mut app, Request::Open { panel: Panel::Garage, from_menu: true });

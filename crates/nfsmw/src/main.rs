@@ -9,6 +9,7 @@ mod allocator;
 mod app;
 mod audio;
 mod car_names;
+mod carbon_city;
 mod career;
 mod cli;
 mod commands;

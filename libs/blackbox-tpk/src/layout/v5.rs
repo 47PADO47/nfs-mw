@@ -8,6 +8,7 @@ pub const V5: PackLayout = PackLayout {
     used_by: "NFS: Most Wanted (PC)",
     info: InfoLayout {
         len: 0x7C,
+        tail_len: None,
         name: 0x0C..0x24,
         name_hash: 0x24,
         image_placement: 0x30,
@@ -23,6 +24,8 @@ pub const V5: PackLayout = PackLayout {
         alpha_blend: 0x56,
         flags: 0x57,
         tilable_uv: 0x4F,
+        scroll_mode: 0x52,
+        scroll: 0x58,
     },
     plat_len: 0x20,
     plat_format: 0x14,

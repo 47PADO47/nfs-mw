@@ -17,7 +17,7 @@ fn mod_with(name: &str, overriding: bool, logo: Option<&[u8]>) -> ModDir {
     if let Some(bytes) = logo {
         std::fs::write(dir.join("files/UI/LOGO.PNG"), bytes).unwrap();
     }
-    ModDir { id: format!("test.{name}"), dir, priority: 0 }
+    ModDir { id: format!("test.{name}"), dir, priority: 0, settings: Vec::new() }
 }
 
 fn png(color: png::ColorType, pixel: &[u8]) -> Vec<u8> {

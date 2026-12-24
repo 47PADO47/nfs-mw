@@ -5,6 +5,8 @@ use super::*;
 use crate::hud::PursuitEndCard;
 use blackbox_pursuit::busted::BustInput;
 use blackbox_pursuit::rules;
+use blackbox_roads::{HeightField, HeliSheet};
+use std::sync::Arc;
 
 impl super::super::TrafficWorld {
     /// Advances the police one frame: heat, infractions, the helicopter and the speed effects. The cops' sight comes
@@ -42,8 +44,9 @@ impl super::super::TrafficWorld {
     }
 
     /// Gives the helicopter the track's height sheet (read once when the track opens).
-    pub fn set_heli_sheet(&mut self, sheet: HeliSheet) {
-        self.police.set_heli_sheet(sheet);
+    /// `joined` is the floor over another game's city.
+    pub fn set_heli_sheet(&mut self, sheet: Option<HeliSheet>, joined: Option<Arc<HeightField>>) {
+        self.police.set_heli_sheet(HeliFloor { sheet, joined });
     }
 
     /// [`Self::update_police_with`] with the formation's drive test made from `clear`, lifted 1 m (the tests' callers).

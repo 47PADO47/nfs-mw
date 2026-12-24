@@ -1,8 +1,7 @@
 //! The replacements in effect: what the chosen sets, together, take the place of (`docs/specs/mod-content-replacement.md`).
 //!
 //! [`Active::build`] merges the loaded sets in the order the conflict rule gives (lowest priority first, then load order; the last
-//! to name a target wins and the clash is logged and kept for the report), makes every model ready to be fitted once, and keeps the
-//! textures. The loader threads then call [`Active::apply`] on each section they parse.
+//! to name a target wins and the clash is kept for the report); each set was made ready once (`ready.rs`). The loader threads then call [`Active::apply`] on each section they parse.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -17,6 +16,7 @@ use nfsmw_data::world::SectionData;
 use super::clear::{self, Neighbours, Tally};
 use super::fit::{Frame, Prepared, fit_site};
 use super::ground::Terrain;
+use super::ready::ReadySet;
 use super::roads;
 use super::settle::{Settled, Site};
 use super::textures::TextureSlot;
@@ -52,10 +52,11 @@ pub struct Added {
 }
 
 /// A replacement model: made ready once, and how it is fitted.
-struct Entry {
-    model: Arc<Prepared>,
-    fit: SwapFit,
-    limits: FitLimits,
+#[derive(Clone)]
+pub(super) struct Entry {
+    pub(super) model: Arc<Prepared>,
+    pub(super) fit: SwapFit,
+    pub(super) limits: FitLimits,
 }
 
 /// What a fitted replacement is cached by: the replaced solid's name hash and the bits of its bounds. A solid of the game that
@@ -73,9 +74,10 @@ pub struct Active {
     settles: bool,
     settled: Mutex<Settled>,
     textures: HashMap<u32, Arc<TextureSlot>>,
-    added: Vec<Texture>,
+    added: Vec<Arc<Texture>>,
     objects: Vec<Added>,
-    /// The sets in effect, as `mod:set`, in the order they were merged.
+    /// The sets in effect, in the order they were merged, and their names as `mod:set`.
+    pub(super) ready: Vec<Arc<ReadySet>>,
     sets: Vec<String>,
     /// One line for every target two sets named, saying which won.
     conflicts: Vec<String>,
@@ -87,7 +89,7 @@ pub struct Active {
 
 /// The name of the solid a world-space copy was made of: `XT_CEDARM_1B_JG_00` for `XT_CEDARM_1B_JG_00_DEINST12_T5`. `None` for a
 /// name that is not a copy's.
-pub(super) fn world_copy_base(name: &str) -> Option<&str> {
+pub fn world_copy_base(name: &str) -> Option<&str> {
     let at = name.find(WORLD_COPY)?;
     let number = name[at + WORLD_COPY.len()..].chars().next()?;
     number.is_ascii_digit().then(|| &name[..at])
@@ -126,6 +128,7 @@ impl Active {
             textures: HashMap::new(),
             added: Vec::new(),
             objects: Vec::new(),
+            ready: Vec::new(),
             sets: Vec::new(),
             conflicts: Vec::new(),
             paint_alpha: HashSet::new(),
@@ -133,41 +136,66 @@ impl Active {
         }
     }
 
-    /// The replacements of `loaded`, merged. A model that is not in its set's geometry file, uses a texture the set's pack does
-    /// not have, or cannot be made ready is left out with a warning; the rest of the set stands.
-    pub fn build(mut loaded: Vec<LoadedSet>) -> Self {
-        loaded.sort_by_key(|set| (set.set.priority, set.order, set.set.id.clone()));
+    /// The replacements of `loaded`, merged ([`ReadySet::of`], [`Active::merge`]).
+    #[cfg(test)]
+    pub fn build(loaded: Vec<LoadedSet>) -> Self {
+        Self::merge(loaded.into_iter().map(|set| Arc::new(ReadySet::of(set))).collect())
+    }
+
+    /// The replacements of `ready`, merged.
+    pub fn merge(mut ready: Vec<Arc<ReadySet>>) -> Self {
+        ready.sort_by_key(|set| (set.set.priority, set.order, set.set.id.clone()));
         let mut active = Self::empty();
         let mut model_owner: HashMap<u32, String> = HashMap::new();
         let mut texture_owner: HashMap<u32, String> = HashMap::new();
-        for input in loaded {
-            let label = format!("{}:{}", input.owner, input.set.id);
-            active.add_models(&input, &label, &mut model_owner);
-            for (hash, slot) in input.replaced {
-                if let Some(earlier) = texture_owner.insert(hash, label.clone()) {
-                    active.conflict("texture", hash, &label, &earlier);
+        let mut added: HashSet<u32> = HashSet::new();
+        for input in &ready {
+            let label = input.label();
+            active.clearance |= !input.models.is_empty() && input.set.limits.clearance;
+            active.settles |= !input.models.is_empty() && input.set.limits.settle;
+            for (hash, entry) in &input.models {
+                if let Some(earlier) = model_owner.insert(*hash, label.clone()) {
+                    active.conflict("model", *hash, &label, &earlier);
                 }
-                active.textures.insert(hash, slot);
+                active.models.insert(*hash, entry.clone());
+            }
+            for (hash, slot) in &input.replaced {
+                if let Some(earlier) = texture_owner.insert(*hash, label.clone()) {
+                    active.conflict("texture", *hash, &label, &earlier);
+                }
+                active.textures.insert(*hash, slot.clone());
             }
             active.note_paint_alpha(&input.set);
             // Two sets of one mod may share a pack (the 2012 mod's trees and bushes): a texture of the same name is added once.
-            for texture in input.added {
-                if active.added.iter().all(|known| known.name_hash != texture.name_hash) {
-                    active.added.push(texture);
-                }
-            }
+            active.added.extend(input.added.iter().filter(|texture| added.insert(texture.name_hash)).cloned());
             if let (false, Some(geometry)) = (input.set.adds.is_empty(), &input.set.geometry) {
                 active.objects.push(Added {
                     owner: input.owner.clone(),
                     set: input.set.id.clone(),
                     geometry: geometry.clone(),
-                    models: input.models.iter().map(|model| model.name.to_ascii_uppercase()).collect(),
+                    models: input.names.clone(),
                     places: input.set.adds.clone(),
                 });
             }
             active.sets.push(label);
         }
+        active.ready = ready;
         active
+    }
+
+    /// The set `set` as it was made ready for these replacements, if they have it.
+    pub fn ready(&self, set: &Arc<ReplaceSet>) -> Option<Arc<ReadySet>> {
+        self.ready.iter().find(|ready| Arc::ptr_eq(&ready.set, set)).cloned()
+    }
+
+    /// The name hashes of the solids that a set replaces that is in one of `before` and `after` and not in the other.
+    pub fn changed_models(before: Option<&Self>, after: Option<&Self>) -> HashSet<u32> {
+        let sets = |active: Option<&Self>| active.map(|active| active.ready.clone()).unwrap_or_default();
+        let (before, after) = (sets(before), sets(after));
+        let missing = |set: &&Arc<ReadySet>, from: &[Arc<ReadySet>]| !from.iter().any(|other| Arc::ptr_eq(set, other));
+        let changed = before.iter().filter(|set| missing(set, &after));
+        let changed = changed.chain(after.iter().filter(|set| missing(set, &before)));
+        changed.flat_map(|set| set.models.iter().map(|(hash, _)| *hash)).collect()
     }
 
     /// The textures of `set` that it replaces with a paint mask in alpha or with a shine map of their own; a later set's
@@ -200,54 +228,7 @@ impl Active {
     }
 
     fn conflict(&mut self, what: &str, hash: u32, winner: &str, loser: &str) {
-        let line = format!("{what} {hash:08X}: {winner} replaces what {loser} replaced, and wins");
-        log::warn!("replacements: {line}");
-        self.conflicts.push(line);
-    }
-
-    fn add_models(&mut self, input: &LoadedSet, label: &str, owner: &mut HashMap<u32, String>) {
-        let set = &input.set;
-        let by_name: HashMap<u32, &Solid> =
-            input.models.iter().map(|model| (bstring_hash(&model.name), model)).collect();
-        let provided: HashSet<u32> = input.added.iter().map(|texture| texture.name_hash).collect();
-        let mut prepared: HashMap<u32, Option<Arc<Prepared>>> = HashMap::new();
-        for entry in &set.models {
-            let model_hash = bstring_hash(&entry.model);
-            let Some(model) = by_name.get(&model_hash) else {
-                log::warn!(
-                    "replacements: {label}: the model {} is not in {}",
-                    entry.model,
-                    set.geometry.as_deref().unwrap_or("the set")
-                );
-                continue;
-            };
-            let missing = model.texture_hashes.iter().any(|hash| !provided.contains(hash));
-            if missing && set.textures.is_some() {
-                log::warn!(
-                    "replacements: {label}: the model {} uses a texture that is not in {}",
-                    entry.model,
-                    set.textures.as_deref().unwrap_or("")
-                );
-                continue;
-            }
-            let ready = prepared.entry(model_hash).or_insert_with(|| match Prepared::new(model) {
-                Ok(ready) => Some(Arc::new(ready)),
-                Err(error) => {
-                    log::warn!("replacements: {label}: {error:#}");
-                    None
-                }
-            });
-            let Some(ready) = ready.clone() else { continue };
-            for target in &entry.targets {
-                let hash = target_hash(target);
-                if let Some(earlier) = owner.insert(hash, label.to_owned()) {
-                    self.conflict("model", hash, label, &earlier);
-                }
-                self.clearance |= set.limits.clearance;
-                self.settles |= set.limits.settle;
-                self.models.insert(hash, Entry { model: ready.clone(), fit: entry.fit, limits: set.limits });
-            }
-        }
+        self.conflicts.push(format!("{what} {hash:08X}: {winner} replaces what {loser} replaced, and wins"));
     }
 
     /// How many solids of the game the sets replace.
@@ -278,7 +259,7 @@ impl Active {
 
     /// The textures the sets add to the world. They are not copied into the sections the sets rewrite: the world puts them in the
     /// shared sets once, and every section's solids find them there.
-    pub fn textures(&self) -> &[Texture] {
+    pub fn textures(&self) -> &[Arc<Texture>] {
         &self.added
     }
 

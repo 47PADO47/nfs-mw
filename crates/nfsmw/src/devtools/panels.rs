@@ -1,9 +1,9 @@
-//! Which developer panel is up, and the ways in and out of them that need no keyboard: the devtools menu (F7), the vehicle panel (F11),
+//! Which developer panel is up, and the ways in and out of them that need no keyboard: the devtools menu (F7), the vehicle panel (F11), the mods (F3),
 //! a controller's back button, and the `devtools` console command (`docs/devtools-vehicle.md`).
 //!
 //! The console, the graphics lab, the extra options and the garage overlay keep their own state and their own keys (F12, F8, F5,
-//! F6); this module only closes and opens them, one at a time, so a button can do what the keys do. The menu and the vehicle panel
-//! are this module's own.
+//! F6); this module only closes and opens them, one at a time, so a button can do what the keys do. The menu, the vehicle panel
+//! and the mods are this module's own.
 
 use bevy_app::{App, PreUpdate};
 use bevy_ecs::prelude::*;
@@ -24,11 +24,12 @@ pub(crate) enum Panel {
     ExtraOptions,
     Garage,
     Vehicle,
+    Mods,
 }
 
 impl Panel {
-    pub(crate) const ALL: [Self; 6] =
-        [Self::Menu, Self::Console, Self::GraphicsLab, Self::ExtraOptions, Self::Garage, Self::Vehicle];
+    pub(crate) const ALL: [Self; 7] =
+        [Self::Menu, Self::Console, Self::GraphicsLab, Self::ExtraOptions, Self::Garage, Self::Vehicle, Self::Mods];
 
     /// What the panel is called on the menu.
     pub(crate) fn label(self) -> &'static str {
@@ -39,6 +40,7 @@ impl Panel {
             Self::ExtraOptions => "World",
             Self::Garage => "Cars",
             Self::Vehicle => "Vehicle",
+            Self::Mods => "Mods",
         }
     }
 
@@ -59,6 +61,7 @@ impl Panel {
             Self::ExtraOptions => "F5",
             Self::Garage => "F6",
             Self::Vehicle => "F11",
+            Self::Mods => "F3",
         }
     }
 
@@ -71,6 +74,7 @@ impl Panel {
             Self::ExtraOptions => "extra",
             Self::Garage => "garage",
             Self::Vehicle => "vehicle",
+            Self::Mods => "mods",
         }
     }
 
@@ -133,6 +137,9 @@ pub(crate) enum Request {
 pub(crate) struct DevPanels {
     pub menu: bool,
     pub vehicle: bool,
+    pub mods: bool,
+    /// What the Mods panel remembers.
+    pub(super) mods_panel: super::mods_panel::State,
     /// The page of the vehicle panel on show.
     pub page: VehiclePage,
     /// The page of the World panel on show.
@@ -201,9 +208,9 @@ impl DevPanels {
         }
     }
 
-    /// Whether the menu or the vehicle panel is up.
+    /// Whether the menu, the vehicle panel or the mods are up.
     pub(crate) fn any(&self) -> bool {
-        self.menu || self.vehicle
+        self.menu || self.vehicle || self.mods
     }
 }
 
@@ -226,6 +233,7 @@ impl Panels<'_> {
         let up = [
             (self.state.menu, Panel::Menu),
             (self.state.vehicle, Panel::Vehicle),
+            (self.state.mods, Panel::Mods),
             (self.console.open, Panel::Console),
             (self.lab.open, Panel::GraphicsLab),
             (self.extra.open, Panel::ExtraOptions),
@@ -237,6 +245,7 @@ impl Panels<'_> {
     fn close_all(&mut self) {
         self.state.menu = false;
         self.state.vehicle = false;
+        self.state.mods = false;
         self.state.from_menu = false;
         self.console.set_open(false, &mut self.capture, &mut self.focus);
         self.lab.close(&mut self.capture, &mut self.focus);
@@ -255,6 +264,7 @@ impl Panels<'_> {
         match panel {
             Panel::Menu => self.state.menu = true,
             Panel::Vehicle => self.state.vehicle = true,
+            Panel::Mods => self.state.mods = true,
             Panel::Console => self.console.set_open(true, &mut self.capture, &mut self.focus),
             Panel::GraphicsLab => self.lab.open_from_menu(&mut self.capture, &mut self.focus),
             Panel::ExtraOptions => {
@@ -279,6 +289,9 @@ impl Panels<'_> {
 
     fn back(&mut self) {
         let Some(was) = self.which() else { return };
+        if was == Panel::Mods && self.state.mods_panel.back() {
+            return;
+        }
         let return_to_menu = self.state.from_menu && was != Panel::Menu;
         self.close_all();
         if return_to_menu {
@@ -313,6 +326,7 @@ impl Panels<'_> {
         if other && self.state.any() {
             self.state.menu = false;
             self.state.vehicle = false;
+            self.state.mods = false;
         }
         self.sync_focus(other);
     }
@@ -337,10 +351,19 @@ impl Panels<'_> {
     }
 }
 
-/// F7 opens and closes the home page and F11 the vehicle panel; the requests of the controller and the console are served.
-fn apply(mut panels: Panels, mut keys: ResMut<ButtonInput<KeyCode>>) {
-    for (key, panel) in [(KeyCode::F7, Panel::Menu), (KeyCode::F11, Panel::Vehicle)] {
-        if !keys.just_pressed(key) {
+/// F7 opens and closes the home page, F11 the vehicle panel and F3 the mods (unless F3 was chosen to hide the interface); the requests of the controller and the console are served.
+/// Escape goes back like the controller's button; both leave a search before anything else.
+fn apply(mut panels: Panels, mut keys: ResMut<ButtonInput<KeyCode>>, gui: Option<Res<crate::gui::Gui>>) {
+    if panels.state.any() && keys.just_pressed(KeyCode::Escape) {
+        keys.reset(KeyCode::Escape);
+        panels.state.request(Request::Back);
+    }
+    if panels.state.requests.contains(&Request::Back) && gui.is_some_and(|gui| super::kit::leave_search(&gui.ctx)) {
+        panels.state.requests.retain(|request| *request != Request::Back);
+    }
+    let hides = panels.host.scene.extra_options().is_some_and(|state| state.camera.hide_ui_key == Panel::Mods.key());
+    for (key, panel) in [(KeyCode::F7, Panel::Menu), (KeyCode::F11, Panel::Vehicle), (KeyCode::F3, Panel::Mods)] {
+        if !keys.just_pressed(key) || (hides && panel == Panel::Mods) {
             continue;
         }
         keys.reset(key);

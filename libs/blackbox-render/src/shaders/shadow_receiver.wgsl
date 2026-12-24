@@ -29,6 +29,9 @@ struct ShadowData {
 // The light the surroundings send to each pixel of the main view, as a factor on the authored ambient light
 // (`gpu/bounce/mod.rs`). A single empty pixel while the feature is off.
 @group(SHADOW_GROUP) @binding(9) var bounce_map: texture_2d<f32>;
+// The switches of `texture_variation.wgsl` and `surface_layers.wgsl` (the depth prepass has its own).
+fn tile_varies(code: f32) -> bool { return code > 0.0 && shadow_data.debug.y > 0.5; }
+fn layer_switches() -> f32 { return shadow_data.debug.w; }
 var<private> bounced: vec3<f32> = vec3<f32>(1.0);
 // What remains of ambient occlusion on top of bounce light. The rays already found the large occluders, so the full
 // amount would darken corners twice; they miss only detail smaller than their pixels.

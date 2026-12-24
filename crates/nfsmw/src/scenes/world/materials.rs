@@ -87,8 +87,11 @@ pub(crate) fn normal_materials(
             if !matches!(group.effect_id, 1 | 3) || solid.name.starts_with("SKY") {
                 return None;
             }
+            // The vertices with a tangent are this game's of 60 bytes and Carbon's of 52.
             let buffer = solid.vertex_buffers.get(group.vertex_buffer as usize)?;
-            if buffer.stride != 60 || solid.tangents.as_ref().is_none_or(|t| t.len() < solid.vertices.len()) {
+            if !matches!(buffer.stride, 52 | 60)
+                || solid.tangents.as_ref().is_none_or(|t| t.len() < solid.vertices.len())
+            {
                 return None;
             }
             let textures: Option<Vec<TextureHandle>> = [0, 1, 3]

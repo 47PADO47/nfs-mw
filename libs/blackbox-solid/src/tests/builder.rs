@@ -2,6 +2,8 @@
 
 use blackbox_chunk::ids;
 
+use crate::layout::{GroupLayout, SolidLayout, V16};
+
 pub(super) fn bstring_hash(s: &str) -> u32 {
     s.bytes().fold(0xFFFF_FFFFu32, |h, c| h.wrapping_mul(33).wrapping_add(u32::from(c)))
 }
@@ -31,16 +33,21 @@ pub(super) struct Group {
     pub bone_table: Option<[u8; 16]>,
 }
 
-fn group_record(g: &Group, first_index: u32) -> Vec<u8> {
-    let mut r = vec![0u8; 104];
-    r[0x1D] = 0xFF;
-    r[0x30..0x34].copy_from_slice(&g.effect.to_le_bytes());
-    r[0x3C..0x40].copy_from_slice(&g.vertices.to_le_bytes());
-    r[0x40..0x44].copy_from_slice(&(g.indices.len() as u32 / 3).to_le_bytes());
-    r[0x44..0x48].copy_from_slice(&first_index.to_le_bytes());
-    r[0x5C..0x60].copy_from_slice(&(g.indices.len() as u32).to_le_bytes());
+fn group_record(l: &GroupLayout, g: &Group, first_index: u32) -> Vec<u8> {
+    let mut r = vec![0u8; l.len];
+    let indices = g.indices.len() as u32;
+    r[l.texture_slots + 5] = 0xFF;
+    for (at, value) in [
+        (l.effect_id, g.effect),
+        (l.num_vertices, g.vertices),
+        (l.num_triangles, indices / 3),
+        (l.first_index, first_index),
+        (l.num_indices, indices),
+    ] {
+        r[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
     if let Some(table) = g.bone_table {
-        r[0x1E..0x2E].copy_from_slice(&table);
+        r[l.bone_table..l.bone_table + 16].copy_from_slice(&table);
     }
     r
 }
@@ -84,6 +91,17 @@ pub(super) fn solid_file_with_markers(
     vertex_buffers: &[Vec<u8>],
     markers: &[(u32, [f32; 3])],
 ) -> Vec<u8> {
+    solid_file_in(&V16, name, groups, vertex_buffers, markers)
+}
+
+/// Like [`solid_file_with_markers`], in another layout.
+pub(super) fn solid_file_in(
+    layout: &SolidLayout,
+    name: &str,
+    groups: &[Group],
+    vertex_buffers: &[Vec<u8>],
+    markers: &[(u32, [f32; 3])],
+) -> Vec<u8> {
     let mut info = vec![0u8; 0xA0];
     info[0x0C] = 0x16;
     info[0x10..0x14].copy_from_slice(&bstring_hash(name).to_le_bytes());
@@ -93,7 +111,7 @@ pub(super) fn solid_file_with_markers(
     let mut records = Vec::new();
     let mut indices = Vec::new();
     for g in groups {
-        records.extend(group_record(g, indices.len() as u32));
+        records.extend(group_record(&layout.group, g, indices.len() as u32));
         indices.extend(g.indices.iter().copied());
     }
     let index_bytes: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
@@ -110,7 +128,7 @@ pub(super) fn solid_file_with_markers(
     push_aligned(&mut mesh, mesh_at, ids::MESH_SHADING_GROUPS, 0x10, &records);
     push_aligned(&mut mesh, mesh_at, ids::MESH_INDICES, 0x10, &index_bytes);
     for vb in vertex_buffers {
-        push_aligned(&mut mesh, mesh_at, ids::MESH_VERTEX_BUFFER, 0x80, vb);
+        push_aligned(&mut mesh, mesh_at, ids::MESH_VERTEX_BUFFER, layout.vertices_align, vb);
     }
     body.extend_from_slice(&chunk(ids::MESH_INFO_CONTAINER, &mesh));
     chunk(ids::GEOMETRY_PACK, &chunk(ids::SOLID_PACK, &body))

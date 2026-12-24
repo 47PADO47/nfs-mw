@@ -1,3 +1,4 @@
+use super::super::helpers::HeliFloor;
 use super::super::tests::{sensed, view};
 use super::*;
 
@@ -427,10 +428,11 @@ fn a_ground_sighting_guides_the_helicopter_over_a_rise_with_either_fleet_limit()
         assert_eq!(police.wave_scale(), expected_scale);
         // The flight corridor rises across the spawn. The car is already
         // beyond it and travelling at 270 km/h with ground units in contact.
-        police.set_heli_sheet(HeliSheet::new(vec![HeliTriangle {
+        let sheet = HeliSheet::new(vec![HeliTriangle {
             plane: [Vec2::new(-40.0, 260.0), Vec2::new(40.0, 260.0), Vec2::new(0.0, 220.0)],
             height: [21.0, 21.0, 45.0],
-        }]));
+        }]);
+        police.set_heli_sheet(HeliFloor { sheet: Some(sheet), joined: None });
         police.queue_helicopter(Spawn { position: Vec3::new(-250.0, 20.0, 0.0), heading: std::f32::consts::PI });
         let mut player = view(75.0);
         player.forward = space::to_render(Vec3::X.to_array());

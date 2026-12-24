@@ -14,7 +14,7 @@ use super::policy::Policy;
 use super::reject::{RejectReason, Rejected};
 
 /// A mod that passed discovery: its manifest, its folder and the library file for this platform, if it has one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Candidate {
     /// The checked manifest.
     pub manifest: Manifest,
@@ -25,7 +25,7 @@ pub struct Candidate {
 }
 
 /// What discovery found: the mods that may go on to ordering, and the ones refused with a reason.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Discovery {
     /// Mods to order and load. Sorted by id after duplicates are resolved.
     pub candidates: Vec<Candidate>,
@@ -66,6 +66,27 @@ pub fn check_offer(manifest: &Manifest, offer: &HostOffer) -> Result<(), RejectR
                 required: required.version.to_string(),
                 offered: offered.to_string(),
             });
+        }
+    }
+    check_needs(manifest, offer)
+}
+
+/// Check the other games and the parts of this one that a mod needs.
+fn check_needs(manifest: &Manifest, offer: &HostOffer) -> Result<(), RejectReason> {
+    for need in manifest.installs.iter().filter(|need| need.required) {
+        let Some(install) = offer.install(&need.id) else {
+            return Err(RejectReason::InstallUnknown { id: need.id.clone() });
+        };
+        if install.dir.is_none() {
+            return Err(RejectReason::InstallMissing { id: need.id.clone(), name: install.name.clone() });
+        }
+    }
+    for id in &manifest.features {
+        let Some(feature) = offer.feature(id) else {
+            return Err(RejectReason::FeatureUnknown { id: id.clone() });
+        };
+        if !feature.on {
+            return Err(RejectReason::FeatureOff { id: id.clone(), name: feature.name.clone() });
         }
     }
     Ok(())

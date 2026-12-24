@@ -2,9 +2,11 @@
 //! player as the helicopter sees it, and the track's height sheet as its floor. Child of police, so it reads the
 //! level tables of the parent directly.
 
+use std::sync::Arc;
+
 use blackbox_pursuit::helicopter::behaviour::Player;
 use blackbox_pursuit::helicopter::control::{Floor, Heights};
-use blackbox_roads::HeliSheet;
+use blackbox_roads::{HeightField, HeliSheet, HeliSurface};
 use glam::{Mat3, Quat, Vec3};
 
 use super::PlayerView;
@@ -32,17 +34,38 @@ pub(super) fn to_body(player: &PlayerView) -> Player {
     Player { position, velocity, forward }
 }
 
-/// The track's height sheet as the helicopter's floor. Physics `(x, z)` is the sheet's map point `(z, -x)`
-/// (`to_zone_space`); where no triangle covers the point there is no floor.
-pub(super) struct SheetFloor<'a>(pub(super) Option<&'a HeliSheet>);
+/// The helicopter's floor: the track's height sheet and that of a joined city, the higher where both cover a point.
+/// Physics `(x, z)` is the sheets' map point `(z, -x)` (`to_zone_space`); where neither covers it there is no floor.
+#[derive(Default)]
+pub struct HeliFloor {
+    pub(super) sheet: Option<HeliSheet>,
+    pub(super) joined: Option<Arc<HeightField>>,
+}
 
-impl Heights for SheetFloor<'_> {
+impl HeliFloor {
+    /// Without either sheet the helicopter keeps a flat floor.
+    pub(super) fn is_known(&self) -> bool {
+        self.sheet.is_some() || self.joined.is_some()
+    }
+
+    fn surface(&self, x: f32, z: f32) -> Option<HeliSurface> {
+        let at = glam::Vec2::new(z, -x);
+        let own = self.sheet.as_ref().and_then(|sheet| sheet.surface(at));
+        let joined = self.joined.as_ref().and_then(|heights| heights.surface(at));
+        own.into_iter().chain(joined).max_by(|a, b| a.height.total_cmp(&b.height))
+    }
+}
+
+impl Heights for HeliFloor {
     fn elevation(&self, x: f32, z: f32) -> Option<f32> {
-        self.0?.elevation(glam::Vec2::new(z, -x))
+        match &self.joined {
+            None => self.sheet.as_ref()?.elevation(glam::Vec2::new(z, -x)),
+            Some(_) => self.surface(x, z).map(|s| s.height),
+        }
     }
 
     fn floor(&self, x: f32, z: f32) -> Option<Floor> {
-        let surface = self.0?.surface(glam::Vec2::new(z, -x))?;
+        let surface = self.surface(x, z)?;
         let n = surface.normal;
         Some(Floor { height: surface.height, normal: Vec3::new(-n.y, n.z, n.x) })
     }
@@ -76,9 +99,27 @@ mod tests {
             plane: [glam::Vec2::ZERO, glam::Vec2::new(10.0, 0.0), glam::Vec2::new(0.0, 10.0)],
             height: [0.0, 10.0, 0.0],
         }]);
-        let floor = SheetFloor(Some(&sheet)).floor(-2.0, 2.0).unwrap();
+        let sheet = HeliFloor { sheet: Some(sheet), joined: None };
+        let floor = sheet.floor(-2.0, 2.0).unwrap();
         assert!((floor.height - 2.0).abs() < 1e-5);
         assert!((floor.normal - Vec3::new(0.0, 1.0, -1.0).normalize()).length() < 1e-5);
-        assert!(SheetFloor(Some(&sheet)).floor(-20.0, 20.0).is_none());
+        assert!(sheet.floor(-20.0, 20.0).is_none());
+    }
+
+    #[test]
+    fn a_joined_citys_floor_counts_where_the_tracks_sheet_ends_or_lies_lower() {
+        let height = |h: f32| [Vec3::new(0.0, 0.0, h), Vec3::new(60.0, 0.0, h), Vec3::new(0.0, 60.0, h)];
+        let mut part = blackbox_roads::Heights::default();
+        part.triangle(height(30.0));
+        let joined = HeightField::default();
+        joined.add(part);
+        let sheet = HeliSheet::new(vec![Triangle {
+            plane: [glam::Vec2::ZERO, glam::Vec2::new(10.0, 0.0), glam::Vec2::new(0.0, 10.0)],
+            height: [100.0; 3],
+        }]);
+        let floor = HeliFloor { sheet: Some(sheet), joined: Some(Arc::new(joined)) };
+        assert_eq!(floor.elevation(-2.0, 2.0), Some(100.0), "the track's own is higher");
+        assert!(floor.elevation(-20.0, 20.0).is_some_and(|h| (30.0..60.0).contains(&h)), "beyond it");
+        assert!(floor.floor(500.0, 0.0).is_none());
     }
 }

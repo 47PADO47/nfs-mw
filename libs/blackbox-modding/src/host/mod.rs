@@ -10,6 +10,8 @@
 //! - [`runtime`]: the start-up sequence, event dispatch with the fault counter ([`fault`]), dev reload ([`reload`]) and
 //!   unload.
 //!
+//! - [`setting`]: the settings a manifest declares, and the conditions content puts on them.
+//!
 //! The host names no game. The game supplies its identity and offer, and the backends of the generic interfaces it
 //! implements, through an [`InterfaceRegistry`].
 //!
@@ -30,6 +32,7 @@ pub mod registry;
 pub mod reject;
 pub mod reload;
 pub mod runtime;
+pub mod setting;
 mod table;
 
 #[cfg(test)]
@@ -41,17 +44,18 @@ pub use config::{ConfigError, Effective};
 pub use discovery::{Candidate, Discovery, check_offer, discover};
 pub use fault::{FaultCounter, QUARANTINE_AFTER};
 pub use loader::{LoadError, Module};
-pub use manifest::{MANIFEST_FILE, Manifest, ManifestError, parse};
-pub use offer::{HostOffer, InterfaceOffer};
+pub use manifest::{Dependency, InstallNeed, MANIFEST_FILE, Manifest, ManifestError, parse};
+pub use offer::{FeatureOffer, HostOffer, InstallOffer, InterfaceOffer};
 pub use options::{
     AddError, MAX_OPTION_VALUES, Merge, OptionDef, OptionKind, OptionSpec, OptionValue, OptionsModel, ValueSpec,
     is_plain_id, toggle_text,
 };
 pub use order::{Resolution, resolve};
 pub use policy::Policy;
-pub use registry::{HostCtx, InterfaceRegistry};
+pub use registry::{HostCtx, InterfaceRegistry, ModPlace};
 pub use reject::{RejectReason, Rejected};
 pub use runtime::{DispatchReport, ModRuntime, ModSummary, ReloadError, RunMode};
+pub use setting::{Condition, Setting};
 pub use table::{
     Attached, AudioBackend, BackendResult, BlipSpec, CameraBackend, CameraKind, CameraState, CommandHandler,
     CommandsBackend, ConfigBackend, ContentBackend, HotkeyHandler, HudBackend, I18nArg, I18nBackend, InputBackend,

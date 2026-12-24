@@ -14,7 +14,7 @@
 //!
 //! A mod's texture says so itself, with the end of its name (`docs/modding/api-replace.md`, "Texture variation").
 
-use blackbox_gfx::{TextureVariation, VariationAxis, VariationTone};
+use blackbox_gfx::{BlendMode, TextureVariation, VariationAxis, VariationTone};
 
 use VariationAxis::{U, V};
 
@@ -116,6 +116,27 @@ const BUILT_TONE: [&str; 10] = [
     "OBJ_METALROOFA_LL",
 ];
 
+/// Parts of names of surfaces that decals never lie on: glass, water, plants and the sky.
+const BARE: [&str; 9] = ["WINDOW", "GLASS", "WATER", "FLORA", "TREE", "LEAF", "HEDGE", "BUSH", "SKY"];
+
+/// What the renderer may do to a texture that is uploaded for the world: its variation, the mods' variation map for it
+/// and whether decals lie on it. `None` when that is nothing.
+pub(crate) fn of_upload(name: &str, blend: BlendMode) -> Option<TextureVariation> {
+    use crate::modding::content::surfaces;
+    let map = surfaces::map_of(name);
+    let decals = surfaces::any_decals() && takes_decals(name, blend);
+    let variation = of(name);
+    if map == 0 && !decals {
+        return variation;
+    }
+    Some(TextureVariation { map, decals, ..variation.unwrap_or_default() })
+}
+
+fn takes_decals(name: &str, blend: BlendMode) -> bool {
+    let name = name.to_ascii_uppercase();
+    blend == BlendMode::Opaque && !name.starts_with("ORG_") && !BARE.iter().any(|part| name.contains(part))
+}
+
 /// How the world texture called `name` varies, or `None` to keep it as authored.
 pub(crate) fn of(name: &str) -> Option<TextureVariation> {
     let cell =
@@ -163,7 +184,7 @@ fn from_mod(name: &str) -> Option<TextureVariation> {
         None => (ask, 0),
     };
     let cell = f32::from(cell.parse::<u8>().ok().filter(|tenths| (5..=77).contains(tenths))?) / 10.0;
-    Some(TextureVariation { cell, axis, steps, stains, tone: VariationTone::Built })
+    Some(TextureVariation { cell, axis, steps, stains, tone: VariationTone::Built, ..Default::default() })
 }
 
 #[cfg(test)]
@@ -199,7 +220,7 @@ mod tests {
     #[test]
     fn a_mod_texture_asks_with_the_end_of_its_name() {
         let wall = |axis, cell, steps, stains| {
-            Some(TextureVariation { cell, axis, steps, stains, tone: VariationTone::Built })
+            Some(TextureVariation { cell, axis, steps, stains, tone: VariationTone::Built, ..Default::default() })
         };
         assert_eq!(of("MYMOD_BRICK~U24"), wall(VariationAxis::U, 2.4, 0, false));
         assert_eq!(of("MYMOD_PANEL~V60S4"), wall(VariationAxis::V, 6.0, 4, false));
@@ -219,6 +240,14 @@ mod tests {
         assert_eq!(of("TRNS_ALL_LB_PAVEMENTA_N"), None, "roads have their own variation");
         assert_eq!(of("ARC_BRICKBLD_BROWN_LZ"), None, "a building atlas");
         assert_eq!(of("ORG_CT_POPLARFLORA"), None);
+    }
+
+    #[test]
+    fn decals_lie_on_opaque_surfaces_that_are_not_glass_or_plants() {
+        assert!(takes_decals("ARC_BROWNBRICKWALL", BlendMode::Opaque));
+        assert!(!takes_decals("ARC_BROWNBRICKWALL", BlendMode::AlphaTest));
+        assert!(!takes_decals("ARC_WALLROCK_WINDOW", BlendMode::Opaque));
+        assert!(!takes_decals("ORG_CT_POPLARFLORA", BlendMode::Opaque));
     }
 
     #[test]

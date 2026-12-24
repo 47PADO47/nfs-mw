@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use blackbox_streaming::StreamingSection;
 
+use super::carbon::CarbonSections;
 use super::{SectionData, load_section, parse_section};
 
 pub enum StreamerEvent {
@@ -32,8 +33,9 @@ pub type SectionReader = dyn Fn(usize) -> Result<Vec<u8>, String> + Send + Sync;
 
 /// Where the workers get a section's bytes.
 enum Source {
-    /// A stream file, opened once by each worker, the section read at its offset.
-    File(PathBuf),
+    /// A stream file, opened once by each worker, the section read at its offset. The sections of a joined city are read
+    /// from its own files.
+    File(PathBuf, Option<Arc<CarbonSections>>),
     /// A function that makes the whole section.
     Made(Arc<SectionReader>),
 }
@@ -84,7 +86,17 @@ impl Streamer {
     /// Start `threads` workers reading from `stream_path`. Until [`Streamer::set_bc_supported`] says otherwise,
     /// the workers assume block-compressed textures can be drawn as they are.
     pub fn spawn(stream_path: PathBuf, sections: Vec<StreamingSection>, threads: usize) -> Self {
-        Self::spawn_from(Source::File(stream_path), sections, threads)
+        Self::spawn_joined(stream_path, None, sections, threads)
+    }
+
+    /// [`Streamer::spawn`] for a world with Carbon's city in it: `joined` reads the sections it holds.
+    pub fn spawn_joined(
+        stream_path: PathBuf,
+        joined: Option<Arc<CarbonSections>>,
+        sections: Vec<StreamingSection>,
+        threads: usize,
+    ) -> Self {
+        Self::spawn_from(Source::File(stream_path, joined), sections, threads)
     }
 
     /// Start `threads` workers that get each section's bytes from `reader` instead of a stream file: `reader(index)` is the
@@ -178,7 +190,7 @@ impl Drop for Streamer {
 
 /// What a worker reads a section from: its own handle of the stream file, or the function that makes the section.
 enum Reader<'a> {
-    File(std::fs::File),
+    File(std::fs::File, Option<&'a CarbonSections>),
     Made(&'a SectionReader),
 }
 
@@ -186,7 +198,14 @@ impl Reader<'_> {
     /// The whole section `index`, parsed.
     fn load(&mut self, index: usize, section: &StreamingSection) -> anyhow::Result<SectionData> {
         match self {
-            Reader::File(file) => load_section(file, index, section),
+            Reader::File(_, Some(joined)) if joined.holds(index) => joined.load(index),
+            Reader::File(file, joined) => {
+                let mut data = load_section(file, index, section)?;
+                if let Some(joined) = joined {
+                    joined.clear_rockport(&mut data);
+                }
+                Ok(data)
+            }
             Reader::Made(make) => {
                 let bytes = (**make)(index).map_err(anyhow::Error::msg)?;
                 parse_section(index, &bytes)
@@ -201,7 +220,14 @@ impl Reader<'_> {
         section: &StreamingSection,
     ) -> anyhow::Result<Vec<blackbox_collision::CollisionPack>> {
         match self {
-            Reader::File(file) => super::section::load_collision(file, section),
+            Reader::File(_, Some(joined)) if joined.holds(index) => joined.collision(index),
+            Reader::File(file, joined) => {
+                let mut packs = super::section::load_collision(file, section)?;
+                if let Some(joined) = joined {
+                    joined.clear_collision(&mut packs);
+                }
+                Ok(packs)
+            }
             Reader::Made(make) => {
                 let bytes = (**make)(index).map_err(anyhow::Error::msg)?;
                 blackbox_collision::read_collision_packs(&bytes).map_err(anyhow::Error::from)
@@ -219,8 +245,8 @@ fn worker(
     control: &Control,
 ) {
     let mut file = match source {
-        Source::File(path) => match std::fs::File::open(path) {
-            Ok(f) => Reader::File(f),
+        Source::File(path, joined) => match std::fs::File::open(path) {
+            Ok(f) => Reader::File(f, joined.as_deref()),
             Err(e) => {
                 log::error!("cannot open {}: {e}", path.display());
                 return;
@@ -256,7 +282,9 @@ fn worker(
             Some(Ok(mut data)) => {
                 // Replacement textures are read here, where the file's place in the layers is known. A world built in
                 // memory has no file, and its maker chooses its textures.
-                if let Source::File(path) = source {
+                if let Source::File(path, joined) = source
+                    && !joined.as_ref().is_some_and(|joined| joined.holds(index))
+                {
                     crate::texture_packs::apply(path, &mut data.textures);
                 }
                 if let Some(rewrite) = control.rewrite.get() {

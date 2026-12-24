@@ -29,6 +29,7 @@ value_label = "NFS Most Wanted 2012"
 priority = 0                      # -1000..1000: who wins when two chosen sets replace the same thing
 fit = "stand"                     # default fit of the models: height | row | stand | exact (below)
 always = false                    # true: no option, applies whenever the mod is loaded (a mod's own fixes, never another game's content)
+when = "style = Slim"             # optional; applies only while this holds for a setting the mod declares (docs/specs/mod-requirements.md)
 source_game = "nfsmw"             # optional; a set made for a game this host has no reader for is refused
 
 [files]                           # paths under the mod's files/, ending .BIN (the install's formats)
@@ -161,8 +162,11 @@ such a copy (a plan grid of 16 m cells) and a few distance tests to the road pie
   redirect, or, when the world opened with the set on, redirects to the game's own texture, which was kept when the set first replaced it
   (`replace::original`; only the textures a set replaced, once each). Before this was built (found in playing: the Road textures option
   turned on in the menus, the asphalt unchanged), a change reached the tiles but not the shared textures until the process was restarted.
-- **Limits.** The **models** of the shared sets and the **global textures** (`InGameA`) were replaced when they loaded and follow at the
-  next start of the game, not at the next drive.
+  The **models** of the shared sets (most props) are read again with the replacements now in effect, on the loader threads; only the ones
+  that came back different are uploaded, then the tiles that draw them are streamed again. The old models are freed after that. A
+  multiplayer session keeps its models until it ends.
+- **Limits.** The **global textures** (`InGameA`), the sky and the shapes of the activity markers were made when the world opened and follow
+  at the next start of the game, not at the next drive.
 
 ### Texture variation
 

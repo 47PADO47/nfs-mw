@@ -56,6 +56,8 @@ pub struct ReplaceSet {
     pub value_label: String,
     /// The set has no option: it applies whenever its mod is loaded.
     pub always: bool,
+    /// A condition on one of the mod's settings (`host::Condition`): the set applies only while it holds.
+    pub when: Option<String>,
     /// Who wins a conflict: the higher number; on a tie the mod that loads later.
     pub priority: i32,
     pub limits: FitLimits,
@@ -110,6 +112,7 @@ struct RawSet {
     value_label: Option<String>,
     #[serde(default)]
     always: bool,
+    when: Option<String>,
     #[serde(default)]
     priority: i32,
     #[serde(default)]
@@ -208,6 +211,7 @@ pub fn parse(stem: &str, text: &str) -> Result<ReplaceSet, ContentError> {
         value: head.value,
         value_label: head.value_label,
         always: set.always,
+        when: set.when,
         priority: head.priority,
         limits,
         geometry: files.geometry,

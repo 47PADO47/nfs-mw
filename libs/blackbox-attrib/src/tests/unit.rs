@@ -255,11 +255,11 @@ fn unknown_layouts_are_refused() {
     let err = Database::open(&pack(&[b.finish()])).unwrap_err();
     assert!(matches!(err, Error::UnsupportedLayout { .. }), "{err}");
 
-    // 16-byte export entries.
+    // 16-byte export entries are the modern layout: a 0x1C-byte ClassLoadData does not fit it.
     let mut b = VaultBuilder::new("modern", &[]);
     b.export_entry_len = 16;
     for i in 0..4 {
-        b.export(i, super::fixture::COLLECTION_LOAD, &[0; 0x20]);
+        b.export(i, super::fixture::CLASS_LOAD, &[0; 0x1C]);
     }
     let err = Database::open(&pack(&[b.finish()])).unwrap_err();
     assert!(matches!(err, Error::UnsupportedLayout { .. }), "{err}");

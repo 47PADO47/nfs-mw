@@ -119,7 +119,7 @@ impl Rig {
         let dir = GameDir::open(game.to_path_buf()).unwrap();
         if let Some(mod_dir) = mod_dir {
             let id = "nfsmw-2012-content";
-            let mods = [ModDir { id: id.into(), dir: mod_dir.to_path_buf(), priority: 0 }];
+            let mods = [ModDir { id: id.into(), dir: mod_dir.to_path_buf(), priority: 0, settings: Vec::new() }];
             rescan_in(&dir, &mods, id).unwrap();
         }
         Self { dir }

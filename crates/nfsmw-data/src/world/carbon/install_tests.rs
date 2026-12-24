@@ -1,0 +1,59 @@
+//! Checks against the installs: set `NFSMW_GAME_DIR` and `NFSC_GAME_DIR`.
+
+use std::collections::HashSet;
+
+use super::{CarbonCity, open_install};
+use crate::world::{DEFAULT_TRACK, WorldIndex};
+
+#[test]
+#[ignore = "needs both games (set NFSMW_GAME_DIR and NFSC_GAME_DIR)"]
+fn every_section_of_the_city_reads_and_finds_its_models() {
+    let Some(path) = std::env::var_os("NFSMW_GAME_DIR") else { return };
+    let Some(carbon) = open_install(None).unwrap() else { return };
+    let dir = game_install::GameDir::open(path).unwrap();
+    let mut index = WorldIndex::open(&dir, DEFAULT_TRACK).unwrap();
+    let rockport = index.clone();
+    let sections = index.join(CarbonCity::load(&carbon).unwrap()).unwrap();
+    assert_eq!(index.sections[..rockport.sections.len()], rockport.sections[..]);
+    let first = rockport.sections.len();
+    let all: Vec<_> = (first..index.sections.len()).map(|i| (i, sections.load(i).unwrap())).collect();
+    let numbering = index.visible.numbering();
+    let shared = |i: usize| !index.sections[i].is_spatial();
+    let models: HashSet<u32> =
+        all.iter().filter(|(i, _)| shared(*i)).flat_map(|(_, d)| d.solids.iter().map(|s| s.name_hash)).collect();
+    let textures: HashSet<u32> =
+        all.iter().filter(|(i, _)| shared(*i)).flat_map(|(_, d)| d.textures.iter().map(|t| t.name_hash)).collect();
+    let (mut placed, mut bare, mut used, mut plain, mut packs) = (0, 0, 0, HashSet::new(), 0);
+    let mut nameless = HashSet::new();
+    for (i, data) in all.iter().filter(|(i, _)| !shared(*i)) {
+        let own: HashSet<u32> = data.solids.iter().map(|s| s.name_hash).collect();
+        let pictures: HashSet<u32> = data.textures.iter().map(|t| t.name_hash).collect();
+        packs += data.collision.len();
+        for section in &data.scenery {
+            let zone = section.section_number as i16;
+            assert!([zone, numbering.far_of(zone)].contains(&index.sections[*i].number));
+            for instance in &section.instances {
+                let info = section.info_of(instance).expect("an instance names its info");
+                placed += 1;
+                let found = info.solid_keys.iter().any(|k| own.contains(k) || models.contains(k));
+                bare += usize::from(!found);
+                if !found {
+                    nameless.insert(info.name.clone());
+                }
+            }
+        }
+        for hash in data.solids.iter().flat_map(|s| &s.texture_hashes) {
+            used += 1;
+            if !pictures.contains(hash) && !textures.contains(hash) {
+                plain.insert(*hash);
+            }
+        }
+    }
+    println!("{placed} placed, {bare} without a model; {used} texture uses, {} missing; {packs} packs", plain.len());
+    println!("without a model: {nameless:?}");
+    // The files of Carbon have no model for 112 bins and pipes.
+    assert!(placed > 50_000 && bare < 120);
+    assert!(packs > 200);
+    let (net, old) = (index.road_network.unwrap(), rockport.road_network.unwrap());
+    assert_eq!(net.segments[..old.segments.len()], old.segments[..]);
+}

@@ -48,6 +48,11 @@ pub(crate) fn list(ui: &mut Ui, id: &str, entries: &[Entry], help: &str) -> Opti
     }
     let query = query.trim().to_lowercase();
     let global = with(ui.ctx(), |state| state.query.clone());
+    // A controller comes back to the entry that is chosen, else starts at the first.
+    let begin = entries.iter().position(|entry| entry.chosen);
+    if begin.is_some() && with(ui.ctx(), |state| std::mem::take(&mut state.focus_first)) {
+        ui.memory_mut(|memory| memory.request_focus(scope.with(begin.unwrap_or_default())));
+    }
     let mut asked = None;
     let mut tag = "";
     let mut shown = 0;

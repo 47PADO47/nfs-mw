@@ -114,9 +114,14 @@ impl Residency {
                 continue;
             }
             self.tiles.insert(tile, TileState::Requested);
-            let (streamer, section) = self.mod_routes[tile - self.mod_base];
-            self.mod_streamers[streamer].request(section);
+            self.request_pack(tile);
         }
+    }
+
+    /// Ask the streamer of the map pack at `tile` for it.
+    pub(super) fn request_pack(&self, tile: usize) {
+        let (streamer, section) = self.mod_routes[tile - self.mod_base];
+        self.mod_streamers[streamer].request(section);
     }
 
     /// Take in the results of the map packs' streamers. A parsed pack becomes its scenery and its collision here.
@@ -238,7 +243,7 @@ mod tests {
         let source = Arc::new(Pieces(Default::default()));
         dir.add_lazy_source(OWNER, source.clone());
 
-        let owner = ModDir { id: OWNER.to_owned(), dir: mod_dir, priority: 0 };
+        let owner = ModDir { id: OWNER.to_owned(), dir: mod_dir, priority: 0, settings: Vec::new() };
         let packs = world_packs(&dir, &owner, "w", &mut Default::default());
         assert_eq!(packs.len(), 1, "the piece is a pack");
         assert!(matches!(packs[0].source, PackSource::Installed { .. }));

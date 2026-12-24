@@ -3,14 +3,15 @@
 //! AttribSys changed in 2006: NFS: Most Wanted (2005) uses the **legacy** layout; Carbon and
 //! later use a "modern" one (16-byte export entries, static fields, 8-byte `StringKey`s). Each
 //! generation gets one file here with a [`Layout`] constant, and [`detect`] picks it from a
-//! vault's export table. Only the legacy layout is implemented; modern vaults fail with
-//! [`crate::Error::UnsupportedLayout`] until a `modern.rs` is added.
+//! vault's export table. The modern layout is Carbon's; later games are not measured.
 //!
 //! Offsets are byte offsets inside the record. Spec: `docs/formats/attributes.md`.
 
 mod legacy;
+mod modern;
 
 pub use legacy::LEGACY;
+pub use modern::MODERN;
 
 /// One `ExpN` entry.
 #[derive(Debug, Clone)]
@@ -35,7 +36,7 @@ pub struct ClassLoadLayout {
     pub definitions: usize,
     /// Size of the per-collection layout block (the in-layout fields).
     pub layout_size: usize,
-    /// Number of searchable in-layout fields (without the not-searchable flag).
+    /// `u16`: number of searchable in-layout fields (without the not-searchable flag).
     pub layout_count: usize,
 }
 
@@ -66,7 +67,10 @@ pub struct CollectionLoadLayout {
     pub parent: usize,
     pub table_reserve: usize,
     pub entry_count: usize,
+    /// `u16`: the number of types.
     pub type_count: usize,
+    /// `u16`: the length of the type list, padding included, when it can be longer than `type_count`.
+    pub types_len: Option<usize>,
     /// Pointer to the layout block (null when the class has no in-layout fields).
     pub layout: usize,
 }
@@ -154,7 +158,7 @@ pub struct Layout {
 }
 
 /// All supported layouts.
-pub const LAYOUTS: &[&Layout] = &[&LEGACY];
+pub const LAYOUTS: &[&Layout] = &[&LEGACY, &MODERN];
 
 /// The layout whose export entries fit `export_table` (an `ExpN` payload): the entries fill it
 /// up to the 16-byte padding, and their reserved fields are 0.

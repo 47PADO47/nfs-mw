@@ -1,6 +1,10 @@
 //! Section numbers: `letter × 100 + n`, with `A` = 1 … `Z` = 26
 //! (`docs/specs/visible-sections.md`).
 
+/// Where the numbers of a second track joined to the first begin: its `A41` is `10_141`, so both tracks keep their letters
+/// and no number is taken twice.
+pub const JOINED: i16 = 10_000;
+
 /// Interprets section numbers with a track's far-section offset (`LODOffset`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Numbering {
@@ -10,7 +14,7 @@ pub struct Numbering {
 impl Numbering {
     /// The section's letter, if its number has one.
     pub fn letter(section: i16) -> Option<char> {
-        let index = u8::try_from(section / 100).ok().filter(|i| (1..=26).contains(i))?;
+        let index = u8::try_from(section % JOINED / 100).ok().filter(|i| (1..=26).contains(i))?;
         Some(char::from(b'A' + index - 1))
     }
 
@@ -22,6 +26,7 @@ impl Numbering {
     /// `A41`, `X0`, …; the plain number when it has no letter.
     pub fn name(section: i16) -> String {
         match Self::letter(section) {
+            Some(letter) if section >= JOINED => format!("+{letter}{}", Self::subsection(section)),
             Some(letter) => format!("{letter}{}", Self::subsection(section)),
             None => section.to_string(),
         }
@@ -81,6 +86,8 @@ mod tests {
         assert!(n.is_drivable(101) && !n.is_drivable(141) && !n.is_drivable(100) && !n.is_drivable(2101));
         assert!(n.is_far(141) && !n.is_far(190) && !n.is_far(101));
         assert_eq!(n.far_of(101), 141);
+        assert_eq!(Numbering::name(JOINED + 141), "+A41");
+        assert!(n.is_drivable(JOINED + 101) && n.is_far(JOINED + 141) && Numbering::is_library(JOINED + 2400));
         assert!(Numbering::is_regular(2099) && !Numbering::is_regular(2101));
         assert!(Numbering::is_texture(2500) && Numbering::is_library(2400) && !Numbering::is_library(2200));
     }

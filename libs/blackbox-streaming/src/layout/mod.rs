@@ -1,9 +1,11 @@
 //! Record layouts per game: the `TrackStreamingSection` index and the
 //! `VisibleSectionManager` tables.
 
+mod carbon;
 mod most_wanted;
 mod visible;
 
+pub use carbon::CARBON_VISIBLE;
 pub use most_wanted::{MOST_WANTED, MOST_WANTED_VISIBLE};
 pub use visible::{BoundaryLayout, DrivableLayout, InfoLayout, LoadingLayout, VisibleLayout};
 

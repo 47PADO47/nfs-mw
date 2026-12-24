@@ -116,7 +116,7 @@ fn draw_picture(cx: &mut Cx, camera: Camera, filter: Filter, key: u32) {
         cx.rt.set_uv(o, camera.uv());
         set_picture_texture(cx, o, key);
     }
-    set_text(cx, pools::ZOOM, &format!("{} x{:.1}", t!("map-zoom"), camera.zoom()));
+    set_text(cx, pools::ZOOM, &format!("{} x{:.1}", t!("map-zoom"), camera.shown_zoom()));
     set_text(cx, pools::TAB, &filter.label().to_uppercase());
 }
 

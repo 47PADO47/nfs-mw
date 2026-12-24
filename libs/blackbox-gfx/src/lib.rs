@@ -35,10 +35,14 @@ pub mod settings;
 pub mod shadow;
 pub mod sky;
 pub mod stats;
+pub mod surface_layers;
 pub mod texture;
 pub mod treatment;
 pub mod ui;
-pub mod variation;
+mod variation;
+pub use surface_layers::{
+    LAYER_PICTURE_SIZE, MAX_PICTURES, MAX_VARIATION_MAPS, SurfaceDecal, SurfaceLayers, VARIATION_MAP_SIZE,
+};
 pub use variation::{TextureVariation, VariationAxis, VariationTone};
 pub mod water;
 pub mod window;

@@ -32,6 +32,21 @@ pub enum RejectReason {
     /// A required interface is offered in another major, or in a minor below the one the mod needs.
     #[error("required interface {id} is offered as {offered}, the mod needs {required}")]
     InterfaceVersion { id: String, required: String, offered: String },
+    /// The mod reads another game's files, and the player has not said where that game is, or it is not there.
+    #[error("needs {name}: say where it is installed")]
+    InstallMissing { id: String, name: String },
+    /// The mod reads the files of a game this version of the host does not know.
+    #[error("needs the game {id}, which this version does not know")]
+    InstallUnknown { id: String },
+    /// The mod builds on a part of the game that is off.
+    #[error("needs {name}, which is off")]
+    FeatureOff { id: String, name: String },
+    /// The mod builds on a part of the game that this version does not have.
+    #[error("needs {id}, which this version does not have")]
+    FeatureUnknown { id: String },
+    /// A mod it does not run beside is there.
+    #[error("does not run beside {id} {version}")]
+    Conflict { id: String, version: String },
     /// A dependency is not present.
     #[error("dependency {id} is missing")]
     DependencyMissing { id: String },
@@ -53,7 +68,7 @@ pub enum RejectReason {
 }
 
 /// A mod that is not loaded, with its reason.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Rejected {
     /// The mod id, when the manifest was read far enough to know it.
     pub id: Option<String>,

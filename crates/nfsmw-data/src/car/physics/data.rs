@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 use blackbox_attrib::{Database, vlt_hash};
 use blackbox_collision::{BoundsSet, find_bounds};
 use game_install::GameDir;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::{CarEventSpec, CarGeometry, CarPhysics, Fields, SurfaceTable, car_bounds, car_physics, read_car_bounds};
@@ -17,6 +18,8 @@ pub struct PhysicsData {
     db: Arc<Database>,
     bounds: Arc<Vec<BoundsSet>>,
     sequences: SequenceCatalog,
+    /// `smackable` collections a joined city adds beyond the database, by key.
+    joined_props: HashMap<u32, Arc<crate::world::PropDynamics>>,
     /// Grip of each road surface, by name hash (collision hits carry the hash).
     pub surfaces: SurfaceTable,
 }
@@ -27,7 +30,14 @@ impl PhysicsData {
         let bounds = read_car_bounds(dir)?;
         let surfaces = SurfaceTable::from_database(&db);
         log::info!("physics data: {} car bounds, {} road surfaces", bounds.len(), surfaces.len());
-        Ok(Self { dir: dir.clone(), db, bounds, surfaces, sequences: SequenceCatalog::default() })
+        Ok(Self {
+            dir: dir.clone(),
+            db,
+            bounds,
+            surfaces,
+            sequences: SequenceCatalog::default(),
+            joined_props: HashMap::new(),
+        })
     }
 
     /// The gameplay database (`attributes.bin`).
@@ -40,7 +50,15 @@ impl PhysicsData {
         self.sequences = sequences;
     }
 
+    /// The collections a joined city adds (`WorldIndex::joined_props`), for the pieces its props spawn.
+    pub fn set_joined_props(&mut self, props: HashMap<u32, Arc<crate::world::PropDynamics>>) {
+        self.joined_props = props;
+    }
+
     pub fn fragment_dynamics(&self, key: u32) -> Option<Arc<crate::world::PropDynamics>> {
+        if let Some(joined) = self.joined_props.get(&key) {
+            return Some(joined.clone());
+        }
         let collection = self.db.collection_by_key(vlt_hash("smackable"), key)?;
         crate::world::PropDynamics::read(collection).map(Arc::new)
     }

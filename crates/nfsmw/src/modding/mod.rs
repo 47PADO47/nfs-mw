@@ -20,14 +20,17 @@ pub(crate) fn finish_lab() -> bool {
     content::career_mods::active().finish_lab
 }
 pub mod camera_views;
+pub(crate) mod changes;
 mod console;
 pub(crate) mod content;
 pub(crate) mod cop_rows;
 mod events;
 mod layers;
+mod live;
 pub mod manager;
 mod mw_events;
 mod open;
+pub(crate) mod other_games;
 pub mod outbox;
 mod plugin;
 mod policy;
@@ -41,7 +44,7 @@ mod hello_tests;
 #[cfg(test)]
 mod tests;
 
-pub use backends::menus::{RowInfo, change as change_menu_row, rows as menu_rows};
+pub use backends::menus::{RowInfo, change as change_menu_row, choose as choose_menu_row, rows as menu_rows};
 pub use backends::settings::{
     change as change_gameplay_option, info as gameplay_option, visible as visible_gameplay_options,
     visible_index as visible_option_index,
@@ -49,7 +52,7 @@ pub use backends::settings::{
 pub use backends::ui::{
     any_theme as has_ui_themes, chosen_display as ui_theme_display, step_choice as step_ui_theme_choice,
 };
-pub use console::{has_command, help_entries, listing, run_command};
+pub use console::{answer, has_command, help_entries, run_command};
 pub use open::open_install;
 pub use plugin::ModsPlugin;
 pub use runtime::Mods;

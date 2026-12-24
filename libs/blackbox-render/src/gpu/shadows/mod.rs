@@ -173,8 +173,8 @@ impl Renderer {
                 resolution,
                 layers,
                 detail,
-                Some(self.shared.shadows.contact.clone()),
-                Some(self.shared.shadows.ambient.clone()),
+                (Some(self.shared.shadows.contact.clone()), Some(self.shared.shadows.ambient.clone())),
+                Some(self.shared.shadows.surface.clone()),
             );
             if let Some(glossy) = &mut self.glossy {
                 glossy.rebind_shadows(&self.device, &self.shared.shadows);
@@ -246,7 +246,8 @@ impl Renderer {
             false => 0.0,
         };
         // Lane y: texture variation on (`scene.wgsl`).
-        params.debug[1] = f32::from(u8::from(settings.texture_variation));
+        params.debug[1] = f32::from(u8::from(settings.texture_variation && !settings.surface_variation));
+        params.debug[3] = settings.surface_layer_switches();
         if self.graphics.ao.active()
             && self.screen_lighting_active(frame)
             && let Some(surfaces) = &self.surfaces

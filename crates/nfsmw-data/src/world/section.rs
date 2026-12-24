@@ -81,7 +81,28 @@ impl SectionData {
 /// Parse a section's bytes. Sections start 0x800-aligned in the stream file, so
 /// alignment computed from the start of `bytes` matches the file's.
 pub fn parse_section(index: usize, bytes: &[u8]) -> Result<SectionData> {
-    let solids = blackbox_solid::read_solids(bytes).context("solids")?;
+    parse_with(
+        index,
+        bytes,
+        &Format {
+            solids: &blackbox_solid::layout::V16,
+            scenery: &blackbox_scenery::layout::MOST_WANTED,
+            emitters: true,
+        },
+    )
+}
+
+/// What differs between the sections of the games.
+pub(super) struct Format {
+    pub solids: &'static blackbox_solid::layout::SolidLayout,
+    pub scenery: &'static blackbox_scenery::layout::SceneryLayout,
+    /// Whether the emitter libraries are read.
+    pub emitters: bool,
+}
+
+/// [`parse_section`] for sections in `format`.
+pub(super) fn parse_with(index: usize, bytes: &[u8], format: &Format) -> Result<SectionData> {
+    let solids = blackbox_solid::read_solids_as(bytes, format.solids).context("solids")?;
     let mut textures = Vec::new();
     for pack in blackbox_tpk::read_texture_packs(bytes).context("texture packs")? {
         for (hash, why) in &pack.failed {
@@ -89,13 +110,15 @@ pub fn parse_section(index: usize, bytes: &[u8]) -> Result<SectionData> {
         }
         textures.extend(pack.textures);
     }
-    let scenery =
-        blackbox_scenery::read_scenery_sections(bytes, &blackbox_scenery::layout::MOST_WANTED).context("scenery")?;
-    let spawners = blackbox_scenery::read_object_spawners(bytes, &blackbox_scenery::layout::MOST_WANTED.spawners)
-        .context("physics placements")?;
+    let scenery = blackbox_scenery::read_scenery_sections(bytes, format.scenery).context("scenery")?;
+    let spawners =
+        blackbox_scenery::read_object_spawners(bytes, &format.scenery.spawners).context("physics placements")?;
     let anims = blackbox_tpk::read_texture_anims(bytes);
     let scrolls = blackbox_tpk::read_texture_scrolls(bytes);
-    let emitters = super::emitter_placements::read(bytes).context("world emitter placements")?;
+    let emitters = match format.emitters {
+        true => super::emitter_placements::read(bytes).context("world emitter placements")?,
+        false => Vec::new(),
+    };
     let collision = blackbox_collision::read_collision_packs(bytes).context("collision")?;
     let decoded = vec![None; textures.len()];
     Ok(SectionData {

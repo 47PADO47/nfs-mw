@@ -82,7 +82,8 @@ mod slots;
 mod spare_output;
 mod spatial_aa;
 mod sun_glare;
-mod surface;
+pub(crate) mod surface;
+pub(crate) mod surface_layers;
 mod targets;
 mod temporal;
 #[cfg(test)]

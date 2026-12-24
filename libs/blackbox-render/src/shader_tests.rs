@@ -30,17 +30,18 @@ fn entry_points(name: &str) -> Vec<String> {
             source,
             include_str!("shaders/world_surface.wgsl"),
             crate::shadow_receiver_source("2"),
-            include_str!("shaders/texture_variation.wgsl")
+            crate::texture_variation_source(2, crate::LAYER_BINDING)
         ),
         "normal" => format!(
-            "{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             source,
             crate::shadow_receiver_source("2"),
             include_str!("shaders/road_reflection.wgsl"),
             include_str!("shaders/road_probe.wgsl"),
             include_str!("shaders/road_surface.wgsl"),
             include_str!("shaders/road_variation.wgsl"),
-            include_str!("shaders/texture_variation.wgsl")
+            crate::texture_variation_source(2, crate::LAYER_BINDING),
+            include_str!("shaders/normal_maps.wgsl")
         ),
         "window" => {
             format!("{}\n{}", source, crate::shadow_receiver_source("2"))
@@ -77,7 +78,7 @@ fn the_scene_shader_has_the_switch_the_character_pipeline_sets() {
         include_str!("shaders/scene.wgsl"),
         include_str!("shaders/world_surface.wgsl"),
         crate::shadow_receiver_source("2"),
-        include_str!("shaders/texture_variation.wgsl")
+        crate::texture_variation_source(2, crate::LAYER_BINDING)
     );
     let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
     let names: Vec<&str> = module.overrides.iter().filter_map(|(_, o)| o.name.as_deref()).collect();
@@ -94,4 +95,13 @@ fn the_effects_shader_with_the_shadow_receiver_validates_and_keeps_its_entry_poi
     for entry in ["vs_main", "fs_streak", "fs_streak_srgb", "fs_glow", "fs_glow_srgb", "fs_textured"] {
         assert!(module.entry_points.iter().any(|e| e.name == entry), "{entry} survives");
     }
+}
+
+#[test]
+fn the_prepass_that_draws_the_surface_colour_validates() {
+    let source = crate::gpu::surface::prepass::material_source(include_str!("shaders/contact_prepass.wgsl"));
+    let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+    Validator::new(ValidationFlags::all(), Capabilities::default())
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{e:?}"));
 }

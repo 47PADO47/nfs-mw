@@ -104,3 +104,12 @@ fn a_replacement_takes_the_pixels_and_keeps_the_names_render_state() {
     assert_eq!((stock.name.as_str(), stock.width, stock.format, stock.data.len()), ("STOCK", 8, PixelFormat::Dxt5, 64));
     assert!(stock.alpha_sorting);
 }
+
+#[test]
+fn an_uncompressed_file_keeps_its_mips() {
+    let mut rgba = header(2, 2, 2, 0x41, b"\0\0\0\0", 32, [0xff, 0xff00, 0x00ff_0000, 0xff00_0000]);
+    rgba.extend([[1, 2, 3, 4]; 5].as_flattened());
+    let texture = read_dds("T", &rgba).unwrap();
+    assert_eq!((texture.mip_levels, texture.data.len()), (2, 20));
+    assert_eq!(texture.data[16..], [3, 2, 1, 4]);
+}

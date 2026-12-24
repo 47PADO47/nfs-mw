@@ -20,7 +20,8 @@ impl InfoRecord<'_> {
     }
 
     pub fn name(&self) -> String {
-        let n = &self.raw[self.layout.info.name.clone()];
+        let field = &self.layout.info.name;
+        let n = &self.raw[field.start..field.end.min(self.raw.len())];
         let len = n.iter().position(|&b| b == 0).unwrap_or(n.len());
         String::from_utf8_lossy(&n[..len]).into_owned()
     }

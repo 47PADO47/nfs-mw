@@ -71,7 +71,7 @@ pub fn compass(parts: &mut Parts, frame: &WorldMapFrame, half_width: f32) {
         .with_scale(1.3)
         .with_justification(justify::H_CENTRE | justify::V_CENTRE);
     parts.push(n, Rect::new(x, COMPASS_Y - COMPASS_RADIUS - 8.0, 20.0, 10.0));
-    let zoom = format!("{} x{:.1}", t!("map-zoom").to_uppercase(), frame.session.camera.zoom());
+    let zoom = format!("{} x{:.1}", t!("map-zoom").to_uppercase(), frame.session.camera.shown_zoom());
     let zoom = Text::new(keys::FONT_MENU, zoom)
         .with_colour_key(keys::MENU_TAGLINE)
         .with_scale(1.2)

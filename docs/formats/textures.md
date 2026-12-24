@@ -191,6 +191,9 @@ Models reference the first frame's texture. At draw time the engine substitutes 
 `(time × fps) mod count`. The Rust viewer does the same with `Renderer::redirect_texture`
 (`blackbox-tpk::read_texture_anims`).
 
+Carbon keeps its animations inside the texture pack instead **[verified]**: chunk `B3312004` with `33312001`, 44 bytes per
+animation (name at 0x08, frame count u8 at 0x1C, frames per second u8 at 0x1D), and `33312002`, 12 bytes per frame.
+
 
 ## Writing a pack
 

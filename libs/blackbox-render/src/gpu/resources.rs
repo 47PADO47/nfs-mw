@@ -21,7 +21,7 @@ pub(super) struct Shared {
 impl Shared {
     pub(super) fn new(device: &wgpu::Device) -> Self {
         let glossy = super::glossy::Layouts::new(device);
-        let shadows = super::shadows::maps::Maps::new(device, &glossy.material, 1, 4, None, None, None);
+        let shadows = super::shadows::maps::Maps::new(device, &glossy.material, 1, 4, None, (None, None), None);
         let mut bindings = WorldBindings::new(device);
         bindings.texture_layout = super::planar::layout(device);
         Self { bindings, planar: super::planar::Bindings::new(device), glossy, shadows }

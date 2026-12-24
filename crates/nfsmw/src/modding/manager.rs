@@ -1,14 +1,18 @@
 //! The mod manager: the mods the Mods page lists, and the on/off switch of each one (docs/specs/mod-manager.md).
 //!
-//! A switch is saved in the config file and takes effect at the next start: a normal run loads and unloads mods only at
-//! start and exit (ADR 0005 section 3), so a mod that is switched off keeps running until the game restarts. In `all`
+//! A switch is saved in the config file. A mod that only replaces models and textures is switched at once (`live.rs`). Any other takes
+//! effect at the next start: a normal run loads and unloads mods only at start and exit (ADR 0005 section 3), so such a mod keeps
+//! running until the game restarts. In `all`
 //! mode the switch edits the `mods_disabled` list; in `allowlist` mode it edits `mods_allowlist`, because there a mod
 //! loads only when it is listed. When the config file has a `[mods]` table (docs/modding/api-config.md) the lists are
 //! written inside it (`mods.disabled`, `mods.allowlist`), where they win over the legacy keys; the `[mods.<id>]` tables
 //! of the mods' own configuration are never touched.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use blackbox_modding::host::{HostOffer, Manifest, RejectReason, parse};
 
 use super::policy;
 use crate::settings::mods::{ALLOWLIST_KEY, DISABLED_KEY, ModsMode, ModsSettings, write_list};
@@ -38,12 +42,35 @@ fn title(table: &toml::Value, id: &str) -> String {
 }
 
 /// One mod the manager lists: its id, whether it is loaded in this run, and whether the next start will load it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Row {
     pub id: String,
     pub title: String,
+    /// It runs now. A mod that is switched at once runs whenever it is on.
     pub loaded: bool,
     pub enabled: bool,
+    /// The switch takes effect at once.
+    pub live: bool,
+    /// Why the game left it out, when it was not the player's switch.
+    pub reason: Option<String>,
+    pub version: String,
+    /// What it does, in the author's words. May be empty.
+    pub about: String,
+}
+
+/// Something a mod needs, or is better or worse with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Need {
+    pub text: String,
+    pub met: bool,
+}
+
+/// What the manager knows of a mod from its manifest.
+#[derive(Debug, Default)]
+struct About {
+    title: String,
+    manifest: Option<Manifest>,
+    reason: Option<String>,
 }
 
 /// The listed mods and the settings their switches edit.
@@ -55,7 +82,9 @@ pub struct ModManager {
     settings: RefCell<ModsSettings>,
     /// The mods of this run: `(id, loaded)`, loaded ones first, then the refused ones that have an id.
     ids: Vec<(String, bool)>,
-    titles: std::collections::BTreeMap<String, String>,
+    about: BTreeMap<String, About>,
+    /// The mods whose switch takes effect at once.
+    live: BTreeSet<String>,
 }
 
 impl ModManager {
@@ -67,16 +96,69 @@ impl ModManager {
                 ids.push((id.clone(), false));
             }
         }
-        Self { path, settings: RefCell::new(settings), ids, titles: Default::default() }
+        Self { path, settings: RefCell::new(settings), ids, about: BTreeMap::new(), live: BTreeSet::new() }
     }
 
-    pub(super) fn set_title(&mut self, id: &str, dir: &std::path::Path) {
-        if self.titles.contains_key(id) {
+    /// Read what the mod in `dir` says of itself, and keep why it was left out. The first word on a mod stands.
+    pub(super) fn describe(&mut self, id: &str, dir: &Path, reason: Option<&RejectReason>) {
+        if self.about.contains_key(id) {
             return;
         }
-        if let Some(table) = metadata(dir, id) {
-            self.titles.insert(id.to_owned(), title(&table, id));
+        let Some(table) = metadata(dir, id) else { return };
+        let manifest = std::fs::read_to_string(dir.join(blackbox_modding::host::MANIFEST_FILE)).ok();
+        let about = About {
+            title: title(&table, id),
+            manifest: manifest.and_then(|text| parse(&text).ok()),
+            reason: reason.filter(|reason| **reason != RejectReason::NotAllowed).map(RejectReason::to_string),
+        };
+        self.about.insert(id.to_owned(), about);
+    }
+
+    /// Say which mods are switched at once.
+    pub(super) fn set_live(&mut self, live: BTreeSet<String>) {
+        self.live = live;
+    }
+
+    pub fn is_live(&self, id: &str) -> bool {
+        self.live.contains(id)
+    }
+
+    /// What the mod `id` needs and gets along with, and whether each is as it should be. `offer` is what the game has.
+    pub fn needs(&self, id: &str, offer: &HostOffer) -> Vec<Need> {
+        let Some(manifest) = self.about.get(id).and_then(|about| about.manifest.as_ref()) else { return Vec::new() };
+        let rows = self.rows();
+        let runs = |id: &str| rows.iter().any(|row| row.id == id && row.loaded);
+        let named = |id: &str| rows.iter().find(|row| row.id == id).map_or(id, |row| row.title.as_str()).to_owned();
+        let mut needs = Vec::new();
+        let mut add = |text: String, met: bool| needs.push(Need { text, met });
+        for need in &manifest.installs {
+            let install = offer.install(&need.id);
+            let name = install.map_or(need.id.as_str(), |install| install.name.as_str());
+            let there = install.is_some_and(|install| install.dir.is_some());
+            add(
+                state(&format!("The files of {name}"), there, "found", "not found", need.required),
+                there || !need.required,
+            );
         }
+        for id in &manifest.features {
+            let feature = offer.feature(id);
+            let on = feature.is_some_and(|feature| feature.on);
+            let name = feature.map_or(id.as_str(), |feature| feature.name.as_str());
+            add(state(name, on, "on", "off, or not in this version", true), on);
+        }
+        for other in &manifest.dependencies {
+            let on = runs(&other.id);
+            add(state(&format!("{} {}", named(&other.id), other.requirement), on, "running", "not running", true), on);
+        }
+        for other in &manifest.recommends {
+            add(state(&named(&other.id), runs(&other.id), "running", "not running", false), true);
+        }
+        for other in &manifest.conflicts {
+            let on = runs(&other.id);
+            let word = if on { "it is running" } else { "it is not running" };
+            add(format!("Does not run beside {}: {word}.", named(&other.id)), !on);
+        }
+        needs
     }
 
     /// The listed mods, in the order they were loaded, then the refused ones.
@@ -85,11 +167,20 @@ impl ModManager {
         let policy = policy::policy(&settings);
         self.ids
             .iter()
-            .map(|(id, loaded)| Row {
-                id: id.clone(),
-                title: self.titles.get(id).unwrap_or(id).clone(),
-                loaded: *loaded,
-                enabled: policy.allows(id),
+            .map(|(id, loaded)| {
+                let about = self.about.get(id);
+                let manifest = about.and_then(|about| about.manifest.as_ref());
+                let (live, enabled) = (self.is_live(id), policy.allows(id));
+                Row {
+                    id: id.clone(),
+                    title: about.map_or(id, |about| &about.title).clone(),
+                    loaded: *loaded && (enabled || !live),
+                    enabled,
+                    live: live && *loaded,
+                    reason: about.and_then(|about| about.reason.clone()),
+                    version: manifest.map(|manifest| manifest.version.to_string()).unwrap_or_default(),
+                    about: manifest.and_then(|manifest| manifest.description.clone()).unwrap_or_default(),
+                }
             })
             .collect()
     }
@@ -118,6 +209,14 @@ impl ModManager {
         write_list(path, key, list).map_err(|e| format!("{e:#}"))?;
         *self.settings.borrow_mut() = next;
         Ok(enable)
+    }
+}
+
+fn state(name: &str, there: bool, yes: &str, no: &str, required: bool) -> String {
+    let word = if there { yes } else { no };
+    match required {
+        true => format!("{name}: {word}."),
+        false => format!("{name}, if you have it: {word}."),
     }
 }
 

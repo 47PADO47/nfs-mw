@@ -38,6 +38,20 @@ pub use options::RendererOptions;
 
 /// The shadow receiver WGSL with its bind group set to `group`: the sun, cascade and projected shadows
 /// (`shaders/shadow_receiver.wgsl`), then the local lights (`shaders/local_lights.wgsl`).
+/// Texture variation with the surface layers (variation maps and decals), whose three textures sit in `group` from
+/// binding `first` on.
+pub(crate) fn texture_variation_source(group: u32, first: u32) -> String {
+    let layers = include_str!("shaders/surface_layers.wgsl")
+        .replace("LAYER_GROUP", &group.to_string())
+        .replace("LAYER_MAPS", &first.to_string())
+        .replace("LAYER_PICTURES", &(first + 1).to_string())
+        .replace("LAYER_LIST", &(first + 2).to_string());
+    format!("{}\n{layers}", include_str!("shaders/texture_variation.wgsl"))
+}
+
+/// The first of the surface layers' bindings in the shadow receiver group.
+pub(crate) const LAYER_BINDING: u32 = 10;
+
 pub(crate) fn shadow_receiver_source(group: &str) -> String {
     concat!(include_str!("shaders/shadow_receiver.wgsl"), "\n", include_str!("shaders/local_lights.wgsl"))
         .replace("SHADOW_GROUP", group)

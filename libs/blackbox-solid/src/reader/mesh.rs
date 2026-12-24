@@ -15,6 +15,9 @@ use crate::{BASE_VERTEX_STRIDE, ShadingGroup, SkinVertex, Solid, Vertex, VertexB
 /// The skin of an unskinned vertex in a solid that has skinned buffers: the root, rigidly.
 const ROOT_SKIN: SkinVertex = SkinVertex { weights: [1.0, 0.0, 0.0], bones: [0; 3] };
 
+/// A vertex with the common 36 bytes and a second UV pair (the sky domes).
+const SECOND_UV_STRIDE: usize = 44;
+
 pub(super) fn read_mesh(mesh: Chunk<'_>, layout: &SolidLayout, solid: &mut Solid) -> Result<(), String> {
     if let Some(groups) = mesh.child(ids::MESH_SHADING_GROUPS) {
         let groups = groups.aligned_payload(layout.groups_align);
@@ -123,24 +126,32 @@ fn read_vertex_buffers(buffers: &[&[u8]], layout: &SolidLayout, solid: &mut Soli
         } else if let Some(all) = skin.as_mut() {
             all.extend(std::iter::repeat_n(ROOT_SKIN, count));
         }
-        let tangent = stride == 60 && layout.tangent_effects.contains(&effect_id);
-        let has_secondary = matches!((stride, tangent), (44, _) | (60, true));
+        let tangents = &layout.tangents;
+        let tangent = (stride == tangents.stride && tangents.effects.contains(&effect_id)).then_some(tangents.tangent);
+        let second_uv = match tangent {
+            Some(_) => tangents.second_uv,
+            None => (stride == SECOND_UV_STRIDE).then_some(BASE_VERTEX_STRIDE),
+        };
         let first_vertex = before as u32;
         for g in &mut solid.groups[run] {
             g.vertex_buffer = index as u32;
             g.base_vertex = first_vertex;
         }
-        solid.vertices.extend(data.chunks_exact(stride).map(read_vertex));
+        let read = match layout.normal_last_effects.contains(&effect_id) {
+            true => read_vertex_normal_last,
+            false => read_vertex,
+        };
+        solid.vertices.extend(data.chunks_exact(stride).map(read));
         let appended = Appended { vertices: &solid.vertices, before, data, stride, total };
         extend_channel(
             &mut solid.secondary_uvs,
-            has_secondary.then_some(|v: &[u8]| [f32_at(v, 36), f32_at(v, 40)]),
+            second_uv.map(|at| move |v: &[u8]| [f32_at(v, at), f32_at(v, at + 4)]),
             |v| v.uv,
             &appended,
         );
         extend_channel(
             &mut solid.tangents,
-            tangent.then_some(|v: &[u8]| [f32_at(v, 44), f32_at(v, 48), f32_at(v, 52), f32_at(v, 56)]),
+            tangent.map(|at| move |v: &[u8]| std::array::from_fn(|i| f32_at(v, at + i * 4))),
             |_| [0.0; 4],
             &appended,
         );
@@ -191,6 +202,15 @@ fn read_vertex(v: &[u8]) -> Vertex {
         normal: vec3_at(v, 12),
         color_bgra: [v[24], v[25], v[26], v[27]],
         uv: [f32_at(v, 28), f32_at(v, 32)],
+    }
+}
+
+fn read_vertex_normal_last(v: &[u8]) -> Vertex {
+    Vertex {
+        position: vec3_at(v, 0),
+        color_bgra: [v[12], v[13], v[14], v[15]],
+        uv: [f32_at(v, 16), f32_at(v, 20)],
+        normal: vec3_at(v, 24),
     }
 }
 

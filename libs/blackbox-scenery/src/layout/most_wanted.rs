@@ -5,7 +5,9 @@
 
 use crate::sway::SwayRules;
 
-use super::{HookLayout, InfoLayout, InstanceLayout, LodRules, SceneryLayout, SpawnerLayout, VisibilityRules};
+use super::{
+    HookLayout, InfoLayout, InstanceLayout, LodRules, RotationValues, SceneryLayout, SpawnerLayout, VisibilityRules,
+};
 
 pub const MOST_WANTED: SceneryLayout = SceneryLayout {
     used_by: "NFS: Most Wanted (PC)",
@@ -29,7 +31,7 @@ pub const MOST_WANTED: SceneryLayout = SceneryLayout {
         lighting_context: 0x1E,
         position: 0x20,
         rotation: 0x2C,
-        rotation_scale: 8192.0,
+        rotation_values: RotationValues::Fixed(8192.0),
         info_index: 0x3E,
     },
     header_section_number: 0x0C,

@@ -13,8 +13,16 @@ struct Params {
     screen: [f32; 4],
     colour: [f32; 4],
     layer: [f32; 4],
+    /// Where the sun stands in the shared cloud map, then in the picture.
     cloud_uv: [f32; 4],
 }
+/// What a quad draws: a picture, the wide veil of the glare setting, or the sun's own lens glare.
+const PICTURE: f32 = 0.0;
+const VEIL: f32 = 1.0;
+const LENS: f32 = 2.0;
+/// Half the size of the lens glare as a fraction of view height.
+const LENS_RADIUS: f32 = 0.30;
+const MIDDLE: [f32; 2] = [0.5; 2];
 pub(super) struct Pass {
     shader: wgpu::ShaderModule,
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
@@ -99,11 +107,9 @@ impl Renderer {
         frame: &FrameParams,
     ) {
         let strength = self.post.effect_settings().sun_glare;
-        let Some(state) = self
-            .sun_glare_state
-            .as_ref()
-            .filter(|s| s.strength.is_finite() && s.strength > 0.0 && (!s.layers.is_empty() || strength > 0.0))
-        else {
+        let Some(state) = self.sun_glare_state.as_ref().filter(|s| {
+            s.strength.is_finite() && s.strength > 0.0 && (!s.layers.is_empty() || s.lens > 0.0 || strength > 0.0)
+        }) else {
             return;
         };
         let Projection::PerspectiveInfiniteReverse { fov_y, .. } = frame.projection else { return };
@@ -129,15 +135,16 @@ impl Renderer {
             (size.1 as f32 * state.angular_radius.to_radians().tan() / (2.0 * (fov_y * 0.5).tan())).clamp(1.0, 12.0);
         let artwork = state.layers.iter().take(8).filter_map(|layer| {
             let image = self.texture_views.get(&layer.texture.raw())?;
-            Some((image, layer.radius, layer.brightness, layer.rotation, false))
+            Some((image, layer.radius, layer.brightness, layer.rotation, PICTURE, layer.centre))
         });
-        let veil = (strength > 0.0).then_some((&glare.fallback, 0.22, strength * 0.16, 0.0, true));
-        for (image, radius_fraction, brightness, rotation, procedural) in artwork.chain(veil) {
-            if !radius_fraction.is_finite() || !brightness.is_finite() || !rotation.is_finite() {
+        let veil = (strength > 0.0).then_some((&glare.fallback, 0.22, strength * 0.16, 0.0, VEIL, MIDDLE));
+        let lens = (state.lens > 0.0).then_some((&glare.fallback, LENS_RADIUS, state.lens, 0.0, LENS, MIDDLE));
+        for (image, radius_fraction, brightness, rotation, kind, centre) in artwork.chain(lens).chain(veil) {
+            if !(radius_fraction + brightness + rotation + centre[0] + centre[1]).is_finite() {
                 continue;
             }
             let params = Params {
-                sun: [ndc.x, ndc.y, f32::from(procedural), 1.0],
+                sun: [ndc.x, ndc.y, kind, 1.0],
                 screen: [size.0 as f32, size.1 as f32, radius, u8::from(cloud.is_some()) as f32],
                 colour: [state.colour[0], state.colour[1], state.colour[2], state.strength.clamp(0.0, 8.0)],
                 layer: [
@@ -149,8 +156,8 @@ impl Renderer {
                 cloud_uv: [
                     sun.y.atan2(sun.x) / std::f32::consts::TAU + 0.5,
                     sun.z.asin() / std::f32::consts::FRAC_PI_2,
-                    0.0,
-                    0.0,
+                    centre[0],
+                    centre[1],
                 ],
             };
             let uniform = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {

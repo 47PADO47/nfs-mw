@@ -4,9 +4,11 @@
 //! game by adding its version here once its layout is documented in
 //! `docs/formats/models.md`.
 
+mod carbon;
 mod v16;
 mod v18;
 
+pub use carbon::CARBON;
 pub use v16::V16;
 
 /// Field offsets inside `SolidInfo`.
@@ -60,6 +62,18 @@ pub struct MarkerLayout {
     pub matrix: usize,
 }
 
+/// The vertices that carry a tangent after the common 36 bytes.
+#[derive(Debug, Clone)]
+pub struct TangentLayout {
+    /// Effects whose vertices have one.
+    pub effects: &'static [u32],
+    pub stride: usize,
+    /// Four `f32`s: the direction, then the handedness.
+    pub tangent: usize,
+    /// Two `f32`s, in the games that store a second UV pair with it.
+    pub second_uv: Option<usize>,
+}
+
 /// Everything version-specific about a solid.
 #[derive(Debug, Clone)]
 pub struct SolidLayout {
@@ -73,13 +87,14 @@ pub struct SolidLayout {
     pub groups_align: usize,
     pub indices_align: usize,
     pub vertices_align: usize,
-    /// Effect declarations with UV1 at36 and tangent FLOAT4 at44 in a60-byte vertex.
-    pub tangent_effects: &'static [u32],
+    pub tangents: TangentLayout,
+    /// Effects whose vertices have the normal last of the common 36 bytes: position, colour, uv, normal.
+    pub normal_last_effects: &'static [u32],
     /// Effect declarations whose 60-byte vertices carry blend weights and blend slots (WorldBoneShader).
     pub skinned_effects: &'static [u32],
 }
 
-/// All supported layouts.
+/// The layouts a version byte alone selects. [`CARBON`] is not among them: its solids carry the byte of [`V16`].
 pub const LAYOUTS: &[&SolidLayout] = &[&v16::V16, &v18::V18];
 
 /// Offset of the version byte in `SolidInfo`, shared by every known layout.

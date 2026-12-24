@@ -1,6 +1,7 @@
 //! Textures and surfaces of the world, except the roads.
 use super::kit::{self, Fmt};
 use super::*;
+use crate::modding::content::surfaces;
 use crate::settings::{CarShading, TextureFiltering};
 
 pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
@@ -16,8 +17,23 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     let value = &mut settings.texture_filtering;
     kit::pick_named(ui, "Texture filtering", value, &TextureFiltering::ALL, all.texture_filtering, name, help);
     let o = &mut lab.options;
-    let help = "Breaks up the repeating look of ground, cliffs, concrete, brick and stone walls.";
-    kit::toggle(ui, "Texture variation", &mut o.texture_variation, d.texture_variation, help);
+    let help = match surfaces::any_maps() {
+        true => "Repeating walls and ground differ from place to place, with some wear. Nothing in the picture moves.",
+        false => "Some wear on walls and ground, and less repeating grass and earth. A mod can also vary the bricks.",
+    };
+    kit::toggle(ui, "Varied surfaces", &mut o.surface_variation, d.surface_variation, help);
+    if o.surface_variation {
+        let help = "How strong the stains, streaks and patches are.";
+        kit::slider(ui, "Surface wear", &mut o.surface_wear, 0.0..=2.0, d.surface_wear, Fmt::TIMES, help);
+    }
+    kit::needs(ui, !o.surface_variation, "Turn off Varied surfaces to use this older way.", |ui| {
+        let help = "The older way: slides the picture along the wall.";
+        kit::toggle(ui, "Texture variation", &mut o.texture_variation, d.texture_variation, help);
+    });
+    let help = "Graffiti, posters and dirt on walls and ground, from mods that have them.";
+    kit::needs(ui, surfaces::any_decals(), "No mod that is on has decals.", |ui| {
+        kit::toggle(ui, "Decals", &mut o.surface_decals, d.surface_decals, help);
+    });
     let help = "Depth in surfaces whose texture mod has a height map, such as cobbles.";
     kit::toggle(ui, "Parallax relief", &mut o.parallax, d.parallax, help);
     if o.parallax {

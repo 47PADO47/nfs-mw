@@ -49,22 +49,25 @@ impl WorldScene {
         sky.sky_brightness = options.sky_brightness * (1.0 - night) + options.night_sky_brightness * night;
         sky.sky_sunset_warmth = options.sky_sunset_warmth * (1.0 - night);
         renderer.set_sky_state(sky);
+        // The game's own pictures go with its own sky. Their bright points are not all in the middle.
         let appearance = [
-            ("SUNMAJORRAYS", 0.16, 1.0),
-            ("SUNCENTER", 0.04, 1.4),
-            ("SUNMINORRAYS", 0.09, 0.25),
-            ("SUNHALO", 0.065, 0.035),
-            ("SUNRING", 0.09, 0.025),
+            ("SUNMAJORRAYS", 0.16, 1.0, [0.53, 0.479]),
+            ("SUNCENTER", 0.04, 1.4, [0.504, 0.504]),
+            ("SUNMINORRAYS", 0.09, 0.25, [0.502, 0.502]),
+            ("SUNHALO", 0.065, 0.035, [0.5, 0.5]),
+            ("SUNRING", 0.09, 0.025, [0.5, 0.5]),
         ];
         let layers = appearance
             .into_iter()
-            .filter_map(|(name, radius, brightness)| {
+            .filter(|_| !sky.enhanced)
+            .filter_map(|(name, radius, brightness, centre)| {
                 let texture = self.residency.shared.materials.get(&bstring_hash(name))?.0;
                 Some(blackbox_gfx::SunGlareLayer {
                     texture,
                     radius: radius * options.sky_sun_size * 0.5,
                     brightness,
                     rotation: 0.0,
+                    centre,
                 })
             })
             .collect();
@@ -74,6 +77,7 @@ impl WorldScene {
         renderer.set_sun_glare(Some(blackbox_gfx::SunGlare {
             to_sun: celestial.map(|c| c.sun.to_array()),
             layers,
+            lens: f32::from(u8::from(sky.enhanced)),
             colour: [1.0, 0.99 - 0.19 * dusk, 0.95 - 0.45 * dusk],
             strength: sky.sky_sun_brightness,
             weather_visibility: (1.0 - sky.cloud_coverage).clamp(0.0, 1.0).powi(2),

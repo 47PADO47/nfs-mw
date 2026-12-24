@@ -10,6 +10,7 @@ tabs, each panel's pages are listed at its left, and every row has its name at t
 | **Cars** | F6 | the car to drive, the exhaust flames every car shares ([garage-overlay.md](garage-overlay.md)) |
 | **Graphics** | F8 | everything about the picture ([graphics-lab.md](graphics-lab.md)) |
 | **Vehicle** | F11 | parts, paint, performance, tuning, lamps, setups, rider gear ([devtools-vehicle.md](devtools-vehicle.md)) |
+| **Mods** | F3 | every mod: its switch, its settings, what it needs and changes, which mod wins an overlap; where other games are |
 | **Console** | F12 | every command, with its usage as it is typed |
 
 F9 starts and stops a performance trace, F10 marks a moment in it ([profiling.md](profiling.md)), F4 hides the interface for a picture.
@@ -25,7 +26,7 @@ F9 starts and stops a performance trace, F10 marks a moment in it ([profiling.md
 | Ctrl + ↑ ↓ | LB, RB | the previous and next page |
 | Ctrl + ← → | LT, RT | the previous and next panel |
 | Ctrl + F | | search the panel: rows of every page, by name or by what they do |
-| Escape | B | close a list or leave a field, else the panel |
+| Escape | B | close a list, leave a field or a search, go back from a mod to the list, else close the panel |
 | wheel | right stick | scroll |
 | | hold Y | see the game behind the panel |
 
@@ -45,6 +46,11 @@ The controller cannot type: names and console lines need a keyboard.
 Home has the rows that are changed most often, the same ones as in World. *By day* and *By night* set the hour, the clouds and the rain in one
 press; the rows under them change one of these. *By night* turns on Day and night (Graphics, Sky) when it is off, or it would stay dusk.
 Weather that is picked in a panel shows at once, wet roads included, also while the panel holds the world still.
+
+## Mods
+
+F3, unless F3 was chosen as the key that hides the interface. What each page shows is in [mod-manager.md](specs/mod-manager.md), section 5. A
+switch says at the bottom whether it takes effect at once or at the next start.
 
 ## Overlays
 
@@ -111,7 +117,9 @@ what is done often:
 | `weather <clear\|cloudy\|rain\|location>` | clouds, rain and wet roads together |
 | `heat <1-10\|off>` | holds the pursuit heat |
 | `tp <x> <y> [heading]` | the car to the nearest road, or with a heading exactly there |
-| `devtools <panel> [page]` | opens a panel on a page: `devtools lab shadows`, `devtools extra police` |
+| `mods who <name>` | which mods change a file, model or texture, and whose is used; `mods <id>` tells about one mod |
+| `mods <id> on` | switches a mod on or off; `mods <id> <setting> <value>` changes one of its settings |
+| `devtools <panel> [page]` | opens a panel on a page: `devtools lab shadows`, `devtools extra police`, `devtools mods <a mod>` |
 | `devtools press <button>` | presses a controller button once: `up down left right a b x lb rb lt rt` |
 
 ## Where the code is
@@ -121,6 +129,7 @@ what is done often:
 | The widgets every panel is made of | `kit/` (`shell.rs` the frame, `row.rs` a row, `controls.rs`, `pick.rs`, `buttons.rs`, `list.rs`, `colour.rs`, `changed.rs`) |
 | Which panel is up, and the keys | `panels.rs`, `show.rs`, `ui_gate.rs` |
 | Home, World | `menu.rs`, `world_panel/` (`quick.rs`: its rows on Home), `graphics_lab/quick_weather.rs` |
+| Mods | `mods_panel.rs`; what it shows comes from `../modding/` (`manager.rs`, `changes.rs`, `other_games.rs`) |
 | Graphics, Vehicle, Console | `graphics_lab/`, `vehicle/`, `console/`; the Cars panel is `../garage/view.rs` |
 | The overlays, the shot line, the preferences | `overlay.rs`, `shot.rs`, `picture.rs`, `prefs.rs` |
 | The controller | `pad_nav/` (`state.rs` is the logic as plain data, `system.rs` reads the pads) |

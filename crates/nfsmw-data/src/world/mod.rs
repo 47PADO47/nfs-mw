@@ -8,6 +8,7 @@
 //! sets stay loaded and tiles stream independently.
 
 mod assets;
+pub mod carbon;
 pub mod emitter_placements;
 pub mod explosion_fx;
 pub mod finish_fx;

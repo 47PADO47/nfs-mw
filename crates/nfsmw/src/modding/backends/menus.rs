@@ -25,6 +25,10 @@ pub struct MenuRow {
     pub label: String,
     pub kind: MenuKind,
     pub value: f32,
+    /// What it is until the player changes it.
+    pub default: f32,
+    /// What it does, in a sentence. Empty when the mod does not say.
+    pub help: String,
     /// The mod's callback. Shared, so a change can run it while the rows are free to change.
     pub on_change: Rc<MenuHandler>,
 }
@@ -33,9 +37,13 @@ pub struct MenuRow {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowInfo {
     pub handle: u64,
+    /// The mod it belongs to.
+    pub owner: String,
     pub label: String,
     pub kind: MenuKind,
     pub value: f32,
+    pub default: f32,
+    pub help: String,
 }
 
 /// The value a row of `kind` takes for `value`: a toggle is 0 or 1, a slider is within its range (a step snaps it to
@@ -108,29 +116,7 @@ fn persist(store: &dyn ValueStore, owner: &str, name: &str, kind: &MenuKind, val
 
 impl MenusBackend for MenusPort {
     fn register(&self, owner: &str, row: &MenuRowSpec<'_>, on_change: MenuHandler) -> BackendResult<u64> {
-        if !is_plain_name(row.name) {
-            return Err(BB_ERR_ARG);
-        }
-        let mut rows = self.0.menu_rows.borrow_mut();
-        if rows.iter().any(|known| known.owner == owner && known.name == row.name) {
-            return Err(BB_ERR_EXISTS);
-        }
-        let saved = match row.kind {
-            MenuKind::Button => None,
-            _ => self.0.store.saved(owner, row.name),
-        };
-        let value = fit(&row.kind, saved.unwrap_or(row.default));
-        let handle = self.0.next_handle();
-        rows.push(MenuRow {
-            handle,
-            owner: owner.to_owned(),
-            name: row.name.to_owned(),
-            label: row.label.to_owned(),
-            kind: row.kind.clone(),
-            value,
-            on_change: Rc::new(on_change),
-        });
-        Ok(handle)
+        add(&self.0, owner, row, "", on_change)
     }
 
     fn unregister(&self, owner: &str, handle: u64) -> BackendResult<()> {
@@ -160,6 +146,41 @@ impl MenusBackend for MenusPort {
     }
 }
 
+/// Add a row of `owner`, with the value an earlier run saved for it.
+pub(super) fn add(
+    bridge: &Bridge,
+    owner: &str,
+    row: &MenuRowSpec<'_>,
+    help: &str,
+    on_change: MenuHandler,
+) -> BackendResult<u64> {
+    if !is_plain_name(row.name) {
+        return Err(BB_ERR_ARG);
+    }
+    let mut rows = bridge.menu_rows.borrow_mut();
+    if rows.iter().any(|known| known.owner == owner && known.name == row.name) {
+        return Err(BB_ERR_EXISTS);
+    }
+    let saved = match row.kind {
+        MenuKind::Button => None,
+        _ => bridge.store.saved(owner, row.name),
+    };
+    let default = fit(&row.kind, row.default);
+    let handle = bridge.next_handle();
+    rows.push(MenuRow {
+        handle,
+        owner: owner.to_owned(),
+        name: row.name.to_owned(),
+        label: row.label.to_owned(),
+        kind: row.kind.clone(),
+        value: saved.map_or(default, |saved| fit(&row.kind, saved)),
+        default,
+        help: help.to_owned(),
+        on_change: Rc::new(on_change),
+    });
+    Ok(handle)
+}
+
 /// The rows the Mods page shows, in registration order.
 pub fn rows(bridge: &Bridge) -> Vec<RowInfo> {
     bridge
@@ -168,9 +189,15 @@ pub fn rows(bridge: &Bridge) -> Vec<RowInfo> {
         .iter()
         .map(|row| RowInfo {
             handle: row.handle,
+            owner: row.owner.clone(),
             label: crate::i18n::mod_label(&row.owner, &row.label),
             kind: shown_kind(&row.owner, &row.kind),
             value: row.value,
+            default: row.default,
+            help: match row.help.is_empty() {
+                true => String::new(),
+                false => crate::i18n::mod_label(&row.owner, &row.help),
+            },
         })
         .collect()
 }
@@ -184,12 +211,21 @@ fn shown_kind(owner: &str, kind: &MenuKind) -> MenuKind {
 /// A player's change to row `handle`: one step forward or back. The value is saved, and the mod's callback runs with the
 /// new value (a button runs it with 0). A row that cannot move (a slider at its end) does nothing.
 pub fn change(bridge: &Bridge, handle: u64, forward: bool) {
+    move_to(bridge, handle, |kind, value| step(kind, value, forward));
+}
+
+/// A player's choice of a value for row `handle`, as [`change`] does it. A button is pressed.
+pub fn choose(bridge: &Bridge, handle: u64, value: f32) {
+    move_to(bridge, handle, |kind, _| Some(fit(kind, value)));
+}
+
+fn move_to(bridge: &Bridge, handle: u64, next: impl FnOnce(&MenuKind, f32) -> Option<f32>) {
     let (owner, name, kind, next, on_change) = {
         let mut rows = bridge.menu_rows.borrow_mut();
         let Some(row) = rows.iter_mut().find(|row| row.handle == handle) else {
             return;
         };
-        let Some(next) = step(&row.kind, row.value, forward) else {
+        let Some(next) = next(&row.kind, row.value) else {
             return;
         };
         if row.kind != MenuKind::Button {

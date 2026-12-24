@@ -42,7 +42,7 @@ pub struct MapInput {
 }
 
 /// What the map does after a frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Outcome {
     /// Keep the map open.
     Stay,
@@ -51,6 +51,9 @@ pub enum Outcome {
     /// The player asked for GPS on the focused blip at this index into the slice given to [`WorldMap::frame`]. The
     /// caller opens the game's `Dialog.fng` Yes/No confirm; Yes closes the map (setting the route is a later step).
     AskGps(usize),
+    /// A click on the picture away from every blip, in a world with Carbon's city joined (`free_pick`): asks for GPS to that
+    /// place, in picture units.
+    AskGpsAt([f32; 2]),
 }
 
 /// The state of an open map. A new one is [`WorldMap::new`]: the Locations tab, the whole picture, nothing attached.
@@ -69,6 +72,8 @@ pub struct WorldMap {
     pub list_scroll: usize,
     /// Whether the themed full-screen map shows its legend of icons.
     pub legend_open: bool,
+    /// A click away from the blips asks for GPS to that place (a joined world, whose other city has no blips).
+    pub free_pick: bool,
 }
 
 impl Default for WorldMap {
@@ -86,6 +91,7 @@ impl WorldMap {
             cursor: None,
             list_scroll: 0,
             legend_open: true,
+            free_pick: false,
         }
     }
 
@@ -121,6 +127,14 @@ impl WorldMap {
         {
             return Outcome::AskGps(index);
         }
+        if input.click
+            && self.free_pick
+            && on_map
+            && self.attached.is_none()
+            && let Some(cursor) = input.cursor
+        {
+            return Outcome::AskGpsAt(self.camera.to_picture(cursor));
+        }
         Outcome::Stay
     }
 
@@ -128,7 +142,7 @@ impl WorldMap {
     /// it is off it. A drag pans the picture. Zoom All (the Z key) always resets the camera.
     fn move_or_scroll(&mut self, input: &MapInput, on_map: bool, blips: &[PlacedBlip]) {
         if input.zoom_all {
-            self.camera = Camera::zoom_all();
+            self.camera = self.camera.go_home();
             return;
         }
         if on_map {

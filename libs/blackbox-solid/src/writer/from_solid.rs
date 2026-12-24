@@ -82,7 +82,7 @@ fn tangents_of(solid: &Solid, group: &ShadingGroup, vertices: Range<usize>) -> R
     if stride == Some(BASE_VERTEX_STRIDE) {
         return Ok(Vec::new());
     }
-    if stride != Some(TANGENT_VERTEX_STRIDE) || !V16.tangent_effects.contains(&group.effect_id) {
+    if stride != Some(TANGENT_VERTEX_STRIDE) || !V16.tangents.effects.contains(&group.effect_id) {
         return Err("it has a vertex buffer of a layout that cannot be written");
     }
     let Some(tangents) = solid.tangents.as_ref().and_then(|all| all.get(vertices.clone())) else {

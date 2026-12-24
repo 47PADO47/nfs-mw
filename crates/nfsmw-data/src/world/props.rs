@@ -80,6 +80,14 @@ impl PropCatalog {
         self
     }
 
+    /// Adds collections a joined city has beyond the database (`WorldIndex::joined_props`). The database's own stay.
+    pub fn with_joined(mut self, props: &HashMap<u32, Arc<PropDynamics>>) -> Self {
+        for (&key, dynamics) in props {
+            self.dynamics.entry(key).or_insert_with(|| dynamics.clone());
+        }
+        self
+    }
+
     pub fn hierarchy(&self, key: u32) -> Option<Arc<blackbox_scenery::ModelHierarchy>> {
         self.hierarchies.get(&key).cloned()
     }

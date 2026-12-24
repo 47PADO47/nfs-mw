@@ -90,3 +90,8 @@ pub(crate) fn slide(pass: Pass<'_>, label: &str, place: f32) {
     let bar = bar.unwrap_or_else(|| panic!("{label:?} has no bar"));
     click_at(pass, Pos2::new(bar.left() + bar.width() * place, bar.center().y));
 }
+
+/// The next page is one a controller has just opened: its first row takes the focus.
+pub(crate) fn arrive(ctx: &egui::Context) {
+    super::with(ctx, |state| state.focus_first = true);
+}

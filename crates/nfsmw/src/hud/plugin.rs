@@ -64,6 +64,7 @@ struct Hud {
     event_tiles: EventTiles,
     /// The picture of the map file the minimap shows, shared with the Custom map; rebuilt when the file changes.
     map_picture: Option<Arc<MapPicture>>,
+    joined: super::joined_map::JoinedMaps, // Pictures of a world with Carbon's city in it (`hud/joined_map`).
     /// The original EA Trax chyron, when the install has it.
     trax: Option<TraxBinding>,
     /// The busted overlay, when the install has it (`busted_overlay.rs`).
@@ -194,6 +195,7 @@ fn build(dir: &GameDir, assets: &UiAssets, catalog: &Catalog) -> Option<Hud> {
         map_variants,
         event_tiles,
         map_picture: None,
+        joined: Default::default(),
         trax,
         overlay,
         card,
@@ -252,7 +254,7 @@ fn sync(
         hud.event_tiles.ready_stem(),
     );
     if let Some(minimap) = hud.binding.minimap_mut() {
-        minimap.set_stem(stem);
+        hud.joined.show(minimap, stem, &state, &assets.0);
         if !hud.map_picture.as_ref().is_some_and(|picture| picture.stem() == minimap.stem()) {
             hud.map_picture = Some(Arc::new(minimap.picture()));
         }

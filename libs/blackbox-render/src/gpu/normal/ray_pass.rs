@@ -32,7 +32,7 @@ impl RayPass {
             label: Some("wet-road RT shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "enable wgpu_ray_query;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                    "enable wgpu_ray_query;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                     instance_view::instance_source(include_str!("../../shaders/normal.wgsl"), instances.map(|_| 3)),
                     crate::shadow_receiver_source("2"),
                     include_str!("../../shaders/ray_reflection.wgsl"),
@@ -40,7 +40,8 @@ impl RayPass {
                     include_str!("../../shaders/road_probe.wgsl"),
                     include_str!("../../shaders/road_surface.wgsl"),
                     include_str!("../../shaders/road_variation.wgsl"),
-                    include_str!("../../shaders/texture_variation.wgsl")
+                    crate::texture_variation_source(2, crate::LAYER_BINDING),
+                    include_str!("../../shaders/normal_maps.wgsl")
                 )
                 .into(),
             ),

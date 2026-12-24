@@ -30,7 +30,7 @@ fn config_over(
     let game: Rc<dyn ConfigBackend> = Rc::new(game);
     let mut registry = InterfaceRegistry::new();
     registry.add_config(game);
-    let place = ModPlace { dir, config_file: file.map(str::to_owned) };
+    let place = ModPlace { dir, config_file: file.map(str::to_owned), ..Default::default() };
     let attached = registry
         .build_in(&HostCtx::new("example.mw", &place), IFACE_CONFIG, IFACE_CONFIG_VERSION.0, 0)
         .expect("bb.config is offered");

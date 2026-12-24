@@ -15,6 +15,7 @@ mod career;
 pub mod commands;
 mod config;
 mod content;
+mod declared;
 mod engine;
 mod grading;
 mod handling;

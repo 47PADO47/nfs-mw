@@ -43,6 +43,14 @@ impl SequenceCatalog {
         Ok(Self { engines })
     }
 
+    /// Adds the engine of another source under `key`, which no engine of the catalog may have.
+    pub fn insert(&mut self, key: u32, sequence: Sequence) -> Result<()> {
+        if self.engines.insert(key, sequence).is_some() {
+            bail!("duplicate event engine {key:08X}");
+        }
+        Ok(())
+    }
+
     pub fn get(&self, hash: u32) -> Option<&Sequence> {
         self.engines.get(&hash)
     }

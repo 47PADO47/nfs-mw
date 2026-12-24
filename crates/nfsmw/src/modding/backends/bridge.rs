@@ -7,7 +7,7 @@
 //! to it.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -99,6 +99,8 @@ pub struct Bridge {
     /// (`publish_replacements`).
     pub(super) trees_cache: CacheCell<ModelSwapProfile>,
     pub(super) replace: RefCell<super::replace::ReplaceState>,
+    /// The mods whose replacements are switched off (`park`).
+    pub(super) parked: RefCell<BTreeSet<String>>,
     /// The same for the colour grading variant (`grading_profile`), and the look made from the profile last read, with its cubes
     /// (`grading_look`; `None` for a profile whose cubes did not read).
     pub(super) grading_cache: CacheCell<GradingProfile>,
@@ -156,6 +158,7 @@ impl Bridge {
             sky_cache: RefCell::default(),
             trees_cache: RefCell::default(),
             replace: RefCell::default(),
+            parked: RefCell::default(),
             grading_cache: RefCell::default(),
             grading_look_cache: RefCell::default(),
             ui_themes: RefCell::default(),
@@ -193,7 +196,7 @@ impl Bridge {
     }
 
     /// A copy of the install, with its layers (late ones included: they are shared by every copy). `None` until known.
-    pub(super) fn install(&self) -> Option<GameDir> {
+    pub(in crate::modding) fn install(&self) -> Option<GameDir> {
         self.install.borrow().clone()
     }
 

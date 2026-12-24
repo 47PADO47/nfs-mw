@@ -79,7 +79,7 @@ fn group_problem(group: &GroupSource, lights: usize, layout: &SolidLayout) -> Op
     if wide {
         return Some(GroupProblem::WideEffect(group.effect_id));
     }
-    let wanted = if layout.tangent_effects.contains(&group.effect_id) { group.vertices.len() } else { 0 };
+    let wanted = if layout.tangents.effects.contains(&group.effect_id) { group.vertices.len() } else { 0 };
     if group.tangents.len() != wanted {
         let (effect_id, tangents, vertices) = (group.effect_id, group.tangents.len(), group.vertices.len());
         return Some(GroupProblem::Tangents { effect_id, tangents, vertices });

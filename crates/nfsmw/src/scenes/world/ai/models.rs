@@ -361,6 +361,15 @@ fn install_roadblock_props(scene: &mut WorldScene, renderer: &mut dyn RenderBack
     };
     let spike = rig(scene, renderer, models.spike);
     let sawhorse = rig(scene, renderer, models.sawhorse);
+    if let Some(traffic) = scene.traffic.as_mut() {
+        traffic.set_roadblock_models(spike, sawhorse);
+    }
+    take_shared_props(scene);
+}
+
+/// Takes the parts of the sawhorse and the mesh of the spike strip from the shared scenery: when their rigs are in, and again when a
+/// mod's models change it (`residency/shared_models.rs`).
+pub(in crate::scenes::world) fn take_shared_props(scene: &mut WorldScene) {
     let parts = scene.residency.fragment_parts(crate::scenes::world::ai::roadblock::props::SAWHORSE_MODEL);
     let spike_mesh = scene.residency.shared_mesh(crate::scenes::world::ai::roadblock::props::SPIKE_MODEL);
     if spike_mesh.is_none() || parts.is_none() {
@@ -371,7 +380,6 @@ fn install_roadblock_props(scene: &mut WorldScene, renderer: &mut dyn RenderBack
         );
     }
     if let Some(traffic) = scene.traffic.as_mut() {
-        traffic.set_roadblock_models(spike, sawhorse);
         traffic.set_sawhorse_parts(parts);
         traffic.set_spike_mesh(spike_mesh);
     }

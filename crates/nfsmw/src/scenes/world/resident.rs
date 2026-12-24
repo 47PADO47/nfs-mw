@@ -19,7 +19,7 @@ pub(super) use reflections::{ReflectionPlaced, resolve_reflections};
 #[cfg(test)]
 mod group_tests;
 #[cfg(test)]
-mod mesh_lifetime_tests;
+pub(super) mod mesh_lifetime_tests;
 pub(super) mod parked;
 mod parked_materials;
 
@@ -172,7 +172,7 @@ impl SectionResources {
                 if self.masked_fixture_texture.is_none() {
                     self.masked_fixture_texture = super::local_lights::lantern::upload(renderer, t, pixels, discard);
                 }
-                if let Some(variation) = super::materials::variation::of(&t.name) {
+                if let Some(variation) = super::materials::variation::of_upload(&t.name, blend_mode(Some(t))) {
                     renderer.set_texture_variation(handle, variation);
                 }
                 if t.name == "ROAD_STUD_OPTICS" {
@@ -256,6 +256,15 @@ impl SectionResources {
                     {
                         *material = Some(Shading::WorldEmissive);
                     }
+                }
+            }
+            for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
+                // Added light shows only as far as its lamps have power, so it is gone by day.
+                let glowing = |(_, blend)| matches!(blend, BlendMode::Opaque | BlendMode::Additive);
+                if super::local_lights::carbon::glows(group)
+                    && group.diffuse_texture(solid).and_then(lookup).is_some_and(glowing)
+                {
+                    *material = Some(Shading::WorldEmissive);
                 }
             }
             if night_building(&name) {
@@ -342,6 +351,21 @@ impl SectionResources {
 
     pub fn mesh(&self, hash: u32, fallback: &SectionResources) -> Option<(MeshHandle, LodModel)> {
         self.meshes.get(&hash).or_else(|| fallback.meshes.get(&hash)).map(|&(mesh, lod, _)| (mesh, lod))
+    }
+
+    /// Forget what was worked out from the list of placed objects, because the list changed.
+    pub(super) fn forget_places(&mut self) {
+        self.cull.take();
+        self.reflection_cull.take();
+        self.fixture_places.take();
+    }
+
+    /// Free a mesh that was taken out of `meshes`, and what is known of it.
+    pub(super) fn free_mesh(&mut self, renderer: &mut dyn RenderBackend, mesh: MeshHandle) {
+        self.flare_markers.remove(&mesh);
+        self.local_fixtures.remove(&mesh);
+        self.parked_wheels.remove(&mesh);
+        renderer.destroy_mesh(mesh);
     }
 
     pub(super) fn release_normal_materials(&mut self, renderer: &mut dyn RenderBackend) {

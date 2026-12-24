@@ -39,6 +39,7 @@ mod originals;
 #[cfg(test)]
 mod originals_tests;
 mod place;
+mod ready;
 #[cfg(test)]
 mod real_dump_tests;
 #[cfg(test)]
@@ -46,22 +47,23 @@ mod real_tests;
 mod roads;
 mod settle;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod texture_real_tests;
-mod textures;
+pub(super) mod textures;
 
 use std::sync::{Arc, RwLock};
 
 use nfsmw_data::world::{GlobalTextures, SectionData};
 
-pub use active::Active;
+pub use active::{Active, target_hash, world_copy_base};
 pub use adds::packs as added_packs;
-pub use catalog::Catalog;
+pub use catalog::{Catalog, SetRecord};
 pub use load::load_set;
 pub use originals::{original, original_hashes};
 #[cfg(test)]
 pub(crate) use originals_tests::{set_replacing, set_replacing_all};
+pub use ready::ReadySet;
 pub use roads::set_roads;
 pub use textures::TextureSlot;
 
@@ -90,7 +92,7 @@ pub fn rewrite(data: &mut SectionData) {
 pub fn apply_to_globals(globals: &mut GlobalTextures) {
     let Some(active) = active() else { return };
     active.replace_textures(&mut globals.textures);
-    globals.textures.extend(active.textures().iter().cloned());
+    globals.textures.extend(active.textures().iter().map(|texture| (**texture).clone()));
 }
 
 /// Tests that change the replacements in effect hold this first: the slot is one for the whole process, and tests run side by side.

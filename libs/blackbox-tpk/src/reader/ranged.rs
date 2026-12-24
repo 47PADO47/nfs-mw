@@ -184,7 +184,7 @@ fn read_plain<R: Read + Seek>(
     let skip = (payload.next_multiple_of(layout.data_align as u64) - payload).min(len);
     let (base, len) = (payload + skip, len - skip);
 
-    for (raw, plat) in infos.payload.chunks_exact(layout.info.len).zip(plats.payload.chunks_exact(layout.plat_len)) {
+    for (raw, plat) in layout.info.records(infos.payload).zip(plats.payload.chunks_exact(layout.plat_len)) {
         let rec = InfoRecord { raw, layout };
         if !(wanted.keep)(rec.name_hash()) {
             continue;

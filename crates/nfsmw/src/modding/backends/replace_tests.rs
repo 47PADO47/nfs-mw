@@ -140,7 +140,7 @@ fn mod_folder(name: &str, manifests: &[(&str, &str)]) -> (std::path::PathBuf, ga
     let pack = [TextureSource::new("LAMP_TEX", 4, 4, PixelFormat::Dxt1, 1, vec![0; 8])];
     std::fs::write(root.join("SETS/TEXTURES.BIN"), write_tpk("SETS", &pack).unwrap()).unwrap();
     let dir = game_install::GameDir::open(&root).unwrap();
-    let mod_dir = ModDir { id: "lamps".to_owned(), dir: root.clone(), priority: 0 };
+    let mod_dir = ModDir { id: "lamps".to_owned(), dir: root.clone(), priority: 0, settings: Vec::new() };
     (root, dir, mod_dir)
 }
 
@@ -214,7 +214,7 @@ fn a_declared_value_of_the_trees_kind_joins_the_games_own_option_and_two_mods_sh
     let (bridge, _port) = setup();
     let trees = LAMP_SET.replace("street_lamps", "trees").replace("Street lamps", "Trees");
     let (root, dir, mod_dir) = mod_folder("trees", &[("t.toml", &trees)]);
-    let other = ModDir { id: "other".to_owned(), dir: root.join("other"), priority: 0 };
+    let other = ModDir { id: "other".to_owned(), dir: root.join("other"), priority: 0, settings: Vec::new() };
     std::fs::create_dir_all(other.dir.join("replace")).unwrap();
     std::fs::write(other.dir.join("replace/u.toml"), trees.replace("slim", "wide")).unwrap();
     bridge.set_install(dir);
@@ -241,5 +241,52 @@ fn a_set_whose_files_are_missing_leaves_the_games_own_and_says_why() {
     bridge.publish_replacements();
     assert!(active().is_none());
     assert!(bridge.replacement_report("lamps").contains("not read"), "{}", bridge.replacement_report("lamps"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_set_follows_its_mods_setting_and_its_mods_switch_at_once() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (bridge, _port) = setup();
+    let set = |when: &str| {
+        LAMP_SET
+            .replace("kind = \"street_lamps\"", &format!("always = true\nwhen = \"{when}\""))
+            .replace("kind_label = \"Street lamps\"\n", "")
+    };
+    let (root, dir, mut mod_dir) =
+        mod_folder("when", &[("slim.toml", &set("style = Slim")), ("typo.toml", &set("stile = Slim"))]);
+    let choices = vec!["Slim".to_owned(), "Wide".to_owned()];
+    mod_dir.settings = vec![blackbox_modding::host::Setting {
+        id: "style".into(),
+        label: "Style".into(),
+        help: "Which lamps stand there.".into(),
+        kind: blackbox_modding::host::MenuKind::List { choices },
+        default: 0.0,
+    }];
+    bridge.set_install(dir);
+    replace::set_active(None);
+    bridge.declare_settings(std::slice::from_ref(&mod_dir));
+    bridge.declare_replacements(std::slice::from_ref(&mod_dir));
+    let on = |bridge: &Bridge| {
+        bridge.publish_replacements();
+        active().is_some()
+    };
+    let report = bridge.replacement_report("lamps");
+    assert!(report.contains("typo.toml: refused") && report.contains("declares no setting"), "{report}");
+    assert!(on(&bridge), "the setting starts at Slim");
+    let row = super::super::menus::rows(&bridge).remove(0);
+    assert_eq!((row.owner.as_str(), row.help.as_str()), ("lamps", "Which lamps stand there."));
+    super::super::menus::choose(&bridge, row.handle, 1.0);
+    assert!(!on(&bridge), "Wide leaves the game's own");
+    super::super::menus::choose(&bridge, row.handle, 0.0);
+    assert!(on(&bridge));
+    assert_eq!(bridge.who_replaces("XT_LAMP"), [("lamps:slim".to_owned(), true)]);
+    bridge.park("lamps", true);
+    assert!(!on(&bridge), "the mod is switched off while the game runs");
+    assert_eq!(bridge.who_replaces("XT_LAMP"), [("lamps:slim".to_owned(), false)]);
+    bridge.park("lamps", false);
+    assert!(on(&bridge));
+    assert_eq!(bridge.replacement_counts("lamps"), (1, 0));
+    replace::set_active(None);
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -21,7 +21,7 @@ fn pixel_formats() {
 #[test]
 fn layouts_by_version() {
     assert_eq!(layout::for_version(5).unwrap().info.len, 0x7C);
-    assert!(layout::for_version(8).is_none());
+    assert!(layout::for_version(9).is_none());
 }
 
 fn info_record(name: &str, hash: u32, w: u16, h: u16, image_size: u32, mips: u8) -> Vec<u8> {

@@ -1,7 +1,7 @@
 use super::*;
 
 fn info(kind: MenuKind, value: f32) -> RowInfo {
-    RowInfo { handle: 1, label: "Row".into(), kind, value }
+    RowInfo { handle: 1, owner: "a.mod".into(), label: "Row".into(), kind, value, default: value, help: String::new() }
 }
 
 #[test]
@@ -34,7 +34,7 @@ fn a_setting_that_is_not_a_mods_row_has_no_mod_view() {
 }
 
 fn switch(id: &str, loaded: bool, enabled: bool) -> Switch {
-    Switch { id: id.into(), title: id.into(), loaded, enabled }
+    Switch { id: id.into(), title: id.into(), loaded, enabled, ..Switch::default() }
 }
 
 #[test]
@@ -48,6 +48,23 @@ fn a_switch_shows_its_mod_its_value_and_what_the_next_start_changes() {
     let load = describe_switch(&switch("b.mod", false, true));
     assert_eq!(load.label, "b.mod (restart to load)");
     assert_eq!(describe_switch(&switch("c.mod", false, false)).label, "c.mod", "refused and still off needs no note");
+}
+
+#[test]
+fn a_mod_the_game_left_out_says_why() {
+    let mut left_out = switch("a.mod", false, true);
+    left_out.reason = Some("needs Another Game".into());
+    assert_eq!(describe_switch(&left_out).label, "a.mod (needs Another Game)");
+}
+
+#[test]
+fn the_rows_of_a_mod_stand_under_its_switch() {
+    let of = |handle, owner: &str| RowInfo { handle, owner: owner.into(), ..info(MenuKind::Toggle, 0.0) };
+    let ids = ["a.mod".to_owned(), "b.mod".to_owned()];
+    let rows = under_their_mods(&ids, &[of(1, "b.mod"), of(2, "gone"), of(3, "a.mod"), of(4, "b.mod")]);
+    let settings: Vec<Setting> = rows.into_iter().map(|row| row.setting).collect();
+    let (switch, row) = (Setting::ModManaged, Setting::Mod);
+    assert_eq!(settings, [switch(0), row(3), switch(1), row(1), row(4), row(2)]);
 }
 
 #[test]

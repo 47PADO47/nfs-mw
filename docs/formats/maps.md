@@ -280,3 +280,9 @@ python tools/chunkdump.py "$NFSMW_GAME_DIR/TRACKS/L2RA.BUN" -s -d 2
 python tools/chunkdump.py "$NFSMW_GAME_DIR/TRACKS/STREAML2RA.BUN" --summary
 python tools/chunkdump.py "$NFSMW_GAME_DIR/TRACKS/STREAML2RA.BUN" -d 1 -n 30
 ```
+
+## NFS: Carbon (PC) **[verified]**
+
+The city is `L5RA`, with the same chunks and section letters. The boundary record has 12 more bytes before its box, scenery instances are
+96 bytes, the object spawner's fields lie elsewhere, and section `Z0` holds the collision packs of every tile. See
+[../specs/carbon-world.md](../specs/carbon-world.md#format-differences).

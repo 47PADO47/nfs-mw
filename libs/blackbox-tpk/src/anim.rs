@@ -29,6 +29,9 @@ impl TextureAnim {
 /// Size of a `TextureAnim` record and of a frame entry (NFS: Most Wanted, PC).
 const ANIM_LEN: usize = 0x34;
 const ENTRY_LEN: usize = 0x10;
+/// The same in NFS: Carbon (PC).
+const CARBON_ANIM_LEN: usize = 0x2C;
+const CARBON_ENTRY_LEN: usize = 0x0C;
 
 /// Every animation in every `TextureAnimPack` of `data`.
 pub fn read_texture_anims(data: &[u8]) -> Vec<TextureAnim> {
@@ -52,7 +55,23 @@ pub fn read_texture_anims(data: &[u8]) -> Vec<TextureAnim> {
             });
         }
     }
+    out.extend(blackbox_chunk::find_all(data, ids::CARBON_TEXTURE_ANIM).iter().filter_map(carbon_anim));
     out
+}
+
+/// One of NFS: Carbon's. Its record has a hash of its own, but its models name the first frame as this game's do.
+fn carbon_anim(pack: &blackbox_chunk::Chunk<'_>) -> Option<TextureAnim> {
+    let record = pack.child(ids::CARBON_TEXTURE_ANIM_RECORD)?.payload.first_chunk::<CARBON_ANIM_LEN>()?;
+    let entries = pack.child(ids::CARBON_TEXTURE_ANIM_FRAMES)?;
+    let entries = entries.payload.as_chunks::<CARBON_ENTRY_LEN>().0;
+    let frames: Vec<u32> = entries.iter().take(usize::from(record[0x1C])).map(|e| u32_at(e, 0)).collect();
+    let name = record[0x08..0x18].split(|&b| b == 0).next().unwrap_or_default();
+    Some(TextureAnim {
+        name: String::from_utf8_lossy(name).into_owned(),
+        name_hash: *frames.first()?,
+        frames_per_second: u32::from(record[0x1D]),
+        frames,
+    })
 }
 
 fn u32_at(b: &[u8], o: usize) -> u32 {
@@ -93,5 +112,20 @@ mod tests {
         assert_eq!(a.frame_at(0.0), Some(0xAA));
         assert_eq!(a.frame_at(0.25), Some(0xCC));
         assert_eq!(a.frame_at(0.35), Some(0xAA));
+    }
+
+    #[test]
+    fn carbons_animation_goes_by_its_first_frame() {
+        let mut record = [0u8; CARBON_ANIM_LEN];
+        record[8..14].copy_from_slice(b"WATER_");
+        record[0x18..0x1C].copy_from_slice(&0x99u32.to_le_bytes());
+        record[0x1C..0x1E].copy_from_slice(&[2, 15]);
+        let entries: Vec<u8> =
+            [0xAAu32, 0xBB].iter().flat_map(|h| [h.to_le_bytes(), [0; 4], [0; 4]].concat()).collect();
+        let body = [chunk(ids::CARBON_TEXTURE_ANIM_RECORD, &record), chunk(ids::CARBON_TEXTURE_ANIM_FRAMES, &entries)]
+            .concat();
+        let anims = read_texture_anims(&chunk(ids::CARBON_TEXTURE_ANIM, &body));
+        let frames = vec![0xAA, 0xBB];
+        assert_eq!(anims, [TextureAnim { name: "WATER_".into(), name_hash: 0xAA, frames_per_second: 15, frames }]);
     }
 }

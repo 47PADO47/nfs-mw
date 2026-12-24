@@ -6,12 +6,13 @@
 //! scene's marker nearest the player, puts the scene's origin there and plays the scene's camera track for the
 //! track's length. The scene holds no animation of its own: the structure falls by the world's own physics.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use blackbox_chunk::ice::{CameraSample, Track};
 use game_install::GameDir;
 use glam::Vec3;
-use nfsmw_data::world::moment::{MomentData, scene_hash};
+use nfsmw_data::world::moment::{Marker, MomentData, scene_hash};
 
 use super::scene_space::{Anchor, anchor_of, lens_of};
 use crate::viewer::camera::Lens;
@@ -101,16 +102,24 @@ pub struct Moment {
     last: Option<String>,
     /// The cut ended or began since the camera last asked.
     cut: bool,
+    /// Markers a joined city adds to the install's (`WorldIndex::joined_markers`).
+    joined: BTreeMap<u32, Vec<Marker>>,
 }
 
 impl Moment {
+    /// No moment yet, with the markers a joined city adds to the install's (`WorldIndex::joined_markers`).
+    pub fn with_joined(joined: BTreeMap<u32, Vec<Marker>>) -> Self {
+        Self { joined, ..Self::default() }
+    }
+
     /// Reads the install's moment data once. Without it every request is refused.
     pub fn prepare(&mut self, dir: &GameDir) {
         if self.data.is_some() || self.data_failed {
             return;
         }
         match nfsmw_data::world::moment::load(dir) {
-            Ok(data) => self.data = Some(data),
+            Ok(data) if self.joined.is_empty() => self.data = Some(data),
+            Ok(data) => self.data = Some(Arc::new(data.with_markers(&self.joined))),
             Err(error) => {
                 log::warn!("cinematic moments are off: {error:#}");
                 self.data_failed = true;

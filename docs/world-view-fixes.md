@@ -1,6 +1,7 @@
 # Sun glare and rear-view presentation
 
 The native renderer accepts caller-supplied `SunGlare` artwork layers. The world
+draws a glare of its own on the enhanced sky (below) and, on the original sky,
 selects the installed `SUNMAJORRAYS`, `SUNCENTER`, `SUNMINORRAYS`, `SUNHALO` and
 `SUNRING` textures. No artwork is distributed with the implementation.
 
@@ -9,7 +10,16 @@ artwork and the visible starburst/halo appearance. Layer sizes, tint and brightn
 are independent tuning, not a reconstruction of the original numeric constants.
 This does not claim complete original optical-effect parity.
 
-The current directional sunlight places the effect. A small depth neighborhood
+The bright points of those pictures are not in their middle (`SUNMAJORRAYS`: 0.53,
+0.48), so each layer names where it is and that point stands on the sun.
+
+On the enhanced sky the pictures are left out: their rings end in a hard circle and
+their star is close to the one of the headlights. The renderer draws a core, a soft
+halo, fine uneven rays and three blades instead, all centred on the drawn sun
+(`SunGlare::lens`, `sun_glare.wgsl`). It is white at the sun and takes the colour of
+the sunlight further out.
+
+The drawn sun places the effect. A small depth neighborhood
 around the source controls visibility for the entire flare. Enhanced clouds use
 the shared cloud map's transmittance; the original sky uses weather visibility.
 The effect is drawn into the main scene before post-processing, never into

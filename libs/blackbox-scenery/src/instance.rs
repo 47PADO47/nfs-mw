@@ -1,6 +1,6 @@
 //! `SceneryInstance`: one placed copy of a scenery object.
 
-use crate::layout::InstanceLayout;
+use crate::layout::{InstanceLayout, RotationValues};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SceneryInstance {
@@ -22,7 +22,10 @@ impl SceneryInstance {
         let f32_at = |o: usize| f32::from_le_bytes(r[o..o + 4].try_into().unwrap());
         let i16_at = |o: usize| i16::from_le_bytes([r[o], r[o + 1]]);
         let vec3 = |o: usize| [f32_at(o), f32_at(o + 4), f32_at(o + 8)];
-        let rot = |row: usize, col: usize| f32::from(i16_at(l.rotation + (row * 3 + col) * 2)) / l.rotation_scale;
+        let rot = |row: usize, col: usize| match l.rotation_values {
+            RotationValues::Fixed(scale) => f32::from(i16_at(l.rotation + (row * 3 + col) * 2)) / scale,
+            RotationValues::Float => f32_at(l.rotation + (row * 3 + col) * 4),
+        };
         Self {
             bbox_min: vec3(l.bbox_min),
             bbox_max: vec3(l.bbox_max),

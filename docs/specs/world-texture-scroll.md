@@ -25,4 +25,8 @@ texture's normal sampling, filtering and mipmaps. Plain PC texture packs in
 resident world sections are the initial scope. Compressed packs, alternate
 material families and exact cross-platform behavior need separate validation.
 
+NFS: Carbon's packs are of a later version, whose records hold the same fields
+at other places: the mode at 0x36, the step at 0x3c and the speeds at
+0x3e/0x40. Its fountains are read with them.
+
 See [provenance](../provenance/world-texture-scroll.md).

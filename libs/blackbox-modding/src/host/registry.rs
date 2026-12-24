@@ -8,7 +8,10 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use super::discovery::Candidate;
+use super::manifest::InstallNeed;
 use super::manifest::InterfaceVersion;
+use super::offer::HostOffer;
 use super::offer::InterfaceOffer;
 use super::table::{
     Attached, AudioBackend, CameraBackend, CommandsBackend, ConfigBackend, ContentBackend, HudBackend, I18nBackend,
@@ -30,15 +33,34 @@ use crate::abi::{IFACE_ENGINE, IFACE_ENGINE_VERSION};
 use crate::abi::{IFACE_HANDLING, IFACE_HANDLING_VERSION};
 use crate::abi::{IFACE_TRAFFIC, IFACE_TRAFFIC_VERSION};
 
-/// Where a mod lives: its folder, and the manifest's `config` value (its own config file, relative to the folder).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct ModPlace {
-    pub(crate) dir: PathBuf,
-    pub(crate) config_file: Option<String>,
+/// Where a mod lives, and where its configuration comes from.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ModPlace {
+    /// The mod's folder.
+    pub dir: PathBuf,
+    /// The manifest's `config` value: the mod's own config file, relative to the folder. `None` for `config.toml`.
+    pub config_file: Option<String>,
+    /// What the host knows and the mod asked for (the folders of other games): the lowest layer of its configuration.
+    pub config_base: toml::Table,
+}
+
+impl ModPlace {
+    /// The place of `candidate`, with the folders of the other games its manifest gives a config key.
+    pub fn of(candidate: &Candidate, offer: &HostOffer) -> Self {
+        let folder = |need: &InstallNeed| {
+            let dir = offer.install(&need.id)?.dir.clone()?;
+            Some((need.config.clone()?, toml::Value::String(dir)))
+        };
+        Self {
+            dir: candidate.dir.clone(),
+            config_file: candidate.manifest.config.clone(),
+            config_base: candidate.manifest.installs.iter().filter_map(folder).collect(),
+        }
+    }
 }
 
 /// What a provider knows when it builds the table of one mod: the mod's id, and where it lives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HostCtx<'a> {
     owner: &'a str,
     place: &'a ModPlace,
@@ -104,9 +126,8 @@ impl InterfaceRegistry {
     /// Offer `bb.config`, implemented by `backend`: the game's half of a mod's configuration (the mod's own file is read by the
     /// host from the mod's folder).
     pub fn add_config(&mut self, backend: Rc<dyn ConfigBackend>) -> &mut Self {
-        let build: Build = Box::new(move |ctx: &HostCtx<'_>| {
-            attach_config(backend.clone(), ctx.owner(), ctx.mod_dir().to_owned(), ctx.config_file().map(str::to_owned))
-        });
+        let build: Build =
+            Box::new(move |ctx: &HostCtx<'_>| attach_config(backend.clone(), ctx.owner(), ctx.place.clone()));
         self.push(IFACE_CONFIG, IFACE_CONFIG_VERSION, build)
     }
 

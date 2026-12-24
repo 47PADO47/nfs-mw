@@ -6,9 +6,11 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use blackbox_streaming::{StreamingSection, VisibleSections};
 use nfsmw_data::world::Streamer;
+use nfsmw_data::world::carbon::CarbonSections;
 
 use super::MAX_IN_FLIGHT;
 use crate::scenes::world::zone::Zones;
@@ -25,12 +27,13 @@ pub struct Started {
 /// want.
 pub fn begin(
     stream: PathBuf,
+    joined: Option<Arc<CarbonSections>>,
     sections: &[StreamingSection],
     visible: &VisibleSections,
     at: [f32; 2],
     threads: usize,
 ) -> Started {
-    let streamer = Streamer::spawn(stream, sections.to_vec(), threads);
+    let streamer = Streamer::spawn_joined(stream, joined, sections.to_vec(), threads);
     // Before the first request: a section that loads without it would keep the game's own models for good (a mod's replacement set).
     streamer.set_rewrite(Box::new(crate::modding::content::replace::rewrite));
     request_shared(&streamer, sections);

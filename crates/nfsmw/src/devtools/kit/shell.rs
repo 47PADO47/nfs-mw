@@ -7,8 +7,8 @@ use super::{Help, State, changed, keys, with};
 use crate::devtools::panels::{Panel, Request};
 
 /// The tabs, in the order the triggers walk them.
-const TABS: [Panel; 6] =
-    [Panel::Menu, Panel::ExtraOptions, Panel::Garage, Panel::GraphicsLab, Panel::Vehicle, Panel::Console];
+const TABS: [Panel; 7] =
+    [Panel::Menu, Panel::ExtraOptions, Panel::Garage, Panel::GraphicsLab, Panel::Vehicle, Panel::Mods, Panel::Console];
 const MARGIN: f32 = 10.0;
 const RAIL: f32 = 112.0;
 const WIDTH: f32 = 580.0;
@@ -48,6 +48,34 @@ pub(crate) fn take_request(ctx: &Context) -> Option<Request> {
 /// How far in from the left edge the overlays start, so they stand beside a docked panel.
 pub(crate) fn inset(ctx: &Context) -> f32 {
     with(ctx, |state| state.dock.0.max(state.dock.1))
+}
+
+/// Forget what is searched, as when a row of the search led to a page. Says whether anything was.
+pub(crate) fn leave_search(ctx: &Context) -> bool {
+    with(ctx, |state| {
+        let searched = !state.typed.is_empty();
+        state.turn();
+        searched
+    })
+}
+
+/// What is typed in the search field.
+pub(crate) fn searched(ctx: &Context) -> String {
+    with(ctx, |state| state.typed.clone())
+}
+
+/// Search for `text` as if it were typed.
+pub(crate) fn search_for(ctx: &Context, text: &str) {
+    with(ctx, |state| {
+        state.turn();
+        state.typed = text.to_owned();
+        state.query = text.trim().to_lowercase();
+    });
+}
+
+/// Whether a controller drives the panels.
+pub(crate) fn pad(ctx: &Context) -> bool {
+    with(ctx, |state| state.pad)
 }
 
 /// Start a pass: what the rows of the last one said becomes the footer's text.
@@ -406,7 +434,7 @@ impl Shell<'_> {
         let hint = match (self.dock, pad) {
             (Dock::Top, _) => "Enter run    Tab complete    Up Down history    Esc close",
             (_, true) => "A select    B back    X reset    LB RB page    LT RT panel    hold Y to see the game",
-            (_, false) => "Arrows move and change    Enter select    Backspace reset    Ctrl+F search    Esc close",
+            (_, false) => "Arrows move and change    Enter select    Backspace reset    Ctrl+F search    Esc back",
         };
         let bottom = rect.left_bottom() + vec2(4.0, 0.0);
         ui.painter().text(bottom, egui::Align2::LEFT_BOTTOM, hint, small.clone(), look.faint);

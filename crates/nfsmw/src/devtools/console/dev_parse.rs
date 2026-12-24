@@ -29,6 +29,11 @@ pub enum DevCommand {
     },
     /// The HUD fixture a `--hud-scenario` run shows from now on.
     Scenario(HudScenario),
+    /// Switch varied walls and decals, to compare them.
+    Surfaces {
+        walls: bool,
+        decals: bool,
+    },
     /// The lines a shortcut stands for.
     Lines(Vec<String>),
 }
@@ -72,7 +77,8 @@ pub enum DevtoolsCommand {
 }
 
 /// The commands for `help` and Tab: usage and description.
-pub const DEV_COMMANDS: [(&str, &str); 10] = [
+pub const DEV_COMMANDS: [(&str, &str); 11] = [
+    ("surfaces <all|walls|decals|off>", "switch varied surfaces and decals to compare them (F8, Materials)"),
     (
         "vehicle [slots]",
         "the slots of the vehicle on show with their numbered choices, from its own data (components or categories)",
@@ -91,7 +97,7 @@ pub const DEV_COMMANDS: [(&str, &str); 10] = [
         "the rider's gear: list it, change one part (body, helmet, suit, gloves, boots), take it all off; kept in the profile",
     ),
     (
-        "devtools [menu|vehicle|console|lab|extra|garage|close|press <up|down|left|right|a|b|x|lb|rb|lt|rt>] [page]",
+        "devtools [menu|vehicle|mods|console|lab|extra|garage|close|press <up|down|left|right|a|b|x|lb|rb|lt|rt>] [page]",
         "open a developer panel, on a page of it (devtools lab shadows), close them, or press a controller button",
     ),
     ("scenario <name>", "in a --hud-scenario run, show another HUD fixture (racing, search, map-compact...)"),
@@ -107,6 +113,7 @@ pub fn parse(name: &str, args: &[&str]) -> Option<Result<DevCommand, String>> {
         "screenshot" => Some(Ok(picture(args))),
         "spawn" => Some(spawn(args)),
         "scenario" => Some(args.join("-").parse().map(DevCommand::Scenario)),
+        "surfaces" => Some(surfaces(args)),
         _ => super::shortcuts::expand(name, args).map(|lines| lines.map(DevCommand::Lines)),
     }
 }
@@ -130,6 +137,17 @@ fn shot(args: &[&str]) -> Result<DevCommand, String> {
     let shot = Shot::parse(args)?;
     crate::devtools::shot::check(&shot)?;
     Ok(DevCommand::Shot(Some(shot)))
+}
+
+fn surfaces(args: &[&str]) -> Result<DevCommand, String> {
+    let (walls, decals) = match args {
+        ["all"] => (true, true),
+        ["walls"] => (true, false),
+        ["decals"] => (false, true),
+        ["off"] => (false, false),
+        _ => return Err("usage: surfaces <all|walls|decals|off>".into()),
+    };
+    Ok(DevCommand::Surfaces { walls, decals })
 }
 
 fn spawn(args: &[&str]) -> Result<DevCommand, String> {

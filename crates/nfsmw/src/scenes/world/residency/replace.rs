@@ -5,8 +5,8 @@
 //! shared sets, and a tile's solids find them there like the textures of the shared library: no tile holds a copy. When the
 //! replacements in effect change (the player chose another value of a kind, in a drive too) the resident tiles are streamed again, so the
 //! new models and textures show within seconds and no drive has to restart. The shared sets and the global textures were rewritten when
-//! they loaded: the textures of the shared sets follow at once, by a redirect (`shared_textures.rs`); their models and the global textures
-//! follow at the next start.
+//! they loaded: the textures of the shared sets follow at once, by a redirect (`shared_textures.rs`); their models are read again before
+//! the tiles are (`shared_models.rs`); the global textures follow at the next start.
 
 use std::sync::Arc;
 
@@ -29,24 +29,32 @@ impl Residency {
     /// the ones last seen, uploads the textures they add into the shared sets (a texture that is there already is not uploaded again)
     /// and has the resident tiles streamed again.
     pub(super) fn sync_replace(&mut self, renderer: &mut dyn RenderBackend) {
-        let active = replace::active();
+        self.follow_replacements(renderer, replace::active());
+    }
+
+    fn follow_replacements(&mut self, renderer: &mut dyn RenderBackend, active: Option<Arc<Active>>) {
         let id = active_id(active.as_ref());
         if id == self.replace_seen {
             return;
         }
         self.replace_seen = id;
         if let Some(active) = &active {
-            self.shared.upload_texture_list(renderer, active.textures(), &[]);
+            for texture in active.textures() {
+                self.shared.upload_texture_list(renderer, std::slice::from_ref(&**texture), &[]);
+            }
         }
         super::super::materials::road_surface::upload_detail(renderer, active.as_deref());
         self.plan_shared_textures(active.as_deref());
-        self.refresh_resident();
+        if !self.read_shared_models(active) {
+            self.refresh_resident();
+        }
     }
 
     /// Ask the streamer for every resident map tile again: the sections come back rewritten with the replacements now in effect and
-    /// replace what the tiles hold (`upload_arrived`). The collision and the shared sets stay as they are; a multiplayer session
-    /// (lockstep) keeps its tiles, because a tile that is uploaded again is not the same moment on every machine.
-    fn refresh_resident(&mut self) {
+    /// replace what the tiles hold (`upload_arrived`). A mod's map pack comes again when it draws a shared model that changed. The
+    /// collision stays as it is; a multiplayer session (lockstep) keeps its tiles, because a tile that is uploaded again is not the same
+    /// moment on every machine.
+    pub(super) fn refresh_resident(&mut self) {
         if self.lockstep {
             return;
         }
@@ -62,6 +70,10 @@ impl Residency {
             self.refresh.insert(index);
             self.streamer.request(index);
         }
+        for pack in self.packs_with_retired() {
+            self.refresh.insert(pack);
+            self.request_pack(pack);
+        }
     }
 
     /// Whether the arrived section `index` is a tile that was streamed again and is still resident: it replaces the tile.
@@ -74,7 +86,6 @@ impl Residency {
 mod tests {
     use super::super::shadow_tests::fixture;
     use super::*;
-    use crate::modding::content::replace::TEST_LOCK;
 
     /// Replacements with no model and no texture: enough to be in effect.
     fn empty_active() -> Arc<Active> {
@@ -91,30 +102,26 @@ mod tests {
 
     #[test]
     fn changed_replacements_stream_the_resident_tiles_again_and_the_same_ones_do_not() {
-        let _lock = TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let (mut residency, mut renderer) = fixture();
         residency.tiles.insert(3, TileState::Resident { resources: Default::default(), placed: vec![], packs: vec![] });
-        replace::set_active(None);
         residency.replace_seen = None;
-        residency.sync_replace(&mut renderer);
+        residency.follow_replacements(&mut renderer, None);
         assert!(residency.refresh.is_empty(), "nothing before and nothing now");
-        replace::set_active(Some(empty_active()));
-        residency.sync_replace(&mut renderer);
+        let active = Some(empty_active());
+        residency.follow_replacements(&mut renderer, active.clone());
         assert!(residency.refresh.contains(&3), "replacements came: the tile is streamed again");
         assert!(residency.take_refresh(3));
         assert!(!residency.take_refresh(3), "once");
         residency.refresh.clear();
-        residency.sync_replace(&mut renderer);
+        residency.follow_replacements(&mut renderer, active.clone());
         assert!(residency.refresh.is_empty(), "the same replacements are not looked at twice");
-        replace::set_active(None);
-        residency.sync_replace(&mut renderer);
+        residency.follow_replacements(&mut renderer, None);
         assert!(residency.refresh.contains(&3), "back to the original: streamed again");
         residency.lockstep = true;
         residency.refresh.clear();
-        replace::set_active(Some(empty_active()));
-        residency.sync_replace(&mut renderer);
+        let active = Some(empty_active());
+        residency.follow_replacements(&mut renderer, active.clone());
         assert!(residency.refresh.is_empty(), "a multiplayer session keeps its tiles");
-        replace::set_active(None);
     }
 
     #[test]

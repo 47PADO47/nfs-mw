@@ -71,7 +71,7 @@ pub(crate) fn upload_detail(
     let atlas = active
         .and_then(|set| set.textures().iter().find(|t| t.name == "ROAD_LEAF_ATLAS"))
         .filter(|t| t.width == field.size && t.height == field.size)
-        .and_then(blackbox_tpk::decode_rgba8);
+        .and_then(|texture| blackbox_tpk::decode_rgba8(texture));
     renderer.set_surface_detail_with_leaves(field, atlas.as_deref());
 }
 

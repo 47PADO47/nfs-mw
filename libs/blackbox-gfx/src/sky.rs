@@ -137,6 +137,8 @@ pub struct SunGlare {
     /// Direction towards the drawn sun, when it differs from the scene light (`None`: opposite `light_dir`).
     pub to_sun: Option<[f32; 3]>,
     pub layers: Vec<SunGlareLayer>,
+    /// Strength of the glare the renderer draws itself, centred on the sun: core, halo and fine rays. 0: only `layers`.
+    pub lens: f32,
     pub colour: [f32; 3],
     pub strength: f32,
     /// Used when no procedural-cloud transmittance map is available.
@@ -150,4 +152,6 @@ pub struct SunGlareLayer {
     pub radius: f32,
     pub brightness: f32,
     pub rotation: f32,
+    /// Where in the picture the sun is, from its top left corner: artwork need not be centred.
+    pub centre: [f32; 2],
 }

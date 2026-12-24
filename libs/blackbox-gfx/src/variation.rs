@@ -37,9 +37,18 @@ pub struct TextureVariation {
     /// Keep the picture in place and move only its large stains (`U` or `V`): for a picture of one panel.
     pub stains: bool,
     pub tone: VariationTone,
+    /// The variation map this texture uses (`SurfaceLayers::maps`), counted from 1. 0: none.
+    pub map: u8,
+    /// Decals lie on surfaces drawn with this texture.
+    pub decals: bool,
 }
 
 impl TextureVariation {
+    /// The second value the texture and material data carry: minus (the decals flag, plus 2 times the map). 0 is none.
+    pub fn layer_code(self) -> f32 {
+        -f32::from(u16::from(self.decals) + 2 * u16::from(self.map))
+    }
+
     /// The value the backend's texture and material data carry: the cell, plus 8 times the axis, the tone (*4), the stains
     /// flag (*16) and the steps (*32). 0 is off.
     pub fn code(self) -> f32 {
@@ -76,8 +85,14 @@ mod tests {
         assert_eq!(grass.code(), 1.5 + 8.0 * (1.0 + 8.0));
         let wall = TextureVariation { tone: VariationTone::Built, ..Default::default() };
         assert_eq!(wall.code(), 32.0);
-        let panels =
-            TextureVariation { cell: 7.25, axis: VariationAxis::V, steps: 4, stains: true, tone: VariationTone::Built };
+        let panels = TextureVariation {
+            cell: 7.25,
+            axis: VariationAxis::V,
+            steps: 4,
+            stains: true,
+            tone: VariationTone::Built,
+            ..Default::default()
+        };
         assert_eq!(panels.code(), 7.25 + 8.0 * (3.0 + 4.0 + 16.0 + 128.0));
         let wild = TextureVariation { cell: 100.0, ..Default::default() };
         assert_eq!(wild.code(), 7.75, "a wild cell never spills into the flags");

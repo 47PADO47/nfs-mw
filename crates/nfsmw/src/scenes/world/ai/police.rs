@@ -13,7 +13,7 @@ use blackbox_pursuit::formation::{Formation, Picker};
 use blackbox_pursuit::helicopter::Helicopter;
 use blackbox_pursuit::{Busted, Cooldown, EndReason, Heat, Infraction, InfractionLog};
 use blackbox_render::Instance;
-use blackbox_roads::{HeliSheet, RandomSource, SegmentFilter, TrackZone, closest_segment, to_zone_space};
+use blackbox_roads::{RandomSource, SegmentFilter, TrackZone, closest_segment, to_zone_space};
 use blackbox_speedfx::{Effects, SpeedFx, Tuning as SpeedTuning};
 use glam::{Vec2, Vec3};
 
@@ -177,7 +177,7 @@ pub struct Police {
     /// The player's hiding latch (`hiding.rs`).
     hiding: hiding::HidingState,
     /// The helicopter's height sheet of the track, when it was read (`nfsmw_data::world::heli_sheet`).
-    heli_sheet: Option<HeliSheet>,
+    heli_floor: HeliFloor,
     /// The busted timer of the chase (`blackbox_pursuit::Busted`); reset when a chase starts, kept after it ends.
     busted: Busted,
     /// The chase's rep points, cost to state and wrecks (`rep.rs`); reset when a chase starts, kept after it ends.
@@ -234,7 +234,7 @@ impl Default for Police {
             hidden_zones: Vec::new(),
             tunnel_zones: Vec::new(),
             hiding: Default::default(),
-            heli_sheet: None,
+            heli_floor: HeliFloor::default(),
             busted: Busted::default(),
             rep: rep::RepState::default(),
             heat_model: Default::default(),
@@ -333,8 +333,8 @@ impl Police {
     /// The helicopter's model, to draw it with (`None` until the model is loaded).
     /// The track's HIDDEN zones (kind `HIDDEN_ZONE`), read once per track.
     /// The track's helicopter height sheet; without one the helicopter keeps a flat floor.
-    pub fn set_heli_sheet(&mut self, sheet: HeliSheet) {
-        self.heli_sheet = Some(sheet);
+    pub fn set_heli_sheet(&mut self, floor: HeliFloor) {
+        self.heli_floor = floor;
     }
 
     pub fn set_hidden_zones(&mut self, zones: Vec<TrackZone>) {
@@ -489,5 +489,5 @@ mod speech_hits;
 mod tuning;
 mod world;
 
-use helpers::{horizontal, render_rotation};
+use helpers::{HeliFloor, horizontal, render_rotation};
 pub(super) use speech_events::SpeechWatch;

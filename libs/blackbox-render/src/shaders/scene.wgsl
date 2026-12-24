@@ -6,6 +6,8 @@
 override PRELIT: bool = false;
 // Texture alpha is an emission mask for this opaque material.
 override MASKED_EMISSIVE: bool = false;
+// Added light that shows only as far as its instance emits: the flares and lit windows of a city whose lamps are off by day.
+override GLOW_CARD: bool = false;
 // Skinned characters: the caller lit the vertices, so the vertex colour is the whole light (character_pixel).
 override CHARACTER: bool = false;
 // Off for the sky, which sits beyond the fog.
@@ -136,10 +138,22 @@ fn material_emission(shaded: vec4<f32>, source: vec4<f32>, in: VsOut) -> vec4<f3
     return extended_output(vec4<f32>(shaded.rgb + source.rgb * source.a * in.emission * (1.0 - fog), shaded.a));
 }
 
+// The painted light alone. The strongest lit sign has an emission of about 0.6, at which a card shows in full.
+fn glow_card(source: vec4<f32>, in: VsOut) -> vec4<f32> {
+    let distance = length(in.world - globals.camera_pos.xyz);
+    let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
+    let power = clamp(in.emission * 1.6, 0.0, 1.0) * (1.0 - fog);
+    return extended_output(vec4<f32>(min(source.rgb * in.color.rgb * 2.0, vec3<f32>(1.0)), source.a * in.color.a * power));
+}
+
 // A tiled texture the game flagged (`texture_scroll.z`) varies so its repeats do not show (`texture_variation.wgsl`). The
 // reads use the pixel's own (biased) gradients, so they match the single read in mip level. Off, or unflagged: the one
 // authored read.
 fn sample_diffuse(uv: vec2<f32>, world: vec3<f32>) -> vec4<f32> {
+    let layers = min(texture_scroll.w, 0.0);
+    if layer_varies(texture_scroll.z, layers) || (takes_decals(layers) && globals.fog_range.w < 0.5) {
+        return layered_diffuse(diffuse, diffuse_sampler, uv, world, globals.camera_pos.xyz, globals.fog_range.z, texture_scroll.z, layers);
+    }
     let bias = exp2(globals.fog_range.z);
     let gx = dpdx(uv) * bias;
     let gy = dpdy(uv) * bias;
@@ -162,6 +176,7 @@ fn sample_diffuse(uv: vec2<f32>, world: vec3<f32>) -> vec4<f32> {
 fn shade(in: VsOut, receive_ao: bool) -> vec4<f32> {
     if CLIP_PLANE && dot(globals.clip_plane, vec4<f32>(in.world, 1.0)) < 0.0 { discard; }
     let source = sample_diffuse(in.uv + texture_scroll.xy, in.world);
+    if GLOW_CARD { return glow_card(source, in); }
     let texel = vec4<f32>(source.rgb, select(source.a, 1.0, MASKED_EMISSIVE));
     if WORLD_KIND > 0u && globals.light_dir.w > 0.5 {
         return material_emission(world_pixel(in, texel, receive_ao), source, in);

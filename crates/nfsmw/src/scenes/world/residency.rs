@@ -19,6 +19,7 @@ mod parts;
 mod ready;
 mod replace;
 mod shadow_support;
+mod shared_models;
 mod shared_textures;
 mod shared_upload;
 pub(super) mod start;
@@ -106,6 +107,7 @@ pub struct Residency {
     shared_upload: Option<shared_upload::SharedUpload>,
     /// What the replacements show in place of the shared textures (`residency/shared_textures.rs`).
     shared_textures: shared_textures::SharedTextures,
+    shared_models: shared_models::SharedModels,
     /// Whether the residency has been complete once (`complete`): from then on the world is shown, and uploads use the
     /// smaller budget.
     settled: bool,
@@ -226,6 +228,7 @@ impl Residency {
             shared_ready: false,
             shared_upload: None,
             shared_textures: Default::default(),
+            shared_models: Default::default(),
             settled: false,
             tiles,
             arrived: VecDeque::new(),
@@ -298,6 +301,7 @@ impl Residency {
         self.update_mod_wanted(x, y);
         self.sync_replace(renderer);
         self.advance_shared_textures(renderer);
+        self.advance_shared_models(renderer);
         self.upload_arrived(renderer);
         self.unload_unwanted(renderer);
         self.request_wanted();

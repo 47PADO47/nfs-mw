@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::host::manifest::InterfaceVersion;
+use crate::host::offer::{FeatureOffer, InstallOffer};
 use crate::host::test_support::{Scratch, manifest_text};
 
 fn host() -> HostOffer {
@@ -209,4 +210,34 @@ fn the_game_list_is_checked_against_the_offer() {
         Err(RejectReason::GameUnsupported { host: "othergame".to_owned() })
     );
     assert_eq!(check_offer(&manifest, &host()), Ok(()));
+}
+
+fn needing(extra: &str) -> crate::host::Manifest {
+    crate::host::manifest::parse(&manifest_text("n.mod", "1.0.0", extra)).expect("manifest")
+}
+
+#[test]
+fn a_mod_that_needs_another_game_waits_for_its_folder() {
+    let needs = needing("[installs.second]\n");
+    assert_eq!(check_offer(&needs, &host()), Err(RejectReason::InstallUnknown { id: "second".into() }));
+    let mut offer = host();
+    offer.installs.push(InstallOffer { id: "second".into(), name: "Second Game".into(), dir: None });
+    let missing = RejectReason::InstallMissing { id: "second".into(), name: "Second Game".into() };
+    assert_eq!(check_offer(&needs, &offer), Err(missing));
+    offer.installs[0].dir = Some("somewhere".into());
+    assert_eq!(check_offer(&needs, &offer), Ok(()));
+    let optional = needing("[installs.second]\nrequired = false\n");
+    assert_eq!(check_offer(&optional, &host()), Ok(()), "it can do without");
+}
+
+#[test]
+fn a_mod_that_builds_on_a_feature_waits_for_it() {
+    let needs = needing("[requires]\nfeatures = [\"big-city\"]\n");
+    assert_eq!(check_offer(&needs, &host()), Err(RejectReason::FeatureUnknown { id: "big-city".into() }));
+    let mut offer = host();
+    offer.features.push(FeatureOffer { id: "big-city".into(), name: "Big city".into(), on: false });
+    let off = RejectReason::FeatureOff { id: "big-city".into(), name: "Big city".into() };
+    assert_eq!(check_offer(&needs, &offer), Err(off));
+    offer.features[0].on = true;
+    assert_eq!(check_offer(&needs, &offer), Ok(()));
 }

@@ -31,7 +31,7 @@ pub(crate) use pick::{pick, pick_named};
 pub(crate) use row::stat;
 pub(crate) use section::{group, heading, needs, note, warn};
 pub(in crate::devtools) use shell::begin_pass;
-pub(crate) use shell::{Dock, Shell, inset, request, take_request};
+pub(crate) use shell::{Dock, Shell, inset, leave_search, pad, request, search_for, searched, take_request};
 
 use egui::{Context, Id};
 

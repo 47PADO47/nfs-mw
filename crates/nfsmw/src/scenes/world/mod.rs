@@ -117,6 +117,7 @@ mod session_rules;
 mod status_line;
 pub(crate) use session_rules::{SessionRules, ViewSource};
 mod car_environment;
+mod carbon;
 mod shadow_feed;
 mod simulation;
 mod sky;

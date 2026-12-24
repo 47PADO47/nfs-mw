@@ -1,4 +1,4 @@
-//! Developer tools: the panels (F5, F6, F7, F8, F11 and F12; L3+R3 for the first page), drawn with one set of widgets (`kit`), and the
+//! Developer tools: the panels (F5, F6, F7, F8, F11 and F12, F3 for the mods; L3+R3 for the first page), drawn with one set of widgets (`kit`), and the
 //! overlays over the game (`overlay.rs`). `docs/devtools.md` says how they fit together.
 
 pub(crate) mod car_list;
@@ -11,6 +11,7 @@ mod logbuf;
 mod logfile;
 mod menu;
 mod metrics;
+mod mods_panel;
 mod overlay;
 pub(crate) mod pad_nav;
 pub(crate) mod panels;
@@ -88,13 +89,14 @@ fn run_ui(
     mut focus: ResMut<crate::input::UiFocus>,
     platform: NonSend<crate::gui::Platform>,
     // Bevy takes at most 16 system parameters: the pass's own memory and the LAN menu's state are one tuple.
-    (mut styled_for, mut settled, mut skipped, mut lan, scenario, mut dev): (
+    (mut styled_for, mut settled, mut skipped, mut lan, scenario, mut dev, mods): (
         Local<Option<blackbox_ui::Skin>>,
         Local<ui_gate::Settled>,
         Local<bool>,
         LanParams<'_>,
         Option<Res<hud_scenarios::ActiveScenario>>,
         ResMut<panels::DevPanels>,
+        Option<NonSend<crate::modding::Mods>>,
     ),
 ) {
     let _trace = blackbox_trace::scope("UI: build panels");
@@ -188,10 +190,12 @@ fn run_ui(
                 metrics: &metrics,
                 shot: &shot,
                 scenario: scenario.as_deref(),
+                mods: mods.as_deref(),
             };
             panels.go_to();
-            match (panels.dev.menu, panels.dev.vehicle, extra.open, garage.open) {
+            match (panels.dev.menu, panels.dev.vehicle || panels.dev.mods, extra.open, garage.open) {
                 (true, ..) => panels.home(),
+                (_, true, ..) if panels.dev.mods => panels.mods(),
                 (_, true, ..) => panels.vehicle(),
                 (_, _, true, _) => panels.world(),
                 (.., true) => panels.cars(),

@@ -220,3 +220,13 @@ fn every_map_icon_file_is_a_texture_of_the_install() {
         assert!(assets.texture(key).is_some(), "{file} is not a texture of the install");
     }
 }
+
+#[test]
+fn a_click_away_from_the_blips_asks_for_gps_there_only_in_a_joined_world() {
+    let mut map = WorldMap::new();
+    assert_eq!(map.frame(&click([0.5, 0.5]), &blips()), Outcome::Stay, "Rockport alone: nothing");
+    map.free_pick = true;
+    assert_eq!(map.frame(&click([0.5, 0.5]), &blips()), Outcome::AskGpsAt([0.5, 0.5]));
+    assert_eq!(map.frame(&click([0.2, 0.2]), &blips()), Outcome::AskGps(0), "a blip still wins");
+    assert_eq!(map.frame(&hover([0.5, 0.5]), &blips()), Outcome::Stay);
+}

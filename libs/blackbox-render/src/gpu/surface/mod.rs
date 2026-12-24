@@ -1,5 +1,5 @@
 //! One camera depth/normal prepass shared by ambient occlusion and contact visibility.
-mod prepass;
+pub(crate) mod prepass;
 pub(super) mod static_depth;
 pub(super) mod targets;
 

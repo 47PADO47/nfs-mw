@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use blackbox_gfx::{BlendMode, RenderBackend, TextureHandle};
-use blackbox_scene::upload_texture_predecoded_mips;
+use blackbox_scene::{blend_mode, upload_texture_predecoded_mips};
 use blackbox_tpk::Texture;
 
 use super::*;
@@ -169,7 +169,9 @@ impl SharedTextures {
         let Some(handle) = upload_texture_predecoded_mips(renderer, &picture, None, discard) else {
             return Settled::Done(0);
         };
-        if let Some(variation) = super::super::materials::variation::of(&picture.name) {
+        if let Some(variation) =
+            super::super::materials::variation::of_upload(&picture.name, blend_mode(Some(&picture)))
+        {
             renderer.set_texture_variation(handle, variation);
         }
         renderer.redirect_texture(base, Some(handle));

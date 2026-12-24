@@ -22,8 +22,8 @@ pub enum Command {
     Gfx,
     /// Every key, button and stick binding.
     Keys,
-    /// The mods the game loaded or refused.
-    Mods,
+    /// The mods the game loaded or refused; one of them; or who changes something.
+    Mods(Vec<String>),
     Bindings {
         name: String,
         args: Vec<String>,
@@ -47,7 +47,7 @@ pub enum Command {
 }
 
 /// Names of the built-in commands, for `help` and tab completion.
-pub const BUILT_IN: [(&str, &str); 74] = [
+pub const BUILT_IN: [(&str, &str); 78] = [
     ("trace start [seconds]|stop|mark [label]|status", "performance trace; F9 record/stop, F10 bookmark"),
     ("bind <action> <input>", "replace one device family's action assignments; keys lists action names"),
     ("addbind <action> <input>", "add another physical input to an action"),
@@ -69,6 +69,10 @@ pub const BUILT_IN: [(&str, &str); 74] = [
     ("gfx", "show the renderer, graphics API, capabilities and requested vs effective graphics settings"),
     ("keys", "list every key, button and stick binding"),
     ("mods", "list the mods: id, version and state, then the ones refused and why"),
+    ("mods <id>", "one mod: what it needs, its settings, what it changes, and its files another mod's are used for"),
+    ("mods <id> on|off", "switch a mod on or off"),
+    ("mods <id> <setting> <value>", "change a setting of a mod: a number, on or off"),
+    ("mods who <name>", "which mods change a file, a model or a texture, and which of them the game uses"),
     ("graphics_preset <custom|low|medium|high|ultra>", "set the graphics settings a preset stands for"),
     (
         "car_shading <simple|glossy|original|original-unshadowed>",
@@ -215,7 +219,7 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
         "monitors" => Command::Monitors,
         "gfx" => Command::Gfx,
         "keys" | "bindings" | "controls" => Command::Keys,
-        "mods" => Command::Mods,
+        "mods" => Command::Mods(args.iter().map(|word| (*word).to_owned()).collect()),
         "get" => match args.as_slice() {
             [] => Command::Get(None),
             [key] => Command::Get(Some((*key).to_owned())),
@@ -306,7 +310,8 @@ mod tests {
         assert_eq!(ok("get"), Command::Get(None));
         assert_eq!(ok("get fps"), Command::Get(Some("fps".into())));
         assert_eq!(ok("set Vsync off"), Command::Set { key: "vsync".into(), value: "off".into() });
-        assert_eq!(ok("mods"), Command::Mods);
+        assert_eq!(ok("mods"), Command::Mods(Vec::new()));
+        assert_eq!(ok("mods who walls"), Command::Mods(vec!["who".into(), "walls".into()]));
     }
 
     #[test]

@@ -56,6 +56,8 @@ pub(super) fn shape(style: Style, light: &mut LocalLight) {
         Style::Amber | Style::Barricade | Style::Green => (0.06, 0.48),
         Style::LaneCross | Style::LaneArrow => (0.08, 0.62),
         Style::SignLamp => (0.34, 0.90),
+        Style::UplightWarm | Style::UplightCool => (0.62, 0.94),
+        Style::Bollard => (0.20, 0.65),
         _ => return,
     };
     light.outer_cos = outer;

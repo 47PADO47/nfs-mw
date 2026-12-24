@@ -330,10 +330,27 @@ let torque = engine.get("TORQUE").and_then(|v| v.as_array());
 - Values are decoded at load time into `Value` (numbers, `Text`, `StringKey`, `RefSpec`, vectors,
   `Blob` with `decompress()`, arrays); other types stay `Value::Raw`.
 - Record layouts live in `src/layout/` per AttribSys generation and are detected per vault from the
-  export table. Only the legacy (2005) layout exists; Carbon-and-later vaults (16-byte export entries,
-  0x20-byte `ClassLoadData`) fail with `Error::UnsupportedLayout` until a `modern.rs` is added.
+  export table: the legacy (2005) layout and the [modern](#modern-layout-carbon) one of NFS: Carbon.
 - Tests: `cargo test -p blackbox-attrib` (synthetic packs) and, with `NFSMW_GAME_DIR` set,
-  `cargo test --release -p blackbox-attrib -- --ignored` (every number on this page).
+  `cargo test --release -p blackbox-attrib -- --ignored` (every number on this page; `NFSC_GAME_DIR` for
+  Carbon's).
+
+## Modern layout (Carbon) **[verified]**
+
+Measured on the PC `GLOBAL/ATTRIBUTES.BIN` of NFS: Carbon: one vault `db`, 80 classes, 254 `smackable`
+collections. The pack, the chunks, the fix-ups and most records are as above. What differs:
+
+| Record | Legacy | Modern |
+|---|---|---|
+| `ExpN` entry | 20 bytes `{id, type, 0, size, offset}` | 16 bytes `{id, type, size, offset}` |
+| `ClassLoadData` | 0x1C bytes, `mLayoutCount` u32 at 0x18 | 0x20 bytes: 0x10 and 0x14 are 0 (static data, unused); layout size at 0x18; u16 0 at 0x1C, the u16 layout count at 0x1E |
+| `CollectionLoadData` | u32 type count at 0x18 | u16 type count at 0x18, u16 length of the type list at 0x1A: the list is padded to it (5 types, 6 slots) before the entries |
+| `AttribEntry` node flags | 0x20 by value | 0x40 by value (the rule "not an array and at most 4 bytes" holds as before) |
+| `Attrib::StringKey` | 16 bytes `{u64, u32 hash, char*}` | 8 bytes `{u32 hash, char*}` |
+
+`DatabaseLoadData`, `Definition`, `RefSpec`, arrays and blobs are unchanged. Carbon's `smackable` class
+keeps this game's field names (`EventSequencer`, `DETACH_FORCE`, `no_trigger`, `MASS`, ...); its layout
+block is 0x20 bytes with `EventSequencer` at 0.
 
 ## Tools
 
@@ -349,4 +366,4 @@ let torque = engine.get("TORQUE").and_then(|v| v.as_array());
 1. Decode the game record types (`AxlePair`, `UpgradeSpecs`, `EffectLinkageRecord`, …) from the
    decomp's `MWAttribUserTypes.h` in the game crate, on top of `Value::Raw`.
 2. Document the `gameplay` class (race events, Blacklist bins) and the Lua 5.0 state-graph scripts.
-3. Add the modern (Carbon+) layout when another game is supported.
+3. Measure the modern layout on a later game (ProStreet, Undercover) before relying on it there.

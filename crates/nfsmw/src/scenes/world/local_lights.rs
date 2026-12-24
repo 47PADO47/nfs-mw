@@ -14,6 +14,7 @@ use blackbox_gfx::{InstanceKey, LocalLight, RenderBackend};
 use glam::Vec3;
 use std::collections::HashMap;
 
+pub(super) mod carbon;
 mod catalog;
 pub(super) mod city;
 mod exhaust;

@@ -27,19 +27,25 @@ pub(in crate::scenes::world) enum Style {
     LaneArrow,
     SignLamp,
     Tube,
+    /// A flood light on the ground that shines up a wall or a tree, with a warm or a cool lamp.
+    UplightWarm,
+    UplightCool,
+    /// A lit post at the kerb.
+    Bollard,
 }
 
 impl Style {
     pub(in crate::scenes::world) fn tint(self) -> Vec3 {
         match self {
             Self::Cluster | Self::Flood | Self::Tower => Vec3::new(0.86, 1.02, 1.28),
-            Self::Globe | Self::Shelter | Self::Tube => Vec3::new(0.92, 1.03, 1.13),
+            Self::Globe | Self::Shelter | Self::Tube | Self::Bollard => Vec3::new(0.92, 1.03, 1.13),
             Self::Neon => Vec3::new(0.22, 0.68, 1.45),
             Self::Theater => Vec3::new(1.40, 0.84, 0.48),
             Self::Amber | Self::Barricade => Vec3::new(1.0, 0.39, 0.055),
             Self::LaneCross => Vec3::new(1.0, 0.055, 0.019),
             Self::Green | Self::LaneArrow => Vec3::new(0.055, 1.0, 0.26),
             Self::SignLamp => Vec3::new(0.97, 1.04, 1.16),
+            Self::UplightCool => Vec3::new(0.50, 0.80, 1.40),
             _ => Vec3::new(1.26, 0.95, 0.64),
         }
     }
@@ -61,6 +67,8 @@ impl Style {
             Self::Amber | Self::Barricade | Self::Green => (7.5, 0.32),
             Self::LaneCross | Self::LaneArrow => (9.0, 0.37),
             Self::SignLamp => (9.5, 0.50),
+            Self::UplightWarm | Self::UplightCool => (16.0, 1.25),
+            Self::Bollard => (7.0, 0.16),
             Self::Tube | Self::Road => (f32::INFINITY, 1.0),
         }
     }
@@ -151,7 +159,10 @@ impl Face {
             | Style::Green
             | Style::LaneArrow
             | Style::LaneCross
-            | Style::SignLamp => false,
+            | Style::SignLamp
+            | Style::UplightWarm
+            | Style::UplightCool
+            | Style::Bollard => false,
         }
     }
 }
@@ -180,7 +191,7 @@ pub(super) fn tube(solid: &Solid, base: usize, indices: &[u16], texture: u32) ->
     panes(solid, base, indices, Style::Tube, texture).map(Arc::from)
 }
 
-fn source(style: Style, points: Vec<Vec3>) -> Option<Fixture> {
+pub(super) fn source(style: Style, points: Vec<Vec3>) -> Option<Fixture> {
     let lo = points.iter().copied().reduce(Vec3::min)?;
     let hi = points.iter().copied().reduce(Vec3::max)?;
     if !lo.is_finite() || !hi.is_finite() {

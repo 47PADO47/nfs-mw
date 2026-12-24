@@ -7,7 +7,7 @@ use game_install::GameDir;
 
 use super::backends;
 use super::manager::ModManager;
-use super::{Mods, content, layers, policy, textures};
+use super::{Mods, content, layers, live, other_games, policy, textures};
 use crate::cli::ViewArgs;
 use crate::settings::Settings;
 use crate::settings::mods::ModsSettings;
@@ -21,35 +21,41 @@ use crate::settings::mods::ModsSettings;
 pub fn open_install(game_dir: Option<&Path>, view: &ViewArgs) -> Result<(GameDir, Mods)> {
     let mut dir = nfsmw_data::game::open_install(game_dir)?;
     let settings = ModsSettings::load(view.settings_layer());
-    let policy = policy::policy(&settings);
+    let asked = policy::policy(&settings);
     let config_file = Settings::config_path();
     let roots = policy::roots(config_file.as_deref(), view.mods_dir.as_deref());
-    let mut mods = Mods::start(
-        policy::offer().with_game_dir(dir.root()),
-        backends::interfaces(),
-        &policy,
-        &roots,
-        policy::run_mode(view.mod_dev),
-    );
+    let games = other_games::find(&config_table(config_file.as_deref()), &|name| std::env::var(name).ok(), dir.root());
+    let mut offer = policy::offer().with_game_dir(dir.root());
+    offer.installs = other_games::offers(&games);
+    // A mod that can be switched while the game runs is loaded even when it is off; its replacements are what is off.
+    let live = live::switchable(&roots, &offer, &asked);
+    let policy = live::widened(asked.clone(), &live);
+    let mut mods = Mods::start(offer, backends::interfaces(), &policy, &roots, policy::run_mode(view.mod_dev));
     let loaded: Vec<String> = mods.loaded().into_iter().map(|summary| summary.id).collect();
     let refused: Vec<String> = mods.rejected().iter().filter_map(|rejected| rejected.id.clone()).collect();
-    crate::parity::header::record_mods(settings.mode, &loaded);
+    let running: Vec<String> = loaded.iter().filter(|id| asked.allows(id)).cloned().collect();
+    crate::parity::header::record_mods(settings.mode, &running);
+    for id in loaded.iter().filter(|id| !asked.allows(id)) {
+        mods.bridge().park(id, true);
+    }
     let mut manager = ModManager::new(settings, config_file.clone(), &loaded, &refused);
     // The runtime found the mods once, when it started; their folders come from it, not from a second scan.
     let candidates = mods.loaded_candidates();
     for candidate in &candidates {
-        manager.set_title(&candidate.manifest.id, &candidate.dir);
+        manager.describe(&candidate.manifest.id, &candidate.dir, None);
     }
     for rejected in mods.rejected() {
         if let Some(id) = &rejected.id {
-            manager.set_title(id, &rejected.dir);
+            manager.describe(id, &rejected.dir, Some(&rejected.reason));
         }
     }
+    manager.set_live(live);
     mods.set_manager(manager);
+    mods.set_other_games(games);
     layers::apply(&mut dir, &layers::plan(&loaded, &candidates));
     let planned = content::plan(&loaded, &candidates);
     content::register(&dir, &planned);
-    mods.declare_replacements(&planned);
+    mods.declare(&planned);
     let game_settings = Settings::load(view.settings_layer());
     // The replacement textures: the mods' `textures/` folders and the settings' folder, before any scene loads.
     let (sources, folders) = textures::plan(&loaded, &candidates, &game_settings.hd_content);
@@ -61,4 +67,10 @@ pub fn open_install(game_dir: Option<&Path>, view: &ViewArgs) -> Result<(GameDir
     // once would otherwise load the shared library (where most signs, lamps and props are) with the game's own models for good.
     mods.publish_replacements();
     Ok((dir, mods))
+}
+
+/// The config file as a table; an empty one when there is none, or it does not read (the settings report that).
+fn config_table(path: Option<&Path>) -> toml::Table {
+    let text = path.and_then(|path| std::fs::read_to_string(path).ok());
+    text.and_then(|text| text.parse().ok()).unwrap_or_default()
 }

@@ -9,7 +9,7 @@ use blackbox_pursuit::helicopter::{Helicopter, Mode, SearchInput, Target};
 use glam::{Quat, Vec3};
 
 use super::super::cop::{THINK_STEPS, think_delta};
-use super::helpers::{SheetFloor, horizontal, to_body};
+use super::helpers::{horizontal, to_body};
 use super::{PlayerView, Police, Sensed};
 
 /// `SearchModeHeliSpawnChance` by heat level 1 to 10, percent: the chance, when the cool-down meter first shows, that the
@@ -262,9 +262,8 @@ impl Police {
         let line = |to: Vec3| clear(from, to + Vec3::Y);
         let body = to_body(player);
         let flat = Flat(body.position.y - 2.0);
-        let sheet = SheetFloor(self.heli_sheet.as_ref());
-        let heights: &dyn Heights = match self.heli_settings.heli_sheet && self.heli_sheet.is_some() {
-            true => &sheet,
+        let heights: &dyn Heights = match self.heli_settings.heli_sheet && self.heli_floor.is_known() {
+            true => &self.heli_floor,
             false => &flat,
         };
         let target = Target { hidden: sensed.hidden_from_heli, in_tunnel: sensed.in_tunnel };

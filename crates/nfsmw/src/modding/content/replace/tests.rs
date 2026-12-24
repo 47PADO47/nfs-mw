@@ -275,7 +275,8 @@ fn profile(solid: &str, model: &str) -> ModelSwapProfile {
     .unwrap()
 }
 
-fn pack() -> Active {
+/// Replaces `XT_STOCK`.
+pub(crate) fn pack() -> Active {
     let models = vec![tree("MW12_TREE_L0", "MW12_LEAF", 10.0, 3.0, 0)];
     build(&profile("XT_STOCK", "MW12_TREE_L0"), models, vec![texture("MW12_LEAF"), texture("UNUSED")])
 }

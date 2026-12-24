@@ -47,6 +47,25 @@ Filters contain query/expression bytecode. Keep their identity explicit;
 unimplemented filters must not silently accept a stimulus. The log and car
 carrier sequencers have no filters. Timed event lists may share one record.
 
+## The 2006 layout (NFS: Carbon) **[verified]**
+
+Carbon keeps its 138 engines in `GLOBAL/GLOBALB.LZC` (134 leaf chunks `0x0003B811` in one `0x8003B810`), not
+in its track. Containers, strings, actions, event lists and the event IDs are as above. Two records differ:
+
+| Record | 2005 | 2006 |
+|---|---|---|
+| `eE` engine | name tag, system count, arrays | name tag, system count, a word that is `0x27DB` in all 138, arrays |
+| `eT` state | stimulus count, filter tag, arrays | stimulus count, filter tag, an entry action tag, a word, arrays |
+
+The entry action is set in 2 of the 377 states (the gas pump's flames, one strut of a sign) with the word 1;
+its meaning is not measured and the reader validates the tag without running it. No filter is set in either
+game. `blackbox_sequence::LAYOUT_2005` and `LAYOUT_2006` select the reader.
+
+One event differs as well. Carbon's `ESpawnExplosion` is 32 bytes: the ID, position node, speed, radius and start
+radius as in 2005, then the five flags one byte each (affect this, damage, include players, exclude vehicles,
+exclude smackables) and padding, where 2005 has a word each. The order is that of 2005: Carbon's billboard and
+donut-shop support explosions carry the speed, radii and flags of this game's engines of the same names.
+
 ## Vehicle fragment events
 
 `ESpawnFragment` has event ID `0x2554C48A`. Its 48-byte static data holds the ID,

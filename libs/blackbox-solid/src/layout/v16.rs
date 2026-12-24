@@ -1,7 +1,7 @@
 //! `SolidInfo` version 0x16: NFS: Most Wanted (PC). Verified on 15,781 car
 //! solids and 20,377 world solids of the PC v1.3 install (`docs/formats/models.md`).
 
-use super::{GroupLayout, InfoLayout, MarkerLayout, SolidLayout};
+use super::{GroupLayout, InfoLayout, MarkerLayout, SolidLayout, TangentLayout};
 
 pub const V16: SolidLayout = SolidLayout {
     version: 0x16,
@@ -34,7 +34,8 @@ pub const V16: SolidLayout = SolidLayout {
     marker: MarkerLayout { len: 0x50, align: 0x10, name_hash: 0x00, int_param: 0x04, float_params: 0x08, matrix: 0x10 },
     groups_align: 0x10,
     indices_align: 0x10,
-    tangent_effects: &[1, 3],
+    tangents: TangentLayout { effects: &[1, 3], stride: 60, tangent: 44, second_uv: Some(36) },
+    normal_last_effects: &[],
     skinned_effects: &[2],
     vertices_align: 0x80,
 };

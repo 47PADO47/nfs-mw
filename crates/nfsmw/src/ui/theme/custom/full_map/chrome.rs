@@ -128,7 +128,7 @@ pub fn title(map: &WorldMapFrame, frame: &MenuFrame, cx: &LayoutCx<'_>, out: &mu
         }
         x += width + TAB_GAP * s;
     }
-    let zoom = format!("{} x{:.1}", t!("map-zoom").to_uppercase(), map.session.camera.zoom());
+    let zoom = format!("{} x{:.1}", t!("map-zoom").to_uppercase(), map.session.camera.shown_zoom());
     let zoom = Label::label(zoom, ZOOM_SIZE).colour(keys::TEXT_SECONDARY);
     out.push(text(zoom, (safe.max_x(), title_y), Align::Right, sizing, cx));
 }

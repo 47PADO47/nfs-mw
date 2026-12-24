@@ -42,11 +42,12 @@ pub(crate) struct MenuView<'a> {
 }
 
 /// The panels, with what is in them.
-const PANELS: [(Panel, &str); 5] = [
+const PANELS: [(Panel, &str); 6] = [
     (Panel::ExtraOptions, "weather, camera, places, police, traffic"),
     (Panel::Garage, "cars to drive, exhaust flames"),
     (Panel::GraphicsLab, "quality, light, materials, effects"),
     (Panel::Vehicle, "parts, paint, tuning, setups"),
+    (Panel::Mods, "switches, settings, what each changes"),
     (Panel::Console, "every command"),
 ];
 

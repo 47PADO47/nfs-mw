@@ -69,7 +69,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
         Tab::Shadows => shadows(from, to),
         Tab::Materials => {
             settings.texture_filtering = d.texture_filtering;
-            copy!(from => to; enhanced_windows, original_world_materials, world_specular, world_specular_aa, texture_variation);
+            copy!(from => to; enhanced_windows, original_world_materials, world_specular, world_specular_aa, texture_variation, surface_variation, surface_wear, surface_decals);
             copy!(from => to; parallax, parallax_depth, parallax_distance, parallax_steps);
         }
         Tab::Roads => roads(from, to, settings, &d),

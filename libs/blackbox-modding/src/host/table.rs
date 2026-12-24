@@ -70,7 +70,6 @@ use core::ffi::c_void;
 use core::ptr;
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
 use std::rc::Rc;
 
 use crate::abi::{
@@ -129,7 +128,7 @@ pub type BackendResult<T> = Result<T, BbStatus>;
 /// interface tables already handed to this mod.
 struct CallState {
     mod_id: String,
-    /// The mod's folder and the manifest's `config` value: where `bb.config` reads the mod's own file.
+    /// The mod's folder and where `bb.config` reads its configuration.
     place: ModPlace,
     registry: Rc<InterfaceRegistry>,
     attached: RefCell<Vec<Attached>>,
@@ -161,24 +160,13 @@ pub(crate) struct HostTable {
 }
 
 impl HostTable {
-    /// Build the table for mod `mod_id` living in `mod_dir`, answering with the identity of `offer` and the interfaces
+    /// Build the table for mod `mod_id` living at `place`, answering with the identity of `offer` and the interfaces
     /// of `registry`.
-    pub(crate) fn new(
-        mod_id: &str,
-        mod_dir: &Path,
-        config_file: Option<&str>,
-        offer: &HostOffer,
-        registry: Rc<InterfaceRegistry>,
-    ) -> Self {
-        let place = ModPlace { dir: mod_dir.to_owned(), config_file: config_file.map(str::to_owned) };
+    pub(crate) fn new(mod_id: &str, place: ModPlace, offer: &HostOffer, registry: Rc<InterfaceRegistry>) -> Self {
+        let mod_dir = place.dir.to_string_lossy().into_owned();
         let state =
             Box::new(CallState { mod_id: mod_id.to_owned(), place, registry, attached: RefCell::new(Vec::new()) });
-        let strings = Box::new([
-            offer.game_id.clone(),
-            offer.game_version.clone(),
-            mod_dir.to_string_lossy().into_owned(),
-            offer.game_dir.clone(),
-        ]);
+        let strings = Box::new([offer.game_id.clone(), offer.game_version.clone(), mod_dir, offer.game_dir.clone()]);
         let ctx: *const CallState = &*state;
         let table = Box::new(BbHost {
             size: core::mem::size_of::<BbHost>() as u32,

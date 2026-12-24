@@ -14,8 +14,10 @@ mod bytes;
 mod curve;
 mod error;
 mod gps;
+mod height_field;
 mod heli_sheet;
 mod index;
+mod join;
 mod lane;
 mod locate;
 mod nav;
@@ -45,6 +47,7 @@ pub use gps::{
     ARRIVAL_DISTANCE, Gps, GpsEnd, GpsState, LOOK_AHEAD_CATCH_UP, LOOK_AHEAD_MAX, LOOK_AHEAD_MIN, LOOK_AHEAD_SECONDS,
     MAX_DEVIATION,
 };
+pub use height_field::{HeightField, Heights};
 pub use heli_sheet::{HeliSheet, Surface as HeliSurface, Triangle as HeliTriangle};
 pub use index::SegmentIndex;
 pub use lane::{NodeInd, centre_line, lane_line, lane_line_shifted, right_of, travel_profile};

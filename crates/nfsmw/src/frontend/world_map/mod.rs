@@ -7,6 +7,7 @@ mod camera;
 pub mod control;
 mod filter;
 mod frame;
+mod joined;
 pub mod layout;
 pub mod legend;
 pub mod overlay;

@@ -32,6 +32,8 @@ pub struct WorldMapOverlay {
     pub texture: &'static str,
     /// The running race's own picture, `TRACK_MAP_<event id>`: its name hash, and the read of it.
     event_picture: Option<u32>,
+    /// The picture of a world with Carbon's city joined, which replaces the career stage's (`joined.rs`).
+    pub joined_picture: Option<u32>,
     pictures: Maps,
     /// Seconds since the map opened, advanced each frame (`tick`).
     pub clock: f32,
@@ -51,6 +53,7 @@ impl WorldMapOverlay {
         self.roads = None;
         self.route = None;
         self.event_picture = None;
+        self.joined_picture = None;
         self.clock = 0.0;
         self.snap_since = 0.0;
         self.snapped = None;
@@ -73,6 +76,7 @@ impl WorldMapOverlay {
         self.roads = None;
         self.route = None;
         self.event_picture = None;
+        self.joined_picture = None;
         self.pictures.release(assets);
     }
 
@@ -111,7 +115,7 @@ impl WorldMapOverlay {
             session: self.session.clone(),
             blips: self.blips.clone(),
             live: self.live.clone(),
-            event_picture: self.event_picture.filter(|_| self.pictures.loaded()),
+            event_picture: self.event_picture.filter(|_| self.pictures.loaded()).or(self.joined_picture),
             player: self.player,
             player_mark: self.player_mark,
             second_mark: self.second_mark,

@@ -373,3 +373,9 @@ table that names the model, or at the code that binds a solid to a skeleton.
   use it.
 - The meaning of the u32 values 18 and 0x4181 in MeshInfoHeader.
 - The three bundles with no solids: where their characters come from.
+
+## NFS: Carbon (PC) **[verified]**
+
+The chunks are the same. Its shading groups are 144 bytes, vertex data is aligned to 16 bytes, vertices with a tangent are 52 bytes
+without a second UV, effects 5, 25 and 26 store the normal after the UV, and vertex colours are R, G, B, A. The table is in
+[../specs/carbon-world.md](../specs/carbon-world.md#format-differences); the layout is `blackbox_solid::layout::CARBON`.

@@ -214,7 +214,7 @@ mod tests {
         for (name, text) in worlds {
             std::fs::write(folder.join(format!("{name}.toml")), text).unwrap();
         }
-        ModDir { id: id.to_owned(), dir: root, priority: 0 }
+        ModDir { id: id.to_owned(), dir: root, priority: 0, settings: Vec::new() }
     }
 
     const OK: &str = "[world]\nname = \"Okayama\"\nstart = { pos = [1.0, 2.0, 3.0], heading = 90.0 }\n";

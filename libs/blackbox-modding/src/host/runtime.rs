@@ -15,7 +15,7 @@ use super::loader::{LoadError, Module};
 use super::offer::HostOffer;
 use super::order::resolve;
 use super::policy::Policy;
-use super::registry::InterfaceRegistry;
+use super::registry::{InterfaceRegistry, ModPlace};
 use super::reject::{RejectReason, Rejected};
 use super::reload::{purge, shadow_copy};
 
@@ -224,8 +224,8 @@ impl ModRuntime {
         let old = self.loaded.remove(index);
         let Loaded { candidate, module, faults: _ } = old;
         drop(module);
-        let config = candidate.manifest.config.as_deref();
-        match Module::load(&copy, id, &candidate.dir, config, &self.offer, self.registry.clone()) {
+        let place = ModPlace::of(&candidate, &self.offer);
+        match Module::load(&copy, id, place, &self.offer, self.registry.clone()) {
             Ok(module) => {
                 self.loaded.insert(index, Loaded { candidate, module: Some(module), faults: FaultCounter::default() });
                 log::info!("reloaded mod {id}");
@@ -264,14 +264,7 @@ impl ModRuntime {
             Ok(file) => file,
             Err(reason) => return self.refuse(candidate, reason),
         };
-        match Module::load(
-            &file,
-            &id,
-            &candidate.dir,
-            candidate.manifest.config.as_deref(),
-            &self.offer,
-            self.registry.clone(),
-        ) {
+        match Module::load(&file, &id, ModPlace::of(&candidate, &self.offer), &self.offer, self.registry.clone()) {
             Ok(module) => self.accept(candidate, Some(module)),
             Err(error) => self.refuse(candidate, RejectReason::LoadFailed(error.to_string())),
         }

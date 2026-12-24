@@ -177,6 +177,9 @@ pub fn open(fe: &mut Frontend, overlay: &mut WorldMapOverlay, host: &mut Host, e
         }
     };
     overlay.open(calibration);
+    // The career stage picks the map; outside career mode (no career handle) it is the full map.
+    let variant = fe.career.with(|c| MapVariant::of_stage(c.stage())).unwrap_or(MapVariant::Full);
+    super::joined::open(overlay, variant, event.is_some(), player.map(|at| at.position));
     // A theme that draws the map itself (Custom) draws the roads and the GPS route too: the scene's handle to the roads
     // (a reference count, not a copy) and the route, taken with the blips before the world freezes.
     overlay.roads = hud.as_ref().and_then(|hud| hud.map_roads.clone());
@@ -192,8 +195,6 @@ pub fn open(fe: &mut Frontend, overlay: &mut WorldMapOverlay, host: &mut Host, e
     if let Some(event) = event {
         overlay.show_event(&fe.dir, &event);
     }
-    // The career stage picks the map; outside career mode (no career handle) it is the full map.
-    let variant = fe.career.with(|c| MapVariant::of_stage(c.stage())).unwrap_or(MapVariant::Full);
     overlay.texture = variant.world_map_texture();
     fe.open_map(Box::new(WorldMapLogic { variant, last_attached: None }), host, env);
 }
@@ -215,26 +216,31 @@ pub fn step(
     match outcome {
         Outcome::Stay => draw(fe, overlay, dt, chrome, host, env),
         Outcome::Close => close(fe, overlay),
-        Outcome::AskGps(index) => ask_gps(fe, overlay, index, dt, chrome, host, env),
+        Outcome::AskGps(index) => {
+            let target = overlay.blips.get(index).map(|blip| blip.world);
+            ask_gps(fe, overlay, target, dt, chrome, host, env)
+        }
+        Outcome::AskGpsAt(map) => ask_gps(fe, overlay, super::joined::place(overlay, map), dt, chrome, host, env),
     }
 }
 
 /// Opens the game's own `Dialog.fng` Yes/No confirm over the map. Yes sets the route to the focused blip, then closes
-/// the map and goes on driving; No pops the dialog and the map continues with the blip still focused.
+/// the map and goes on driving; No pops the dialog and the map continues with the blip still focused. `target` is the
+/// focused blip's place, or the place clicked in a joined world.
 fn ask_gps(
     fe: &mut Frontend,
     overlay: &WorldMapOverlay,
-    index: usize,
+    target: Option<[f32; 2]>,
     dt: f32,
     chrome: Chrome,
     host: &mut Host,
     env: &mut Env,
 ) {
-    let Some(blip) = overlay.blips.get(index) else {
+    let Some(target) = target else {
         return draw(fe, overlay, dt, chrome, host, env);
     };
     let question = Text::Game(blackbox_text::label_hash("WM_DLG_ACTIVATE_GPS"));
-    let confirm = Confirm::new(question, Command::SetWaypoint(blip.world));
+    let confirm = Confirm::new(question, Command::SetWaypoint(target));
     let commands = fe.screens.open_with(DIALOG, Box::new(ConfirmLogic::new(confirm)), false, env);
     fe.apply(commands, host, env);
     draw(fe, overlay, dt, chrome, host, env);

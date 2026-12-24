@@ -5,9 +5,10 @@ use super::menu::{self, MenuAction, MenuView};
 use super::metrics::Metrics;
 use super::panels::{DevPanels, Panel, Request, VehiclePage};
 use super::shot::Shot;
-use super::{hud_scenarios, picture, vehicle, world_panel};
+use super::{hud_scenarios, mods_panel, picture, vehicle, world_panel};
 use crate::app::{Host, Picture};
 use crate::garage::hosted;
+use crate::modding::Mods;
 use crate::settings::Settings;
 
 /// What every panel may read or change.
@@ -21,6 +22,8 @@ pub(super) struct Panels<'a> {
     /// What the picture is taken with, for the panels that show it.
     pub shot: &'a Shot,
     pub scenario: Option<&'a hud_scenarios::ActiveScenario>,
+    /// `None` when the game was started without mods.
+    pub mods: Option<&'a Mods>,
 }
 
 impl Panels<'_> {
@@ -32,6 +35,10 @@ impl Panels<'_> {
             Panel::GraphicsLab => self.lab.go_to(&name),
             Panel::Vehicle => VehiclePage::named(&name).map(|page| self.dev.page = page),
             Panel::Garage => self.host.scene.garage().and_then(|model| crate::garage::go_to(model, &name)),
+            Panel::Mods => {
+                let rows = self.mods.map(|mods| mods.manager().rows()).unwrap_or_default();
+                self.dev.mods_panel.go_to(&name, &rows)
+            }
             Panel::Menu | Panel::Console => None,
         };
         if found.is_none() {
@@ -93,6 +100,47 @@ impl Panels<'_> {
         };
         if let Some(said) = said {
             self.dev.message = Some(said);
+        }
+    }
+
+    pub(super) fn mods(&mut self) {
+        let state = &mut self.dev.mods_panel;
+        let message = self.dev.message.clone();
+        let view = match self.mods {
+            None => mods_panel::View { message, ..Default::default() },
+            Some(mods) => {
+                state.changes.get_or_insert_with(|| mods.changes());
+                let chosen = state.chosen.as_deref().unwrap_or_default();
+                mods_panel::View {
+                    rows: mods.manager().rows(),
+                    settings: crate::modding::menu_rows(mods.bridge()),
+                    games: mods.other_games().clone(),
+                    needs: mods.needs(chosen),
+                    replaced: mods.bridge().replacement_counts(chosen),
+                    clashes: mods.bridge().replacement_clashes(),
+                    message,
+                }
+            }
+        };
+        let asks = mods_panel::show(self.ctx, state, &view);
+        let Some(mods) = self.mods else { return };
+        for ask in asks {
+            let said = match ask {
+                mods_panel::Ask::Switch(at) => mods.switch(at).map(|on| {
+                    let live = view.rows.get(at).is_some_and(|row| row.live);
+                    let word = if on { "On" } else { "Off" };
+                    if live { format!("{word}.") } else { format!("{word} when the game starts again.") }
+                }),
+                mods_panel::Ask::Set(handle, value) => {
+                    crate::modding::choose_menu_row(mods.bridge(), handle, value);
+                    continue;
+                }
+                mods_panel::Ask::Folder(game, folder) => mods.set_other_game(game, &folder).map(|()| {
+                    self.dev.mods_panel.forget(game);
+                    "Saved. The mods that read it load when the game starts again.".to_owned()
+                }),
+            };
+            self.dev.message = Some(said.unwrap_or_else(|error| error));
         }
     }
 
