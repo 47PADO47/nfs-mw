@@ -2,6 +2,8 @@
 //! system that writes the fixture over the scene's state each frame, and the label drawn over the frame. Nothing here
 //! runs without the resource (see the module above).
 
+use std::sync::{Mutex, PoisonError};
+
 use bevy_ecs::prelude::*;
 use bevy_window::{PrimaryWindow, Window};
 use egui::{Align2, Color32, RichText};
@@ -32,16 +34,29 @@ impl HudScenario {
     }
 }
 
+/// The scenario the console asked for (`scenario <name>`), taken by the next frame [`apply`] runs.
+static ASKED: Mutex<Option<HudScenario>> = Mutex::new(None);
+
+/// Changes a `--hud-scenario` run to `scenario` from its next frame on: one load of the world shows every state.
+pub fn switch(scenario: HudScenario) {
+    *ASKED.lock().unwrap_or_else(PoisonError::into_inner) = Some(scenario);
+}
+
 /// Writes the scenario's state for this frame over the one the scene supplied. The HUD plugin runs it after its sync and
 /// before the notifications take the frame's events, only while the HUD is up and [`ActiveScenario`] exists. The frame
 /// count starts at the first frame it runs. The player's unit and map orientation still apply, as the sync applies them.
 pub fn apply(
-    scenario: Res<ActiveScenario>,
-    settings: Res<Settings>,
+    mut scenario: ResMut<ActiveScenario>,
+    mut settings: ResMut<Settings>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut frame: Local<u64>,
     mut state: ResMut<HudState>,
 ) {
+    if let Some(next) = ASKED.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        scenario.0 = next;
+        settings.hud_options.map_mode = next.map_mode().unwrap_or_default();
+        *frame = 0;
+    }
     let viewport = windows.single().map_or(VIEWPORT, |window| [window.width(), window.height()]);
     let mut fixture = scenario.0.state(*frame, viewport);
     *frame += 1;

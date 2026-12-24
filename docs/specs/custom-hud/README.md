@@ -19,7 +19,7 @@ Read in this order:
 | [typography.md](typography.md) | The three font roles, the OS font search order per platform (Bahnschrift's axes, the Linux and macOS faces), why OS fonts, the Ubuntu Light fallback, tabular numerals |
 | [layout.md](layout.md) | The 16:9 content box on ultrawide windows, the safe area, the anchors and zones, the cluster bottom-right, the new slots 13 to 19, the feed |
 | [telemetry.md](telemetry.md) | The horizontal cluster: speed, speed scale and its spring, revs and gear, the shift cue, nitrous, speedbreaker, boost, the advanced row |
-| [map.md](map.md) | Map modes Off, Compact, Centered (default) and Expanded, orientation from `minimap`, layers, road simplification and caching, the `Polyline` component, input actions and default keys |
+| [map.md](map.md) | Map modes Off, Compact (default), Centered and Expanded, orientation from `minimap`, layers, road simplification and caching, the `Polyline` component, input actions and default keys |
 | [modes.md](modes.md) | The mode resolver, free roam, the presets per mode, the vehicle condition chip |
 | [race.md](race.md) | Intro, countdown, the status strip, the leaderboard, the rival gap and its sign convention, results |
 | [pursuit.md](pursuit.md) | `PursuitPhase` and its transitions, the pursuit panel per phase, police awareness, directional threats |

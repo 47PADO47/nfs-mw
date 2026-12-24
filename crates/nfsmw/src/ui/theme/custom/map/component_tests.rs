@@ -1,5 +1,5 @@
-//! Tests for the map component on synthetic feeds: what each mode builds, that the roads are clipped to the ellipse,
-//! that the cached roads are not queried again every frame, and the chip.
+//! Tests for the map component on synthetic feeds: what each mode builds, that the roads are clipped to the field,
+//! that the cached roads are not queried again every frame, and the turn.
 
 use std::sync::Arc;
 
@@ -70,14 +70,13 @@ fn off_draws_nothing_and_centered_draws_at_least_the_arrow() {
 }
 
 #[test]
-fn roads_are_clipped_to_the_ellipse_not_its_box() {
-    // At 1080p the box is 480 units high: the Centered ellipse's half-axes are 110.4 by 55.2 units for 300 m, 0.368
-    // units a metre. North-up, (271, 204) m is at about (100, -75) units from the car: outside the ellipse.
-    let corner = vec![vec![[250.0, 190.0], [290.0, 215.0]]];
+fn roads_are_clipped_to_the_field() {
+    // The Centered field is as wide as its base radius: at zoom 1 a road 900 m to the east is outside it.
+    let beside = vec![vec![[900.0, -20.0], [900.0, 20.0]]];
     let through = vec![vec![[-100.0, 0.0], [100.0, 0.0]]];
     let bare = built(&CustomFeedCell::new(), feed(on_map(None), MapMode::Centered)).len();
-    let cornered = built(&CustomFeedCell::new(), feed(on_map(Some(roads(corner))), MapMode::Centered)).len();
-    assert_eq!(cornered, bare, "a road in the ellipse's box corner draws nothing");
+    let outside = built(&CustomFeedCell::new(), feed(on_map(Some(roads(beside))), MapMode::Centered)).len();
+    assert_eq!(outside, bare, "a road past the field's side draws nothing");
     let crossed = built(&CustomFeedCell::new(), feed(on_map(Some(roads(through))), MapMode::Centered)).len();
     assert!(crossed > bare, "a road through the middle draws");
 }
@@ -105,15 +104,17 @@ fn a_still_car_keeps_its_cached_roads() {
 }
 
 #[test]
-fn compact_shows_the_turn_chip_only_with_a_route() {
+fn the_turn_is_told_only_with_a_route() {
     let texts = |nodes: &[UiNode]| nodes.iter().filter_map(|node| node.text.clone()).collect::<Vec<_>>();
-    let bare = built(&CustomFeedCell::new(), feed(on_map(None), MapMode::Compact));
-    assert!(!bare.is_empty() && texts(&bare).is_empty(), "no route, no chip: only the small overlay's arrow");
     let path = vec![[0.0, 0.0], [347.0, 0.0], [347.0, 100.0]];
     let route = NavRoute { next_turn: next_turn(&path, &[1], [0.0, 0.0]), target: [347.0, 100.0], path };
     let hud = HudState { route: Some(route), ..on_map(None) };
-    let nodes = built(&CustomFeedCell::new(), feed(hud, MapMode::Compact));
-    assert_eq!(texts(&nodes), ["350 m"]);
+    for mode in [MapMode::Compact, MapMode::Centered] {
+        let bare = built(&CustomFeedCell::new(), feed(on_map(None), mode));
+        assert!(!bare.is_empty() && texts(&bare).is_empty(), "no route, no words: only the map and the arrow");
+        let told = texts(&built(&CustomFeedCell::new(), feed(hud.clone(), mode)));
+        assert!(told.iter().any(|text| text.eq_ignore_ascii_case("350 m")), "{mode:?}: {told:?}");
+    }
 }
 
 #[test]

@@ -4,7 +4,7 @@
 use blackbox_ui::Skin;
 
 use super::colours::{BRIGHTEN, brighten};
-use super::{Colours, CustomLook, Motion, SAFETY_OPACITY, fade, faded_skin, keys, ramp, safety_opacity, skin};
+use super::{Colours, CustomLook, Motion, fade, faded_skin, keys, ramp, skin};
 use crate::settings::hud::{HudPalette, HudSettings};
 use crate::ui::raster_text::{CUSTOM_LABEL_FONT_KEY, CUSTOM_NUMERIC_FONT_KEY};
 
@@ -130,12 +130,6 @@ fn fading_scales_only_the_alpha() {
     assert_eq!(faded.font("f"), Some(9));
     assert_eq!(faded.colour("missing"), None);
     assert_eq!(faded.colour("other"), None, "only the keys asked for");
-}
-
-#[test]
-fn a_safety_message_never_drops_below_its_floor() {
-    assert_eq!(safety_opacity(0.2), SAFETY_OPACITY);
-    assert_eq!(safety_opacity(0.95), 0.95);
 }
 
 #[test]

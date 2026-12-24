@@ -3,6 +3,7 @@
 use super::dev_parse::{DevCommand, DevtoolsCommand, GearCommand, VehicleCommand};
 use crate::app::{Host, Picture};
 use crate::devtools::car_list::{Kind, kind_of};
+use crate::devtools::hud_scenarios;
 use crate::devtools::panels::{DevPanels, Panel, Request};
 use crate::devtools::picture;
 use crate::devtools::shot::Shot;
@@ -38,6 +39,10 @@ pub(super) fn run(
         DevCommand::Spawn { car, place } => {
             then.push(spawn(&car, &place, host));
             Ok(String::new())
+        }
+        DevCommand::Scenario(scenario) => {
+            hud_scenarios::switch(scenario);
+            Ok(scenario.name().to_owned())
         }
         DevCommand::Lines(lines) => {
             then.extend(lines);

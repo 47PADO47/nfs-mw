@@ -1,25 +1,23 @@
-# Custom HUD: the translucent map at the top centre
+# Custom HUD: the map
 
-The signature element: the game's own map picture drawn at the top centre of the 3D view, translucent so the player sees
-both the map and the world, with the game's own icons for the places and the cars. It is not a corner minimap. It was first drawn in the middle of the view; the owner moved it to the top centre
-(section 2, [ADR 0013](../../decisions/0013-custom-hud.md) amendment). Built
-in PR 7a (`libs/blackbox-ui` `Polyline`) and PR 7b (`crates/nfsmw/src/ui/theme/custom/map/`), and moved onto the
-game's picture and icons afterwards (section 4). Index: [README.md](README.md).
+The signature element: the city's roads as thin, faded lines over the upper middle of the view with the route in the
+guide colour, or the same as a small round minimap in the bottom-left corner. It has no frame and no plate to be seen:
+the world shows through. The marks are the game's own icons. Code: `crates/nfsmw/src/ui/theme/custom/map/`, notes in
+[../custom-hud-map-impl.md](../custom-hud-map-impl.md). Index: [README.md](README.md).
 
 ## 1. Modes
 
-`[custom_hud] map_mode = off | compact | centered | expanded`, default **`centered`** (the owner's decision,
-[ADR 0013](../../decisions/0013-custom-hud.md) decision 3). Changes apply on the next frame, with no restart.
+`[custom_hud] map_mode = off | compact | centered | expanded`, default **`compact`** (the owner's decision,
+[ADR 0013](../../decisions/0013-custom-hud.md), amendment of 2026-12-24). Changes apply on the next frame, with no restart.
 
-| Mode | What is drawn |
-|---|---|
-| `off` | No map and no turn cues. Event feedback (notifications, world markers) still shows. |
-| `compact` | A small, fainter overlay (340 px wide at 1080p) and a **turn-cue chip** under the map and the race strip (top-centre): an arrow for the next turn and its distance. The chip is hidden when there is no route. |
-| `centered` | The player-centred overlay at the top centre of the box, clipped to a soft ellipse (500 px wide), at `map_opacity`. The name means centred across the screen; it is kept so existing configs, the console and the options row keep working, and no second name was added. |
-| `expanded` | A larger, more opaque overlay (710 px wide) that shows farther, with the paths and the whole route. Opened on demand. |
+| Mode | In the options | What is drawn |
+|---|---|---|
+| `off` | Off | No map. Event feedback (notifications, world markers) still shows. |
+| `compact` | Minimap | A small round map in the bottom-left corner, a little more opaque than `map_opacity`: small lines need more to read. |
+| `centered` | On-screen map | Lines over the road ahead at `map_opacity`, fading out at the edge. The name is kept so that existing configs and the console keep working. |
+| `expanded` | Large map | The same, wider and brighter, with the paths and the stretch of the route already driven. Opened on demand. |
 
-**Turn-cue chip** (Compact): the arrow is one of straight, slight left or right, left or right, sharp left or right,
-U-turn, from `next_turn` (PR 3b: the direction and the distance, derived from the junction angles on the GPS path). The
+**Turn cue** (top left, `map/cue.rs`): with a GPS route, the next turn's arrow and its distance, in every mode. The
 distance is rounded to 10 m (metric) or 50 ft below 1000 ft and 0.1 mi above (imperial), following `speed_units`.
 
 **Expanded** is the on-demand view. The `MapExpand` action toggles it and returns to the previous mode; `MapMode`
@@ -29,29 +27,21 @@ it; the way back is then `centered` ([settings.md](settings.md)). Its road opaci
 
 ## 2. Geometry and placement
 
-- **Placement.** The overlay hangs from the top of the content box, horizontally centred: its ellipse's top edge is on
-  the safe area's top, 3.5% of the screen's height from the edge, at every mode and every HUD scale. A bigger mode grows
-  downwards. `map/place.rs` **[ours]**.
-- **Size.** The clip is an ellipse with a horizontal radius of 15.5% of the box height (Compact), 23% (Centered) or 33%
-  (Expanded) and a vertical radius half of that: 340, 500 and 710 px wide and 167, 248 and 356 px tall at 1080p. The
-  widths are the design system's ([../../HUD_DESIGN_SYSTEM.md](../../HUD_DESIGN_SYSTEM.md)); the shape is shallower than
-  the middle-of-the-view ellipse (which was 0.74 as tall as wide) so that Expanded ends at 27% of the screen's height.
-  The last 12% of the radius fades the picture to zero (soft edge). **[ours]**
-- **Beside it.** The radio card (top left), the pursuit panel and the leaderboard (top right) are up to 240 units wide
-  at scale 1. The map's horizontal radius is held back so it clears them (the vertical one follows, keeping the shape),
-  down to 50 units on a very narrow window or a large HUD scale. The notifications are at the left-middle and the
-  cluster bottom right, so they are clear of the map in height and width.
-- **Under it.** Everything else at the top centre stacks under the map: the race strip, the banner lines under the
-  strip, the Compact turn-cue chip, and the LAN countdown and vote move down by the map's height plus 6 units. The race
-  countdown and the escape or busted card, which belong in the upper third, are pushed down only as far as they must to
-  clear it. The stack follows the setting's mode at once (the strip does not glide with the ellipse's change).
-  Contexts: free roam (map only), race (map, strip, lines), pursuit (map, end card; the panel is at the right), split
-  screen (the Custom HUD is hidden there, so no map). With the map off nothing is cleared.
-- The view radius in the world is `base * span / map_zoom` with `base` = 200 m (Compact), 300 m (Centered) or 600 m
-  (Expanded), and `span` = 2.4 when the game's picture is drawn (it is 6.5 m to a texel, so it needs a wider view than
-  vector roads to stay crisp; about the scale the original minimap shows) and 1 for the roads.
-  `[custom_hud] map_zoom` is 0.5 to 2.0, default 1.0. **[ours]**
-- The player is at the ellipse's centre. The overlay never captures input and never moves the camera.
+| Mode | Half width × half height, of the box's height | Metres its half width shows at zoom 1 |
+|---|---|---|
+| `compact` | 0.14 × 0.14 (round) | 320 |
+| `centered` | 0.44 × 0.235 | 860 |
+| `expanded` | 0.60 × 0.30 | 1700 |
+
+- **Placement.** The on-screen map starts at the safe area's top, centred across. The minimap sits in the bottom-left
+  corner of the safe area, and the vehicle condition stacks over it. `map/place.rs` **[ours]**.
+- **The soft edge** takes 42% of the smaller half size on the screen and 26% on the minimap. The route keeps its
+  strength closer to the edge than the roads do.
+- **Beside it.** The on-screen map's width is held back so that it clears the top-left and top-right columns (178 units
+  each at scale 1), down to a half width of 90 units.
+- **The car** is in the middle with north up. With the heading up it sits low, so most of the map is what lies ahead.
+- Nothing makes room for the on-screen map: it is thin lines, and the calls and cards draw over it.
+- `[custom_hud] map_zoom` is 0.5 to 2.0, default 1.0. The overlay never captures input and never moves the camera.
 
 ## 3. Orientation
 
@@ -69,44 +59,42 @@ is the same setting Original and Remastered read, saved through the existing wri
 
 ## 4. Layers
 
-Back to front, all clipped to the ellipse:
+Back to front, all fading out at the map's edge:
 
-1. **The game's map picture**, at `map_opacity`: the tiles of the minimap file the HUD shows (the stage's map, a
-   race's own map), cut into cells that turn and scale with the view and fade at the ellipse's edge (section 4a). There
-   is a subtle **plate** behind it (section 4b), so the thin lines stay readable over a bright street. An install with no minimap tiles draws the roads instead: main roads two units wide, side roads one unit, with a
-   dark under-stroke one unit wider under high contrast.
-2. **Routes:** the GPS route (`Gps` path, PR 3b) in the theme's `guide`, three units; in a race the race route in `guide` too, three
-   units, with the stretch already driven at half alpha.
-3. **Places:** checkpoints (the next one emphasised), discovered events, safe houses and shops from the existing blip
+1. **The ground** (section 4b).
+2. **The roads**, at `map_opacity`: main roads 1.5 units wide, side roads 0.9, paths 0.7 (Expanded only), each with a dark
+   under-stroke so that a line reads on a bright sky as well as on a dark street. Without a road network the game's own
+   map picture is drawn instead (section 4a).
+3. **Routes:** the GPS route and the race route in the theme's `guide`, thicker than the roads and brighter; the stretch
+   already driven at half alpha.
+4. **Places:** checkpoints (the next one emphasised), discovered events, safe houses and shops from the existing blip
    data (`HudState::blips`, `hud/blip_style.rs`), drawn as the game's own icons (section 4a).
-4. **Pursuit intel** under the fair-knowledge rules ([fair-knowledge.md](fair-knowledge.md)): sighted cops and the
+5. **Pursuit intel** under the fair-knowledge rules ([fair-knowledge.md](fair-knowledge.md)): sighted cops and the
    helicopter as solid marks, last-known positions as hollow marks fading with their age.
-5. **The player arrow**, the game's own arrow, at full HUD opacity, always on top.
+6. **The player's arrowhead**, at full HUD opacity, always on top.
 
 ### 4a. The picture and the icons
 
-- **The picture.** `hud::MapPicture` (the HUD plugin builds one when the minimap file changes) holds the 64 tile
-  texture keys and the calibration ([../../formats/minimap.md](../../formats/minimap.md)). The map cuts the picture
-  into blocks of an eighth of a tile (104 m in the city): a block well inside the ellipse is one quad, one the soft edge
-  crosses is cut into cells about 14 units wide, each tinted by the edge's fade at its middle. The cells turn with the
-  heading-up view. The tiles are additive textures, so black is transparent: only the roads and the water show over the
-  world, and the tint (the theme's `line` colour at the picture's opacity) sets how bright they are.
+- **The picture** (the fallback). `hud::MapPicture` holds the 64 tile texture keys and the calibration
+  ([../../formats/minimap.md](../../formats/minimap.md)). The map cuts the picture into blocks of an eighth of a tile
+  and, at the soft edge, into cells tinted by the fade at their middle. The tiles are additive textures, so black is
+  transparent.
 - **The icons.** The marks use the textures of the HUD package's own objects, found in the frame's HUD tree by name:
   `MMICON_CHECKPOINT` (the checkpoints and the route's end, in the route's colour), `MMICON_AIRACER_<n>` (a racer, turned
-  to its heading), `MMICON_<TYPE>_0` (a discovered race start, by its type), `SHOP_0` and `CAR_LOT_0` (the theme's accent and `info`
-  where the object is plain white), `SAFEHOUSEINDICATOR_0` (`success`), `MMICON_COPCAR_0` (a sighted cop, with the
-  light bar cycling `info`, the minor line tone, `danger`, the minor tone, held on `info` with motion reduction) and the helicopter's group. The player's arrow is
-  `PLAYERCARINDICATOR` (`Minimap_Icon_Car`). A kind with no icon of the game's (the last-known place, a roadblock) or a
-  package without the object draws the shape instead.
+  to its heading), `MMICON_<TYPE>_0` (a discovered race start, by its type), `SHOP_0` and `CAR_LOT_0` (the theme's accent
+  and `info` where the object is plain white), `SAFEHOUSEINDICATOR_0` (`success`), `MMICON_COPCAR_0` (a sighted cop, with
+  the light bar cycling `info`, the minor line tone, `danger`, the minor tone, held on `info` with motion reduction) and
+  the helicopter's group. A kind with no icon of the game's (the last-known place, a roadblock) or a package without the
+  object draws a shape instead.
 
 Line widths are in HUD units, so they are the same apparent thickness at every resolution.
 
-### 4b. The plate
+### 4b. The ground
 
-A translucent ellipse in the theme's `scrim` colour at 35% of the scrim's alpha lies behind the picture, stopping half way
-into the soft edge. It follows the overlay's fade and the zoom crossfade. It is made of 28 horizontal strips (the
-presenter draws quads), `map/backdrop.rs`. The full-screen map (section 11) has a much stronger backdrop; the two must not
-be mistaken for each other.
+A soft light of the theme's `scrim` behind the lines, gone at the edge: 92% of the scrim's alpha under the minimap,
+4% on the screen, where the map is over the road, and 98% with high contrast. The countdown and the escape card stand
+over the on-screen map, which steps back to a fifth of itself for them. The full-screen map (section 11) has a much
+stronger backdrop; the two must not be mistaken for each other.
 
 ### 4c. Colours
 
@@ -118,15 +106,15 @@ No colour of the map is fixed: every stroke, shape and tint reads the active the
 | Picture tint, main roads, the cross of the free cursor | `line` |
 | Side roads, racers, the second car's arrow | `line_minor` |
 | Paths (Expanded) | `line_faint` |
-| High-contrast under-stroke, the arrow's dark edge | `overlay` |
-| GPS and race route, checkpoints, the route's end, the turn chip | `guide` |
+| The roads' under-stroke, the arrow's dark edge | `overlay` |
+| GPS and race route, checkpoints, the route's end, the turn cue | `guide` |
 | Player arrow, shop dot | `primary` / `line` |
 | Race start | `secondary` |
 | Safe house | `success` |
 | Speed trap, roadblock | `caution` |
 | Cops, helicopter, last-known place | `danger` |
 | Car lot, the light bar's other flash | `info` |
-| HUD plate, full-map scrim | `scrim` |
+| The ground, full-map scrim | `scrim` |
 | Full-map plate under the picture | `overlay` |
 
 How the player's settings sit on top of the theme (`custom/tokens/roles.rs`): a **colour-vision palette** replaces the
@@ -168,7 +156,8 @@ Engine-generic, in `libs/blackbox-ui/src/components/polyline.rs`, with no game n
 
 ## 7. Motion
 
-Zoom steps glide on a critically damped spring (`map_zoom`, 250 ms); mode changes crossfade over `map_mode` (300 ms).
+Zoom steps glide on a critically damped spring (`map_zoom`, 250 ms); a mode change glides shape and scale over `map_mode`
+(300 ms), and a change of place fades the map out and in again.
 Heading-up rotation follows the car's heading with no extra smoothing. Motion reduction turns zoom and mode changes
 into 150 ms crossfades ([visual-identity.md](visual-identity.md) section 7).
 
@@ -218,9 +207,8 @@ in PR 7b and recorded here.
 - The local-set rebuild threshold (movement and zoom) and that an unchanged frame does not rebuild.
 - Default bindings collide with no driving action.
 - Fair knowledge on the map: no cop mark without a sighting ([fair-knowledge.md](fair-knowledge.md)).
-- Placement (`map/place_tests.rs`): at the top centre with 3.5% padding, centred across, ending in the upper part of the
-  screen, clear of the top columns, on 4:3, 16:9, 21:9 and 32:9 and at HUD scales 0.75, 1 and 1.5; the clearance the strip,
-  the lines and the chip stack under; the cards that are pushed only as far as needed.
+- Placement (`map/place_tests.rs`): the on-screen map at the safe area's top and clear of the top columns, the minimap in
+  the bottom-left corner with the room it clears over itself, on 4:3, 16:9, 21:9 and 32:9 and at several HUD scales.
 - Colours (`map/theme_tests.rs`, `custom/tokens/roles.rs`, `ui/theme/tests.rs`): the map's sources hold no fixed colour (a
   scan), a theme's tokens reach the roads, the route and the arrow, a theme with no roles gets derived ones, the
   colour-vision palette and high contrast adjust them, and a mod theme gets a complete set.
@@ -236,7 +224,8 @@ another layer from the HUD map, so it dims the whole scene and holds the map on 
   the map is fitted to. Over the picture the two add up to 97%.
 
 Both fade in together over `Motion::map_mode` (0.30 s, eased; 0.15 s with motion reduction) from the frame the map opens,
-and start from nothing again each time it opens. The HUD map's plate is 35% of the scrim's alpha (23%), so the full map's
-scrim alone is nearly three times as strong as the HUD's plate, and the plate under the picture almost four times. The full map's picture is the game's world map and its blips, cars and checkpoint are the game's icon textures
+and start from nothing again each time it opens. The HUD map's ground is 4% of the scrim's alpha
+on the screen and fills no more than the corner under the minimap, so the two never look alike.
+The full map's picture is the game's world map and its blips, cars and checkpoint are the game's icon textures
 (`full_map/art.rs`); the picture's tint and veil, the route and the second player's car use the same tokens as the HUD map
 (section 4c). `full_map/chrome.rs` `backdrop`, tested in `full_map/backdrop_tests.rs`.

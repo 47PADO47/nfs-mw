@@ -100,10 +100,10 @@ fn an_identical_state_over_many_frames_gives_one_notification() {
 
 #[test]
 fn the_level_filters_by_priority() {
-    let events = vec![HudEvent::Checkpoint { number: 1, total: 4 }, HudEvent::RoadblockReported];
+    let events = vec![HudEvent::Lap { lap: 2, laps: 4 }, HudEvent::RoadblockReported];
     let mut important = HudNotifications::default();
     important.take_events(&frame(1, events.clone()), NotificationLevel::Important);
-    assert_eq!(visible(&important), [NoticeId::Checkpoint, NoticeId::Roadblock], "important keeps the Medium ones");
+    assert_eq!(visible(&important), [NoticeId::Lap, NoticeId::Roadblock], "important keeps the Medium ones");
     let mut off = HudNotifications::default();
     off.take_events(&frame(1, events), NotificationLevel::Off);
     assert_eq!(visible(&off), [NoticeId::Roadblock], "a Critical warning is never filtered out");

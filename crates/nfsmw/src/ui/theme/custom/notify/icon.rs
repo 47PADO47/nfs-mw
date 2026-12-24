@@ -11,6 +11,8 @@ use std::f32::consts::PI;
 use blackbox_ui::{LineCap, LineJoin, Polyline, Polylines, Rect};
 use glam::Vec2;
 
+use crate::ui::theme::custom::art;
+
 /// The stroke width as a fraction of the icon's side.
 const STROKE: f32 = 0.12;
 /// The segments of a full circle.
@@ -134,7 +136,7 @@ pub fn known(id: &str) -> bool {
 pub fn icon(id: &str, rect: Rect, colour: [u8; 4], z: f32) -> Polylines {
     let half = rect.w.min(rect.h) / 2.0;
     let to_canvas = |(x, y): (f32, f32)| Vec2::new(rect.x + x * half, rect.y + y * half);
-    let width = STROKE * half * 2.0;
+    let width = STROKE * half * 2.0 / art::LINE_BODY;
     let mut lines = Polylines::with_capacity(4);
     for stroke in strokes(id).unwrap_or(DOT) {
         let points = match stroke {
@@ -144,6 +146,7 @@ pub fn icon(id: &str, rect: Rect, colour: [u8; 4], z: f32) -> Polylines {
         let line = Polyline::new(points, width, colour)
             .with_join(LineJoin::Mitre { limit: 2.0 })
             .with_cap(LineCap::Square)
+            .with_texture(art::LINE)
             .with_z(z);
         lines.push(line);
     }

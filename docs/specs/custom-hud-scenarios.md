@@ -49,6 +49,10 @@ nfsmw view-world --drive --at 2150,1399 --no-traffic --ui-style custom --hud-sce
 What the state cannot say is left out rather than invented: the puncture's time to the blow-out is not in the HUD state,
 and the police have one last-known place, not one per cop.
 
+**Switching while it runs.** In a `--hud-scenario` run the console command `scenario <name>` shows another fixture from
+its first frame, so one load of the world can show them all (`scenario racing`, `scenario search`). It does nothing in a
+run without the flag.
+
 ## 2. The screenshot matrix
 
 `tools/hud_shots.ps1` (PowerShell) and `tools/hud_shots.sh` (POSIX shell) render every scenario:

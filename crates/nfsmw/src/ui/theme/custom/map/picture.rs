@@ -5,7 +5,7 @@
 //! and the water show over the world, and the tint scales how bright they are. The overlay fades toward its edge by
 //! scaling the tint of each cell by the edge's fade, so no frame or mask is needed.
 //!
-//! **The cells.** The picture is [`BLOCKS`] blocks wide per tile. A block well inside the ellipse is one quad; a block
+//! **The cells.** The picture is [`BLOCKS`] blocks wide per tile. A block well inside the map is one quad; a block
 //! the soft edge crosses is cut into finer cells, each tinted by the fade at its middle, so the edge is smooth to a
 //! cell's width. A block outside is not built. Every cell is an upright square of the picture, turned with the view.
 
@@ -38,7 +38,7 @@ impl Component for Cells {
     }
 }
 
-/// Pushes the picture onto `out`: the cells in `tint` (its alpha is the picture's opacity) at depth `z`. The ellipse and
+/// Pushes the picture onto `out`: the cells in `tint` (its alpha is the picture's opacity) at depth `z`. The clip and
 /// its soft edge are the stage's.
 pub fn picture_parts(
     picture: &MapPicture,
@@ -52,8 +52,8 @@ pub fn picture_parts(
     let across = BLOCKS * picture.tiles_per_side();
     let block_m = calibration.width / across as f32;
     let block_px = block_m * view.scale;
-    // The blocks under the circle that holds the ellipse, as columns and rows from the picture's top left.
-    let reach = stage.radii.max_element() / view.scale;
+    // The blocks under the circle round the car that holds the map, as columns and rows from the picture's top left.
+    let reach = stage.reach / view.scale;
     let column = |x: f32| ((x - calibration.origin[0]) / block_m).floor() as i32;
     let row = |y: f32| ((calibration.origin[1] + calibration.width - y) / block_m).floor() as i32;
     let columns = (column(view.car[0] - reach).max(0), column(view.car[0] + reach).min(across - 1));

@@ -113,7 +113,44 @@ fn a_junction_keeps_its_through_connectors_and_drops_the_turns() {
         network(vec![segment([0, 1], decision, [Vec3::ZERO; 2]), segment([0, 2], decision | flags::CURVED, quarter())]);
     assert_eq!(class_of(&net, 0), Some(RoadClass::Side), "straight through the junction");
     assert_eq!(class_of(&net, 1), None, "a right turn inside the junction");
-    assert_eq!(MapRoads::build(&net, to_render).roads().len(), 1);
+    assert!(MapRoads::build(&net, to_render).roads().is_empty(), "no road leads to the junction");
+}
+
+#[test]
+fn the_roads_of_a_junction_meet_in_its_middle_and_its_connectors_are_not_drawn() {
+    // Two roads that stop 40 m apart, joined by a connector.
+    let mut net = network(vec![
+        segment([0, 1], 0, [Vec3::ZERO; 2]),
+        segment([1, 2], flags::DECISION | flags::INTERSECTION, [Vec3::ZERO; 2]),
+        segment([2, 3], 0, [Vec3::ZERO; 2]),
+    ]);
+    net.nodes[2] = node(0.0, 140.0, 0);
+    net.nodes[3] = node(0.0, 400.0, 0);
+    let roads = MapRoads::build(&net, to_render);
+    let points: Vec<_> = roads.roads().iter().map(|road| road.points.clone()).collect();
+    assert_eq!(points, [vec![[0.0, 0.0], [100.0, 0.0], [120.0, 0.0]], vec![[120.0, 0.0], [140.0, 0.0], [400.0, 0.0]]]);
+}
+
+#[test]
+fn a_short_spur_and_a_small_island_are_left_out() {
+    let mut net = network(vec![
+        segment([0, 1], 0, [Vec3::ZERO; 2]),
+        segment([1, 2], 0, [Vec3::ZERO; 2]),
+        segment([1, 3], 0, [Vec3::ZERO; 2]),
+        segment([4, 5], 0, [Vec3::ZERO; 2]),
+    ]);
+    net.nodes[1] = node(0.0, 1000.0, 0);
+    net.nodes[2] = node(20.0, 1000.0, 0);
+    net.nodes[3] = node(500.0, 1000.0, 0);
+    net.nodes[4] = node(3000.0, 0.0, 0);
+    net.nodes[5] = node(3000.0, 100.0, 0);
+    let roads = MapRoads::build(&net, to_render);
+    let lengths: Vec<f32> = roads
+        .roads()
+        .iter()
+        .map(|road| (road.points[1][0] - road.points[0][0]).hypot(road.points[1][1] - road.points[0][1]))
+        .collect();
+    assert_eq!(lengths, [1000.0, 500.0], "the 20 m spur and the 100 m island are gone");
 }
 
 fn road(points: Vec<[f32; 2]>) -> MapRoad {

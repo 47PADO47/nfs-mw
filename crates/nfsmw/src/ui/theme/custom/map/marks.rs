@@ -56,7 +56,7 @@ pub enum MarkKind {
 }
 
 impl MarkKind {
-    /// Whether the mark stays in view at the overlay's edge when its place is outside it.
+    /// Whether the mark stays in view at the map's edge when its place is outside it.
     pub fn pinned(self) -> bool {
         matches!(self, MarkKind::NextCheckpoint | MarkKind::Target | MarkKind::SpeedTrap)
     }

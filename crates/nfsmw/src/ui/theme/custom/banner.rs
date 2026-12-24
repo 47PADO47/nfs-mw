@@ -1,10 +1,10 @@
 //! The `Banner` slot of the Custom HUD (`docs/specs/custom-hud/layout.md` section 3): the transient cards, each where
 //! its zone is.
 //!
-//! - **Top-left column** (under the radio card): the race's intro card during the intro; otherwise the entry card and
-//!   the discovery chips (`free_roam/chips.rs`).
+//! - **Top-left column**: the race's intro card during the intro; otherwise the discovery chips (`free_roam/chips.rs`).
+//! - **Bottom centre**: the entry prompt of the place the car stands in.
 //! - **Upper third, top-centre**: the countdown (`race/intro.rs`), or the escape and busted cards (`pursuit/end_card.rs`).
-//! - **Under the race strip**: the race's banner line (a checkpoint, a lap, the race-over line) and a mod's line
+//! - **Top centre**: the calls: the race's banner line (a checkpoint, a lap, the race-over line) and a mod's line
 //!   (`bb.hud`), the lines the HUD package's message group and the world's egui card showed.
 //!
 //! Under Custom the world leaves its egui cards out (`hud/cards.rs`), so this is where the player reads them. Nothing
@@ -13,24 +13,29 @@
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::feed::{CustomFeed, CustomFeedCell};
-use super::free_roam::{BELOW_RADIO, chips};
+use super::free_roam::chips;
 use super::layout::{Anchor, HudBox};
-use super::map::place;
+use super::map::cue;
 use super::memory::Frame;
 use super::mode::HudMode;
-use super::parts::{Drawn, Parts, centred};
-use super::plate::PlateStyle;
+use super::parts::{Drawn, Parts, centred, edges};
 use super::pursuit::end_card;
 use super::race::intro::{countdown, intro_card};
-use super::text::{Label, size};
+use super::shape::ease_out;
+use super::text::Label;
 use super::tokens::{Motion, keys, ramp};
 use crate::hud::ModMessageTone;
 
-/// The lines' box at scale 1, and how far down they sit: under the race strip.
-const LINE_BOX: (f32, f32) = (300.0, 22.0);
-const LINE_DOWN: f32 = 32.0;
-/// A big mod line's size, at scale 1.
-const BIG: f32 = 22.0;
+/// A call's box at scale 1, how far down the first one sits, and the words' size, plain and big.
+const CALL_BOX: (f32, f32) = (340.0, 24.0);
+/// What a second line adds to the box, and its size.
+const CALL_LINE: f32 = 13.0;
+const CALL_LINE_SIZE: f32 = 11.5;
+const CALL_DOWN: f32 = 6.0;
+const CALL_SIZE: f32 = 18.0;
+const BIG_SIZE: f32 = 23.0;
+/// The longest call the stencil sets: more words than this are read, not glanced at, and take the plain face.
+const GLANCED: (usize, usize) = (3, 18);
 
 /// The Custom `Banner` component.
 pub struct Banner {
@@ -63,19 +68,20 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         return Drawn::default();
     }
     let motion = Motion::for_settings(&feed.settings);
-    let area = place::cleared(HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
-    let mut parts = Parts::new(cx, area, &feed.settings);
+    let mut parts = Parts::new(cx, HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
     let hud = &feed.hud;
     let count = hud.race.and_then(|race| race.count);
-    // The top-left column: the intro card until the countdown starts, else the entry card and the chips.
+    // The top-left column: the intro card until the countdown starts, else the discovery chips.
     let intro = hud.context.race_intro.as_ref().filter(|_| frame.mode() == HudMode::RaceIntro && count.is_none());
     match intro {
         Some(intro) => {
             parts.fade(frame.opacity(|mode| mode == HudMode::RaceIntro, &motion));
-            intro_card(&mut parts, intro, BELOW_RADIO, frame.clock.age(frame.now), &motion);
+            intro_card(&mut parts, intro, cue::taken(hud), frame.clock.age(frame.now), &motion);
         }
         None => chips::draw(&mut parts, feed, frame, &motion),
     }
+    chips::caption(&mut parts, feed, frame, &motion);
+    chips::entry(&mut parts, feed, frame, &motion);
     // The upper third: the countdown, or the end of a chase.
     if let Some(step) = count {
         parts.fade(1.0);
@@ -85,33 +91,87 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let end = hud.context.pursuit_end.as_ref().filter(|_| count.is_none());
     if let Some((end, kind)) = end.and_then(|end| end_card::end_kind(end, hud.busted_overlay).map(|kind| (end, kind))) {
         parts.fade(end_card::card_opacity(end.since_end, &motion));
-        end_card::draw(&mut parts, end, kind, frame.marks.chase_bounty);
+        end_card::draw(&mut parts, end, kind, frame.marks.chase_bounty, &motion);
     }
-    // The lines under the strip: the race's, then a mod's.
-    let mut down = LINE_DOWN;
+    // The calls at the top: the race's, then a mod's.
+    let mut down = CALL_DOWN;
     if let Some(message) = hud.message.as_ref().filter(|message| !message.text.is_empty()) {
         let age = frame.marks.message.map_or(0.0, |mark| frame.age(mark.since));
         parts.fade(ramp(age, motion.fade_in));
-        line(&mut parts, down, Label::label(message.text.clone(), size::NOTIFICATION_TITLE), keys::ACCENT);
-        down += LINE_BOX.1 + 4.0;
+        down += call(&mut parts, down, &message.text, (CALL_SIZE, keys::TEXT, keys::ACCENT), age, &motion) + 5.0;
     }
     if let Some((text, tone)) = &hud.context.mod_message {
         parts.fade(1.0);
-        let (label, accent) = match tone {
-            ModMessageTone::Info => (Label::label(text.clone(), size::NOTIFICATION_TITLE), keys::ACCENT),
-            ModMessageTone::Warning => {
-                (Label::label(text.clone(), size::NOTIFICATION_TITLE).colour(keys::CAUTION), keys::CAUTION)
-            }
-            ModMessageTone::Big => (Label::label(text.clone(), BIG), keys::ACCENT),
+        let look = match tone {
+            ModMessageTone::Info => (CALL_SIZE, keys::TEXT, keys::ACCENT),
+            ModMessageTone::Warning => (CALL_SIZE, keys::CAUTION, keys::CAUTION),
+            ModMessageTone::Big => (BIG_SIZE, keys::TEXT, keys::ACCENT),
         };
-        line(&mut parts, down, label, accent);
+        call(&mut parts, down, text, look, f32::INFINITY, &motion);
     }
     parts.finish()
 }
 
-/// A line on a plate at `down` units under the safe area's top, centred.
-fn line(parts: &mut Parts<'_>, down: f32, label: Label, accent: &'static str) {
-    let rect = parts.place(Anchor::TopCentre, (0.0, down), LINE_BOX);
-    parts.plate(rect, PlateStyle::SURFACE.with_accent(accent));
-    parts.text(label.justify(centred()), rect);
+/// A call across the top centre at `down` units under the safe area's top: the words on a band that opens from the middle.
+/// `look` is the words' size, their colour and the mark's. A line break (the game's own text has one before a combo's
+/// bounty) starts a second, smaller line. Returns the call's height at scale 1.
+fn call(
+    parts: &mut Parts<'_>,
+    down: f32,
+    text: &str,
+    (size, key, mark): (f32, &'static str, &'static str),
+    age: f32,
+    motion: &Motion,
+) -> f32 {
+    let (first, second) = lines(text);
+    let height = match second.is_empty() {
+        true => CALL_BOX.1,
+        false => CALL_BOX.1 + CALL_LINE,
+    };
+    let open = match motion.pulse_moves {
+        true => ease_out(age, 1.5 * motion.slide),
+        false => 1.0,
+    };
+    let whole = parts.place(Anchor::TopCentre, (0.0, down), (CALL_BOX.0, height));
+    let label = headline(&first, size).colour(key).justify(centred());
+    let label = parts.fitted(label, 0.86 * whole.w);
+    let width = (parts.width(&label) * 1.9).clamp(0.45 * whole.w, whole.w);
+    parts.band(Rect { w: width * (0.3 + 0.7 * open), ..whole }, mark);
+    let split = whole.min_y() + CALL_BOX.1 * parts.scale();
+    parts.bare(label, edges(whole.min_x(), whole.min_y(), whole.max_x(), split));
+    if !second.is_empty() {
+        let label = Label::heading(second.to_uppercase(), CALL_LINE_SIZE).colour(keys::TEXT).justify(centred());
+        let label = parts.fitted(label, 0.86 * whole.w);
+        parts.bare(label, edges(whole.min_x(), split - 4.0 * parts.scale(), whole.max_x(), whole.max_y()));
+    }
+    height
+}
+
+/// A call in capitals: a short one in the stencil, a longer one in the plain heavy face.
+fn headline(text: &str, size: f32) -> Label {
+    let short = text.split_whitespace().count() <= GLANCED.0 && text.chars().count() <= GLANCED.1;
+    match short {
+        true => Label::stencil(text.to_uppercase(), size),
+        false => Label::display(text.to_uppercase(), size),
+    }
+}
+
+/// A call's first line, and the rest of it on one second line.
+fn lines(text: &str) -> (String, String) {
+    let mut lines = text.split(['\n', '^']).map(str::trim).filter(|line| !line.is_empty());
+    let first = lines.next().unwrap_or_default().to_owned();
+    (first, lines.collect::<Vec<_>>().join("  "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lines;
+
+    #[test]
+    fn a_call_is_one_line_or_a_line_and_the_rest() {
+        assert_eq!(lines("Lap 2 of 3"), ("Lap 2 of 3".into(), String::new()));
+        assert_eq!(lines("Cruiser\nCombo bounty: 500"), ("Cruiser".into(), "Combo bounty: 500".into()));
+        assert_eq!(lines("One^Two\n\nThree"), ("One".into(), "Two  Three".into()));
+        assert_eq!(lines(""), (String::new(), String::new()));
+    }
 }

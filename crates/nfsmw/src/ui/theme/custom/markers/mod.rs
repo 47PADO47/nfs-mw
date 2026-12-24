@@ -21,7 +21,7 @@
 //! - [`threats`]: the police indicators, by the fair-knowledge rules.
 //! - [`memory`]: what is kept between frames, in [`MarkerMemoryCell`].
 
-mod draw;
+pub mod draw;
 mod memory;
 mod project;
 #[cfg(test)]

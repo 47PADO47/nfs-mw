@@ -11,17 +11,18 @@
 //! safety message, drawn at no less than `SAFETY_OPACITY`. The memory of the last warning ([`ConditionMemory`]) lives in
 //! the layouts' memory cell (`memory.rs`), since the component is rebuilt every frame.
 
-use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
+use blackbox_ui::{Component, DEFAULT_Z, DrawList, LayoutCx, Rect};
 use glam::Vec2;
 
 use super::feed::{CustomFeed, CustomFeedCell};
 use super::layout::{Anchor, HudBox};
+use super::map::place;
 use super::memory::Frame;
 use super::mode::HudMode;
-use super::parts::{Drawn, Parts, left};
-use super::plate::PlateStyle;
+use super::notify::icon::icon;
+use super::parts::{Card, Drawn, Parts, left};
 use super::text::{Label, size};
-use super::tokens::{SAFETY_OPACITY, keys};
+use super::tokens::{Motion, SAFETY_OPACITY, keys};
 use crate::hud::{ConditionWarning, TireCondition, VehicleCondition};
 use crate::i18n::t;
 
@@ -112,10 +113,21 @@ fn wheel_name(wheel: usize) -> Option<String> {
     }
 }
 
-/// The chip's size at scale 1, compact and expanded, and its icon's side.
-const COMPACT: (f32, f32) = (78.0, 20.0);
-const EXPANDED: (f32, f32) = (190.0, 22.0);
-const ICON: f32 = 14.0;
+/// The card at scale 1: its size compact and expanded, the icon's tab and the icon's side.
+const COMPACT: (f32, f32) = (112.0, 22.0);
+const EXPANDED: (f32, f32) = (206.0, 24.0);
+const TAB: f32 = 28.0;
+const ICON: f32 = 16.0;
+/// What the chip takes of the bottom-left corner at scale 1 while it is up, for what stacks over it.
+const TAKEN: f32 = EXPANDED.1 + 6.0;
+
+/// How much of the bottom-left corner the chip takes in `state`, at scale 1.
+pub fn taken(state: ChipState) -> f32 {
+    match state {
+        ChipState::Hidden => 0.0,
+        ChipState::Compact | ChipState::Expanded { .. } => TAKEN,
+    }
+}
 
 /// The Custom `VehicleCondition` component. Built per resolve from the shared feed; its memory is the feed cell's.
 pub struct ConditionChip {
@@ -142,54 +154,44 @@ impl Component for ConditionChip {
     }
 }
 
-/// The chip of the frame.
+/// The chip of the frame, above the corner minimap when that is up.
 fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
-    let fade = frame.opacity(|mode| mode != HudMode::Hidden, &super::tokens::Motion::for_settings(&feed.settings));
+    let fade = frame.opacity(|mode| mode != HudMode::Hidden, &Motion::for_settings(&feed.settings));
     if fade <= 0.0 {
         return Drawn::default();
     }
-    let mut parts = Parts::new(cx, HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
+    let area = place::cleared(HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
+    let mut parts = Parts::new(cx, area, &feed.settings);
     parts.fade(fade);
-    match frame.condition {
-        ChipState::Hidden => {}
-        ChipState::Compact => {
-            let rect = parts.place(Anchor::BottomLeft, (0.0, 0.0), COMPACT);
-            parts.plate(rect, PlateStyle::SURFACE);
-            chip_row(
-                &mut parts,
-                rect,
-                keys::CAUTION,
-                Label::heading(t!("hud-condition-damaged").to_uppercase(), size::HEADING),
-            );
-        }
+    let (size, solid, words) = match frame.condition {
+        ChipState::Hidden => return Drawn::default(),
+        ChipState::Compact => (COMPACT, false, t!("hud-condition-damaged")),
         ChipState::Expanded { warning, wheel } => {
-            let critical = warning == ConditionWarning::Critical;
-            if critical {
-                parts.at_least(SAFETY_OPACITY);
-            }
-            let rect = parts.place(Anchor::BottomLeft, (0.0, 0.0), EXPANDED);
-            let (fill, icon, text) = match critical {
-                true => (keys::CRITICAL, keys::CRITICAL_TEXT, keys::CRITICAL_TEXT),
-                false => (keys::SURFACE_RAISED, keys::CAUTION, keys::TEXT),
-            };
-            parts.plate(rect, PlateStyle { fill, ..PlateStyle::RAISED }.with_accent(icon));
-            let label = Label::label(warning_label(warning, wheel), size::NOTIFICATION_LINE).colour(text);
-            chip_row(&mut parts, rect, icon, label);
+            (EXPANDED, warning == ConditionWarning::Critical, warning_label(warning, wheel))
         }
+    };
+    if solid {
+        parts.at_least(SAFETY_OPACITY);
     }
+    let key = match solid {
+        true => keys::CRITICAL,
+        false => keys::CAUTION,
+    };
+    let rect = parts.place(Anchor::BottomLeft, (0.0, 0.0), (size.0, size.1 * feed.settings.text_size));
+    let faces = parts.card(rect, Card { tab: TAB, key, solid, z: DEFAULT_Z });
+    let side = ICON * parts.scale();
+    let at = Rect::new(faces.tab.x, faces.tab.y - 0.05 * side, side, side);
+    match frame.condition {
+        ChipState::Expanded { warning: ConditionWarning::TireBlown | ConditionWarning::TirePunctured, .. } => {
+            let ink = parts.colour(faces.icon, 1.0);
+            parts.push(icon("tyre", at, ink, DEFAULT_Z - 0.1));
+        }
+        _ => parts.stroke(car_outline(at), 1.5, faces.icon),
+    }
+    let label = Label::display(words.to_uppercase(), size::NOTIFICATION_TITLE).justify(left());
+    let label = parts.fitted(label, faces.text.w);
+    parts.text(label, faces.text);
     parts.finish()
-}
-
-/// The icon at the left of `rect` in `icon_key`, then `label` beside it.
-fn chip_row(parts: &mut Parts<'_>, rect: Rect, icon_key: &'static str, label: Label) {
-    let s = parts.scale();
-    let pad = 4.0 * s;
-    let side = ICON * s;
-    let icon = Rect::new(rect.min_x() + pad + side / 2.0, rect.y, side, side);
-    parts.stroke(car_outline(icon), 1.2, icon_key);
-    let text_left = icon.max_x() + pad;
-    let text = super::parts::edges(text_left, rect.min_y(), rect.max_x() - pad, rect.max_y());
-    parts.text(label.justify(left()), text);
 }
 
 /// A car seen from the side, as a closed outline in `rect`: the body, then the cabin.

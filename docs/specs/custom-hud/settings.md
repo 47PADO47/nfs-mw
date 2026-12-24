@@ -15,7 +15,7 @@ preset = "balanced"
 scale = 1.0
 opacity = 0.9
 text_size = 1.0
-map_mode = "centered"
+map_mode = "compact"
 map_opacity = 0.35
 map_zoom = 1.0
 advanced_telemetry = false
@@ -41,7 +41,7 @@ Ranges and defaults, from the constants of `settings/hud/mod.rs`:
 | `scale` | number | 0.75 to 1.5 | 1.0 | | Custom HUD |
 | `opacity` | number | 0.2 to 1.0 | 0.9 | | Custom HUD |
 | `text_size` | number | 0.8 to 1.5 | 1.0 | | Custom HUD and menus |
-| `map_mode` | choice | `off`, `compact`, `centered`, `expanded` | `centered` | yes | Custom |
+| `map_mode` | choice | `off`, `compact`, `centered`, `expanded` | `compact` | yes | Custom |
 | `map_opacity` | number | 0.1 to 0.9 | 0.35 | | Custom |
 | `map_zoom` | number | 0.5 to 2.0 | 1.0 | | Custom |
 | `advanced_telemetry` | bool | | `false` | yes | Custom |
@@ -85,7 +85,7 @@ not set, and an explicit value always wins. Every preset covers the same six opt
 | `race_info` | `true` | `true` | `true` |
 | `pursuit_info` | `true` | `true` | `true` |
 | `notifications` | `important` | `all` | `all` |
-| `map_mode` | `compact` | `centered` | `centered` |
+| `map_mode` | `compact` | `compact` | `centered` |
 
 Balanced equals the defaults. Picking a preset at run time (`HudSettings::apply_preset`, the console's
 `set custom_hud.preset`) sets those six options to the preset's values at once and leaves every other option as it

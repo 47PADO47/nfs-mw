@@ -48,13 +48,21 @@ produce a second transition.
 
 ## 2. The panel
 
-Top-right, compact. It shows only while the phase is not `None` and `[custom_hud] pursuit_info` is on (with it off, only the
-status label and the cooldown bar remain: the minimum needed to play).
+Top-right, without a plate. It shows only while the phase is not `None` and `[custom_hud] pursuit_info` is on (with it
+off only the status and the cooldown remain: the minimum needed to play). A police light bar, red and blue, runs over
+it; its halves breathe in turn while a cop has the player in sight and rest when contact is lost.
 
 ```
- HEAT 3 ▮▮▮▯▯    02:14    ACTIVE
- BOUNTY 12,500
+ ▰▰▰▰ red ▰▰▰▰▰▰▰ blue ▰▰▰▰
+ PURSUIT             HEAT 3
+ 02:14  +12,500     ▮▮▮▯▯
 ```
+
+Which way the chase is going is not in the panel but at the bottom centre, under the road the player watches
+(`pursuit/meter.rs`): two runs of leaning ticks from a white middle. The left one fills outward in `danger` as a bust
+nears, the right one as the cooldown runs (`nav`) or a hiding spot takes the player in (`success`), and the word of
+the side that fills (`BUSTED`, `ESCAPING`, `HIDING`) stands at its end. The ticks grow outward, so the shape says how
+close it is.
 
 | Field | Source | Shown |
 |---|---|---|
@@ -62,18 +70,18 @@ status label and the cooldown bar remain: the minimum needed to play).
 | duration | `PursuitHud::secs`, `mm:ss` | Balanced and Advanced |
 | status | the phase: `ACTIVE`, `SEARCH`, `COOLDOWN` | every running phase |
 | bounty earned in this chase | the bounty row (`BountyRow` slot), from the career (PR 3b) | career only, Balanced and Advanced |
-| cooldown progress | `PursuitHud::evade` as a bar | `Cooldown` only |
-| hiding | `PursuitHud::hiding`: a `HIDING` label and its latch progress | while `Some` |
-| bust meter | the positive part of `PursuitHud::busted`, a thin bar labelled `BUSTED` | while above zero |
-| cost to state | the police's `cost_to_state()` | Advanced |
+| cooldown progress | `PursuitHud::evade`, the meter's right side | `Cooldown` only |
+| hiding | `PursuitHud::hiding`: `HIDING` and its latch progress on the meter's right side | while `Some` |
+| bust | the positive part of `PursuitHud::busted`, the meter's left side | while above zero |
+| cost to state | the police's `cost_to_state()` | for a moment when it rises; all the time in Advanced |
 | units involved / disabled | `HudState::cops_engaged`, `PursuitHud::cops_destroyed` | Advanced |
 
 Heat levels above 5 (possible with tuning or mods) fill the bar and show their number.
 
 **Per phase:**
 
-- **Active:** the status in `danger`, the heat bar in `danger`. Escalation (a heat level up) is shown by one `pulse`
-  of the heat field, a heavier weight for the number, and a High notification; never by flashing or a red overlay.
+- **Active:** the status in white under the moving light bar, the heat bar in `danger`. Escalation (a heat level up) is shown by one stamp
+  of the heat number; never by flashing or a red overlay.
 - **Search:** the panel turns down its decoration: `danger` becomes `text_secondary`, the status reads `SEARCH`, and
   the map and edge arrows switch from tracking to last-known marks ([fair-knowledge.md](fair-knowledge.md)). No
   cooldown bar.
@@ -95,10 +103,7 @@ Contextual notifications for what the player can know, from `HudEvent` (PR 4), n
 |---|---|---|
 | roadblock reported or in sight | Critical | `Roadblock ahead` |
 | helicopter tracking (in sight) | High | `Helicopter overhead` |
-| heat up | High | `Heat level 3` |
 | visual contact lost | Medium | `Visual contact lost` |
-| cooldown started | Medium | `Cooldown` |
-| escaped | (banner) | the escape card |
 
 An "interceptor approaching" warning is shown only if the sighting tells which unit it is; until PR 3b exposes a
 sighted unit's kind, there is no such warning ([not-shown.md](not-shown.md)). Search zones are not shown: the

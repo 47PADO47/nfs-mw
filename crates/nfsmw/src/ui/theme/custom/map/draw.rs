@@ -1,45 +1,46 @@
-//! The overlay's shapes: the marks (`marks.rs`), the GPS and race routes and the player's arrow, each in a token colour from the
-//! skin, faded by its alpha.
+//! The overlay's shapes: the marks (`marks.rs`) and the player's arrowhead, each in a token colour from the skin, faded
+//! by its alpha. The routes are `route.rs`'s.
 //!
 //! Every shape is quads: a solid mark is a `Rounded` disc or square, a hollow one a ring of `Polyline` strokes. A mark
-//! outside the ellipse is not drawn, and one in the soft edge fades with the roads, except the marks that stay in view
+//! outside the map is not drawn, and one in the soft edge fades with the roads, except the marks that stay in view
 //! (the next checkpoint, cameras and the route's end). A distant camera fades on the rim.
 
 use blackbox_ui::{
-    Clip, Component, Image, LayoutCx, LineCap, LineJoin, Polyline, Polylines, Rect, Rounded, Skin, Tokens, UiTree,
-    token_keys,
+    Clip, Component, Image, LayoutCx, LineJoin, Polyline, Rect, Rounded, Skin, Tokens, UiTree, token_keys,
 };
 use glam::Vec2;
 
 use super::icons;
 use super::marks::{Mark, MarkKind};
 use super::view::{MapView, pin};
-use crate::hud::{NavRoute, RaceRoute};
+use crate::ui::theme::custom::art;
+use crate::ui::theme::custom::notify::icon::icon;
 use crate::ui::theme::custom::tokens::fade;
 
-/// The route's width at scale 1, HUD units.
-pub const ROUTE_WIDTH: f32 = 3.0;
-/// The player's arrow, from its middle to its tip, at scale 1.
-pub const ARROW_SIZE: f32 = 9.0;
-/// The arrow's strokes and the dark edge round them, at scale 1.
-const ARROW_STROKE: f32 = 2.5;
-const ARROW_EDGE: f32 = 2.0;
+/// The player's arrowhead across at scale 1, on the on-screen map and on the small round one, and how much larger the dark
+/// edge round it is.
+pub const ARROW_SIZE: f32 = 19.0;
+pub const SMALL_ARROW_SIZE: f32 = 13.0;
+const ARROW_EDGE: f32 = 1.22;
 /// A hollow mark's stroke at scale 1, and the points of its ring.
 const RING_WIDTH: f32 = 1.5;
 const RING_POINTS: usize = 16;
 
-/// What every shape of one frame shares: the projection, the clip and its soft edge, the ellipse's half-axes and the
-/// HUD scale.
+/// What every shape of one frame shares: the projection, the clip with the roads' and the route's soft edges, the region a
+/// pinned mark is held in, and the HUD scale.
 #[derive(Clone, Copy, Debug)]
 pub struct Stage<'a> {
     pub view: &'a MapView,
     pub clip: Clip,
     pub band: f32,
-    pub radii: Vec2,
+    pub route_band: f32,
+    pub inner: Clip,
+    /// How far the map reaches from the car, canvas units.
+    pub reach: f32,
     pub scale: f32,
 }
 
-/// The game's icons for the marks and the arrow: the frame's HUD tree they are found in, and the clock the cop's light
+/// The game's icons for the marks: the frame's HUD tree they are found in, and the clock the cop's light
 /// bar runs on (held at one colour with motion `reduced`). Without it every mark is its shape.
 #[derive(Clone, Copy, Debug)]
 pub struct Art<'a> {
@@ -80,7 +81,8 @@ enum Shape {
     /// A ring with a dot in it.
     Target(f32),
     Diamond(f32),
-    Bar(f32),
+    /// A barrier on a dark disc.
+    Barrier(f32),
 }
 
 /// The shape and the theme token (`theme.*` skin key) of a kind of mark.
@@ -97,7 +99,7 @@ fn look(kind: MarkKind) -> (Shape, &'static str) {
         MarkKind::Cop => (Shape::Dot(6.0), token_keys::DANGER),
         MarkKind::Helicopter => (Shape::Target(8.0), token_keys::DANGER),
         MarkKind::LastKnown => (Shape::Ring(8.0), token_keys::DANGER),
-        MarkKind::Roadblock => (Shape::Bar(10.0), token_keys::CAUTION),
+        MarkKind::Roadblock => (Shape::Barrier(15.0), token_keys::CAUTION),
     }
 }
 
@@ -114,13 +116,10 @@ pub fn draw_marks(
 ) {
     for mark in marks {
         let projected = stage.view.to_screen(mark.at);
+        let (held, past) = pin(projected, stage.view.centre, stage.inner);
         let (at, edge) = match mark.kind.pinned() {
-            true if mark.kind == MarkKind::SpeedTrap => {
-                let centre = stage.view.centre;
-                let radii = ((projected - centre) / stage.radii.max(Vec2::splat(f32::EPSILON))).length();
-                (pin(projected, centre, stage.radii), blackbox_minimap::rim_alpha(radii))
-            }
-            true => (pin(projected, stage.view.centre, stage.radii), 1.0),
+            true if mark.kind == MarkKind::SpeedTrap => (held, blackbox_minimap::rim_alpha(past)),
+            true => (held, 1.0),
             false => (projected, stage.clip.fade(projected, stage.band)),
         };
         if !mark.kind.pinned() && !stage.clip.contains(projected) {
@@ -215,10 +214,11 @@ fn shape_parts(
             let line = Polyline::new(points, 2.0 * scale, stroke).with_join(LineJoin::Mitre { limit: 3.0 });
             out.push(Box::new(line.with_z(z)));
         }
-        Shape::Bar(size) => {
-            let half = Vec2::new(size * scale / 2.0, 0.0);
-            let line = Polyline::new(vec![at - half, at + half], 3.0 * scale, stroke).with_cap(LineCap::Square);
-            out.push(Box::new(line.with_z(z)));
+        Shape::Barrier(size) => {
+            let side = size * scale;
+            out.push(Box::new(disc(token_keys::OVERLAY, at, side, side / 2.0, (alpha, z + 0.1), cx)));
+            let inside = Rect::new(at.x, at.y + 0.04 * side, 0.58 * side, 0.58 * side);
+            out.push(Box::new(icon("roadblock", inside, stroke, z)));
         }
     }
 }
@@ -241,125 +241,18 @@ pub fn ring(at: Vec2, radius: f32, width: f32, colour: [u8; 4], z: f32) -> Polyl
     Polyline::new(points, width, colour).with_join(LineJoin::Bevel).with_z(z)
 }
 
-/// The GPS route split where the car is: the stretch behind it (start to the car) and ahead of it (the car to the
-/// end), both in render space. A route of fewer than two points is all ahead.
-pub fn split_route(path: &[[f32; 2]], car: [f32; 2]) -> (Vec<[f32; 2]>, Vec<[f32; 2]>) {
-    if path.len() < 2 {
-        return (Vec::new(), path.to_vec());
-    }
-    let (piece, at) = nearest(path, car);
-    let mut behind = path[..=piece].to_vec();
-    behind.push(at);
-    let mut ahead = vec![at];
-    ahead.extend_from_slice(&path[piece + 1..]);
-    (behind, ahead)
-}
-
-/// The piece of `path` nearest `point` (the index of its first point) and the nearest point on it.
-fn nearest(path: &[[f32; 2]], point: [f32; 2]) -> (usize, [f32; 2]) {
-    let mut best = (0, path[0], f32::INFINITY);
-    for (piece, pair) in path.windows(2).enumerate() {
-        let (a, b) = (pair[0], pair[1]);
-        let d = [b[0] - a[0], b[1] - a[1]];
-        let span = d[0] * d[0] + d[1] * d[1];
-        let t = match span > 0.0 {
-            true => (((point[0] - a[0]) * d[0] + (point[1] - a[1]) * d[1]) / span).clamp(0.0, 1.0),
-            false => 0.0,
-        };
-        let on = [a[0] + d[0] * t, a[1] + d[1] * t];
-        let gap = (point[0] - on[0]).hypot(point[1] - on[1]);
-        if gap < best.2 {
-            best = (piece, on, gap);
-        }
-    }
-    (best.0, best.1)
-}
-
-/// Pushes the route's strokes onto `lines`: the stretch ahead in `ahead`, the stretch behind in `behind` (skipped when
-/// transparent), both [`ROUTE_WIDTH`] wide at depth `z`.
-pub fn route_lines(
-    route: &NavRoute,
-    car: [f32; 2],
-    stage: &Stage<'_>,
-    (ahead, behind): ([u8; 4], [u8; 4]),
-    z: f32,
-    lines: &mut Polylines,
-) {
-    let (driven, to_go) = split_route(&route.path, car);
-    push_route([(driven, behind), (to_go, ahead)], stage, z, lines);
-}
-
-/// Pushes the race route's strokes onto `lines`: split `along` metres into the lap when the player's place on it is
-/// known, the stretch ahead in `ahead` and the stretch driven in `driven`; the whole lap in `ahead` otherwise. A lap
-/// race's line is already closed (`hud/map_roads/race_route.rs`).
-pub fn race_route_lines(
-    route: &RaceRoute,
-    along: Option<f32>,
-    stage: &Stage<'_>,
-    (ahead, driven): ([u8; 4], [u8; 4]),
-    z: f32,
-    lines: &mut Polylines,
-) {
-    let (behind, to_go) = match along {
-        Some(along) => route.split(along),
-        None => (Vec::new(), route.points().to_vec()),
-    };
-    push_route([(behind, driven), (to_go, ahead)], stage, z, lines);
-}
-
-/// Pushes route stretches (render-space points and a colour) as [`ROUTE_WIDTH`] strokes; a transparent or one-point
-/// stretch is skipped.
-fn push_route(stretches: [(Vec<[f32; 2]>, [u8; 4]); 2], stage: &Stage<'_>, z: f32, lines: &mut Polylines) {
-    let width = ROUTE_WIDTH * stage.scale;
-    for (points, colour) in stretches {
-        if colour[3] == 0 || points.len() < 2 {
-            continue;
-        }
-        let points = points.iter().map(|p| stage.view.to_screen(*p)).collect();
-        let line = Polyline::new(points, width, colour).with_join(LineJoin::Mitre { limit: 2.0 });
-        lines.push(line.with_clip(stage.clip, stage.band).with_z(z));
-    }
-}
-
-/// The player's arrow at `at` pointing along `direction`, as the game's own arrow (`PLAYERCARINDICATOR`) in the first
-/// tone, or as [`arrow`]'s strokes when the package has none.
-pub fn arrow_parts(
-    art: Option<&Art<'_>>,
-    (at, direction): (Vec2, Vec2),
-    scale: f32,
-    tones: ([u8; 4], [u8; 4]),
+/// The player's arrowhead at `at` pointing along `direction`: solid, in the first tone, over a dark edge in the second.
+pub fn arrow(
+    at: Vec2,
+    direction: Vec2,
+    size: f32,
+    (tone, edge): ([u8; 4], [u8; 4]),
     (z, cx): (f32, &LayoutCx<'_>),
-) -> Vec<Box<dyn Component>> {
-    let icon = art.and_then(|art| icons::find(art.tree, icons::PLAYER_ARROW));
-    let Some(icon) = icon else {
-        let strokes = arrow(at, direction, scale, tones, z);
-        return strokes.into_iter().map(|line| Box::new(line) as Box<dyn Component>).collect();
-    };
-    let size = icon.size * scale;
-    let mut image = Image::raw(icon.texture).with_tint(tones.0).with_z(z).with_rotation(clockwise_from_up(direction));
-    image.layout(cx, Rect::new(at.x, at.y, size.x, size.y));
-    vec![Box::new(image)]
-}
-
-/// The player's arrow at `at` pointing along `direction` (a canvas unit vector): a pointed chevron with a spine, in
-/// `colour`, over a dark edge in `edge` just behind it.
-pub fn arrow(at: Vec2, direction: Vec2, scale: f32, (colour, edge): ([u8; 4], [u8; 4]), z: f32) -> Vec<Polyline> {
-    let size = ARROW_SIZE * scale;
-    let across = direction.perp();
-    let tip = at + direction * size;
-    let back = at - direction * (0.6 * size);
-    let (left, right) = (back + across * (0.65 * size), back - across * (0.65 * size));
-    let notch = at - direction * (0.25 * size);
-    let outline = [tip, right, notch, left, tip, right];
-    let spine = [notch, tip];
-    let join = LineJoin::Mitre { limit: 4.0 };
-    let stroke = |points: &[Vec2], width: f32, colour: [u8; 4], z: f32| {
-        Polyline::new(points.to_vec(), width * scale, colour).with_join(join).with_z(z)
-    };
-    vec![
-        stroke(&outline[..], ARROW_STROKE + ARROW_EDGE, edge, z + 0.5),
-        stroke(&spine[..], ARROW_STROKE + ARROW_EDGE, edge, z + 0.5),
-        stroke(&outline[..], ARROW_STROKE, colour, z),
-        stroke(&spine[..], ARROW_STROKE, colour, z),
-    ]
+) -> [Image; 2] {
+    [(size * ARROW_EDGE, edge, z + 0.5), (size, tone, z)].map(|(size, tint, z)| {
+        let turn = clockwise_from_up(direction);
+        let mut image = Image::raw(art::CHEVRON).with_tint(tint).with_z(z).with_rotation(turn);
+        image.layout(cx, Rect::new(at.x, at.y, size, size));
+        image
+    })
 }

@@ -52,9 +52,10 @@ hud-cluster-mph = MPH
 # The gear box: reverse and neutral (forward gears are their number).
 hud-cluster-gear-reverse = R
 hud-cluster-gear-neutral = N
-hud-cluster-nitrous = N2O
+hud-cluster-gear = GEAR
+hud-cluster-nitrous = NITROUS
 # The speed breaker.
-hud-cluster-speedbreaker = SB
+hud-cluster-speedbreaker = SPEEDBREAKER
 hud-cluster-boost = BOOST
 # The advanced row. $rpm is whole rpm; $psi and $g are numbers with one decimal; $load is a whole percentage.
 hud-cluster-rpm = { $rpm } rpm
@@ -64,25 +65,16 @@ hud-cluster-lateral-g = { $g } g
 
 ## The Custom HUD's notifications (hud/notify/catalog.rs)
 
-# $level is the chase's new heat level, a whole number.
-hud-notify-heat-up = Heat level { $level }
 hud-notify-roadblock = Roadblock reported
 hud-notify-roadblock-detail = Dispatch has a roadblock up
 hud-notify-helicopter = Helicopter tracking you
 hud-notify-contact-lost = Visual contact lost
 hud-notify-contact-lost-detail = Stay out of sight
-hud-notify-cooldown = Cooldown
-hud-notify-cooldown-detail = Stay hidden to get away
-hud-notify-escaped = Escaped
 hud-notify-busted = Busted
-# $number is the checkpoint just passed and $total the checkpoints of a lap.
-hud-notify-checkpoint = Checkpoint { $number }/{ $total }
 hud-notify-wrong-way = Wrong way
 hud-notify-wrong-way-detail = Back to the start
 # $lap is the lap just begun and $laps the laps of the race.
 hud-notify-lap = Lap { $lap }/{ $laps }
-# $place is the player's place written as an ordinal (2nd, 3rd).
-hud-notify-position = Position { $place }
 hud-notify-near-miss = Near miss
 # $speed is the speed in whole units, $unit the game's word for them (KM/H, MPH).
 hud-notify-speed-trap = Speed trap { $speed } { $unit }
@@ -93,13 +85,18 @@ hud-notify-tire = Tyre punctured
 hud-notify-heavy-damage = Heavy damage
 hud-notify-vehicle-critical = Vehicle disabled
 
-## The Custom map's turn-cue chip (ui/theme/custom/map/chip.rs): the distance to the next turn.
+## The Custom map's route line (ui/theme/custom/map/cue.rs): the distance to the next turn, and to the end.
 
 hud-map-distance-metres = { $n } m
 hud-map-distance-feet = { $n } ft
 hud-map-distance-miles = { $n } mi
+hud-map-waypoint = WAYPOINT  { $distance }
+
 ## The Custom HUD's contextual layouts (ui/theme/custom: free_roam, race, pursuit, condition, words). Headings are
 ## shown in capitals.
+
+# The caption while the player roams the city.
+hud-mode-free-roam = Free roam
 
 # What Interact does on the entry card, after the key that does it.
 hud-entry-action-go-in = Go in
@@ -109,7 +106,6 @@ hud-discovery-nearby = Nearby
 # The free-roam extras line: $cash and $bounty are whole numbers with digit grouping, $distance a distance with its unit.
 hud-extras-cash = ${ $cash }
 hud-extras-bounty = Bounty { $bounty }
-hud-extras-route = GPS { $distance }
 # Distances: $value is a number, already rounded.
 hud-distance-m = { $value } m
 hud-distance-km = { $value } km
@@ -128,12 +124,17 @@ hud-race-type-race = Race
 hud-gap-ahead = { $seconds } s AHEAD
 hud-gap-behind = { $seconds } s BEHIND
 hud-gap-level = LEVEL
+# The gap's size alone, on the rival's row of the leaderboard.
+hud-gap-size = { $seconds } s
 # The race strip's headings.
 hud-strip-position = Pos
 hud-strip-lap = Lap
 hud-strip-final-lap = Final lap
 # A checkpoint race's gate.
 hud-strip-checkpoint = CP
+hud-strip-remaining = To go
+hud-strip-points = Speed
+hud-strip-time = Time left
 # The race intro card.
 hud-intro-laps = { $laps ->
     [one] { $laps } lap
@@ -144,8 +145,8 @@ hud-intro-opponents = { $n ->
    *[other] { $n } opponents
 }
 # The pursuit panel's status, a word beside its icon.
-hud-pursuit-status-active = Active
-hud-pursuit-status-search = Search
+hud-pursuit-status-active = Pursuit
+hud-pursuit-status-search = Searching
 hud-pursuit-status-cooldown = Cooldown
 hud-pursuit-heat = Heat
 # The bounty the chase has earned so far; $bounty is a whole number with digit grouping.

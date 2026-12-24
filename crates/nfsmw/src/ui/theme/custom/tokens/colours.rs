@@ -10,8 +10,12 @@ use crate::settings::hud::HudPalette;
 use super::CustomLook;
 
 /// The signal yellow: the route, the player's action and, with the Bevy `ui_theme`, the accent.
-pub const SIGNAL: [u8; 4] = [0xF4, 0xB9, 0x42, 255];
+pub const SIGNAL: [u8; 4] = [0xFF, 0xB2, 0x1E, 255];
 
+/// The look's near-black: warm of blue, so amber sits on it like street light on wet tarmac.
+pub const INK: [u8; 4] = [0x08, 0x0A, 0x0E, 255];
+/// The police's blue.
+pub const POLICE: [u8; 4] = [0x3D, 0x7B, 0xFF, 255];
 /// How far high contrast moves a colour-vision palette's hue towards white.
 pub const BRIGHTEN: f32 = 0.25;
 
@@ -28,6 +32,8 @@ pub struct Colours {
     pub caution: [u8; 4],
     pub danger: [u8; 4],
     pub critical: [u8; 4],
+    pub nitrous: [u8; 4],
+    pub speedbreaker: [u8; 4],
     pub critical_text: [u8; 4],
     pub outline: Option<[u8; 4]>,
 }
@@ -40,6 +46,8 @@ struct Hues {
     caution: [u8; 4],
     danger: [u8; 4],
     critical: [u8; 4],
+    nitrous: [u8; 4],
+    speedbreaker: [u8; 4],
 }
 
 /// The default palette's hues: signal yellow for the route and the player's action, the police red for danger, and a
@@ -50,6 +58,8 @@ const DEFAULT_HUES: Hues = Hues {
     caution: [0xE8, 0x87, 0x3A, 255],
     danger: [0xF0, 0x44, 0x52, 255],
     critical: [0xFF, 0x5A, 0x55, 255],
+    nitrous: [0x5C, 0xD6, 0xFF, 255],
+    speedbreaker: [0xBE, 0xA0, 0xFF, 255],
 };
 
 /// Red-green: the Okabe and Ito set, a cool white for the route.
@@ -59,6 +69,8 @@ const DEUTERANOPIA_HUES: Hues = Hues {
     caution: [0xE6, 0x9F, 0x00, 255],
     danger: [0xD5, 0x5E, 0x00, 255],
     critical: [0xF0, 0xE4, 0x42, 255],
+    nitrous: [0x56, 0xB4, 0xE9, 255],
+    speedbreaker: [0xF0, 0xE4, 0x42, 255],
 };
 
 /// Blue-yellow: the Okabe and Ito set, a cool white for the route; danger and critical keep the default hues.
@@ -68,6 +80,8 @@ const TRITANOPIA_HUES: Hues = Hues {
     caution: [0xCC, 0x79, 0xA7, 255],
     danger: [0xF0, 0x44, 0x52, 255],
     critical: [0xFF, 0x5A, 0x55, 255],
+    nitrous: [0x56, 0xB4, 0xE9, 255],
+    speedbreaker: [0xF2, 0xF4, 0xF7, 255],
 };
 
 /// The default palette's hues under high contrast.
@@ -77,6 +91,8 @@ const HIGH_CONTRAST_HUES: Hues = Hues {
     caution: [0xFF, 0xA8, 0x62, 255],
     danger: [0xFF, 0x6B, 0x66, 255],
     critical: [0xFF, 0x8A, 0x85, 255],
+    nitrous: [0x8C, 0xE4, 0xFF, 255],
+    speedbreaker: [0xD6, 0xC4, 0xFF, 255],
 };
 
 impl Colours {
@@ -92,6 +108,8 @@ impl Colours {
         caution: DEFAULT_HUES.caution,
         danger: DEFAULT_HUES.danger,
         critical: DEFAULT_HUES.critical,
+        nitrous: DEFAULT_HUES.nitrous,
+        speedbreaker: DEFAULT_HUES.speedbreaker,
         critical_text: [0x10, 0x16, 0x1D, 255],
         outline: None,
     };
@@ -137,6 +155,8 @@ impl Colours {
             caution: hues.caution,
             danger: hues.danger,
             critical: hues.critical,
+            nitrous: hues.nitrous,
+            speedbreaker: hues.speedbreaker,
             ..self
         }
     }
@@ -176,6 +196,8 @@ fn brightened(hues: Hues) -> Hues {
         caution: brighten(hues.caution),
         danger: brighten(hues.danger),
         critical: brighten(hues.critical),
+        nitrous: brighten(hues.nitrous),
+        speedbreaker: brighten(hues.speedbreaker),
     }
 }
 

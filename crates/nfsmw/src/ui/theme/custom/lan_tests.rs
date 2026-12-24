@@ -86,8 +86,9 @@ fn texts(nodes: &[UiNode]) -> Vec<&str> {
     nodes.iter().filter_map(|node| node.text.as_deref()).collect()
 }
 
+/// The node of `text` itself: a text over the world has its shadow drawn before it.
 fn text_at<'a>(nodes: &'a [UiNode], text: &str) -> &'a UiNode {
-    nodes.iter().find(|n| n.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("no {text:?} drawn"))
+    nodes.iter().rev().find(|n| n.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("no {text:?} drawn"))
 }
 
 #[test]

@@ -2,10 +2,12 @@
 //! (`hud/state/police.rs`): the cops in sight, the helicopter while it sees the player, the roadblocks once reported, and
 //! where the police last saw the player.
 
+use blackbox_pursuit::EndReason;
+
 use super::common::{HEADING, at, car, career};
 use crate::hud::{
-    COP, HELICOPTER, HelicopterIntel, HudEvent, HudState, LastKnown, MapBlip, PoliceIntel, PursuitHud, PursuitPhase,
-    ROADBLOCK, RadarHud,
+    COP, HELICOPTER, HelicopterIntel, HudContext, HudEvent, HudState, LastKnown, MapBlip, PoliceIntel, PursuitEndCard,
+    PursuitHud, PursuitPhase, ROADBLOCK, RadarHud,
 };
 
 /// The chase's heat.
@@ -92,10 +94,12 @@ pub fn cooldown(viewport: [f32; 2]) -> HudState {
 
 /// Got away after 4:05: the cool-down full, the end card's phase held, the bounty banked.
 pub fn escape(viewport: [f32; 2]) -> HudState {
+    let ended = PursuitEndCard { reason: EndReason::Evaded, cops_destroyed: 3, secs: 245.0, since_end: 1.0 };
     HudState {
         pursuit_phase: PursuitPhase::Escaped,
         pursuit: Some(PursuitHud { secs: 245.0, evade: 1.0, cooldown: true, ..board() }),
         career_bounty: Some(162_500),
+        context: HudContext { pursuit_end: Some(ended), ..HudContext::default() },
         events: vec![
             HudEvent::PhaseChanged { from: PursuitPhase::Cooldown, to: PursuitPhase::Escaped },
             HudEvent::Escaped,

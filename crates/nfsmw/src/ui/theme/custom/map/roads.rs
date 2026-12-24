@@ -6,14 +6,15 @@
 //! margin covers both thresholds, so no road in view is missing between two queries. Every frame only projects the
 //! cached roads and builds their strokes.
 //!
-//! **The look.** Main roads are two units wide in the primary text tone, side roads one unit in the secondary tone,
-//! paths (Expanded only) one unit in the rule tone. With high contrast every main road gets a dark under-stroke one
-//! unit wider. Widths are in HUD units: the same on screen at every zoom.
+//! **The look.** Thin lines with smooth edges: main roads in the theme's line tone, side roads finer in its minor tone,
+//! paths (Expanded only) finer still in its faint one. Main and side roads lie on a dark under-stroke, so they read on a
+//! bright sky as well as on a dark street; high contrast makes it full. Widths are in HUD units: the same on screen at every zoom.
 
 use blackbox_ui::{Clip, LineJoin, Polyline, Polylines};
 
 use super::view::MapView;
 use crate::hud::{MapRoadsHandle, RoadClass};
+use crate::ui::theme::custom::art;
 
 /// The share of the view radius the car may move before the local set is queried again.
 pub const MOVE_SHARE: f32 = 0.25;
@@ -23,11 +24,11 @@ pub const ZOOM_SHARE: f32 = 0.10;
 pub const MARGIN: f32 = 1.0 + MOVE_SHARE + ZOOM_SHARE + 0.05;
 
 /// Road widths at scale 1, HUD units.
-pub const MAIN_WIDTH: f32 = 2.0;
-pub const SIDE_WIDTH: f32 = 1.0;
-pub const PATH_WIDTH: f32 = 1.0;
-/// How much wider the high-contrast under-stroke is than its road.
-pub const UNDER_EXTRA: f32 = 1.0;
+pub const MAIN_WIDTH: f32 = 1.5;
+pub const SIDE_WIDTH: f32 = 0.9;
+pub const PATH_WIDTH: f32 = 0.7;
+/// How much wider the dark under-stroke is than its road.
+pub const UNDER_EXTRA: f32 = 1.8;
 /// A mitre limit of 2 keeps a road's corners inside its stroke.
 const JOIN: LineJoin = LineJoin::Mitre { limit: 2.0 };
 
@@ -75,14 +76,14 @@ impl LocalSet {
     }
 }
 
-/// The colours (already faded) of each road class and of the high-contrast under-stroke, and the HUD scale.
+/// The colours (already faded) of each road class and of the under-stroke, and the HUD scale.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoadLook {
     pub main: [u8; 4],
     pub side: [u8; 4],
     pub path: [u8; 4],
-    /// The under-stroke, with high contrast only.
-    pub under: Option<[u8; 4]>,
+    /// The under-stroke of the main and side roads.
+    pub under: [u8; 4],
     pub scale: f32,
 }
 
@@ -109,10 +110,11 @@ pub fn road_lines(
         }
         let points: Vec<_> = road.points.iter().map(|p| view.to_screen(*p)).collect();
         let stroke = |colour: [u8; 4], width: f32, z: f32| {
-            Polyline::new(points.clone(), width * look.scale, colour).with_join(JOIN).with_clip(clip, band).with_z(z)
+            let line = Polyline::new(points.clone(), width * look.scale / art::LINE_BODY, colour).with_join(JOIN);
+            line.with_texture(art::LINE).with_clip(clip, band).with_z(z)
         };
-        if let (RoadClass::Main, Some(under)) = (road.class, look.under) {
-            out.push(stroke(under, width + UNDER_EXTRA, z + 0.5));
+        if road.class != RoadClass::Path {
+            out.push(stroke(look.under, width + UNDER_EXTRA, z + 0.5));
         }
         out.push(stroke(colour, width, z));
     }
