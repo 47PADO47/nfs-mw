@@ -6,6 +6,7 @@ use nfsmw_career::story::loss_rule;
 
 use super::{RaceSession, Stage, outro};
 use crate::career::CareerRequest;
+use crate::frontend::rival_races;
 use crate::scenes::world::WorldScene;
 use nfsmw_data::gameplay::RaceType;
 
@@ -38,7 +39,16 @@ impl WorldScene {
 
     /// The report, once, for the front end to show.
     pub(in crate::scenes::world) fn take_race_report(&mut self) -> Option<RaceReport> {
-        self.race.as_mut()?.report.take()
+        let session = self.race.as_mut()?;
+        let mut report = session.report.take()?;
+        // The rival's page is a career page of one player; with a second player the next race follows at once.
+        let won = session.result.is_some_and(|r| r.place == 1 && r.time.is_some());
+        if won && session.options.career && !self.players.has_guests() {
+            let event = &session.event;
+            let page = self.career.handle.with(|career| rival_races::after_win(&career.blacklist, event));
+            report.rival_page = page.flatten();
+        }
+        Some(report)
     }
 
     /// The post-race screen's answer: run the race again, or end it. `false` when no race waits on the screen.
@@ -118,6 +128,7 @@ fn report_of(engine: &Race, names: &[&str], kind: RaceType, cash: f32, collision
                 knocked_out: racer.out_at.is_some() && !racer.totalled,
                 totalled: racer.totalled,
                 traps: racer.traps.slots().to_vec(),
+                points_lost: racer.traps.lost(),
             }
         })
         .collect();
@@ -128,8 +139,8 @@ fn report_of(engine: &Race, names: &[&str], kind: RaceType, cash: f32, collision
         laps: engine.course().laps.max(1),
         photo,
         pursuit: None,
-                points_lost: racer.traps.lost(),
         retry: Default::default(),
+        rival_page: None,
     }
 }
 

@@ -5,7 +5,7 @@ use blackbox_text::label_hash;
 use crate::career::{CareerHandle, race_event_id};
 use crate::frontend::{custom_race::records, logic::Cx, quick_play::text};
 
-pub(super) fn bind(cx: &mut Cx, rank: u8, replay: bool) {
+pub(in crate::frontend::career_screens) fn bind(cx: &mut Cx, rank: u8, replay: bool) {
     CareerHandle::shared().with_loaded(|career| {
         let Some(bin) = career.blacklist.bin(rank) else { return };
         // The pursuit after the final duel is a story event, outside the five race slots.

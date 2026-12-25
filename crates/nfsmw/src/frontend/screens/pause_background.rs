@@ -89,6 +89,7 @@ pub(super) fn wants_background(name: &str, in_game: bool) -> bool {
             screen::IN_GAME_RACE_SHEET,
             screen::IN_GAME_MILESTONES,
             screen::IN_GAME_BOUNTY,
+            screen::IN_GAME_RIVAL_CHALLENGE,
         ]
         .iter()
         .any(|package| name.eq_ignore_ascii_case(package))

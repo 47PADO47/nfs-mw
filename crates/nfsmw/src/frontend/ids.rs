@@ -55,6 +55,8 @@ pub mod screen {
     pub const RAP_SHEET_MAIN_ENDGAME: &str = "RapSheetMain_ENDGAME.fng";
     /// The career screens (`docs/specs/career-*.md`).
     pub const SAFE_HOUSE_RIVAL_CHALLENGE: &str = "SafeHouseRivalChallenge.fng";
+    /// The same page over the frozen game (`career_screens/rival_races.rs`).
+    pub const IN_GAME_RIVAL_CHALLENGE: &str = "InGameRivalChallenge.fng";
     pub const SAFE_HOUSE_RIVAL_BIO: &str = "SafeHouseRivalBio.fng";
     /// The safe house's Blacklist page in the Original look (`career_screens/reputation_overview.rs`).
     pub const SAFE_HOUSE_REPUTATION_OVERVIEW: &str = "SafeHouseReputationOverview.fng";

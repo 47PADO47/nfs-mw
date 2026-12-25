@@ -48,6 +48,9 @@ pub use state::Career;
 pub enum CareerRequest {
     /// The player engaged a safe house: the world is left for its menu (`career-safehouse.md`).
     SafeHouse { zone: String },
+    /// The player engaged the start point of the rival of `bin`: the page of its races opens
+    /// (`docs/specs/career-rival-races.md`).
+    RivalRaces { bin: u8 },
     /// The player engaged a car lot: the car lot screen opens (`career-car-lot.md`).
     CarLot { zone: String },
     /// The scripted chase of 16.2.1 is over: `JumpToCarLot` opens the car lot in first-car mode, where the player picks the

@@ -13,6 +13,7 @@ const CHECKED_PACKAGES: &[&str] = &[
     "InGameMilestones.fng",
     "InGameRaceSheet.fng",
     "InGameBounty.fng",
+    "InGameRivalChallenge.fng",
     "SafeHouseMilestones.fng",
     "Car_Select.fng",
     "Dialog.fng",

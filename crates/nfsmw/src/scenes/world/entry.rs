@@ -140,6 +140,9 @@ impl WorldScene {
 
     /// Route an accepted prompt to the race, garage or career.
     fn enter_stock_zone(&mut self, kind: ZoneKind, name: &str) {
+        if kind == ZoneKind::Race && self.career_show_rival(name) {
+            return;
+        }
         let race = match kind {
             ZoneKind::Race => self.career_enter_race(name),
             ZoneKind::AutoShop | ZoneKind::SafeHouse | ZoneKind::CarLot => RaceEntry::NotCareer,

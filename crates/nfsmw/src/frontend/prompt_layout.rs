@@ -92,7 +92,8 @@ impl Frame {
             "ingamereputationoverview.fng"
             | "ingameracesheet.fng"
             | "ingamemilestones.fng"
-            | "ingamebounty.fng" => (0xB3A6_9E89, 0x81B4_FAD0),
+            | "ingamebounty.fng"
+            | "ingamerivalchallenge.fng" => (0xB3A6_9E89, 0x81B4_FAD0),
             "options.fng" | "ea_trax_jukebox.fng" | "challengeseries.fng" => (0x84BC_F2B5, 0x3D3B_C1AC),
             "safehouserivalchallenge.fng"
             | "safehousemarkers.fng"

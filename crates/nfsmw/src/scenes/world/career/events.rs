@@ -10,7 +10,7 @@ use nfsmw_career::savefile::Trigger;
 use nfsmw_career::settings::NodeStates;
 use nfsmw_data::gameplay::RewardRecord;
 
-use crate::career::{AutosaveInputs, Career, grant_rewards, handle_autosave, race_event_id, reward_of};
+use crate::career::{AutosaveInputs, Career, CareerRequest, grant_rewards, handle_autosave, race_event_id, reward_of};
 use crate::scenes::world::WorldScene;
 use crate::scenes::world::effects::entry_marks;
 use crate::scenes::world::entry_zones::ZoneKind;
@@ -47,6 +47,21 @@ impl WorldScene {
             self.autosave_event_start(&event);
         }
         entry
+    }
+
+    /// Asks for the rival's page when the race `name` is an open one against a rival, and says whether it did: the race
+    /// starts from the page (`docs/specs/career-rival-races.md`). With a second player the race starts at once.
+    pub(in crate::scenes::world) fn career_show_rival(&mut self, name: &str) -> bool {
+        if self.players.has_guests() || self.roaming_entry(name) != RaceEntry::Open {
+            return false;
+        }
+        let Some(event) = self.gameplay.as_ref().and_then(|data| data.race_named(name)).map(race_event_id) else {
+            return false;
+        };
+        let bin = self.career.handle.with(|career| rival_of(&career.blacklist, &event)).flatten();
+        let Some(bin) = bin else { return false };
+        self.career.requests.push_back(CareerRequest::RivalRaces { bin });
+        true
     }
 
     /// A career race ended with the player in `place` (1 for first): the result goes to the Blacklist, which counts the
@@ -280,6 +295,12 @@ pub(super) fn race_entry(blacklist: &Blacklist, event: &str) -> RaceEntry {
 /// Whether the event is a rival's boss race in the Blacklist. False for a free race or an unknown event.
 pub(super) fn is_boss_race(blacklist: &Blacklist, event: &str) -> bool {
     matches!(find_race(blacklist, event), Some((_, RaceKind::Boss)))
+}
+
+/// The bin of the rival the race `event` is against.
+fn rival_of(blacklist: &Blacklist, event: &str) -> Option<u8> {
+    let (record, kind) = find_race(blacklist, event)?;
+    (kind == RaceKind::Boss).then_some(record.def.number)
 }
 
 /// The bin that lists the event, and whether it lists it as a free race or a boss race. A boss race is checked first,

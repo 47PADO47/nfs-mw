@@ -376,6 +376,7 @@ impl WorldScene {
                 photo: None,
                 pursuit: Some(pursuit),
                 retry: Default::default(),
+                rival_page: None,
             }),
             None => Self::race_report(session),
         };

@@ -91,11 +91,15 @@ pub(super) fn hide_in_game_reputation(tree: &mut UiTree, name: &str) {
         ids::screen::IN_GAME_RACE_SHEET,
         ids::screen::IN_GAME_MILESTONES,
         ids::screen::IN_GAME_BOUNTY,
+        ids::screen::IN_GAME_RIVAL_CHALLENGE,
     ]
     .iter()
     .any(|package| name.eq_ignore_ascii_case(package))
     {
         return;
+    }
+    if name.eq_ignore_ascii_case(ids::screen::IN_GAME_RIVAL_CHALLENGE) {
+        hide_roots(tree, &[0x355c_fa7a, 0x3751_0a16, 0x5232_50e9, 0x02dd_f58c, 0xed89_4bf0]);
     }
     hide_roots(tree, &[0x1c7f_cf8b]);
     for node in &mut tree.nodes {

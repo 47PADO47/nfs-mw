@@ -16,6 +16,7 @@ pub mod rap_sheet;
 pub mod region_unlock;
 pub mod rep_sheets;
 pub mod reputation_overview;
+pub(crate) mod rival_races;
 pub mod safehouse_menu;
 pub mod save;
 pub mod sms;

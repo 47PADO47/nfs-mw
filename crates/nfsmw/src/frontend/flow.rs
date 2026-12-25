@@ -221,6 +221,8 @@ pub struct Frontend {
     /// The race on the grid was started again from the pause menu or the results: it stays on its start, so no loading screen
     /// covers it (`flow_cover.rs`).
     pub(super) restarting: bool,
+    /// The rival whose page of races comes after the photo on screen (`post_race`).
+    pub(super) rival_page: Option<u8>,
     /// Where the next world puts the car after the safe house menu that stood before it (`flow_loading.rs`).
     safe_house_start: flow_loading::SafeHouseStart,
     /// The point (render space) the next world starts the car at: a milestone or a bounty place of the sheets (`flow_rival.rs`).
@@ -297,6 +299,7 @@ impl Frontend {
             coop: None,
             drive_to_safe_house: false,
             restarting: false,
+            rival_page: None,
             safe_house_start: Default::default(),
             jump_start: None,
             map_chrome: Default::default(),

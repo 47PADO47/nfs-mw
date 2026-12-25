@@ -224,6 +224,8 @@ pub struct RaceReport {
     pub pursuit: Option<PursuitReport>,
     /// What leaving the screen asks after a race the player did not win (`docs/specs/race-loss-retry.md`).
     pub retry: nfsmw_career::story::LossRule,
+    /// The rival (a bin) whose page of races follows the photo; `None` when no race against a rival is left.
+    pub rival_page: Option<u8>,
 }
 
 impl PhotoReport {
@@ -276,6 +278,7 @@ impl RaceReport {
             photo: Some(PhotoReport::sample()),
             pursuit: None,
             retry: Default::default(),
+            rival_page: None,
         }
     }
 
@@ -302,6 +305,7 @@ impl RaceReport {
             photo: Some(PhotoReport::sample()),
             pursuit: None,
             retry: Default::default(),
+            rival_page: None,
         }
     }
 }
