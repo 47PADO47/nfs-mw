@@ -229,23 +229,35 @@ fn is_focused(cx: &Cx, guid: u32) -> bool {
 /// What a screen opened from the Blacklist pages passes on: the safe house flag, the pause menu it came from (if any)
 /// and its context, and the rival the page shows. The pages open from the pause menu in the career too.
 pub(super) fn carry(from: Args, rival: u8, overview: bool) -> Args {
-    Args { safehouse: true, rival, overview, pause: from.pause, pause_ctx: from.pause_ctx, ..Args::default() }
+    Args {
+        safehouse: true,
+        rival,
+        overview,
+        pause: from.pause,
+        pause_ctx: from.pause_ctx,
+        from_world: from.from_world,
+        ..Args::default()
+    }
 }
 
-/// The menu the Blacklist pages go back to: the safe house menu, or the pause menu when they were opened from it.
-pub(super) fn home(from: Args) -> (&'static str, Args) {
-    match from.pause {
+/// Where the Blacklist pages go back to: the game when its key opened them (`flow_blacklist.rs`), the pause menu when
+/// they were opened from it, otherwise the safe house menu.
+pub(super) fn home(from: Args) -> Command {
+    if from.from_world {
+        return Command::Resume;
+    }
+    let (next, args) = match from.pause {
         true => (screen::PAUSE_MENU, Args { pause: true, pause_ctx: from.pause_ctx, ..Args::default() }),
         false => {
             (leave_screen(current_bin().unwrap_or(FIRST_RIVAL_STAGE)), Args { safehouse: true, ..Args::default() })
         }
-    }
+    };
+    Command::Switch(next.to_string(), args)
 }
 
 /// Leaves for [`home`].
 fn go_home(cx: &mut Cx, from: Args) {
-    let (next, args) = home(from);
-    cx.send(Command::Switch(next.to_string(), args));
+    cx.send(home(from));
 }
 
 /// The command an accepted challenge button sends: the rival's boss race starts, when the button is on.

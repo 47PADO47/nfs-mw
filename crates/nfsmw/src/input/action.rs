@@ -107,6 +107,9 @@ pub enum Action {
     /// Button: open the phone's inbox (`SMS_Mailboxes.fng`) over free roam, as the original HUD's right pad action does
     /// (`frontend/flow_sms.rs`).
     Inbox,
+    /// Button: open the career's Blacklist over free roam, as the original HUD's down pad action does
+    /// (`frontend/flow_blacklist.rs`).
+    Blacklist,
     /// Driving button: take the HUD's oldest notification off the screen (`hud/notify`).
     DismissNotification,
     /// HUD button: the Custom map's next mode: off, compact, centered, expanded, then off again
@@ -203,6 +206,7 @@ impl Action {
             "garage",
             "map",
             "inbox",
+            "blacklist",
             "dismiss_notification",
             "map_mode",
             "map_expand",
@@ -229,7 +233,7 @@ impl Action {
             .find(|a| a.name() == name)
             .ok_or_else(|| format!("unknown action {name:?}; use keys to list actions"))
     }
-    pub const ALL: [Action; 72] = [
+    pub const ALL: [Action; 73] = [
         Action::MoveForward,
         Action::MoveRight,
         Action::MoveUp,
@@ -287,6 +291,7 @@ impl Action {
         Action::Garage,
         Action::Map,
         Action::Inbox,
+        Action::Blacklist,
         Action::DismissNotification,
         Action::MapMode,
         Action::MapExpand,
