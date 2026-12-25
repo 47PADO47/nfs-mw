@@ -92,12 +92,15 @@ impl BlipBinding {
                 |style| if style.nearest_only() { nearest_blip(&state.blips, style.name(), at.position) } else { None },
             )
             .collect();
-        for (bi, blip) in state.blips.iter().enumerate() {
+        let destination = Destination::of(&state.blips);
+        let bare = destination.and_then(|to| to.icon_of_its_own(&state.blips));
+        for (bi, blip) in state.blips.iter().chain(&bare).enumerate() {
+            let sought = destination.is_some_and(|to| to.holds(blip));
             let Some(index) = self.styles.iter().position(|s| s.name() == blip.style) else {
                 continue;
             };
             let style = self.styles[index].as_ref();
-            if style.nearest_only() && nearest[index] != Some(bi) {
+            if style.nearest_only() && nearest[index] != Some(bi) && !sought {
                 continue;
             }
             let Some(look) = look_of(style, blip, tick) else {
@@ -105,14 +108,15 @@ impl BlipBinding {
             };
             let direction = direction_of(blip, &at);
             let placed = minimap.blip(&view, at.orientation, blip.position, direction);
-            if !drawn_in(style.visibility(blip), placed.inside) {
+            if !drawn_in(style.visibility(blip), placed.inside) && !sought {
                 continue;
             }
             let Some(slot) = self.slots.iter().filter(|s| s.style == index).nth(used[index]) else {
                 continue;
             };
             let o = slot.object;
-            let alpha = placed.alpha * look.alpha;
+            // The place the route leads to stays on the rim however far it is.
+            let alpha = if sought { look.alpha } else { placed.alpha * look.alpha };
             // Only a blip that is drawn takes an object: one out of the disc must not hide a nearer one.
             if alpha <= 0.0 {
                 continue;
@@ -125,7 +129,9 @@ impl BlipBinding {
             if let Some(colour) = colour_to_apply(&look, style.fallback_colour(), slot.package) {
                 rt.set_colour_rgba(o, colour);
             }
-            rt.set_alpha(o, (alpha * 255.0) as u8);
+            if !style.keeps_package_alpha() {
+                rt.set_alpha(o, (alpha * 255.0) as u8);
+            }
             if let Some(script) = look.script.filter(|script| rt.script_of(o) != Some(*script)) {
                 rt.run_script(o, script);
             }
@@ -136,6 +142,32 @@ impl BlipBinding {
         for slot in &self.slots {
             rt.set_hidden(slot.object, true);
         }
+    }
+}
+
+/// How near to the end of the GPS route a place's icon counts as the one the route leads to, metres: the route ends on the
+/// road beside the place.
+const DESTINATION_REACH: f32 = 40.0;
+
+/// The end of the GPS route.
+#[derive(Clone, Copy)]
+struct Destination(MapBlip);
+
+impl Destination {
+    fn of(blips: &[MapBlip]) -> Option<Self> {
+        blips.iter().find(|blip| blip.style == blip_styles::GPS && blip.active).copied().map(Self)
+    }
+
+    /// Whether `blip` belongs to the end of the route: the glow, or the icon of a place there.
+    fn holds(&self, blip: &MapBlip) -> bool {
+        let away = |i: usize| blip.position[i] - self.0.position[i];
+        blip.heading.is_none() && away(0).hypot(away(1)) <= DESTINATION_REACH
+    }
+
+    /// The checkpoint's icon for an end that no place's icon marks (a point set by a command or a mod) **[ours]**.
+    fn icon_of_its_own(&self, blips: &[MapBlip]) -> Option<MapBlip> {
+        let marked = blips.iter().any(|blip| blip.style != blip_styles::GPS && self.holds(blip));
+        (!marked).then_some(MapBlip { style: blip_styles::CHECKPOINT, ..self.0 })
     }
 }
 
