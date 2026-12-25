@@ -65,6 +65,9 @@ pub enum CareerRequest {
     /// The final race is won and its results are answered: the end-game chain runs in the front end (`flow_endgame.rs`,
     /// `story-flow-2.md` section 5.4).
     EndGame,
+    /// The police caught the player in a race, in or outside the career: the restart menu opens (`busted-sequence.md`
+    /// section 8).
+    RaceBusted,
 }
 
 /// The profile the player picked and whether it is being played, shared by the front end, the world scene and the mod

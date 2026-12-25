@@ -50,6 +50,8 @@ pub enum Id {
     ResumeRace,
     RestartRace,
     JumpToSafeHouse,
+    /// Gives a career race up for free roam.
+    QuitRaceToFreeRoam,
     /// The pause menu's End Co-op row, listed only while a co-op session is on (`pause_icons`); plain text label.
     EndCoop,
     /// Quit to the menu the game was started from; the name and the question follow [`QuitTo`].
@@ -178,6 +180,9 @@ const QUIT_TEXTURE: u32 = 0x4C9E_34E6;
 /// picture, since it also leaves a session, and its label is plain text (`vertical.rs`, `special_text`), as the
 /// Discord row's is.
 pub fn pause_icons(ctx: PauseCtx) -> Vec<Icon> {
+    if ctx.busted {
+        return restart_icons(ctx);
+    }
     let mut list = Vec::new();
     match ctx.race {
         true => {
@@ -192,6 +197,9 @@ pub fn pause_icons(ctx: PauseCtx) -> Vec<Icon> {
     if let Some(enabled) = ctx.safe_house {
         list.push(icon(Id::JumpToSafeHouse, QUIT_TEXTURE, 0x3C14_C420, enabled));
     }
+    if ctx.free_roam {
+        list.push(free_roam_icon());
+    }
     list.push(icon(Id::Options, 0x520D_E4E3, 0x2B5A_03A8, true));
     if ctx.tuning.is_some() {
         list.push(icon(Id::PerformanceTuning, 0x4832_38FD, 0x6A36_72A2, true));
@@ -200,13 +208,34 @@ pub fn pause_icons(ctx: PauseCtx) -> Vec<Icon> {
         // Greyed out while player 2 races or is chased: their car cannot leave a race or a chase halfway.
         list.push(icon(Id::EndCoop, QUIT_TEXTURE, 0, !ctx.coop_locked));
     }
-    let quit = match ctx.quit {
+    list.push(quit_icon(ctx.quit));
+    list
+}
+
+/// The restart menu after a bust in a race (docs/specs/busted-sequence.md, section 8): Restart, then the ways out. A
+/// career race past the prologue leads to the safe house or free roam, every other one to its menu.
+fn restart_icons(ctx: PauseCtx) -> Vec<Icon> {
+    let mut list = vec![icon(Id::RestartRace, 0xB295_A6B6, 0xF893_AFA1, true)];
+    if !ctx.free_roam {
+        list.push(quit_icon(ctx.quit));
+        return list;
+    }
+    list.extend(ctx.safe_house.map(|enabled| icon(Id::JumpToSafeHouse, QUIT_TEXTURE, 0x3C14_C420, enabled)));
+    list.push(free_roam_icon());
+    list
+}
+
+fn free_roam_icon() -> Icon {
+    icon(Id::QuitRaceToFreeRoam, 0x56FF_BD2C, 0x9DC5_99B0, true)
+}
+
+fn quit_icon(to: QuitTo) -> Icon {
+    let name = match to {
         QuitTo::Main => 0xE950_B7AF,
         QuitTo::QuickRace => 0x4349_998B,
         QuitTo::Career => 0x690E_9B7C,
     };
-    list.push(icon(Id::Quit(ctx.quit), QUIT_TEXTURE, quit, true));
-    list
+    icon(Id::Quit(to), QUIT_TEXTURE, name, true)
 }
 
 /// The icons of the career menu: Resume Career (Start Career while the prologue is not over) when the profile's career has started and was not won, Co-op Career

@@ -1,10 +1,12 @@
 //! Asking about the race in progress and running it again: the pause menu's Resume Race / Restart items.
 //! Spec: `docs/specs/race-restart.md`; the executable's side is in `docs/provenance/race-restart.md`.
 
+use blackbox_pursuit::EndReason;
 use blackbox_race::Course;
 use nfsmw_data::gameplay::Race;
 
 use super::{RaceOptions, RaceSession};
+use crate::career::CareerRequest;
 use crate::scenes::world::WorldScene;
 use crate::scenes::world::ai::RaceReset;
 use crate::scenes::world::road::Spawn;
@@ -57,6 +59,31 @@ impl WorldScene {
             log::warn!("race {}: the restart did not start: {why}", session.name);
         }
         true
+    }
+
+    /// The pause menu's Quit to Free Roam: the race in progress ends with no result where the car stands. After a bust the
+    /// police go too, as they do for a restart. `false` when no race is in progress.
+    pub(in crate::scenes::world) fn quit_race_to_free_roam(&mut self) -> bool {
+        if !self.race_in_progress() {
+            return false;
+        }
+        if let Some(traffic) = self.traffic.as_mut().filter(|traffic| traffic.end_reason() == EndReason::Busted) {
+            traffic.reset_race_police(RaceReset::World);
+        }
+        let queued = self.queued_race.take().is_some();
+        self.queued_again = None;
+        self.abandon_race() || queued
+    }
+
+    /// Asks for the restart menu once the arrest scene of a bust in a race is over. A race that has its result keeps its
+    /// own results screen.
+    pub(in crate::scenes::world) fn report_race_bust(&mut self) {
+        let caught = self.traffic.as_mut().is_some_and(|traffic| traffic.take_race_bust());
+        if !caught || !self.race_in_progress() {
+            return;
+        }
+        log::info!("busted in a race: the restart menu follows");
+        self.career.requests.push_back(CareerRequest::RaceBusted);
     }
 
     /// Readies the world and the lead's car for a start, the first as much as a restart: every prop is back in place

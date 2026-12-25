@@ -310,6 +310,8 @@ pub enum RaceAnswer {
     Restart,
     /// Leave the race and go on in free roam.
     Exit,
+    /// Give up the race in progress and go on in free roam, with no result.
+    Abandon,
 }
 
 /// One row of the rewards screen: the chase's time or wrecks, or a milestone it banked.

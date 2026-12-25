@@ -86,7 +86,7 @@ impl Frontend {
 
     /// Whether the loaded career resumes at the final race: race 1.2.3 is won and the career is not completed
     /// (`story-flow.md` section 2.7).
-    fn resume_final_race_due(&self) -> bool {
+    pub(super) fn resume_final_race_due(&self) -> bool {
         self.career.with(|career| resume_final_race(&career.settings.nodes(), career.settings.flags)).unwrap_or(false)
     }
 
@@ -167,6 +167,7 @@ impl Frontend {
             }
             // The message screen is opened with its own logic, which closes back to the game (`flow_sms.rs`).
             CareerRequest::Sms { id } => return self.open_sms(id, host, env),
+            CareerRequest::RaceBusted => return self.open_restart_menu(host, env),
             // The final race is won: the end-game chain runs over the game (`flow_endgame.rs`).
             CareerRequest::EndGame => return self.start_end_game(host, env),
         };

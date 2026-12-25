@@ -433,11 +433,16 @@ impl Frontend {
     /// Opens the pause menu over the frozen game.
     pub(super) fn pause(&mut self, host: &mut Host, env: &mut Env) {
         log::info!("paused");
+        let pause_ctx = self.pause_context(host);
+        self.open_pause(pause_ctx, host, env);
+    }
+
+    /// Opens the pause menu with these entries: the player's pause, or the restart menu after a bust in a race.
+    pub(super) fn open_pause(&mut self, pause_ctx: PauseCtx, host: &mut Host, env: &mut Env) {
         self.latch = true;
         self.paused.set(true);
         self.stage = Stage::Paused;
         self.screens.set_in_game();
-        let pause_ctx = self.pause_context(host);
         let commands = self.screens.open(PAUSE_MENU, Args { pause: true, pause_ctx, ..Args::default() }, true, env);
         self.apply(commands, host, env);
     }
