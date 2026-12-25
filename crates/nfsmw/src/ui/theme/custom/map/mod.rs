@@ -1,6 +1,6 @@
-//! The Custom map (`docs/specs/custom-hud-map-impl.md`): the game's own map redrawn in the look, with the route in the
-//! accent, round in the bottom-left corner or faded over the upper middle of the view. It fills the `Minimap` slot; the `Blips` slot is left empty, since the map draws its own
-//! marks, with the game's own icons.
+//! The Custom map (`docs/specs/custom-hud-map-impl.md`). In the bottom-left corner it is the game's own minimap, its tiles,
+//! icons and arrow, in the look's round frame. Over the upper middle of the view it is that map redrawn in the look and
+//! faded, with marks of its own. It fills the `Minimap` slot; the `Blips` slot is left empty, since the map draws them.
 //!
 //! `layout` does the frame's work: it reads the feed (`CustomFeedCell`), moves the mode change and the zoom spring on,
 //! and projects the map's tiles, the race and GPS routes, the marks and the player's arrowhead into canvas units, clipped
@@ -13,7 +13,8 @@
 //! - [`place`]: where the map sits, its shape, and the corner the minimap takes.
 //! - [`view`]: the projection (north-up or heading-up) and holding a mark at the edge.
 //! - [`picture`]: the map's tiles.
-//! - [`icons`]: the game's icons for the marks, found in the HUD package.
+//! - [`game`]: the game's own icons and arrow in the round face, as the HUD places them.
+//! - [`icons`]: the game's icons for the on-screen map's marks, found in the HUD package.
 //! - [`roads`]: the local set's cache rule and the road strokes.
 //! - [`route`]: the GPS and race routes and their dots.
 //! - [`marks`]: the marks as data, under the fair-knowledge rules.
@@ -25,6 +26,7 @@ pub mod backdrop;
 mod component_tests;
 pub mod cue;
 pub mod draw;
+mod game;
 pub mod icons;
 pub mod marks;
 pub mod memory;
@@ -66,6 +68,8 @@ pub const ARROW_Z: f32 = 57.0;
 /// How much more opaque the route is than the roads, and the share of that the stretch already driven keeps.
 pub const ROUTE_GAIN: f32 = 0.6;
 pub const DRIVEN_SHARE: f32 = 0.35;
+/// The tint of the game's own tiles in the corner: none.
+const WHITE: [u8; 4] = [255; 4];
 /// The dark ring round a route's dots, as a share of the theme's overlay colour.
 pub const DOT_EDGE_SHARE: f32 = 0.7;
 /// The share of itself the on-screen map keeps while the countdown or the end of a chase stands over it.
@@ -106,8 +110,9 @@ impl Component for CustomMap {
         self.lines.clear();
         self.parts.clear();
         let (lines, parts) = (&mut self.lines, &mut self.parts);
-        let tree = self.frame.as_ref().and_then(|frame| frame.get(FengSource::Hud));
-        let art = tree.as_deref().map(|tree| Art {
+        let tree = self.frame.as_ref().and_then(|frame| Some((frame, frame.get(FengSource::Hud)?)));
+        let art = tree.as_ref().map(|(frame, tree)| Art {
+            frame,
             tree,
             elapsed_s: feed.elapsed_s,
             reduced: feed.settings.motion_reduction,
@@ -164,7 +169,9 @@ pub fn compose(
     let alpha =
         feed.shown * stand_back * overlay.shown * memory.zoom.crossfade(feed.elapsed_s, motion.map_zoom, reduced);
     let area = Area::of(&overlay, &frame, heading_up);
-    let view_radius = overlay.base_m / zoom.max(0.01);
+    // The corner map is the game's own wherever the HUD has it.
+    let game = feed.map_face.as_ref().filter(|_| overlay.spot == Spot::Corner).zip(art);
+    let view_radius = game.map_or(overlay.base_m / zoom.max(0.01), |(face, _)| face.reach_m());
     let view = MapView::new(car.position, car.heading, heading_up, area.half.x / view_radius, area.car);
     let stage = Stage {
         view: &view,
@@ -178,11 +185,12 @@ pub fn compose(
     };
     backdrop::ground(&area, (overlay.spot, alpha), (frame, settings), cx, parts);
     let roads_opacity = overlay.road_opacity * alpha;
-    if let Some(picture) = &hud.map_picture {
-        let tint = fade(colour(cx, token_keys::LINE), roads_opacity);
-        parts.extend(picture::picture_part(picture, &stage, (tint, ROAD_Z)));
+    let redrawn = || hud.map_picture.as_ref().map(|picture| (picture, colour(cx, token_keys::LINE)));
+    let picture = game.map(|(face, _)| (&face.picture, WHITE)).or_else(redrawn);
+    if let Some((picture, tint)) = picture {
+        parts.extend(picture::picture_part(picture, &stage, (fade(tint, roads_opacity), ROAD_Z)));
     }
-    if let Some(roads) = hud.map_roads.as_ref().filter(|_| hud.map_picture.is_none()) {
+    if let Some(roads) = hud.map_roads.as_ref().filter(|_| picture.is_none()) {
         memory.local.refresh(roads, car.position, stage.reach / view.scale);
         let look = road_look(cx, settings.high_contrast, (roads_opacity, overlay.detail), stage.scale);
         road_lines(roads, &memory.local, &view, (stage.lines, stage.band), &look, ROAD_Z, lines);
@@ -193,7 +201,8 @@ pub fn compose(
         behind: fade(ahead, DRIVEN_SHARE),
         edge: fade(colour(cx, token_keys::OVERLAY), DOT_EDGE_SHARE * alpha),
     };
-    if let Some(race) = &hud.race_route {
+    let drawn = game.is_some_and(|(face, _)| game::has_route(&face.picture, hud));
+    if let Some(race) = hud.race_route.as_ref().filter(|_| !drawn) {
         let left = hud.race_info.as_ref().and_then(|info| info.remaining_m);
         let along = left.and_then(|left| race.route().along(left));
         parts.push(Box::new(race_route_lines(race.route(), along, &stage, look, ROUTE_Z, lines)));
@@ -203,6 +212,11 @@ pub fn compose(
         parts.push(Box::new(route_lines(route, car.position, &stage, look, ROUTE_Z, lines)));
     }
     let marks_alpha = settings.opacity * alpha;
+    if let Some((face, art)) = game {
+        game::icons(art.frame, face, (&area, marks_alpha), parts);
+        backdrop::rim(&area, alpha, hud, (frame, settings), cx, parts);
+        return;
+    }
     draw_marks(&marks::marks(hud), &stage, (marks_alpha, MARK_Z), art, cx, parts);
     let size = match overlay.spot {
         Spot::Screen => ARROW_SIZE,

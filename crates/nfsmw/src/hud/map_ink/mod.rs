@@ -1,4 +1,4 @@
-//! The Custom map's drawing: the game's own minimap tiles, redrawn in the look (`docs/formats/minimap.md`, "The Custom
+//! The Custom on-screen map's drawing: the game's own minimap tiles, redrawn in the look (`docs/formats/minimap.md`, "The Custom
 //! look"). The roads stand out of the grey ground, white on a dark edge, the water keeps its blue and the ground is left
 //! clear, so the map can lie on a panel or straight over the world. Everything is read off the tiles in use, so a pack
 //! of upscaled tiles and a joined world's own map come along by themselves.
@@ -17,6 +17,7 @@ use blackbox_tpk::Texture;
 use super::MapPicture;
 use super::joined_map::{self, JoinedMap};
 use super::minimap::MinimapBinding;
+use crate::settings::hud::MapMode;
 use crate::ui::UiAssets;
 
 /// A redrawn map on its way from the worker: the textures and where they lie.
@@ -44,9 +45,18 @@ pub struct InkedMaps {
     maps: Vec<Map>,
     /// The picture the map shown last was made from.
     shown: Option<MapPicture>,
+    /// Whether the on-screen map was asked for.
+    asked: bool,
 }
 
 impl InkedMaps {
+    /// Whether the redrawn map is needed: from the first time the on-screen map is `mode` on. The minimap shows the game's
+    /// own tiles.
+    pub fn wanted(&mut self, mode: MapMode) -> bool {
+        self.asked |= matches!(mode, MapMode::Centered | MapMode::Expanded);
+        self.asked
+    }
+
     /// The redrawn map for the place the car is at: the joined world's own where `minimap` shows that, else the career
     /// stage's map `stage`. A race's own tiles are not used: they show less of the city, and the Custom map draws the
     /// race's route itself. `None` while the map is made.

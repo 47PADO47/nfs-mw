@@ -180,8 +180,8 @@ pub struct HudState {
     /// The car's place for the Custom map. The HUD plugin copies it from `minimap` before the minimap setting is
     /// applied, so it stays when the minimap is off; its `orientation` is not read (the map turns by `minimap`'s).
     pub map_car: Option<MapPosition>,
-    /// The game's own map, redrawn for the Custom map (`hud/map_ink`); the HUD plugin sets it. `None` under another look,
-    /// until it is ready and when the install has no minimap: the Custom map then draws the road network's lines.
+    /// The game's own map, redrawn for the Custom on-screen map (`hud/map_ink`); the HUD plugin sets it. `None` under another
+    /// look, until it is ready and when the install has no minimap: the Custom map then draws the road network's lines.
     pub map_picture: Option<std::sync::Arc<super::MapPicture>>,
     /// What changed this frame, once per change (`scenes/world/feed/hud.rs`).
     pub events: Vec<HudEvent>,

@@ -7,8 +7,11 @@ use std::sync::Arc;
 use bevy_time::Time;
 use blackbox_ui::ThemeId;
 
+use super::MapFace;
+use super::bind::HudBinding;
 use super::notify::HudNotifications;
 use super::state::HudState;
+use super::viewport::parameters;
 use crate::input::{Action, Bindings, InputPresentation};
 use crate::settings::Settings;
 use crate::ui::present::Screen;
@@ -28,6 +31,15 @@ pub(super) struct Sources<'a> {
     pub card_age: Option<f32>,
     /// Seconds since the police detector's last click.
     pub radar_beat: f32,
+    /// The game's minimap in the HUD's tree.
+    pub map_face: Option<MapFace>,
+}
+
+/// [`fill`] with what the HUD package's objects tell on a frame that places them: the detector's beat and the minimap.
+pub(super) fn fill_bound(themes: &UiThemes, from: Sources<'_>, binding: &HudBinding) {
+    let placement = parameters(from.screen, from.settings.hud_layout);
+    let (radar_beat, map_face) = (binding.radar_beat(), binding.map_face(placement));
+    fill(themes, &Sources { radar_beat, map_face, ..from });
 }
 
 /// Stores this frame's feed for `themes`' components: the state is cloned once here and shared after.
@@ -52,6 +64,7 @@ pub(super) fn fill(themes: &UiThemes, from: &Sources<'_>) {
         }),
         card_age: from.card_age,
         radar_beat: from.radar_beat,
+        map_face: from.map_face.clone(),
         mirror: from.settings.rear_view_mirror,
     });
 }

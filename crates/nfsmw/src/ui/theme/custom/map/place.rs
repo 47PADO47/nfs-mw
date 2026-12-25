@@ -7,8 +7,8 @@
 //!   other corner (`dial.rs`), with a ring round it (`backdrop.rs`). Its edge is sharp. The other bottom-left elements stack
 //!   above it ([`cleared`]).
 //!
-//! **The car's place.** North-up, the car is in the middle. Heading-up, it sits towards the bottom, so most of the map is
-//! what lies ahead; how far down is the overlay's (`Overlay::car_drop`).
+//! **The car's place.** North-up, and always in the corner, the car is in the middle. On the screen with the heading up it
+//! sits towards the bottom, so most of the map is what lies ahead; how far down is the overlay's (`Overlay::car_drop`).
 
 use blackbox_ui::{Clip, Rect};
 use glam::Vec2;

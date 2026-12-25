@@ -25,15 +25,16 @@ pub const ZOOM_STEP: f32 = 1.25;
 pub const COMPACT_HALF: [f32; 2] = [FACE / 480.0; 2];
 pub const CENTERED_HALF: [f32; 2] = [0.44, 0.235];
 pub const EXPANDED_HALF: [f32; 2] = [0.60, 0.30];
-/// The world radius, metres, the overlay's half width shows at zoom 1.
-pub const COMPACT_BASE_M: f32 = 330.0;
+/// The world radius, metres, the overlay's half width shows at zoom 1. The minimap's is the original's window on the city,
+/// which it takes from the map itself where there is one (`MapFace::reach_m`).
+pub const COMPACT_BASE_M: f32 = 410.0;
 pub const CENTERED_BASE_M: f32 = 860.0;
 pub const EXPANDED_BASE_M: f32 = 1700.0;
-/// How far below the middle the car sits with heading-up, as a share of the half height.
-pub const COMPACT_DROP: f32 = 0.35;
+/// How far below the middle the car sits with heading-up, as a share of the half height. The minimap has it in the middle,
+/// as the original.
 pub const CENTERED_DROP: f32 = 0.86;
 pub const EXPANDED_DROP: f32 = 0.55;
-/// The minimap's roads are this much more opaque than `map_opacity`: small lines need more to read.
+/// The minimap is this much more opaque than `map_opacity`: it is read at a glance.
 pub const COMPACT_OPACITY_GAIN: f32 = 0.6;
 /// How far the Expanded map raises the roads' opacity over `map_opacity`, and the most it raises it to.
 pub const EXPANDED_OPACITY_GAIN: f32 = 0.25;
@@ -185,7 +186,7 @@ impl Overlay {
                 spot: Spot::Corner,
                 half: COMPACT_HALF,
                 base_m: COMPACT_BASE_M,
-                car_drop: COMPACT_DROP,
+                car_drop: 0.0,
                 road_opacity: (map_opacity + COMPACT_OPACITY_GAIN).min(1.0),
                 ..centered
             },

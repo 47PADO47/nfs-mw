@@ -50,7 +50,9 @@ mod leaderboard_tests;
 mod leaders;
 #[cfg(test)]
 mod leaders_tests;
-/// The game's map tiles redrawn for the Custom map.
+/// The game's minimap for a look with a frame of its own.
+mod map_face;
+/// The game's map tiles redrawn for the Custom on-screen map.
 mod map_ink;
 /// The Custom map's keys, applied to the settings.
 mod map_keys;
@@ -130,6 +132,8 @@ pub use leaders::{
     Entry as LeaderEntry, LABEL_BUSTED, LABEL_FEET, LABEL_KMH, LABEL_KNOCKED_OUT, LABEL_METRES, LABEL_MPH, LeaderRow,
     Leaders, Words as LeaderWords, game_word,
 };
+pub use map_face::{MapFace, WINDOW as MAP_WINDOW};
+pub(crate) use map_mode::orientation as map_orientation;
 pub use map_picture::MapPicture;
 #[cfg(test)]
 pub use map_roads::MapRoad;
