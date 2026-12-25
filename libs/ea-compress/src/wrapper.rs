@@ -2,7 +2,10 @@
 
 use std::borrow::Cow;
 
-use crate::{Error, HEADER_LEN, HUFF_MAGIC, Header, JDLZ_MAGIC, RAWW_MAGIC, Result, huff_decompress, jdlz_decompress};
+use crate::{
+    BLOCK_MAGIC, Error, HEADER_LEN, HUFF_MAGIC, Header, JDLZ_MAGIC, RAWW_MAGIC, Result, blocks, huff_decompress,
+    jdlz_decompress,
+};
 
 /// Which wrapper (if any) a buffer starts with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +13,8 @@ pub enum Wrapper {
     Jdlz,
     Huff,
     Raww,
+    /// Blocks that each have a wrapper of their own.
+    Blocks,
     None,
 }
 
@@ -19,6 +24,7 @@ impl Wrapper {
             Some(JDLZ_MAGIC) => Self::Jdlz,
             Some(HUFF_MAGIC) => Self::Huff,
             Some(RAWW_MAGIC) => Self::Raww,
+            Some(BLOCK_MAGIC) => Self::Blocks,
             _ => Self::None,
         }
     }
@@ -34,6 +40,7 @@ pub fn unwrap(data: &[u8]) -> Result<Cow<'_, [u8]>> {
             let end = HEADER_LEN + h.decompressed_size as usize;
             data.get(HEADER_LEN..end).map(Cow::Borrowed).ok_or(Error::Truncated("RAWW"))
         }
+        Wrapper::Blocks => blocks::join(data).map(Cow::Owned),
         Wrapper::None => Ok(Cow::Borrowed(data)),
     }
 }
