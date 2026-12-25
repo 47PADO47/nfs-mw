@@ -19,7 +19,7 @@ use blackbox_mixmap::{MixMap, Mixer};
 use game_install::GameDir;
 
 pub use self::feed::Frame;
-use self::ids::{MAIN, PLAYER, object, player_object};
+use self::ids::{MAIN, MUSIC, PLAYER, object, player_object};
 pub use self::levels::Levels;
 pub use self::scale::scale as scale_command;
 
@@ -77,10 +77,11 @@ impl CarMixer {
         Ok(Self::new(map, dual))
     }
 
-    /// A mixer over `map`: one main state and the player's car.
+    /// A mixer over `map`: one main state, the music and the player's car.
     pub fn new(map: Arc<MixMap>, dual: bool) -> Self {
         let mut instances = [0u8; 13];
         instances[usize::from(MAIN)] = 1;
+        instances[usize::from(MUSIC)] = 1;
         instances[usize::from(PLAYER)] = 1;
         let mut mixer = Mixer::new(map.clone(), &instances);
         let engine = if dual { object::ENGINE_DUAL } else { object::ENGINE_SINGLE };

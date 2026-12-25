@@ -45,6 +45,8 @@ impl SirenMixer {
     pub fn new(map: Arc<MixMap>) -> Self {
         let mut counts = [0; 13];
         counts[0] = 1;
+        // State 1 event 4 raises siren volume during pursuit music.
+        counts[1] = 1;
         counts[usize::from(STATE)] = SLOTS as u8;
         let mixer = Mixer::new(map, &counts);
         Self { mixer, motion: Default::default() }

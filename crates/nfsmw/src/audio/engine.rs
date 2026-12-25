@@ -111,7 +111,8 @@ impl Requests {
 
 struct Control {
     request: Mutex<Requests>,
-    frequency: Cell,
+    // The completed controller tick and its frequency must be read as a single sample.
+    feedback: AtomicU64,
     closed: AtomicBool,
     consumed_revision: AtomicU64,
     wet_sender: Mutex<Option<super::wet::Sender>>,
@@ -144,13 +145,21 @@ impl EngineHandle {
         }
     }
 
-    /// Latest completed synthesis frequency, before device-rate/dynamic-pitch resampling.
+    /// The latest revision accepted by the audio thread.
     pub fn consumed_revision(&self) -> Option<u64> {
         let revision = self.0.consumed_revision.load(Ordering::Relaxed);
         (revision != u64::MAX).then_some(revision)
     }
     pub fn current_frequency(&self) -> f32 {
-        self.0.frequency.get()
+        f32::from_bits(self.0.feedback.load(Ordering::Relaxed) as u32)
+    }
+
+    /// The sampled layer follows the previous synthesized tick. At a partial
+    /// device buffer boundary the audio thread can still be one tick behind.
+    pub fn previous_frequency(&self, revision: u64) -> Option<f32> {
+        let sample = self.0.feedback.load(Ordering::Relaxed);
+        let previous = revision.checked_sub(1)? as u32;
+        ((sample >> 32) as u32 == previous).then(|| f32::from_bits(sample as u32))
     }
 }
 
@@ -177,7 +186,7 @@ impl SoundData for EngineVoice {
         let request = Request { mix: self.start, revision: 0 };
         let control = Arc::new(Control {
             request: Mutex::new(Requests { latest: request, frame: VecDeque::with_capacity(FRAME_CAPACITY) }),
-            frequency: Cell::new(accel.synth.current_frequency()),
+            feedback: AtomicU64::new(u64::from(accel.synth.current_frequency().to_bits())),
             closed: AtomicBool::new(false),
             consumed_revision: AtomicU64::new(u64::MAX),
             wet_sender: Mutex::new(None),
@@ -323,7 +332,9 @@ impl Sound for EngineSound {
             }
             self.control_left = (self.control_left - take as f64 * dt).max(0.0);
             if self.control_left <= dt * 0.001 {
-                self.control.frequency.set(self.accel.synth.current_frequency());
+                let frequency = self.accel.synth.current_frequency();
+                let sample = (self.request.revision << 32) | u64::from(frequency.to_bits());
+                self.control.feedback.store(sample, Ordering::Relaxed);
             }
             written += take;
         }

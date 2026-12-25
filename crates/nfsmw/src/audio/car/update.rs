@@ -112,8 +112,8 @@ impl Audio {
             };
             // The feedback belongs to the last synthesized tick. Later
             // ticks in a batch have no corresponding audio samples yet.
-            let sampled = car.handle.as_ref().filter(|_| frame.delay == 0.0);
-            layer.set_synth_frequency(sampled.map_or(0.0, EngineHandle::current_frequency) * below_min);
+            let frequency = car.handle.as_ref().and_then(|h| h.previous_frequency(out.tick_revision));
+            layer.set_synth_frequency(frequency.unwrap_or_default() * below_min);
             let feed = Feed { engine: &out, levels: &levels };
             match frame.delay > 0.0 {
                 true => layer.update(

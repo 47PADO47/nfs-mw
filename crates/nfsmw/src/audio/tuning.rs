@@ -47,12 +47,8 @@ fn engine(e: &data::EngineSound) -> cs::EngineTuning {
             accel_loop_volume: mix.accel_loop_volume,
             decel_loop_volume: mix.decel_loop_volume,
         },
-        decel_window: cs::DecelWindow {
-            min_rpm: e.decel_window.min_rpm,
-            max_rpm: e.decel_window.max_rpm,
-            fade_in_fraction: e.decel_window.fade_in_fraction,
-            fade_out_fraction: e.decel_window.fade_out_fraction,
-        },
+        // PC initializes the window before reading the car sound collection. See engine-sound.md.
+        decel_window: cs::DecelWindow::default(),
         low_pass_cutoff: e.low_pass_cutoff,
         shift_sweet_volume: e.shift_sweet_volume,
         sputter_volume: e.sputter_volume,

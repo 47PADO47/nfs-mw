@@ -108,6 +108,40 @@ fn installed_pursuit_breaker_makes_the_music_step_back_once() {
     assert_eq!(run(&mut mixer, Signals::default(), 6.0).pursuit, rest.pursuit);
 }
 
+/// While music sounds the wind and the asphalt noise step back, by the levels measured in the game.
+#[test]
+#[ignore = "needs the game (set NFSMW_GAME_DIR)"]
+fn installed_music_lowers_wind_and_asphalt_noise() {
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("set NFSMW_GAME_DIR")).unwrap();
+    let level = |music| {
+        let mut audio = Audio::replay(dir.clone(), 48_000);
+        let mut car = crate::audio::mixer::CarMixer::load(&dir, true).unwrap();
+        let input = blackbox_carsound::CarInput { speed: 20.0, throttle: 0.5, ..Default::default() };
+        let frame = crate::audio::mixer::Frame {
+            input: &input,
+            engine: &Default::default(),
+            effects: Default::default(),
+            master_volume: 32_000,
+            sparks: false,
+        };
+        (0..480)
+            .map(|_| {
+                audio.evaluate_stream_levels(&Signals { music, ..Signals::default() }, DT).unwrap();
+                car.set_view(audio.mix_view(AudioView::default()));
+                car.update(DT, &frame)
+            })
+            .last()
+            .unwrap()
+    };
+    let (quiet, song, pursuit) = (level(None), level(Some(Music::Song)), level(Some(Music::Pursuit)));
+    let drop = |of: fn(&crate::audio::mixer::Levels) -> f32, with| db(of(with) / of(&quiet));
+    assert!((drop(|l| l.wind, &song) + 13.55).abs() < 0.2, "{}", drop(|l| l.wind, &song));
+    assert!((drop(|l| l.road[5], &song) + 13.55).abs() < 0.2, "{}", drop(|l| l.road[5], &song));
+    assert!((drop(|l| l.wind, &pursuit) + 20.22).abs() < 0.4, "{}", drop(|l| l.wind, &pursuit));
+    assert!((drop(|l| l.road[5], &pursuit) + 13.11).abs() < 0.2, "{}", drop(|l| l.road[5], &pursuit));
+    assert_eq!(song.engine_volume, quiet.engine_volume, "the engine does not step back");
+}
+
 /// The frame's PCM of a steady tone on the songs' track, in the menus and in a game.
 #[test]
 #[ignore = "needs the game (set NFSMW_GAME_DIR)"]

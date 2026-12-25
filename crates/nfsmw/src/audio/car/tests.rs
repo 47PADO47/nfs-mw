@@ -74,6 +74,24 @@ fn write_wav(path: &std::path::Path, samples: &[f32]) {
     crate::audio::capture::write_float(path, samples, RATE as u32, 1);
 }
 
+/// The sampled engine settles at full level after lift.
+#[test]
+#[ignore = "requires NFSMW_GAME_DIR"]
+fn rolling_off_the_throttle_keeps_the_sampled_engine_at_full_level() {
+    let mut audio = audio().expect("NFSMW_GAME_DIR required");
+    let car = audio.load_car_engine("BMWM3GTR").unwrap();
+    let tuning = tuning(&car.sound, car.accel_min_frequency());
+    let mut mixer = EngineMixer::new(&tuning);
+    let mut out = Default::default();
+    for tick in 0..300 {
+        let rpm_pct = 0.9 - tick as f32 * 0.002;
+        out = mixer.update(TICK, &CarInput { rpm_pct, throttle: 0.0, gear: 4, speed: 30.0, ..CarInput::default() });
+        assert_eq!(out.decel_volume, 0.0, "tick {tick}");
+    }
+    let full = tuning.engine.mix.decel_aems_volume as f32 / 32767.0;
+    assert!((out.aems_volume - full).abs() < 0.01, "{} {full}", out.aems_volume);
+}
+
 /// Renders a drive of the M3 GTR (idle, a pull with two shifts, a lift) through the mixer, the engine voice and
 /// the sample layer, as the game does, and checks the level and that the sound moves with the revs. With
 /// `NFSMW_ENGINE_WAV` set the sound is written there to listen to.

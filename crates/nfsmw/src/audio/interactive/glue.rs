@@ -29,6 +29,11 @@ pub struct Interactive {
 }
 
 impl Interactive {
+    /// The pursuit music sounds.
+    pub(in crate::audio) fn sounding(&self) -> bool {
+        self.conductor.playing()
+    }
+
     pub(in crate::audio) fn selected(&self) -> bool {
         self.conductor.playing() || (self.last.1 && self.forced.unwrap_or(self.last.0).pursuit.is_some())
     }
