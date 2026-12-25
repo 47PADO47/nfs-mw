@@ -317,6 +317,13 @@ fn only_the_first_mark_can_count_a_patrol_in_the_chase() {
         start_with_patrols(&mut world, 1, vec![wave()], player());
         assert!(world.cars[0].is_cop());
         assert_eq!(world.cops_damaged(), 0);
+        // Both follow-up contacts are within the first tap's cause window. Neither extends it.
+        for dt in [0.91, 0.77] {
+            world.cars[0].wreck_step(dt, false);
+            world.note_cop_contact(0, 5.5, true);
+            assert_eq!(world.cops_damaged(), 0);
+        }
+        world.cars[0].wreck_step(0.75, false);
         world.note_cop_contact(0, 5.5, true);
         assert_eq!(world.cops_damaged(), count);
         world.note_cop_contact(0, 65.0, true);
@@ -328,7 +335,7 @@ fn only_the_first_mark_can_count_a_patrol_in_the_chase() {
 fn a_roadblock_hit_can_end_follow_without_taking_health() {
     let mut world = standing_block();
     assert!(world.roadblocks.forces_follow());
-    world.note_cop_contact(0, 4.0, true);
+    world.note_cop_contact(0, 4.0, false);
     assert!(world.roadblocks.forces_follow());
     world.note_cop_contact(0, 5.5, true);
     assert_eq!(world.cars[0].cop_damage(), 0.0);
@@ -343,6 +350,7 @@ fn a_race_with_statistics_off_consumes_the_mark_without_awarding_it_later() {
     world.police.set_pursuit_context(PursuitContext { racing: true, ..Default::default() });
     world.note_cop_contact(0, 5.5, true);
     world.police.set_pursuit_context(PursuitContext::default());
+    world.cars[0].wreck_step(2.1, false);
     world.note_cop_contact(0, 20.0, true);
     assert_eq!(world.cops_damaged(), 0);
     assert!(world.roadblocks.forces_follow());

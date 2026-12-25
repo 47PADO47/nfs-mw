@@ -26,6 +26,7 @@ impl AiCar {
 
     /// Makes this car a roadblock car: it stays where it was placed with the brakes on.
     pub fn set_roadblock(&mut self) {
+        self.patrol = false;
         self.roadblock = true;
         self.breaker_stop = true;
         self.sim.collision_role.cop = true;

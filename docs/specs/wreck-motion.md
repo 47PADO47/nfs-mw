@@ -1,9 +1,14 @@
 # Destroyed vehicle motion
 
-Destroyed police use the original retirement controls: zero gas, steering and handbrake; no regular
-brake while shocked or below 2.5 m/s planar speed; otherwise 0.25 regular brake. Continued motion
-after a disabling impact is therefore partly intentional. Do not replace this with full braking,
-extra friction or an immediate position/velocity freeze.
+For the distinction between driver requests and the brakes applied by the
+suspension, see [destroyed police chassis and tires](destroyed-cop-tires.md).
+
+
+The retiring driver requests zero gas, steering and handbrake, with no pedal
+brake while shocked or below 2.5 m/s planar speed and a quarter pedal otherwise.
+The destroyed chassis applies both brakes fully regardless of this request.
+Momentum carries the wreck until contact forces slow it down. Do not add
+artificial drag or freeze the body's position or velocity.
 
 One missing terminal state is supported-body sleep. A destroyed non-player vehicle accumulates
 `dead_on_wheels` time only while strictly more than half its wheels are supported. Any tick that

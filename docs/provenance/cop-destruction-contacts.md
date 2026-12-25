@@ -164,3 +164,15 @@ message over the deployed cars. The four ordinary roadblock cars paid 250,
 and paid 250, 500 and 750. A pursuing car entering later added another 750
 in each run. Each wreck restarted the ten-second window. The probe measured
 the manager and scoring path, without requiring the scenery to collapse.
+
+## Repeated direct hits
+
+Two controlled PC 1.3 free-roam runs each produced ten physical callbacks
+on the same unit. The cause handler ran on contacts 1, 4, 7 and 10 only.
+Their simulation times were 9.367, 11.800, 14.134 and 16.467 seconds.
+The opening 3.5 m/s tap carried a cause without marking damage. The next
+two 5.5 m/s hits still reached physical damage processing. Only the fourth
+contact added a damaged unit. The dispatcher at 0x637D30 requires exactly
+one body with a cause. The player supplies one. A player-caused hit gives
+the cop the same cause until the two-second expiry, independent of any
+subsequent contacts. This observation covers direct pairs only.

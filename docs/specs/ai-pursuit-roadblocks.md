@@ -258,6 +258,9 @@ All on the cop manager's 0.5 s run (`UpdateRoadBlocks`) or the pursuit's 0.25 s 
   first player damage notification for a member increments the roadblock's damaged count, which turns the follow
   formation off for good. Use the pursuit notification in [cop destruction](cop-destruction-contacts.md),
   even if health is unchanged. Other health losses alone do not increment the count.
+- **Chassis.** Standing cars use the police Simple suspension, including spike layouts.
+  The live car holds the service brake. A wreck also applies the rear handbrake as described
+  in [destroyed police chassis and tires](destroyed-cop-tires.md).
 - **Siren.** Any cop in a roadblock sounds the wail siren. Speech distinguishes spikes ("Spikes") from a plain roadblock via
   `GetNumSpikeStrips() > 0`.
 

@@ -318,7 +318,7 @@ fn rollover_credit_follows_the_initiator_but_the_damage_count_follows_closing_sp
         world.add_cop_model(cop_model(&mut renderer, "copx", player()));
         spawn(&mut world, "copx");
         let car = &mut world.cars[0];
-        assert!(!car.note_player_contact(4.0, true));
+        assert!(!car.note_player_contact(4.0, false));
         assert!(car.note_player_contact(20.0, caused));
         assert!(!car.note_player_contact(20.0, caused));
         assert_eq!(car.cop_damage(), 0.0);
