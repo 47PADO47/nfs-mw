@@ -1,7 +1,7 @@
 # Surface layers
 
 Independent enhancement of the native renderer; not original-game parity. Two F8 options on the Materials tab, saved with the
-appearance lighting: **Varied surfaces** (with **Surface wear**) and **Decals**. Both are on by default. Without a mod
+appearance lighting: **Varied surfaces** (with **Surface wear**) and **Decals**. Both are on by default; the Original PC style turns Varied surfaces off. Without a mod
 that supplies maps, Varied surfaces still draws the wear and the open ground below, on the textures the game lists; Decals has
 nothing to draw and is greyed out. With them off every texture is read as authored. While Varied surfaces is on, the older [texture variation](texture-variation.md) is off.
 

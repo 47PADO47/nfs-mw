@@ -32,7 +32,7 @@ one page back to the defaults of the style and quality, **Store A** and **Swap A
 Choose **Original PC (incomplete)** or **Enhanced** as the style. **Low**, **Balanced**, **High** and **Very high** (keys 1 to 4) change what
 shadows, ambient occlusion and reflections may cost without resetting the colour grade, tone mapping, anti-aliasing or gameplay
 preferences; key 0 goes back to what the session began with. Original PC selects the available original midday treatment, single-map projected
-shadows and authored overlays; it does not claim complete original materials, lighting, shadows or weather. Enhanced uses the same authored
+shadows, authored overlays, the original collision sparks and unvaried walls and ground; it does not claim complete original materials, lighting, shadows or weather. Enhanced uses the same authored
 world materials with optional modern lighting. Manual edits show Custom and keep the base style for later quality changes.
 
 The menu and the panel share one graphics request. Save and the presets hold every graphics choice: render scale, upscaling, effects,
