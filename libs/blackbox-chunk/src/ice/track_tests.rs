@@ -173,3 +173,18 @@ fn sim_speed_and_letterbox_are_percentages() {
     );
     assert_eq!(zero.sample(0.3).unwrap().sim_speed, 0.01, "never stops the world");
 }
+
+#[test]
+fn a_shot_runs_over_joined_keys_and_a_cut_starts_a_new_one() {
+    let key = |time: f32, from: f32, to: f32, space: u8| {
+        key_bytes(|e| {
+            put(e, 0x10, &[time]);
+            put(e, 0x1C, &[from, 0.0, 0.0, to, 0.0, 0.0]);
+            (e[4], e[8]) = (space, u8::from(space == 0));
+        })
+    };
+    let keys = vec![key(0.0, 0.0, 5.0, 3), key(0.25, 5.0, 8.0, 3), key(0.5, 8.0, 9.0, 0), key(0.75, 20.0, 30.0, 0)];
+    let track = track(keys, 4.0);
+    let shots = [0.1, 0.3, 0.6, 0.8].map(|t| track.sample(t).unwrap()).map(|s| (s.shot, s.keeps_orientation));
+    assert_eq!(shots, [(0, false), (0, false), (2, true), (3, true)], "another space and a jump of the eye are cuts");
+}

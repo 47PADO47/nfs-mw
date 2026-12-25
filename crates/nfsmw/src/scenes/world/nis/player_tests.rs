@@ -30,6 +30,7 @@ fn key(eye: [[f32; 3]; 2], letterbox: u8) -> Key {
         cubic_look: false,
         space_eye: Space::Scene,
         space_look: Space::Scene,
+        keeps_orientation: false,
         overlay: 0,
         time: 0.0,
         tangent_length: [1.0, 1.0],

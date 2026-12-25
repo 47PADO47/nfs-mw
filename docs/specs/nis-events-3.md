@@ -101,12 +101,18 @@ Read in the PC camera mover. **[pc]**
   player car's position with no rotation** (a world-axis offset that follows the car); scene (3) the NIS scene's matrix.
   "The player car" is the human racer's car (the car-space keys follow it, not channel `car1` as such).
 - **Byte 6** (constrain to cars): the eye is pushed out of cars. **Byte 7** (constrain to world): the eye is kept out of
-  the world (a ray from the look point to the eye, and a minimum height above the ground). Both apply only in some
-  camera contexts; in the NIS context both are applied always.
-- **Byte 8** (ignore orientation): the car frame keeps a stored orientation and follows only the car's position.
-- **Byte 9** (lag): in one camera context the car frame is smoothed: its position and forward axis move each frame a
-  share `0.9 t + 0.1` of the way to the car's (with `t` the track's progress, 0 to 1), and the points are offset against
-  the car's velocity. Which context is the NIS one was not established.
+  the world (a ray from the look point to the eye, and a minimum height above the ground). Both hold for a key that
+  sets them; a track of the marker pack (`0x8003B202`) has both on every key.
+- **Byte 8** (ignore orientation): the car frame keeps the orientation the car had at the last cut and follows only the
+  car's position. A key is a cut when its kind or its spaces differ from the last key's, or when its tangent length,
+  dutch, lens, eye or look point starts more than 0.001 from where the last key's ended.
+- **Byte 9** (lag): eye and look point give way against the car's acceleration, by 0.05 m per m/s² along the world's
+  horizontal axes and 0.02 upwards, at most 1 m and 0.2 m. The acceleration is smoothed: each frame a cubic of one
+  second runs from the value and slope now to the car's acceleration with a flat end, and is read one frame in. In a
+  track of the replay pack (`0x8003B203`) the car frame lags as well: its position and forward axis move each frame a
+  share `0.9 t + 0.1` of the way to the car's (`t` the track's progress, 0 to 1).
+- **Who sets them** **[installed]**: of the scene tracks only `IntroNisDD`'s key at 14.75 s (bytes 7, 8 and 9) and four
+  keys of `IntroNisBL09` (9, two of them with 8). The replay pack sets them on nearly every key.
 - **Overlay** (byte 0x0A): on a key whose overlay differs from the last key's, the old package is hidden and the new one
   shown, in camera contexts 0, 5 and 7. The values: 1 `FLASHERS.fng`, 2 `BLACK_FADE_OUT.fng`, 3 `BUSTED_OVERLAY.fng`,
   4 `BLACK_BACKGROUND.fng`, 0 none. The `IntroNisDD` key with 4 (27.26 s) showed no black frame in pictures taken every
@@ -146,8 +152,8 @@ Read in the PC camera mover. **[pc]**
 - The scene's police channels take the vehicles of the scene's list, made for the scene once their model has loaded;
   without a list, or when a model fails, the earlier police-car rule holds.
 - See [scene handoffs](nis-handoffs.md) for nitrous, neutral revs and two-racer camera pulses.
-- Still open are ENISAeroDynamics, ENISRoadNoise, the camera key bytes 6 to 9, hybrid space and the
-  overlay values 2 and 4.
+- A key with byte 8 keeps the car's rotation of the shot's start (`player_cars.rs`, `camera_frame`).
+- Still open are ENISAeroDynamics, ENISRoadNoise, the camera key bytes 6, 7 and 9 and the overlay values 2 and 4.
 - `ENISPlayEffect` still plays its named effect, as a stand-in for the crash effects the original's detached cars make
   by colliding **[ours]**; the original does nothing with the event.
 

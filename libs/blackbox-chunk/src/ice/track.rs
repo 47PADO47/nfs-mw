@@ -52,6 +52,8 @@ pub struct Key {
     pub cubic_look: bool,
     pub space_eye: Space,
     pub space_look: Space,
+    /// 0x08: car-space points keep the car's orientation of the shot's start and follow its position alone.
+    pub keeps_orientation: bool,
     /// 0x0A: the overlay the key puts over the picture, 0 for none. Which picture each value is, is the caller's.
     pub overlay: u8,
     /// 0x10: where the key's interval starts, 0 to 1 along the track.
@@ -74,7 +76,22 @@ pub struct Key {
     pub sim_speed: [u8; 2],
 }
 
+/// How far two neighbouring keys' values may be apart and still be one shot.
+const CONTINUITY: f32 = 0.001;
+
 impl Key {
+    /// Whether `next` goes on where this key ends: the same kind and spaces, and every curve joined. Else it is a cut.
+    fn runs_into(&self, next: &Self) -> bool {
+        let joined = |a: f32, b: f32| (a - b).abs() <= CONTINUITY;
+        let points = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(&a, b)| joined(a, b));
+        (self.kind, self.space_eye, self.space_look) == (next.kind, next.space_eye, next.space_look)
+            && joined(self.tangent_length[1], next.tangent_length[0])
+            && joined(self.dutch[1], next.dutch[0])
+            && joined(self.lens[1], next.lens[0])
+            && points(self.eye[1], next.eye[0])
+            && points(self.look[1], next.look[0])
+    }
+
     /// Reads one key from its 0x84 bytes.
     pub fn parse(bytes: &[u8]) -> Option<Self> {
         if bytes.len() < CAMERA_ELEMENT_LEN {
@@ -90,6 +107,7 @@ impl Key {
             cubic_look: bytes[3] != 0,
             space_eye: Space::from_byte(bytes[4])?,
             space_look: Space::from_byte(bytes[5])?,
+            keeps_orientation: bytes[8] != 0,
             overlay: bytes[0x0A],
             time: f(0x10)?,
             tangent_length: pair(0x14)?,
@@ -191,6 +209,10 @@ pub struct CameraSample {
     pub letterbox: f32,
     /// The key's overlay byte (0x0A), 0 for none.
     pub overlay: u8,
+    /// The first key of the shot the key belongs to: the keys since the last cut.
+    pub shot: usize,
+    /// The key's car-space points keep the car's orientation of the shot's start (byte 0x08).
+    pub keeps_orientation: bool,
 }
 
 /// Half the sensor width of the lens model, in millimetres (`fov = 2 atan(SENSOR / lens)`).
@@ -214,6 +236,11 @@ impl Track {
         let start = self.keys[index].time;
         let end = self.keys.get(index + 1).map_or(1.0, |k| k.time);
         Some((index, start, end))
+    }
+
+    /// The first key of the shot key `index` belongs to.
+    fn shot_of(&self, index: usize) -> usize {
+        (1..=index).rev().find(|&i| !self.keys[i - 1].runs_into(&self.keys[i])).unwrap_or(0)
     }
 
     /// The camera at `t` (0 to 1 along the track). `None` outside the track.
@@ -254,6 +281,8 @@ impl Track {
             sim_speed: (sim.clamp(0.0, 100.0) * 0.01).max(0.01),
             letterbox: letterbox.max(0.0) * 0.00125,
             overlay: key.overlay,
+            shot: self.shot_of(index),
+            keeps_orientation: key.keeps_orientation,
         })
     }
 }
