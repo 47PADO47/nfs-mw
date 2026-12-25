@@ -15,10 +15,11 @@ use std::path::{Path, PathBuf};
 use blackbox_modding::host::{HostOffer, Manifest, RejectReason, parse};
 
 use super::policy;
+use super::priority::Priorities;
 use crate::settings::mods::{ALLOWLIST_KEY, DISABLED_KEY, ModsMode, ModsSettings, write_list};
 
 /// Read only the already discovered manifest, including for a switched-off mod.
-pub(super) fn metadata(dir: &std::path::Path, id: &str) -> Option<toml::Value> {
+pub fn metadata(dir: &std::path::Path, id: &str) -> Option<toml::Value> {
     let file = dir.join(blackbox_modding::host::MANIFEST_FILE);
     if file.metadata().ok()?.len() > 1024 * 1024 {
         return None;
@@ -56,6 +57,10 @@ pub struct Row {
     pub version: String,
     /// What it does, in the author's words. May be empty.
     pub about: String,
+    /// Where two mods change the same thing the higher number wins; of equal ones the one loaded last.
+    pub priority: i32,
+    /// The player gave the priority, not the mod.
+    pub ordered: bool,
 }
 
 /// Something a mod needs, or is better or worse with.
@@ -85,6 +90,8 @@ pub struct ModManager {
     about: BTreeMap<String, About>,
     /// The mods whose switch takes effect at once.
     live: BTreeSet<String>,
+    /// The order the player gave.
+    priorities: Priorities,
 }
 
 impl ModManager {
@@ -96,11 +103,18 @@ impl ModManager {
                 ids.push((id.clone(), false));
             }
         }
-        Self { path, settings: RefCell::new(settings), ids, about: BTreeMap::new(), live: BTreeSet::new() }
+        Self {
+            path,
+            settings: RefCell::new(settings),
+            ids,
+            about: BTreeMap::new(),
+            live: BTreeSet::new(),
+            priorities: Priorities::new(),
+        }
     }
 
     /// Read what the mod in `dir` says of itself, and keep why it was left out. The first word on a mod stands.
-    pub(super) fn describe(&mut self, id: &str, dir: &Path, reason: Option<&RejectReason>) {
+    pub fn describe(&mut self, id: &str, dir: &Path, reason: Option<&RejectReason>) {
         if self.about.contains_key(id) {
             return;
         }
@@ -115,8 +129,13 @@ impl ModManager {
     }
 
     /// Say which mods are switched at once.
-    pub(super) fn set_live(&mut self, live: BTreeSet<String>) {
+    pub fn set_live(&mut self, live: BTreeSet<String>) {
         self.live = live;
+    }
+
+    /// Say what order the player gave the mods.
+    pub fn set_priorities(&mut self, priorities: Priorities) {
+        self.priorities = priorities;
     }
 
     pub fn is_live(&self, id: &str) -> bool {
@@ -171,6 +190,7 @@ impl ModManager {
                 let about = self.about.get(id);
                 let manifest = about.and_then(|about| about.manifest.as_ref());
                 let (live, enabled) = (self.is_live(id), policy.allows(id));
+                let given = self.priorities.get(id).copied();
                 Row {
                     id: id.clone(),
                     title: about.map_or(id, |about| &about.title).clone(),
@@ -180,6 +200,8 @@ impl ModManager {
                     reason: about.and_then(|about| about.reason.clone()),
                     version: manifest.map(|manifest| manifest.version.to_string()).unwrap_or_default(),
                     about: manifest.and_then(|manifest| manifest.description.clone()).unwrap_or_default(),
+                    priority: given.or(manifest.map(|manifest| manifest.priority)).unwrap_or_default(),
+                    ordered: given.is_some(),
                 }
             })
             .collect()

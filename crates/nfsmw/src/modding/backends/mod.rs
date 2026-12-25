@@ -23,7 +23,6 @@ mod hud;
 mod i18n;
 mod input;
 mod map;
-pub mod menu_store;
 pub mod menus;
 mod nfsmw_pursuit;
 mod races;
@@ -35,6 +34,8 @@ pub mod ui;
 mod variants;
 mod vehicles;
 mod world;
+
+pub use nfsmw_config::modding::menu_store;
 
 #[cfg(test)]
 mod bridge_tests;

@@ -51,14 +51,17 @@
 !/crates/*/src/**/*.rs
 !/crates/*/src/**/*.wgsl
 !/crates/nfsmw/src/palmont/story.toml
-# The look of a new profile (settings/look.rs).
-!/crates/nfsmw/src/settings/standard_look.toml
+# The look of a new profile, and what the game knows of its quality choices (settings/look.rs, settings/known.rs).
+!/crates/nfsmw-config/src/settings/standard_look.toml
+!/crates/nfsmw-config/src/settings/known.toml
 !/crates/*/tests/**/*.rs
 !/crates/nfsmw-data/examples/physics_profiles.rs
 # The dedicated server's sample config (docs/specs/multiplayer/server.md).
 !/crates/nfsmw-server/server.toml
 # The game binary's link settings (its main thread's stack).
 !/crates/nfsmw/build.rs
+# Draws the launcher's icon.
+!/crates/nfsmw-launcher/build.rs
 # The rewrite's own translation catalogue (docs/decisions/0012-localization.md). Never game text.
 !/crates/nfsmw/i18n/*/*.ftl
 # Patched copies of crates.io crates (vendor/README.md).
@@ -117,6 +120,10 @@
 # Reviewed, independently licensed Discord mark (CC0 Simple Icons glyph).
 !/assets/discord/discord.png
 !/assets/discord/*.md
+
+# Reviewed picture behind the launcher (generated for this project; assets/launcher/README.md).
+!/assets/launcher/background.jpg
+!/assets/launcher/*.md
 
 # Never, even if a pattern above matches.
 /target/

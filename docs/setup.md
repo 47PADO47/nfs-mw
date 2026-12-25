@@ -1,5 +1,7 @@
 # First-time setup
 
+The [launcher](launcher.md) does the same in a window. This page is about the command line.
+
 `nfsmw setup` is a short questionnaire for new users. It finds the game, asks two questions and saves the
 answers to the per-user config file, so you don't have to edit a file by hand.
 

@@ -1,0 +1,176 @@
+//! Starting the game, and saying what went wrong when it does not come up.
+
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, ensure};
+
+use crate::choices::Own;
+use crate::config;
+use crate::paths::Paths;
+
+/// A game that ends with an error this soon did not start.
+const START: Duration = Duration::from_secs(60);
+const SHOWN_LINES: usize = 60;
+/// What the game writes to its output. Not a `.log`: the game clears those it does not know from this folder when it starts.
+const OUTPUT: &str = "launcher-game.txt";
+
+/// Without this, Windows opens a terminal window for a program that writes text, since the launcher has none to share.
+pub fn without_terminal(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// The game while it runs.
+pub struct Running {
+    child: Child,
+    since: Instant,
+    output: PathBuf,
+    log: PathBuf,
+}
+
+/// How a run ended badly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    /// What happened, in a sentence.
+    pub told: String,
+    /// The end of what the game wrote.
+    pub lines: Vec<String>,
+    /// The folder with the whole log.
+    pub folder: PathBuf,
+}
+
+/// The game's command line and surroundings. `rays`: ask for ray tracing whatever the settings file says.
+fn command(paths: &Paths, own: &Own, rays: bool) -> Command {
+    let mut command = Command::new(&paths.game);
+    command.arg("play").current_dir(&paths.build);
+    if let Some(mods) = &own.mods_dir {
+        command.arg("--mods-dir").arg(mods);
+    }
+    if rays {
+        command.env("BLACKBOX_RT_REFLECTIONS", "1").env("BLACKBOX_RT_SHADOWS", "1");
+    }
+    command
+}
+
+/// Start the game. `hidden` keeps it off the screen and silent, for a run that takes pictures of the launcher.
+pub fn start(paths: &Paths, own: &Own, hidden: bool) -> Result<Running> {
+    ensure!(
+        paths.game.is_file(),
+        "{} is not beside the launcher. Unpack the whole download into one folder.",
+        name(&paths.game)
+    );
+    std::fs::create_dir_all(&paths.logs).with_context(|| format!("making {}", paths.logs.display()))?;
+    let output = paths.logs.join(OUTPUT);
+    let file = File::create(&output).with_context(|| format!("writing {}", output.display()))?;
+    let rays = config::read(&paths.config).is_ok_and(|config| own.asks_for_rays(&config));
+    let mut command = command(paths, own, rays);
+    if hidden {
+        // The game stays off the screen only for a run of a set length.
+        command.args(["--offscreen", "--bench-seconds", "20", "--muted", "--no-discord"]);
+    }
+    command.stdin(Stdio::null()).stdout(file.try_clone()?).stderr(file);
+    let child = without_terminal(&mut command).spawn().with_context(|| format!("starting {}", name(&paths.game)))?;
+    Ok(Running { child, since: Instant::now(), output, log: paths.logs.join("nfsmw.log") })
+}
+
+fn name(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+impl Running {
+    /// `None` while the game runs; then whether it ended well.
+    pub fn poll(&mut self) -> Option<Result<(), Failure>> {
+        let status = self.child.try_wait().ok()??;
+        if status.success() {
+            return Some(Ok(()));
+        }
+        let mut lines = tail(&self.output);
+        if lines.is_empty() {
+            lines = tail(&self.log);
+        }
+        let told = told(status.code(), self.since.elapsed() < START, &lines);
+        let folder = self.output.parent().map(Path::to_path_buf).unwrap_or_default();
+        Some(Err(Failure { told, lines, folder }))
+    }
+}
+
+/// The last lines of a log, without colour codes.
+fn tail(path: &Path) -> Vec<String> {
+    let bytes = std::fs::read(path).unwrap_or_default();
+    let text = String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(64 * 1024)..]).into_owned();
+    let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(SHOWN_LINES)..].iter().map(|line| plain(line)).collect()
+}
+
+fn plain(line: &str) -> String {
+    let mut parts = line.split('\u{1b}');
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts.fold(first, |line, part| line + part.split_once('m').map_or(part, |(_, rest)| rest))
+}
+
+/// What went wrong, in the game's own words when it gave any.
+fn told(code: Option<i32>, starting: bool, lines: &[String]) -> String {
+    let when = if starting { "The game did not start." } else { "The game stopped with an error." };
+    let error = lines.iter().rev().find_map(|line| line.strip_prefix("Error: ").or(line.strip_prefix("error: ")));
+    if let Some(error) = error {
+        return format!("{when} It says: {error}");
+    }
+    if lines.iter().any(|line| line.contains("panicked at")) {
+        return format!("{when} This is a fault in the game, not in your files. The log below helps to fix it.");
+    }
+    match code.map(|code| code as u32) {
+        Some(0xC000_0135) => {
+            format!("{when} A file (DLL) it needs is missing. Unpack the whole download into one folder.")
+        }
+        Some(code) if code >= 0xC000_0000 => {
+            format!("{when} Windows ended it (code {code:#010X}). Often an update of the graphics driver helps.")
+        }
+        Some(code) => format!("{when} It ended with code {code}."),
+        None => when.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failure_is_told_in_the_games_own_words_when_it_has_any() {
+        let lines = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
+        let own = told(Some(1), true, &lines("INFO x\nError: the install is gone\n\nCaused by:\n    0: x"));
+        assert_eq!(own, "The game did not start. It says: the install is gone");
+        assert!(told(Some(2), true, &lines("error: unexpected argument")).ends_with("It says: unexpected argument"));
+        assert!(told(Some(101), false, &lines("thread 'main' panicked at x.rs:1")).contains("fault in the game"));
+        assert!(told(Some(0xC000_0135_u32 as i32), true, &[]).contains("DLL"));
+        assert!(told(Some(0xC000_0005_u32 as i32), true, &[]).contains("0xC0000005"));
+    }
+
+    #[test]
+    fn colour_codes_are_taken_out() {
+        assert_eq!(plain("\u{1b}[33mWARN\u{1b}[0m text"), "WARN text");
+    }
+
+    #[test]
+    fn the_players_choices_are_on_the_command_line() {
+        let paths = Paths {
+            config: "c/config.toml".into(),
+            launcher: "c/launcher.toml".into(),
+            logs: "logs".into(),
+            game: "b/nfsmw.exe".into(),
+            build: "b".into(),
+        };
+        let mut own = Own::read(&toml::Table::new(), &crate::updates::Build::default());
+        assert_eq!(command(&paths, &own, false).get_args().collect::<Vec<_>>(), ["play"]);
+        own.mods_dir = Some("my mods".into());
+        let command = command(&paths, &own, true);
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["play", "--mods-dir", "my mods"]);
+        assert_eq!(command.get_envs().count(), 2);
+    }
+}

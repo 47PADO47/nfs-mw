@@ -13,7 +13,7 @@ lighting, surface detail, ambient shade, world detail, car detail and smoke. The
 glow, vignette, night brightness, road wear and ray tracing stay as they are. A choice reads *Custom* when a value inside it
 was tuned in the panel, and the preset row then says *changed*.
 
-Ultra is the standard look itself (`settings/standard_look.toml`); the lower levels are cuts from it in
+Ultra is the standard look itself (`crates/nfsmw-config/src/settings/standard_look.toml`); the lower levels are cuts from it in
 `settings/levels.rs`. The Original PC style and the Bevy renderer keep their own budgets.
 
 ## New and existing profiles
@@ -21,7 +21,9 @@ Ultra is the standard look itself (`settings/standard_look.toml`); the lower lev
 `Settings::load` puts the standard look under a config file that has no graphics of its own yet. The first save then
 writes `graphics_look = 1`, so the profile keeps the look. A file with settings and without that mark is from before the
 look: it keeps the old defaults for everything it does not say, so an existing profile shows the same picture as before.
-A program that writes a new config file has to put `graphics_look = 1` in it.
+A program that writes the first setting has to put `graphics_look = 1` in the file, and take the look's whole table along
+when that setting is inside `appearance` or `detail`. `nfsmw-config` does both (`settings::known::put`), and the
+[launcher](launcher.md) uses it. After a change to a level or a preset its `known.toml` has to be written again.
 
 ## Dimmed rows
 

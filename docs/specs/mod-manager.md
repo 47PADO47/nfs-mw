@@ -6,7 +6,7 @@ player sees, what a switch saves, and when it takes effect. What a mod can ask f
 [mod-requirements.md](mod-requirements.md); the Mods panel of the developer tools shows the same mods with more detail (section 5). The mod loader itself is in
 [ADR 0005](../decisions/0005-native-mod-plugins.md); the menu screens are in [frontend-menus.md](frontend-menus.md).
 
-Source: `crates/nfsmw/src/modding/manager.rs` (the switches and their saving), `crates/nfsmw/src/frontend/mod_options.rs`
+Source: `crates/nfsmw-config/src/modding/manager.rs` (the switches and their saving), `crates/nfsmw/src/frontend/mod_options.rs`
 (the rows), `crates/nfsmw/src/ui/mod_icon.rs` (the icon). This is a design of this project, not a behaviour of the
 original game: the original has no mod manager.
 
@@ -83,7 +83,33 @@ F3, or Mods in the developer tools ([devtools.md](../devtools.md)):
 
 The console says the same: `mods`, `mods <id>` (or a part of it only one mod has), `mods who <file, model or texture>`.
 
-## 6. Rules
+## 6. The order the player gives
+
+The launcher ([launcher.md](../launcher.md)) lists the mods with the one that wins at the top. Moving a mod saves a number for it:
+
+```toml
+[mods_priority]
+"example.cars" = 12
+```
+
+- The number takes the place of the `priority` in the mod's `mod.toml`. The higher number wins; equal numbers keep the load order.
+- Without the table every mod keeps its own priority, and nothing differs from a game without this feature.
+- With it, replaced models and textures, worlds and translations are merged in the same order as files.
+- An id no mod has does nothing. A value that is not a whole number is logged and left out. Neither keeps the game from starting.
+- The One mod page of the Mods panel (section 5) shows the number in use and whether it is the player's or the mod's own.
+- Dependencies still load before the mods that need them; the order says only who wins.
+
+## 7. The launcher's Mods page
+
+- It reads and writes the same keys as the game, through the same functions, so the two show the same state. Changes
+  made there count from the next start of the game.
+- **Adding** a folder or a zip copies it to the mods folder. A path in an archive that leads outside its own folder, a
+  link, an encrypted file or an archive that unpacks to an unreasonable size is refused. A mod with a library of its own
+  is added only after a warning.
+- **Removing** asks first. A real folder goes to the recycle bin. For a folder that is a link (a junction or symbolic
+  link) only the link goes; the files it leads to are never touched.
+
+## 8. Rules
 
 - The switches are a view of the settings: the rows read the manager's state each time they are drawn, so a switch
   that the player flips shows its new value at once.

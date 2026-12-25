@@ -1,7 +1,6 @@
 //! Test doubles for the backend tests: a scene that keeps what the backends set on it, and a log that tests can read.
 
 use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::{Mutex, Once};
 
 use anyhow::Result;
@@ -257,20 +256,5 @@ impl ValueStore for MemoryStore {
     fn save(&self, owner: &str, name: &str, value: toml::Value) -> Result<(), String> {
         self.values.borrow_mut().push((owner.to_owned(), name.to_owned(), value));
         Ok(())
-    }
-}
-
-/// A shared store: the test keeps one handle and the bridge gets the other.
-impl<T: ValueStore + ?Sized> ValueStore for Rc<T> {
-    fn saved(&self, owner: &str, name: &str) -> Option<f32> {
-        (**self).saved(owner, name)
-    }
-
-    fn saved_text(&self, owner: &str, name: &str) -> Option<String> {
-        (**self).saved_text(owner, name)
-    }
-
-    fn save(&self, owner: &str, name: &str, value: toml::Value) -> Result<(), String> {
-        (**self).save(owner, name, value)
     }
 }

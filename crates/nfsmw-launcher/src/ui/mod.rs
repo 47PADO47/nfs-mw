@@ -1,0 +1,16 @@
+//! What the window shows.
+
+pub mod advanced;
+pub mod art;
+pub mod dialog;
+pub mod files;
+pub mod frame;
+pub mod home;
+pub mod mod_page;
+pub mod mods;
+pub mod quality;
+pub mod settings;
+pub mod setup;
+pub mod theme;
+pub mod updates;
+pub mod widgets;

@@ -29,8 +29,10 @@ The [`libs/`](../libs) crates, one per format, codec or rule set, are listed wit
 
 | Crate | Job |
 |---|---|
+| [`nfsmw-config`](../crates/nfsmw-config) | The parts of the config file that a tool outside the game reads and writes too: which mods may load, what they are and need, their settings, and where the other games are. The game and the launcher use the same functions. |
 | [`nfsmw-data`](../crates/nfsmw-data) | MW's `GameSpec`; car assembly (stock and preset parts, wheel and brake placement, paint, texture swaps); the world: streaming index, section parsing, a background section loader. Renderer-free. |
 | [`nfsmw-career`](../crates/nfsmw-career) | The career rules, spec-first and pure (no Bevy, no I/O): settings and flags, the car stable and its career records, the pursuit recorder, fines and impound strikes, the SMS inbox and delivery, the safe house flow (zones, engage, menu and sequence order, respawn marker, heat between worlds, Resume Free Roam), the rap sheet (ranks, pursuit history, page numbers, profile card), the save screens (autosave gate, load checks, write plan), the milestones (goals per bin, speed traps, the milestone save block), the Blacklist (bin state graphs, rival gate, race-result glue), the car lot (catalogue, purchase and sale checks), the new career setup and its serial, the closed regions and the region unlock screen, and the profile file glue (checksums, MD5, byte-exact in-place rewrite). Specs: [specs/career.md](specs/career.md). The install readers of its tables are in `nfsmw-data` (`gameplay/bins`, `gameplay/milestones`, `gameplay/races`, the rank thresholds, the car lot and the heat factors); the run-time side is `crates/nfsmw/src/career` (the profile being played, profile files, start or resume, autosave), `scenes/world/career` and `frontend/career_screens`: [provenance/career-runtime.md](provenance/career-runtime.md). |
+| [`nfsmw-launcher`](../crates/nfsmw-launcher) | The optional launcher window: game files, first settings, mods, update check, start. Knows nothing of the renderer. [launcher.md](launcher.md) |
 | [`nfsmw`](../crates/nfsmw) | The binary: CLI (`commands/`), layered `settings/`, the Bevy `app/` (window, loop, render bridge, cursor, pacing, screenshots), the `input/` action layer, the `ui/` (the shared FEng host layer: packages, assets, presenter), the `hud/` (the in-game HUD), the `frontend/` (menus and the game flow), the `audio/` (sound output), the `viewer/` cameras and `Scene` trait, and the scenes (`scenes/car/`, `scenes/world/`). |
 | [`xtask`](../xtask) | `cargo xtask check` (leak check + file-size check), `install-hooks` |
 
@@ -297,8 +299,7 @@ Optional sparks and wind trails use stock attribute links in `nfsmw-data::vehicl
 Known gaps: the car shader, car-versus-car and traffic, damage, the
 original's wall steering, a controller that has been tried on real hardware, steering wheel support, the invisible
 walls a playtest found on leaves, curbs and sidewalks (not identified: no prop is called a leaf and the data holds
-almost no low steep geometry; `debug collisions` is the tool to find one), and calibration of the handling against
-the original.
+almost no low steep geometry; `debug collisions` is the tool to find one), and calibration of the handling against the original.
 
 ## The HUD
 

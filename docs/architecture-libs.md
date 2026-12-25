@@ -10,6 +10,7 @@ Each lib has its own README and can move to a shared utilities repo unchanged. T
 | [`ea-compress`](../libs/ea-compress) | JDLZ, HUFF, RAWW | self-describing headers |
 | [`blackbox-attrib`](../libs/blackbox-attrib) | AttribSys gameplay databases (`VPAK`, vaults, classes, collections, inheritance) | `layout/` per AttribSys generation (legacy = MW), detected per vault |
 | [`blackbox-carparts`](../libs/blackbox-carparts) | Car types, the parts database, slot types, presets, light materials | `layout::MOST_WANTED` (parts pack v6, 139 slots) passed by the caller |
+| [`disc-image`](../libs/disc-image) | Files of an ISO 9660 disc image, with Joliet names; recognises console discs | — |
 | [`blackbox-hash`](../libs/blackbox-hash) | `bStringHash` | — |
 | [`blackbox-chunk`](../libs/blackbox-chunk) | Zero-copy bChunk trees; chunk ids by domain | — |
 | [`blackbox-tpk`](../libs/blackbox-tpk) | Texture packs (plain and compressed forms), CPU decoding | `layout/` per TPK version (5 = MW) |

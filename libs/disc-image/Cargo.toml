@@ -1,0 +1,14 @@
+[package]
+name = "disc-image"
+description = "Reads the files of a CD or DVD image (ISO 9660 with Joliet names) the user owns, and copies them out."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[lints]
+workspace = true

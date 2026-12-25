@@ -1,3 +1,5 @@
+use nfsmw_config::settings::look::MARK;
+
 use super::*;
 use crate::settings::levels::{Group, Level};
 use crate::settings::{GraphicsQuality, VisualStyle, write};

@@ -1,22 +1,14 @@
-//! The look of a new profile (docs/graphics-menu.md): `standard_look.toml`, a layer under what the player set and
+//! The look of a new profile (docs/graphics-menu.md): `standard_look.toml` in `nfsmw-config`, a layer under what the player set and
 //! over the built-in defaults. A profile from before it keeps the built-in defaults, so an update never changes a look
-//! the player is used to. A file says which of the two it is by [`MARK`], written with its first settings.
+//! the player is used to. A file says which of the two it is by a mark, written with its first settings.
 
 use std::path::Path;
 use std::sync::OnceLock;
 
-use toml::{Table, Value};
+use nfsmw_config::settings::look::{TEXT, has_look, mark};
+use toml::Table;
 
 use super::{Partial, Settings, file};
-
-const TEXT: &str = include_str!("standard_look.toml");
-
-/// The key of a settings file that has the standard look, and the look's version.
-const MARK: &str = "graphics_look";
-const VERSION: i64 = 1;
-
-/// Keys that say nothing about whether the game was played with the file: the setup and the mod manager write them first.
-const NEUTRAL: [&str; 7] = [MARK, "game_dir", "carbon", "mods", "mods_disabled", "mods_priority", "mod_values"];
 
 /// The look as a layer.
 pub fn layer() -> Partial {
@@ -30,16 +22,11 @@ pub fn standard() -> Settings {
     *SETTINGS.get_or_init(|| layer().into())
 }
 
-/// Whether a settings file has the standard look: it says so, or nothing was set in it yet.
-fn has_look(table: &Table) -> bool {
-    table.contains_key(MARK) || table.keys().all(|key| NEUTRAL.contains(&key.as_str()))
-}
-
 /// The text of a settings file that is about to be written, marked as one with the standard look when it is new.
 pub(super) fn marked(text: String) -> String {
     match text.parse::<Table>() {
         Ok(mut table) if has_look(&table) => {
-            table.entry(MARK).or_insert(Value::Integer(VERSION));
+            mark(&mut table);
             table.to_string()
         }
         _ => text,

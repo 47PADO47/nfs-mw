@@ -20,20 +20,15 @@ pub(crate) fn finish_lab() -> bool {
     content::career_mods::active().finish_lab
 }
 pub mod camera_views;
-pub(crate) mod changes;
 mod console;
 pub(crate) mod content;
 pub(crate) mod cop_rows;
 mod events;
-mod layers;
 mod live;
-pub mod manager;
 mod mw_events;
 mod open;
-pub(crate) mod other_games;
 pub mod outbox;
 mod plugin;
-mod policy;
 pub mod pursuit_feed;
 pub mod races_feed;
 mod runtime;
@@ -43,6 +38,8 @@ pub(crate) mod textures;
 mod hello_tests;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use nfsmw_config::modding::{changes, layers, manager, other_games, policy, priority};
 
 pub use backends::menus::{RowInfo, change as change_menu_row, choose as choose_menu_row, rows as menu_rows};
 pub use backends::settings::{
