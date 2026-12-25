@@ -88,6 +88,13 @@ impl Shown {
 }
 
 impl Screens {
+    /// Whether a screen of the rap sheet is anywhere in the stack.
+    pub fn rap_sheet_open(&self) -> bool {
+        self.stack
+            .iter()
+            .any(|s| crate::frontend::career_screens::rap_sheet::is_rap_sheet_screen(&s.name.to_ascii_lowercase()))
+    }
+
     /// The screen's decorated tree, built again only when what it was built from changed.
     fn shown<'s>(&self, screen: &'s Screen, bindings: &Bindings, device: InputDevice) -> MutexGuard<'s, Cache> {
         let key = Key {

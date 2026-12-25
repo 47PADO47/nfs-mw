@@ -270,6 +270,10 @@ impl Scene for MenuScene {
         true
     }
 
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        self.look.stage().menu_room()
+    }
+
     /// The backdrop holds still: only its camera moves, and `frame` shows when it does. A room with live particles
     /// (`room_fx.rs`) changes every frame, so its picture is not kept.
     fn menu_frame(&self) -> bool {

@@ -260,6 +260,10 @@ impl Scene for GarageBackdrop {
     fn radio_on_menus(&self) -> bool {
         true
     }
+
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        self.scene.menu_room()
+    }
 }
 
 #[cfg(test)]

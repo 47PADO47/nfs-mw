@@ -7,6 +7,8 @@ use super::{
 use anyhow::Result;
 use blackbox_gfx::{FrameParams, Instance, RenderBackend};
 
+use crate::extra_options::Action as ExtraAction;
+use crate::garage::View;
 use crate::hud::MapBlip;
 use crate::input::ActionState;
 
@@ -14,11 +16,7 @@ pub trait Scene {
     fn extra_options(&mut self) -> Option<&mut crate::extra_options::State> {
         None
     }
-    fn apply_extra_option(
-        &mut self,
-        _renderer: &mut dyn RenderBackend,
-        _action: crate::extra_options::Action,
-    ) -> Result<()> {
+    fn apply_extra_option(&mut self, _renderer: &mut dyn RenderBackend, _action: ExtraAction) -> Result<()> {
         anyhow::bail!("Extra options require a driving world")
     }
     fn screenshot_ui_hidden(&self) -> bool {
@@ -123,12 +121,7 @@ pub trait Scene {
     }
 
     /// Select the original garage platform and its authored camera shot.
-    fn garage_view(
-        &mut self,
-        _renderer: &mut dyn RenderBackend,
-        _stage: crate::garage::View,
-        _camera: &'static str,
-    ) -> Result<()> {
+    fn garage_view(&mut self, _renderer: &mut dyn RenderBackend, _stage: View, _camera: &'static str) -> Result<()> {
         Ok(())
     }
     /// Show an uncommitted selection. Career scenes must not debit or save here.
@@ -214,6 +207,10 @@ pub trait Scene {
     /// leave it off: the radio plays there only while a car is driven.
     fn radio_on_menus(&self) -> bool {
         false
+    }
+    /// The room this scene shows its menus in, for the background sound.
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        crate::audio::MenuRoom::Main
     }
     /// Mouse look: hide and hold the cursor so mouse motion always turns the camera.
     /// Esc releases the cursor and a click captures it again.
