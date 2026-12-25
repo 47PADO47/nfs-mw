@@ -1,13 +1,13 @@
 //! Authored barrier volumes against loose props; `docs/specs/prop-world-barriers.md`.
 
 use blackbox_collision::{BARRIER_TWO_SIDED, CollisionWorld, RayOptions, Shape, WorldBarrier, bounds_flags};
-use blackbox_vehicle::rigid_body::{ContactParams, Obb, PlaneContact};
-use glam::{Mat3, Vec3};
+use blackbox_vehicle::rigid_body::{ContactParams, PlaneContact};
+use glam::Vec3;
 use nfsmw_data::{car::physics::SurfaceTable, world::PropDynamics};
 
 use super::body::PropBody;
 use crate::audio::{CarContact, ContactSource};
-use crate::scenes::world::object_geometry::{ObjectGeometry, primitive_at};
+use crate::scenes::world::object_geometry::{ObjectGeometry, barrier_shape, primitive_at};
 
 pub(super) fn step(
     prop: &mut PropBody,
@@ -97,24 +97,6 @@ pub(super) fn step(
                 });
             }
         }
-    }
-}
-
-fn barrier_shape(world: &WorldBarrier) -> ObjectGeometry {
-    let barrier = &world.barrier;
-    let p0 = Vec3::from_array(barrier.p0);
-    let p1 = Vec3::from_array(barrier.p1);
-    let forward = Vec3::from_array(world.normal);
-    let width = Vec3::new(p1.x - p0.x, 0.0, p1.z - p0.z).length();
-    ObjectGeometry {
-        bounds: Obb {
-            centre: (p0 + p1) * 0.5,
-            axes: Mat3::from_cols(Vec3::Y.cross(forward), Vec3::Y, forward),
-            half: Vec3::new(width * 0.5, (p1.y - p0.y).abs() * 0.5, 0.0),
-        },
-        shape: Shape::Box,
-        travel: Vec3::ZERO,
-        surface: world.surface_hash,
     }
 }
 

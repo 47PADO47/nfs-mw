@@ -132,16 +132,33 @@ impl CarSim {
                     || self.reset_collision.admit(),
                 );
                 let wall_exclusion = self.terrain_exclusion();
+                // A car meets the barriers with its own shapes; the outline probes are for bikes and bodies without shapes.
+                let volumes = frame.filter(|_| self.ride.is_none()).map(|frame| walls::BodyVolumes {
+                    frame,
+                    collision,
+                    exclusion: wall_exclusion,
+                });
+                let probes = walls::world_cast_with_mask(collision, wall_exclusion);
                 let mut impact = walls::resolve_into(
                     &mut self.vehicle,
                     self.previous_contact_pose.0,
-                    &walls::world_cast_with_mask(collision, wall_exclusion),
+                    if volumes.is_some() { &|_, _| None } else { &probes },
                     &walls::world_props(props),
                     &self.walls,
                     &|surface| ground.world_friction(surface),
                     self.collision_role.player,
                     &mut self.wall_scratch,
                 );
+                if let Some(volumes) = volumes {
+                    walls::resolve_volumes(
+                        &mut self.vehicle,
+                        &volumes,
+                        &self.walls,
+                        &|surface| ground.world_friction(surface),
+                        self.collision_role.player,
+                        &mut impact,
+                    );
+                }
                 impact.impulse = impact.impulse.max(objects.impulse);
                 impact.contacts.extend(objects.contacts);
                 impact.damage.splice(0..0, objects.damage);

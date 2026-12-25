@@ -6,6 +6,9 @@
 //! resident collision packs (barriers and steep faces), and every one that sticks into something is
 //! pushed out and reacts through the rigid body's impulse routine with the car's wall friction and
 //! restitution.
+//!
+//! A car whose own collision shapes are known meets the barriers with those instead, as the original does (`volumes.rs`);
+//! the outline probes remain for bikes and for bodies without shapes.
 
 use blackbox_collision::{BARRIER_TWO_SIDED, CollisionWorld, HitKind, RayOptions};
 use blackbox_vehicle::Vehicle;
@@ -14,7 +17,7 @@ use glam::{Mat3, Vec3};
 use nfsmw_data::car::physics::WallSpec;
 use nfsmw_data::world::PropKind;
 
-use crate::audio::{CarContact, ContactSource};
+use crate::audio::CarContact;
 use crate::scenes::world::events::{DamageHit, OtherBody};
 use crate::scenes::world::props::{Obb, PropWorld};
 use crate::scenes::world::space;
@@ -337,45 +340,10 @@ pub fn resolve_into(
             );
         }
     }
-    let visuals = contacts
-        .iter()
-        .filter(|c| !is_light(c))
-        .take(MAX_VISUAL_CONTACTS)
-        .map(|c| VisualContact {
-            point: c.point,
-            normal: c.normal,
-            velocity: body.point_velocity(c.point),
-            impulse_delta_v: 0.0,
-            surface: c.info.map(|i| i.surface),
-            kind: ContactPoint::from(c).kind,
-            info: c.info,
-            prop: c.prop.map(|(id, _)| id),
-        })
-        .collect();
+    let visuals = contacts.iter().filter(|c| !is_light(c)).take(MAX_VISUAL_CONTACTS).map(|c| visual(body, c)).collect();
     let mut impact =
         Impact { contacts: contacts.iter().map(ContactPoint::from).collect(), visuals, ..Impact::default() };
-    impact.sounds = contacts
-        .iter()
-        .map(|c| CarContact {
-            body_pair: None,
-            sound_profile: 0,
-            vehicle: None,
-            audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(rot.transpose() * c.normal)),
-            detached: false,
-            source: if c.prop.is_some() { ContactSource::Object } else { ContactSource::World },
-            identity: c.prop.map_or_else(
-                || c.info.map_or(0, |i| (u64::from(i.section) << 32) | i.instance as u64),
-                |(id, _)| u64::from(id),
-            ),
-            surface: c.info.map_or(0, |i| i.surface),
-            point: c.point,
-            normal: c.normal,
-            velocity: body.point_velocity(c.point),
-            delta_v: 0.0,
-            front: c.normal.dot(rot.z_axis).abs() > c.normal.dot(rot.x_axis).abs(),
-            bottom: false,
-        })
-        .collect();
+    impact.sounds = contacts.iter().map(|c| sound(body, c)).collect();
 
     for c in contacts.iter().filter(|c| is_light(c)) {
         if let Some((id, Some(mass))) = c.prop
@@ -396,55 +364,11 @@ pub fn resolve_into(
     };
     impact.rigid = contacts.iter().filter(|c| !is_light(c)).count();
     impact.deepest = Some((deepest.point, deepest.info));
-    impact.front = deepest.normal.dot(rot.z_axis).abs() > deepest.normal.dot(rot.x_axis).abs();
+    impact.front = is_front(rot, deepest.normal);
     for (index, c) in contacts.iter().filter(|c| !is_light(c)).enumerate() {
-        let n = c.normal;
-        let e = Vec3::new(n.dot(rot.x_axis), n.dot(rot.y_axis), n.dot(rot.z_axis)) * walls.elasticity;
-        let surface = c.info.map_or(1.0, |info| world_friction(info.surface));
-        let plane = PlaneContact {
-            point: c.point,
-            normal: n,
-            friction_static: walls.friction[0] * surface,
-            friction_kinetic: walls.friction[1].min(walls.friction[0]) * surface,
-        };
-        let params = ContactParams { restitution: e.length(), inertia_scale: walls.moment_scale };
-        let damage = DamageHit::capture(
-            vehicle.body(),
-            c.point,
-            n,
-            vehicle.body().point_velocity(c.point).length(),
-            OtherBody::default(),
-        );
-        let body_velocity = vehicle.body().linear_velocity;
-        let closing_velocity = vehicle.body().point_velocity(c.point);
-        let (centre, params) = vehicle.wall_reaction(n, params, head_on_damping);
-        if let Some(reaction) = vehicle.body_mut().react_plane_at(&plane, &params, Some(centre)) {
-            if c.prop.is_none() {
-                vehicle.notify_wall_contact(c.point, n, closing_velocity, body_velocity);
-            }
-            impact.effects.push(crate::scenes::world::impact_effects::RawContact::new(
-                if c.prop.is_some() {
-                    crate::scenes::world::impact_effects::Kind::Object
-                } else {
-                    crate::scenes::world::impact_effects::Kind::World
-                },
-                c.info.map_or(0, |i| i.surface),
-                c.point,
-                n,
-                closing_velocity,
-                reaction.impulse / car_mass,
-                vehicle.body().linear_velocity,
-            ));
-            let mut damage = damage.resolved(vehicle.body(), reaction.impulse / car_mass, false);
-            impact.drag_crash |= damage.totals_drag_car(vehicle.body());
-            damage.closing_speed = reaction.closing_speed.abs();
-            impact.damage.push(damage);
-            impact.impulse = impact.impulse.max(reaction.impulse);
-            if let Some(sound) = impact.sounds.iter_mut().find(|s| s.point == c.point && s.normal == n) {
-                sound.delta_v = reaction.impulse / car_mass;
-            }
+        if let Some(delta_v) = react(vehicle, c, walls, world_friction, head_on_damping, &mut impact) {
             if let Some(visual) = impact.visuals.get_mut(index) {
-                visual.impulse_delta_v = reaction.impulse / car_mass;
+                visual.impulse_delta_v = delta_v;
             }
             // One reaction per step, as the ground code does: the deepest contact decides.
             break;
@@ -458,6 +382,62 @@ pub fn resolve_into(
     impact
 }
 
+fn is_front(rot: Mat3, normal: Vec3) -> bool {
+    normal.dot(rot.z_axis).abs() > normal.dot(rot.x_axis).abs()
+}
+
+/// The velocity response of `vehicle` to one rigid contact. Reports it in `impact` and returns the change of speed (m/s);
+/// `None` when the body is not moving into the wall.
+fn react(
+    vehicle: &mut Vehicle,
+    c: &WallContact,
+    walls: &WallSpec,
+    world_friction: &dyn Fn(u32) -> f32,
+    head_on_damping: bool,
+    impact: &mut Impact,
+) -> Option<f32> {
+    let (rot, n, mass) = (vehicle.body().rotation(), c.normal, vehicle.body().mass());
+    let e = rot.transpose() * n * walls.elasticity;
+    let surface = c.info.map_or(1.0, |info| world_friction(info.surface));
+    let plane = PlaneContact {
+        point: c.point,
+        normal: n,
+        friction_static: walls.friction[0] * surface,
+        friction_kinetic: walls.friction[1].min(walls.friction[0]) * surface,
+    };
+    let params = ContactParams { restitution: e.length(), inertia_scale: walls.moment_scale };
+    let body_velocity = vehicle.body().linear_velocity;
+    let closing_velocity = vehicle.body().point_velocity(c.point);
+    let damage = DamageHit::capture(vehicle.body(), c.point, n, closing_velocity.length(), OtherBody::default());
+    let (centre, params) = vehicle.wall_reaction(n, params, head_on_damping);
+    let reaction = vehicle.body_mut().react_plane_at(&plane, &params, Some(centre))?;
+    if c.prop.is_none() {
+        vehicle.notify_wall_contact(c.point, n, closing_velocity, body_velocity);
+    }
+    let delta_v = reaction.impulse / mass;
+    impact.effects.push(crate::scenes::world::impact_effects::RawContact::new(
+        match c.prop {
+            Some(_) => crate::scenes::world::impact_effects::Kind::Object,
+            None => crate::scenes::world::impact_effects::Kind::World,
+        },
+        c.info.map_or(0, |i| i.surface),
+        c.point,
+        n,
+        closing_velocity,
+        delta_v,
+        vehicle.body().linear_velocity,
+    ));
+    let mut damage = damage.resolved(vehicle.body(), delta_v, false);
+    impact.drag_crash |= damage.totals_drag_car(vehicle.body());
+    damage.closing_speed = reaction.closing_speed.abs();
+    impact.damage.push(damage);
+    impact.impulse = impact.impulse.max(reaction.impulse);
+    if let Some(sound) = impact.sounds.iter_mut().find(|s| s.point == c.point && s.normal == n) {
+        sound.delta_v = delta_v;
+    }
+    Some(delta_v)
+}
+
 /// How a wall of normal `normal` moves a body that is `depth` inside it: out along the normal, by at most [`MAX_PUSH`] (2 m), and never down.
 /// A wall that leans over the road (a normal pointing a little down, which the probes accept up to [`FLOOR_NORMAL`]) pushed a bike
 /// into the road it stood on, under the reach of its tyres' rays, and it fell through the map (`docs/specs/ride6-feel-round14.md`,
@@ -467,7 +447,11 @@ pub(super) fn push_out(normal: Vec3, depth: f32) -> Vec3 {
     Vec3::new(push.x, push.y.max(0.0), push.z)
 }
 
+mod report;
 mod sweep;
+mod volumes;
+use report::{sound, visual};
+pub use volumes::{BodyVolumes, resolve_volumes};
 
 #[cfg(test)]
 mod push_tests;
