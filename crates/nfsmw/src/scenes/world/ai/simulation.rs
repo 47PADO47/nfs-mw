@@ -121,6 +121,7 @@ impl TrafficWorld {
             self.cop_aims(player, collision, &mut aims);
         }
         let chasers = self.secondary_assignments(target);
+        let rival = self.rival.target();
         let mut slotted = std::mem::take(&mut self.slotted);
         self.formation_slotted(&mut slotted);
         for ((aim, slot), chaser) in aims.iter_mut().zip(slotted.iter_mut()).zip(&chasers) {
@@ -139,7 +140,7 @@ impl TrafficWorld {
         let eyes: Vec<glam::Vec3> = self.guest_eyes().collect();
         for (me, car) in self.cars.iter_mut().enumerate() {
             car.set_step_delta(dt);
-            let secondary = chasers.get(me).copied().flatten();
+            let secondary = if car.rival_unit { rival } else { chasers.get(me).copied().flatten() };
             let shared_target_road = !racing && secondary.is_none();
             let view = self.damage_view.or_else(|| focus.body.map(|b| b.position));
             car.damage_distance = super::population::view_distance(view, &eyes, car.physics_position());
@@ -156,13 +157,14 @@ impl TrafficWorld {
             car.set_player_speed(focus.body.map_or(0.0, |b| b.velocity.length()));
             let head_on_support = car.head_on_support();
             if let super::car::Role::Cop(cop) = &mut car.role {
+                let level = if car.rival_unit { self.rival.level() } else { self.police.level().unwrap_or(1) };
                 cop.environment(super::cop::Environment {
-                    reaction: self.police.level_tuning(self.police.level().unwrap_or(1)).map(|row| row.speed_reaction),
-                    level: self.police.level().unwrap_or(1),
-                    nitrous: self.police.target_nitrous(),
-                    nitrous_input: self.police.target_nitrous_input(),
-                    nitrous_boost: self.police.target_nitrous_boost(),
-                    jerk: self.police.is_jerk(),
+                    reaction: self.police.level_tuning(level).map(|row| row.speed_reaction),
+                    level,
+                    nitrous: !car.rival_unit && self.police.target_nitrous(),
+                    nitrous_input: !car.rival_unit && self.police.target_nitrous_input(),
+                    nitrous_boost: if car.rival_unit { 0.0 } else { self.police.target_nitrous_boost() },
+                    jerk: !car.rival_unit && self.police.is_jerk(),
                     racing,
                     head_on_support,
                     shared_target_road,
@@ -180,7 +182,7 @@ impl TrafficWorld {
                 },
                 radii: &radii,
                 me,
-                player: match car.is_cop() && !car.is_searching() {
+                player: match (car.is_cop() || car.rival_unit) && !car.is_searching() {
                     true => secondary.or(target),
                     false => focus.body,
                 },
@@ -287,7 +289,7 @@ impl TrafficWorld {
 /// What follows a car's step in car order, stepped or not: a new wreck is counted and the light bars advance.
 fn car_after_step(car: &mut AiCar, police: &mut Police) {
     // A patrol that never joined the pursuit has no pursuit to pay its wreck to.
-    if car.take_wreck() && (!car.is_patrol() || car.is_roadblock()) {
+    if car.take_wreck() && !car.rival_unit && (!car.is_patrol() || car.is_roadblock()) {
         police.record_wreck(&car.name);
     }
     car.step_lights();

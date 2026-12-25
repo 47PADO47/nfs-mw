@@ -111,7 +111,7 @@ impl WorldScene {
     fn race_running(&mut self, session: &mut RaceSession, dt: f32) -> Tick {
         let Some(engine) = session.engine.as_mut() else { return Tick::End };
         let mut events = engine.tick(dt);
-        self.drag_impacts(session.kind, engine, &mut events);
+        self.race_removals(session.kind, engine, &mut events);
         let player = self.player_physics();
         if let Some(position) = player {
             engine.set_speed(0, self.players.lead().map_or(0.0, |d| d.speed().abs()));

@@ -70,7 +70,7 @@ pub struct RacerState {
     /// The racer's index in the race.
     pub id: usize,
     performance: Performance,
-    player: Performance,
+    pub(super) player: Performance,
     acceleration_bias: f32,
     limits: CarLimits,
     governor: SpeedGovernor,

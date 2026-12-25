@@ -228,6 +228,12 @@ impl TrafficWorld {
         self.player_hits.note(traffic_hits.iter().map(|&(owner, _)| owner));
         for hit in hits.drain(..) {
             self.note_pair_hit(hit.owner, hit.by_player, hit.striker, &hit.contact);
+            if hit.striker == DriverClass::Traffic
+                && hit.damage.closing_speed > HIT_AND_RUN_CLOSING
+                && let Some(id) = self.cars[hit.owner].racer_id()
+            {
+                self.rival.traffic_hit(id);
+            }
             let player_caused = hit.by_player && hit.contact.first_caused();
             if hit.by_player {
                 self.note_cop_contact(hit.owner, hit.damage.closing_speed, player_caused);
@@ -338,7 +344,7 @@ impl TrafficWorld {
             false => f32::INFINITY,
         };
         for car in &mut self.cars {
-            if !car.is_live_police() || car.is_roadblock() {
+            if !car.is_live_police() || car.is_roadblock() || car.rival_unit {
                 continue;
             }
             if !car.sight_active() {
@@ -379,11 +385,12 @@ impl TrafficWorld {
         }
         self.seen_by_cops = seen;
         self.police.set_ground_sight_age(observation_age);
+        self.watch_rivals(dt, patrol_due, cast);
     }
 }
 
 /// Whether the segment from `from` to `to` is free: no solid hit before its end (physics space).
-fn clear(cast: Cast<'_>, from: Vec3, to: Vec3) -> bool {
+pub(super) fn clear(cast: Cast<'_>, from: Vec3, to: Vec3) -> bool {
     match cast(from, to) {
         None => true,
         Some(hit) => hit.point.distance(from) >= from.distance(to) - SIGHT_SLACK,

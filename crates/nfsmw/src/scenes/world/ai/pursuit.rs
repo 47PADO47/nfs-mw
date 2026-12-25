@@ -304,7 +304,9 @@ impl TrafficWorld {
                 }
             }
             // An escape leaves the roadblocks standing: their cars and props go by the rules that retire what nobody sees.
-            false => self.cars.retain(|car| !car.is_police() || (reason == EndReason::Evaded && car.is_roadblock())),
+            false => self.cars.retain(|car| {
+                !car.is_police() || (reason == EndReason::Evaded && (car.is_roadblock() || car.rival_unit))
+            }),
         }
         self.seen_by_cops = false;
         if reason != EndReason::Evaded {
@@ -365,6 +367,7 @@ impl TrafficWorld {
             self.join_requesting_patrol(cooldown);
         }
         self.flee_surplus(focus, cooldown);
+        self.reinforce_rival(focus, collision, surfaces);
         if self.world_moment || self.cops.new_pursuits_suppressed() {
             return;
         }

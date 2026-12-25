@@ -60,6 +60,7 @@ mod parked_police;
 mod patrol_join;
 mod placement;
 mod race_patrol;
+mod race_rivals;
 mod race_spawn;
 mod recycling;
 mod roadblock;

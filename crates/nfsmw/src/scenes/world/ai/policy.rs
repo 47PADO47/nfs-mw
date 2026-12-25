@@ -65,7 +65,7 @@ impl TrafficWorld {
     /// The vehicles that are no traffic cars: what the types' shares leave out.
     pub(super) fn other_slots(&self, focus: Focus) -> usize {
         self.racer_slots()
-            + self.cars.iter().filter(|c| c.is_cop() || c.is_patrol()).count()
+            + self.cars.iter().filter(|c| c.is_cop() || c.is_patrol() || c.rival_unit).count()
             + self.cars.iter().filter(|c| c.trailer().is_some()).count()
             + self.fixed_slots(focus)
             + self.parked_police()

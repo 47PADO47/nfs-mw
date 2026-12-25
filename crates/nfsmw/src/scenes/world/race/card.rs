@@ -127,7 +127,13 @@ impl WorldScene {
             LeaderEntry {
                 place: places[i],
                 player: i == viewer,
-                row: LeaderRow { name, percent: racer.percent, points, out: racer.out_at.is_some(), busted: false },
+                row: LeaderRow {
+                    name,
+                    percent: racer.percent,
+                    points,
+                    out: racer.out_at.is_some(),
+                    busted: self.traffic.as_ref().is_some_and(|t| t.opponent_busted(i)),
+                },
             }
         });
         Some(Leaders::pick(

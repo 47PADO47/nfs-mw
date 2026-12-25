@@ -153,7 +153,7 @@ racer) every update:
    (`911 timer <= 0`), it did not hit traffic in the last 1 s, its heat is at most 3 (whole part) and its speed is
    below 65 mph (29.06 m/s). Otherwise the cop takes the car as its target (and the manager then creates the pursuit).
 
-So at heat 1 to 3 a cop on patrol only reacts to **speeding over 65 mph, a recent traffic hit, or a 911 call**; at
+So at heat 1 to 3 a cop on patrol only reacts to **a speed of at least 65 mph, a recent traffic hit, or a 911 call**; at
 heat 4 and above being seen is enough. A cop that is hit by a car on purpose (a closing speed above 4 m/s, a head-on
 or deliberate hit by a player or, if allowed, a racer) also acquires that car as its target (`OnCausedCollision`).
 The speeding infractions of a running chase have limits of their own (section 4 of the heat spec).
