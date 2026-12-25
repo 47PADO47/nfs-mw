@@ -121,7 +121,7 @@ impl Parts<'_, '_> {
     }
 
     /// The shade behind a title that ends at `right`, clear at all its edges but the window's own.
-    fn title_shade(&mut self, right: f32, y: f32) {
+    pub(super) fn title_shade(&mut self, right: f32, y: f32) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
         let (left, open) = (frame.window().min_x(), right + TITLE_CLEAR * s);

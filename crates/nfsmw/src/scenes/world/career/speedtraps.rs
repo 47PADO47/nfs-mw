@@ -286,7 +286,9 @@ mod tests {
         world.step_photo_shot(0.75);
         let held = world.photo_lens(1.7).unwrap();
         assert!(held.position.is_finite() && start.position.distance(held.position) > 0.01);
-        world.dismiss_trap_photo();
+        world.photo_moment(crate::viewer::PhotoMoment::Taken { won: false, calm: false });
+        assert!(world.advance_presentation(0.1), "the picture settles from the flash");
+        world.photo_moment(crate::viewer::PhotoMoment::Dismissed);
         assert!(world.photo_lens(1.7).is_none() && !world.photo_driving());
     }
 

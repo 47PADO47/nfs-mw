@@ -26,7 +26,13 @@ impl Scratch {
         }
         let room = spare - (self.lights.len() - count);
         self.lights.extend(contact.into_iter().flatten().take(room));
+        if let Some(flash) = self.flash {
+            self.lights.insert(0, flash);
+        }
         renderer.set_local_lights(&self.lights);
+        if self.flash.is_some() {
+            self.lights.remove(0);
+        }
         self.lights.truncate(count);
     }
 }

@@ -75,6 +75,7 @@ pub mod net;
 pub mod net_client;
 mod nis;
 mod nitrous_screen;
+mod photo_flash;
 mod photo_shot;
 pub mod players;
 mod tail_light_trails;

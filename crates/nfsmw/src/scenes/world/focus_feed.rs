@@ -41,6 +41,9 @@ impl WorldScene {
         if let Some(look) = self.pursuit_look_frame(sim_dt, real_dt) {
             focus.radial_blur = focus.radial_blur.max(self.tuning.motion_blur.radial_blur(look.radial_blur));
             renderer.set_colour_look(look.look);
+            if let Some(shot) = &mut self.photo_shot {
+                shot.look = look.look;
+            }
         }
         renderer.set_focus_filter(focus);
     }

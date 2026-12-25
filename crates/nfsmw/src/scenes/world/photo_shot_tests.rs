@@ -129,6 +129,23 @@ fn the_finish_camera_moves_while_the_car_transform_stays_frozen() {
 }
 
 #[test]
+fn a_photo_taken_develops_and_moves_in_where_the_camera_stands() {
+    let mut shot = PhotoShot::new(sprint_finish(), Mat4::IDENTITY);
+    shot.advance(CAMERA_DELAY + 3.0);
+    assert!(!shot.advance(0.1), "a look that keeps the original's page: the picture stands");
+    let before = shot.lens(16.0 / 9.0).unwrap();
+    shot.expose(Exposure::new(true, false));
+    assert!(shot.advance(1.0) && shot.advance(4.0));
+    let after = shot.lens(16.0 / 9.0).unwrap();
+    assert_eq!(before.position, after.position);
+    assert!(after.fov_y_degrees < before.fov_y_degrees && after.fov_y_degrees > 0.9 * before.fov_y_degrees);
+    let (eye, forward) = shot.sight().unwrap();
+    assert!(eye == after.position && forward.length() > 0.1);
+    shot.advance(9.0);
+    assert!(!shot.advance(1.0), "then it stands again");
+}
+
+#[test]
 fn finish_slowdown_advances_before_the_cut_at_different_frame_rates() {
     for fps in [30, 60, 144, 360] {
         let mut shot = PhotoShot::new(sprint_finish(), Mat4::IDENTITY);

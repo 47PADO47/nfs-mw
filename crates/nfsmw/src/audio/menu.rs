@@ -20,7 +20,7 @@ mod photo;
 mod radar;
 #[cfg(test)]
 mod tests;
-pub use photo::{request_photo_finish, request_photo_transition};
+pub use photo::{photo_finish_answered, request_photo_finish, request_photo_transition};
 pub use radar::request_radar_click;
 #[cfg(test)]
 pub(crate) use radar::take as take_radar_click;

@@ -252,6 +252,11 @@ impl<'a, 'b> Parts<'a, 'b> {
         self.pace
     }
 
+    /// Whether the player asked for soft flashes.
+    fn reduces_flashes(&self) -> bool {
+        MenuLook::from_skin(self.cx.skin).reduce_flashes()
+    }
+
     /// The skin colour `key`, its alpha multiplied by `opacity`; clear when the skin lacks it.
     pub(super) fn colour(&self, key: &str, opacity: f32) -> Rgba {
         self.cx.skin.colour(key).map_or([0; 4], |colour| fade(colour, opacity))
