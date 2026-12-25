@@ -232,7 +232,6 @@ impl Parts<'_, '_> {
         let drawn = ease_out(open - STROKE_AT, 0.30);
         let (from, whole) = (left - 10.0 * s, width + STROKE.0 * s);
         let height = sizing.units(STROKE.1);
-        let stroke = edges(from, y + sizing.units(STROKE.2) - height / 2.0, from + whole, 0.0);
         let top = y + sizing.units(STROKE.2) - height / 2.0;
         let stroke = edges(from, top, from + whole * drawn, top + height);
         let accent = self.colour(keys::ACCENT, 1.0);
@@ -319,7 +318,7 @@ mod tests {
     #[test]
     fn everything_stands_within_a_second() {
         let last = FACTS_AT + 2.0 * FACT_STEP + LAND;
-        assert!(FRAME_AT < TITLE_AT && TITLE_AT < STROKE_AT && STROKE_AT < FIGURE_AT && FIGURE_AT < FACTS_AT);
+        assert!([FRAME_AT, TITLE_AT, STROKE_AT, FIGURE_AT, FACTS_AT].is_sorted());
         assert!(last < 1.0, "{last}");
     }
 
