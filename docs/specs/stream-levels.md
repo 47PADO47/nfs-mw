@@ -56,8 +56,7 @@ enforces after its line.
 ## 4. This rewrite
 
 `crates/nfsmw/src/audio/stream_levels.rs` evaluates both states once a frame. The songs and the pursuit music each have a
-track inside the music group, so the music option, the low-pass of the Speedbreaker and a movie's sound in the same group
-are unaffected. The options stay on the groups: the mixer's own option inputs are left at full. The jukebox preview uses
+track inside the music group, so the music option and the low-pass of the Speedbreaker are unaffected. The options stay on the groups: the mixer's own option inputs are left at full. The jukebox preview uses
 the level of the menus. Without a readable map every stream plays at full level.
 
 ## 5. Shared vehicle and speech levels
@@ -74,3 +73,23 @@ Still open are menu and game ambience, some state fades, the jump camera's and t
 reductions of the music, the panning and distance of
 speech, and the low-pass of a line. A positioned six-channel recording would be folded before it is panned; the game pans
 each channel. A PC energy meter confirmed audible menu cues and quiet gameplay pauses. Individual sources have not been compared by ear.
+
+## 6. Movies **[exe] [live]**
+
+The sound of a prerecorded movie does not pass the dynamic mixer. The game looks its level up by the start of the file's
+name, in any case, and sets it once when the movie starts, as a linear gain of `level / 127`:
+
+| Movie | Level | Gain |
+|---|---|---|
+| `attract_movie` | 90 | -3.0 dB |
+| the six tutorials (`drag`, `sprint`, `tollbooth`, `bounty`, `pursuit`, `speedtrap`) | 85 | -3.5 dB |
+| `ealogo` | 80 | -4.0 dB |
+| `intro_movie`, `psa` | 75 | -4.6 dB |
+| `blacklist_01` to `blacklist_15` | 65 | -5.8 dB |
+| the story's cutscenes (`storyfmv_...`) | 127 | full |
+| any other | 127 | full |
+
+No volume option takes part: the master, music and effects sliders leave a movie as it is.
+
+In this rewrite (`movie/level.rs`, `audio/scene_sound.rs`) a movie has a track beside the volume groups. **[ours]** The
+master volume still applies, so that a player who turned the whole game down or off does not get a movie at full level.

@@ -44,14 +44,27 @@ impl Audio {
         .unwrap();
         let mut manager = OutputManager::Replay(Box::new(manager));
         let mut track = || manager.add_sub_track(TrackBuilder::new()).unwrap();
-        let (mut sfx, engine, hud, world) = (track(), track(), track(), track());
+        let (mut sfx, engine, hud, world, movie) = (track(), track(), track(), track(), track());
         let ambience = sfx.add_sub_track(TrackBuilder::new()).unwrap();
         let super::output::MusicTracks { music, songs, pursuit_music, music_filter } =
             super::output::music_tracks(&mut manager).unwrap();
         Self::with_output(
             dir,
             Volumes::default(),
-            Some(Output { manager, sfx, world, music, songs, pursuit_music, music_filter, engine, hud, wet, ambience }),
+            Some(Output {
+                manager,
+                sfx,
+                world,
+                music,
+                songs,
+                pursuit_music,
+                movie,
+                music_filter,
+                engine,
+                hud,
+                wet,
+                ambience,
+            }),
         )
     }
 
