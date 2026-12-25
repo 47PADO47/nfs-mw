@@ -55,18 +55,39 @@ pub fn show(cx: &mut Cx, car: &PoolCar, track: &Track, pool: &CarPool, stage: u8
     show_unlock(cx, text::unlock_of(car, stage));
 }
 
-fn show_race(cx: &mut Cx, track: &Track) {
+/// What the brief says about a race.
+pub(super) struct RaceWords {
+    pub kind: String,
+    pub name: String,
+    pub length: String,
+    pub laps: String,
+    pub opponents: String,
+}
+
+/// The words about `track`, its length in the player's units.
+pub(super) fn race_words(track: &Track, units: SpeedUnits) -> RaceWords {
     let kind = Text::Game(text::mode_label(track.race_type)).resolve().unwrap_or_else(|| track.kind.to_owned());
-    cx.text_group(MODE_TEXT_GROUP, &kind);
-    set_texture(cx, MODE_ICON, text::mode_icon(track.race_type));
     let name =
         Text::Game(label_hash(&text::track_label_key(&track.event))).resolve().unwrap_or_else(|| track.event.clone());
-    cx.text_object(TRACK_NAME, &name);
-    let metric = cx.settings.speed_units == SpeedUnits::Metric;
+    let metric = units == SpeedUnits::Metric;
     let unit = Text::Game(text::unit_label(metric)).resolve().unwrap_or_default();
-    cx.text_object(LENGTH, &text::length_text(track.brief_length(), metric, &unit));
-    cx.text_object(LAPS, &track.laps.to_string());
-    cx.text_object(OPPONENTS, &track.opponents.to_string());
+    RaceWords {
+        kind,
+        name,
+        length: text::length_text(track.brief_length(), metric, &unit),
+        laps: track.laps.to_string(),
+        opponents: track.opponents.to_string(),
+    }
+}
+
+fn show_race(cx: &mut Cx, track: &Track) {
+    let words = race_words(track, cx.settings.speed_units);
+    cx.text_group(MODE_TEXT_GROUP, &words.kind);
+    set_texture(cx, MODE_ICON, text::mode_icon(track.race_type));
+    cx.text_object(TRACK_NAME, &words.name);
+    cx.text_object(LENGTH, &words.length);
+    cx.text_object(LAPS, &words.laps);
+    cx.text_object(OPPONENTS, &words.opponents);
 }
 
 /// The textures of a car's manufacturer logo and model-name picture; the generic logos stand in for a missing one, and a mod
@@ -103,11 +124,7 @@ fn show_car(cx: &mut Cx, car: &PoolCar, pool: &CarPool) {
 /// The unlock line: shown with its sentence for a car the profile lacks, hidden otherwise (by the group's scripts, as the car
 /// lot's locked notice is).
 fn show_unlock(cx: &mut Cx, unlock: Unlock) {
-    let sentence = match unlock {
-        Unlock::None => None,
-        Unlock::Label(label) => Text::Game(label).resolve(),
-        Unlock::Rival(member) => rival_sentence(member),
-    };
+    let sentence = unlock_sentence(unlock);
     let script = match sentence {
         Some(_) => SCRIPT_SHOW,
         None => SCRIPT_HIDE,
@@ -116,6 +133,15 @@ fn show_unlock(cx: &mut Cx, unlock: Unlock) {
     let Some(sentence) = sentence else { return };
     let Some(object) = cx.guid(UNLOCK_TEXT) else { return };
     cx.rt.set_text(object, sentence);
+}
+
+/// What opens the car, `None` for one that is open and when the language table has no words for it.
+pub(super) fn unlock_sentence(unlock: Unlock) -> Option<String> {
+    match unlock {
+        Unlock::None => None,
+        Unlock::Label(label) => Text::Game(label).resolve(),
+        Unlock::Rival(member) => rival_sentence(member),
+    }
 }
 
 /// `Unlock this car by beating <alias>, Blacklist member <n>.`; `None` when the language table lacks the alias or the sentence.

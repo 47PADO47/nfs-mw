@@ -369,7 +369,8 @@ runs were allowed in this pass); its parts have unit tests.
   During an arrest scene the overlay is up for the whole scene (`nis/player.rs` `arrest_playing`, `scene_hud.rs`), and
   the scene's overlay events become cues the overlay sends to the package once each (`hud/busted_overlay.rs` `cue`).
   The HUD state is hidden during a scene, so the HUD plugin still runs and draws the overlay alone then
-  (`hud/plugin.rs`). The earlier placeholder text (`package: message`) is gone.
+  (`hud/plugin.rs`). The earlier placeholder text (`package: message`) is gone. The Custom look draws the same overlay with
+  its own component ([custom-hud/police-camera.md](custom-hud/police-camera.md)); the package keeps running underneath.
 - **The arrest scene chooser** (`scenes/world/ai/police/busted/arrest.rs`). Section 4.1's table: 16 scenes reachable.
   The variant comes from a roll in `0..1`, taken from the world's seeded random source and scaled to the original's
   draw below 0.99 before the 8 variants are counted. The class is the chase's heat cut to a whole number

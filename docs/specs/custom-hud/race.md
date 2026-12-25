@@ -49,19 +49,19 @@ one large figure; the rest is small beside and under it:
 | share done | the other races: `DONE 45%`; in Advanced the gate, `CP 4/12` | from `RaceHud::progress` or gate n/m |
 | clock | always, unless the race's figure is a clock | `RaceHud::clock` |
 | progress bar | Advanced | a leaning bar from `RaceHud::progress` |
-| remaining distance | Advanced, and in a drag race | `4.2 km` / `2.6 mi`, one decimal |
+| remaining distance | Advanced | `4.2 km` / `2.6 mi`, one decimal |
 | nearest rival | Advanced, when the gap is shown (section 5) | the rival's name and the gap |
 | race figure | speed trap: points total; tollbooth: the clock's time left | only where the race computes it |
 
 The strip arrives with a `slide` at `Racing`. A change of place flashes the tile and stamps the place once. The last lap shows the
 catalogue's `FINAL LAP` label in place of `LAP`.
 
-Drag races show the strip with position and distance only: no lap, no gap; the cluster's shift cue is the main
-instrument.
+A drag race has the place and the clock, as the original's drag HUD, and the distance in Advanced: no lap, no gap. Its main
+instruments are the shift lights ([drag.md](drag.md)).
 
 ## 4. Leaderboard
 
-Slot `Leaderboard` (14), top-right. Every racer, as the original's board: place, name, and how far it is from the player
+Slot `Leaderboard` (14), top-right; in a drag race only in Advanced, since the original has none there. Every racer, as the original's board: place, name, and how far it is from the player
 (its speed in a speed-trap race). In Advanced the rival's row has the gap in seconds instead. Knocked-out and busted racers keep the labels the Original
 leaderboard uses (`hud/leaders.rs`). **[ours]**
 

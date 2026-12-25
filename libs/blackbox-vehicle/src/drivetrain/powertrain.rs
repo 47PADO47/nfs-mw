@@ -1,5 +1,5 @@
 mod drag;
-pub use drag::{DragReadout, DragShift};
+pub use drag::{DragReadout, DragShift, DragWindow};
 mod neutral_hold;
 mod reconfigure;
 mod rpm_display;

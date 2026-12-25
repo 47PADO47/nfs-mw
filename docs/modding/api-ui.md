@@ -64,7 +64,7 @@ never reused.
 | 12 | `PoliceRadar` | 45 | `Sms` |
 | 13 | `RaceStatus` | 33 | `RaceResults` |
 | 14 | `Leaderboard` | 34 | `MilestoneBoard` (HUD) |
-| 15 | `BountyRow` |  |  |
+| 15 | `BountyRow` | 35 | `DragInstruments` (HUD) |
 | 16 | `Banner` |  |  |
 | 17 | `Notifications` |  |  |
 | 18 | `WorldMarkers` |  |  |

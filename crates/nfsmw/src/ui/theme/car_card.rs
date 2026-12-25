@@ -1,6 +1,8 @@
 //! The car a car select shows, as data for a theme that lays the screen out itself (`MenuStyle::Showroom`): the car's
 //! place in its list, its bars, and what the career knows of it. The entry's label is the car's name.
 
+use super::MenuIcon;
+
 /// One car of a car select.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CarCard {
@@ -25,6 +27,20 @@ pub struct CarCard {
     /// The lists of the screen that up and down step through, and which one is open. Empty for a screen with one list.
     pub tabs: Vec<String>,
     pub tab: usize,
+    /// The race that is offered with the car, for a screen that draws both (Quick Play's brief). `place` then counts the
+    /// draws.
+    pub race: Option<CarRace>,
+}
+
+/// The race offered with a car.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CarRace {
+    /// The picture and the name of its kind.
+    pub icon: MenuIcon,
+    pub kind: String,
+    pub track: String,
+    /// Its length, laps and opponents.
+    pub facts: Vec<CarFact>,
 }
 
 /// The car another one is measured against.

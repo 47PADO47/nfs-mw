@@ -1,5 +1,5 @@
 //! The Custom theme: the rewrite's own look, rebuilt from scratch as the Custom HUD 2026 (ADR 0013,
-//! `docs/decisions/0013-custom-hud.md`; the design is `docs/specs/custom-hud/`). It draws the whole HUD but the busted
+//! `docs/decisions/0013-custom-hud.md`; the design is `docs/specs/custom-hud/`). It draws the whole HUD, the busted
 //! overlay, the menus, the LAN screens and the world map with its own components; any other slot falls back to Original.
 //!
 //! What every component shares:
@@ -14,7 +14,7 @@
 //!
 //! The HUD ([`hud_component`], shared with a mod theme that declares tokens):
 //!
-//! - [`cluster`]: the horizontal telemetry cluster (the drive slots).
+//! - [`cluster`]: the round gauge (the drive slots), and [`drag`]: the drag strip's shift lights, engine heat and calls.
 //! - [`map`]: the centred translucent map, drawn from the game's own map picture and icons (`Minimap`; `Blips` is left
 //!   empty), and its turn-cue chip.
 //! - [`mode`] and [`memory`]: the contextual mode (free roam, race, pursuit) with its crossfade, and what the layouts
@@ -23,6 +23,7 @@
 //!   pursuit panel and end cards, and the transient banner.
 //! - [`markers`]: the world-space markers and the police threat indicators (`WorldMarkers`).
 //! - [`notify`]: the notification stack and the feedback lane (`Notifications`).
+//! - [`police_camera`]: the arrest as the police filmed it (`BustedOverlay`).
 //! - [`radio_card`], [`radio_placement`]: the radio card and its place; [`radio_feed`] the song it reads, which the
 //!   Remastered card shares.
 //!
@@ -40,6 +41,7 @@ pub mod art;
 mod banner;
 mod cluster;
 mod dial;
+mod drag;
 mod drive_feed;
 pub mod feed;
 mod free_roam;
@@ -61,6 +63,7 @@ mod notify;
 pub mod palette;
 mod parts;
 pub mod plate;
+mod police_camera;
 mod pursuit;
 pub(crate) mod race;
 mod radio_card;
@@ -204,6 +207,7 @@ pub fn hud_component(
         ElementId::PoliceRadar => Some(Box::new(Empty)),
         // The milestones are on a plate under the pursuit panel, drawn with it (`pursuit/goals.rs`).
         ElementId::MilestoneBoard => Some(Box::new(Empty)),
+        ElementId::DragInstruments => Some(Box::new(drag::Instruments::new(feed.clone()))),
         // The original tells nothing about the car's damage, and neither does this look: the car shows it itself.
         ElementId::VehicleCondition => Some(Box::new(Empty)),
         ElementId::Minimap => {
@@ -214,6 +218,7 @@ pub fn hud_component(
             }))
         }
         ElementId::Blips => Some(Box::new(Empty)),
+        ElementId::BustedOverlay => Some(Box::new(police_camera::PoliceCamera::new(feed.clone()))),
         _ => None,
     }
 }

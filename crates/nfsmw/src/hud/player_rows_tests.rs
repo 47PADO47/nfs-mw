@@ -104,6 +104,7 @@ fn each_switch_hides_its_own_part() {
     let strip = drag(PlayerRows { race_information: false, ..shown });
     assert!(hides(&strip, ElementId::Speedometer) && !hides(&strip, ElementId::Tachometer));
     let strip = drag(PlayerRows { gauges: false, ..shown });
+    assert!(hides(&strip, ElementId::DragInstruments), "the shift lights are gauges");
     assert!(!hides(&strip, ElementId::Speedometer) && hides(&strip, ElementId::Tachometer));
     assert_eq!(after(PlayerRows { leaderboard: false, ..shown }).leaders, None);
 }

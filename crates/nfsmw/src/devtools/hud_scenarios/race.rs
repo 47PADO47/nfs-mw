@@ -1,10 +1,13 @@
-//! The race scenarios: a three-lap circuit of six racers, eight gates a lap, on its grid, under way and finished.
+//! The race scenarios: a three-lap circuit of six racers, eight gates a lap, on its grid, under way and finished; and a
+//! drag race of two.
 
+use blackbox_vehicle::drivetrain::{DragReadout, DragShift, DragWindow};
 use nfsmw_data::gameplay::RaceType;
 
 use super::common::{HEADING, at, car, on_ground};
 use crate::hud::{
-    Count, HudEvent, HudState, LeaderEntry, LeaderRow, Leaders, MapBlip, RACER, RaceHud, RaceInfo, RivalGap,
+    Count, HudEvent, HudState, HudTelemetry, LeaderEntry, LeaderRow, Leaders, MapBlip, RACER, RaceHud, RaceInfo,
+    RivalGap,
 };
 
 /// The racers, the player among them.
@@ -87,6 +90,62 @@ pub fn results(viewport: [f32; 2]) -> HudState {
         leaders: Some(board(2, [100.0, 100.0, 99.2, 98.4, 97.0, 95.5])),
         race_info: Some(info),
         ..car(96.0, 3, 3800.0, viewport)
+    }
+}
+
+/// How many frames [`drag`] holds each gear, and its gears; the last one has no shift up.
+pub const GEAR_FRAMES: u64 = 180;
+const DRAG_GEARS: u64 = 5;
+/// The window of every shift of [`drag`], rpm.
+const WINDOW: DragWindow = DragWindow { good: 6600.0, perfect: 7000.0 };
+/// The revs a gear starts at, and for each gear with a shift the revs of that shift and what it counts as.
+const DRAG_LOW: f32 = 4300.0;
+const SHIFTS: [(f32, DragShift); 4] =
+    [(7250.0, DragShift::Perfect), (7750.0, DragShift::OverRev), (6850.0, DragShift::Good), (6200.0, DragShift::Early)];
+
+/// A drag race of two, the player ahead: the revs climb through each gear in [`GEAR_FRAMES`], the four shifts are rated
+/// perfect, over-revved, good and early, and the engine heats up in the over-revved gear and cools after it. It starts over
+/// after the top gear.
+pub fn drag(frame: u64, viewport: [f32; 2]) -> HudState {
+    let gear = (frame / GEAR_FRAMES % DRAG_GEARS) as usize;
+    let along = (frame % GEAR_FRAMES) as f32 / (GEAR_FRAMES - 1) as f32;
+    let shift = SHIFTS.get(gear);
+    let rpm = DRAG_LOW + (shift.map_or(7100.0, |(to, _)| *to) - DRAG_LOW) * along;
+    let red_line = car(0.0, 1, rpm, viewport).red_line;
+    let potential = match rpm {
+        rpm if rpm >= red_line => DragShift::OverRev,
+        rpm if rpm >= WINDOW.perfect => DragShift::Perfect,
+        rpm if rpm >= WINDOW.good => DragShift::Good,
+        _ => DragShift::Early,
+    };
+    let heat = match gear {
+        1 => 0.65 * along,
+        2 => 0.65 * (1.0 - along),
+        _ => 0.0,
+    };
+    let readout = DragReadout {
+        heat,
+        potential: shift.map(|_| potential),
+        last: gear.checked_sub(1).map(|before| SHIFTS[before].1),
+        window: shift.map(|_| WINDOW),
+    };
+    let race = RaceHud { place: 1, racers: 2, lap: None, clock: frame as f32 / 60.0, progress: 0.4, count: None };
+    let info = RaceInfo {
+        kind: RaceType::Drag,
+        next_gate: Some(on_ground(240.0, 0.0)),
+        gate: Some(1),
+        gates: 1,
+        remaining_m: Some(960.0),
+        rival_gap: None,
+    };
+    let kmh = 70.0 + 45.0 * (gear as f32 + along);
+    let state = car(kmh, gear as i32 + 1, rpm, viewport);
+    HudState {
+        drag: true,
+        race: Some(race),
+        race_info: Some(info),
+        telemetry: HudTelemetry { drag: Some(readout), throttle: 1.0, ..state.telemetry },
+        ..state
     }
 }
 

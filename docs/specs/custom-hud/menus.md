@@ -55,7 +55,7 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 | `Blacklist` (40) | `Blacklist` | 11b |
 | `LanMenu` (31), `LanHud` (32) | `LanMenu`, `LanHud` | 11b |
 | `RaceResults` (33) | the results of a race (`PostRace_Results.fng`), what a chase paid (`PostRace_MilestoneRewards.fng`), its statistics (`PostRace_Pursuit.fng`) and the ticket after a bust with its two payments (`Infractions.fng`), `menu/report.rs`. Remastered leaves them to the packages | |
-| `CarLot` (41) | the car selects on `Car_Select.fng`: the career's, the car lot, the custom race's (also in split screen and for the LAN lobby) and the garage's Add Car, `menu/showroom.rs` ([car-select.md](car-select.md)). Remastered leaves them to the package | |
+| `CarLot` (41) | the car selects on `Car_Select.fng`: the career's, the car lot, the custom race's (also in split screen and for the LAN lobby) and the garage's Add Car, and Quick Play's brief, `menu/showroom.rs` ([car-select.md](car-select.md)). Remastered leaves them to the package | |
 | `Garage` (46) | the garage's pages of parts, `menu/shop.rs` ([garage.md](garage.md)). Remastered leaves them to the packages | |
 | `WorldMapChrome` (26) | a Custom full-screen map: the game's world-map picture and icon textures (as Remastered draws them) with Custom chrome and the GPS route | 11b |
 | `RadioCard` (10) | the radio card, rewritten in the new style | 11b |

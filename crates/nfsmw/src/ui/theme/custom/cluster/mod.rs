@@ -64,21 +64,27 @@ impl Component for Cluster {
     }
 }
 
-/// The cluster's parts for one frame of `feed`, back to front, after stepping `memory` to the frame.
+/// The cluster's parts for one frame of `feed`, back to front, after stepping `memory` to the frame. The player's switches
+/// take the gauges and, on the drag strip, the speed on its own.
 fn draw(feed: &CustomFeed, memory: &ClusterMemory, cx: &LayoutCx<'_>) -> Drawn {
     let hud = &feed.hud;
     let cue = revs::shift_cue(hud, feed.transmission);
     let presented = memory.step(feed, cue);
     let hud_box = feed.frame();
-    let frame = Frame::new(hud_box, feed.settings.text_size);
+    let frame = Frame::new(hud_box, feed.settings.text_size, hud);
     let mut parts = Parts::new(cx, hud_box, &feed.settings);
     dial::shade(&mut parts, frame.centre(), frame.unit(), DEFAULT_Z);
+    if !hud.speedometer_hidden() {
+        speed::draw(&mut parts, &frame, hud, feed.units);
+    }
+    if hud.gauges_hidden {
+        return parts.finish();
+    }
     revs::draw(&mut parts, &frame, hud, &presented);
     revs::boost(&mut parts, &frame, hud);
     for charge in charges::nitrous(hud, &presented).into_iter().chain([charges::speedbreaker(hud, &presented)]) {
         charges::draw(&mut parts, &frame, &charge);
     }
-    speed::draw(&mut parts, &frame, hud, feed.units);
     speed::gear(&mut parts, &frame, hud, cue.then_some(presented.cue_pulse));
     if feed.settings.advanced_telemetry {
         advanced::draw(&mut parts, &frame, hud);

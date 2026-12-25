@@ -3,7 +3,7 @@
 
 use bevy_ecs::prelude::*;
 use bevy_time::Time;
-use blackbox_ui::UiTree;
+use blackbox_ui::{ThemeId, UiTree};
 
 use super::race::{Count, Message, MessageKind};
 use super::split_time::{Moment, Split, SplitTimer};
@@ -112,7 +112,12 @@ fn moment(state: &HudState, step: impl FnOnce(Moment) -> Option<Split>) -> Optio
 
 /// The HUD layer of a theme that composes its own, without the slots the player hid.
 pub(super) fn layer(themes: &UiThemes, state: &HudState, time_s: f32) -> UiTree {
-    hud_layer_without(themes, time_s, |slot| hides(state, slot))
+    // The Custom gauge is one piece in the speedometer's slot, and leaves out what the player hid itself.
+    let whole_gauge = themes.provided_by(ElementId::Speedometer) == Some(ThemeId::Custom);
+    hud_layer_without(themes, time_s, |slot| match slot == ElementId::Speedometer && whole_gauge {
+        true => state.gauges_hidden && state.speedometer_hidden(),
+        false => hides(state, slot),
+    })
 }
 
 fn hides(state: &HudState, slot: ElementId) -> bool {
@@ -121,6 +126,7 @@ fn hides(state: &HudState, slot: ElementId) -> bool {
         | ElementId::GearIndicator
         | ElementId::Nitrous
         | ElementId::Turbo
+        | ElementId::DragInstruments
         | ElementId::Speedbreaker => state.gauges_hidden,
         ElementId::Speedometer => state.speedometer_hidden(),
         ElementId::RaceStatus => state.race_info_hidden,

@@ -165,7 +165,7 @@ are in [ui-themes-slots.md](ui-themes-slots.md).
 | Slot (id) | Original source (confirmed in code) |
 |---|---|
 | `Blacklist` (40) | `SafeHouseRivalChallenge.fng`, `SafeHouseRivalBio.fng` → `career_screens/blacklist.rs` |
-| `CarLot` (41) | `Car_Select.fng` → `career_screens/car_lot.rs` |
+| `CarLot` (41) | `Car_Select.fng` → `career_screens/car_lot.rs`, `Quick_Race_Brief.fng` → `frontend/quick_play.rs`. Custom draws both as a showroom (`ListScreen::Cars`, `ListScreen::Brief`) |
 | `RapSheet` (42) | `RapSheetLogin.fng`, `RapSheetLogin2.fng`, `RapSheetMain.fng`, `RapSheetUS.fng`, `RapSheetVD.fng`, `RapSheetCTS.fng`, `RapSheetRankings.fng`, `RapSheetRankingsDetail.fng`, `RapSheetRS.fng`, `RapSheetTEP.fng`, `RapSheetPD.fng` → `career_screens/rap_sheet/`. Only once `unlocked()`. Custom draws them as lists (`ListScreen::RapSheet`) |
 | `RegionUnlock` (43) | `SafehouseRegionUnlock.fng` → `career_screens/region_unlock.rs` |
 | `MemoryCard` (44) | `MC_Main.fng`, `MC_List.fng` → `career_screens/save.rs` |
@@ -316,6 +316,7 @@ cannot know the catalogue (section 7). `build_themes` asserts it at start-up, an
 | `Nitrous` | Hud | `NITROUS` (`0x87C38E97`, `0xEDFB6D37`) | none |
 | `Turbo` | Hud | `TURBO_GROUP` | none |
 | `Speedbreaker` | Hud | `SPEEDBREAKER_METER_ICON_GROUP`, `Speedbreaker_Meter_Group`, `Speedbreaker_Meter_Multi_Image`, `0x82D60021` | none |
+| `DragInstruments` | Hud (`HUD_Drag.fng`) | the drag tachometer, the shift light, the over-rev light, the shift calls | `NITROUS`, `3rdPersonGear` |
 | `RadioCard` | Chyron | whole package (`EA_TRAX.fng`) | none |
 | `BustedOverlay` | BustedOverlay | whole package (`BUSTED_OVERLAY.fng`) | none |
 

@@ -40,18 +40,21 @@ pub enum Anchor {
     BottomLeft,
     BottomCentre,
     BottomRight,
+    /// The middle of the screen.
+    Centre,
 }
 
 impl Anchor {
     /// Every anchor.
     #[cfg(test)]
-    pub const ALL: [Anchor; 6] = [
+    pub const ALL: [Anchor; 7] = [
         Anchor::TopLeft,
         Anchor::TopCentre,
         Anchor::TopRight,
         Anchor::BottomLeft,
         Anchor::BottomCentre,
         Anchor::BottomRight,
+        Anchor::Centre,
     ];
 
     /// The side of the box the anchor is on, per axis: -1 the left (top), 0 the middle, 1 the right (bottom).
@@ -63,6 +66,7 @@ impl Anchor {
             Anchor::BottomLeft => (-1.0, 1.0),
             Anchor::BottomCentre => (0.0, 1.0),
             Anchor::BottomRight => (1.0, 1.0),
+            Anchor::Centre => (0.0, 0.0),
         }
     }
 }

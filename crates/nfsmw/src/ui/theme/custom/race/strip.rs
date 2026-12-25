@@ -64,7 +64,7 @@ pub struct StripModel {
     pub time: Option<f32>,
     /// How much of the race is done, 0 to 1; Advanced.
     pub bar: Option<f32>,
-    /// Metres of the route left; Advanced, and in a drag race always.
+    /// Metres of the route left; Advanced.
     pub remaining_m: Option<f32>,
     /// The nearest rival and the gap; Advanced, never in a race whose standing is not about time.
     pub rival: Option<RivalGap>,
@@ -77,7 +77,7 @@ impl StripModel {
         let race = hud.race?;
         let info = hud.race_info.as_ref();
         let kind = info.map(|info| info.kind);
-        // A drag race shows the place and the distance only: the shift cue is its instrument.
+        // A drag race shows the place and the clock: the shift lights are its instrument.
         let drag = hud.drag || kind == Some(RaceType::Drag);
         let more = detail == Detail::Advanced;
         let figure = figure_of(hud, kind);
@@ -88,7 +88,7 @@ impl StripModel {
             progress: progress_of(&race, info, more).filter(|_| !drag),
             time: (!matches!(figure, Some(Figure::TimeLeft(_)))).then_some(race.clock),
             bar: (more && !drag).then_some(race.progress.clamp(0.0, 1.0)),
-            remaining_m: info.and_then(|info| info.remaining_m).filter(|_| more || drag),
+            remaining_m: info.and_then(|info| info.remaining_m).filter(|_| more),
             rival: info.and_then(|info| info.rival_gap.clone()).filter(|_| more && !drag && timed),
             figure,
         })

@@ -26,6 +26,7 @@
 mod backdrop;
 mod bars;
 pub mod blacklist;
+mod brief;
 mod credits;
 mod dialog;
 mod field;

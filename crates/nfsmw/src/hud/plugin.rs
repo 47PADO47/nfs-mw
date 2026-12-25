@@ -13,6 +13,7 @@ use super::asi_skin::{self, AsiSkin};
 use super::bind::HudBinding;
 use super::blip_styles;
 use super::busted_overlay::{BustedOverlay, OVERLAY_PACKAGE};
+use super::custom_feed::{self, Sources};
 use super::event_tiles::{EventTiles, install_loader};
 use super::frame_cache::{FrameCache, TreeKey};
 use super::joined_map::JoinedMaps;
@@ -115,6 +116,14 @@ impl Plugin for HudPlugin {
                     .before(notify)
                     .run_if(ready)
                     .run_if(resource_exists::<crate::devtools::hud_scenarios::ActiveScenario>),
+            )
+            .add_systems(
+                Update,
+                raise
+                    .in_set(FrameSet::SceneUpdate)
+                    .after(sync)
+                    .after(crate::devtools::hud_scenarios::apply)
+                    .run_if(ready),
             )
             .init_resource::<HudNotifications>()
             .add_systems(Update, notify.in_set(FrameSet::SceneUpdate).after(sync))
@@ -260,6 +269,13 @@ fn sync(
             false => None,
         };
     }
+    apply_map_mode(&mut state, &settings);
+}
+
+/// Puts the full-screen packages up and down as the frame's state asks: the message card and the busted overlay with its
+/// messages and its line.
+fn raise(state: Res<HudState>, mut hud: ResMut<Hud>) {
+    let hud = &mut *hud;
     if let Some(card) = hud.card.as_mut() {
         card.set_shown(&mut hud.runtime, state.message_card);
     }
@@ -271,7 +287,6 @@ fn sync(
             None => overlay.suspect_line(&mut hud.runtime, state.busted_summary.as_ref()),
         }
     }
-    apply_map_mode(&mut state, &settings);
 }
 
 /// Feeds the frame's HUD events to the notifications at the player's `[hud_extras] notifications` level, ages them, and
@@ -337,6 +352,18 @@ fn present(
     let routed =
         !themes.hud_is_static() && themes.provided_by(ElementId::Banner).is_some_and(|id| id != ThemeId::Original);
     super::set_cards_routed(routed);
+    let sources = |screen: Screen| Sources {
+        state: &state,
+        settings: &settings,
+        notifications: &notifications,
+        time: &time,
+        screen,
+        bindings: bindings.as_deref(),
+        input: input.as_deref(),
+    };
+    if !state.busted_overlay {
+        themes.custom().end_camera();
+    }
     // The message card is a full-screen package of its own: it alone runs and is drawn while it is up.
     if let Some(card) = hud.card.as_ref().and_then(MessageCard::shown) {
         drawn.shown();
@@ -354,7 +381,14 @@ fn present(
             play_posts(&mut hud.runtime);
             let screen =
                 Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
-            presenter.0.present(&hud.runtime.tree(overlay), &assets.0, screen, &mut out);
+            let tree = match custom_feed::draws_busted_overlay(&themes) {
+                true => {
+                    custom_feed::fill(&themes, &sources(screen));
+                    slot_layer(&themes, ElementId::BustedOverlay, time.elapsed_secs())
+                }
+                false => hud.runtime.tree(overlay),
+            };
+            presenter.0.present(&tree, &assets.0, screen, &mut out);
             crate::parity::fe_dump::note_drawn("BUSTED_OVERLAY.fng", 1); // drawn (its object count is not taken)
             return;
         }
@@ -399,26 +433,10 @@ fn present(
     themes.radio().set(&radio, screen, settings.hud_layout);
     // The Remastered cluster reads the drive state the same way.
     themes.drive().set(&state, screen);
-    // The Custom HUD reads one richer feed: the frame's state (cloned once here, shared after), the options and the
-    // clock. Nothing reads it under Original, so it is not filled there.
+    // The Custom HUD reads one richer feed: the frame's state, the options and the clock. Nothing reads it under Original,
+    // so it is not filled there.
     if !static_hud {
-        themes.custom().set(crate::ui::theme::custom::CustomFeed {
-            hud: std::sync::Arc::new(HudState::clone(&state)),
-            settings: settings.hud_options,
-            units: settings.speed_units,
-            transmission: settings.transmission,
-            elapsed_s: time.elapsed_secs(),
-            delta_s: time.delta_secs(),
-            screen,
-            // The notices and the feedback lane, their text in the current language. Motion reduction shows the
-            // bounty delta's sum at once instead of counting it up.
-            notifications: Some(notifications.view(settings.speed_units, !settings.hud_options.motion_reduction)),
-            readout: 0.0, // The cell keeps it.
-            interact: bindings.as_deref().map(|bindings| {
-                let device = input.as_deref().map(|input| input.device).unwrap_or_default();
-                crate::ui::prompts::for_action(bindings, crate::input::Action::Interact, device)
-            }),
-        });
+        custom_feed::fill(&themes, &sources(screen));
     }
     // A tree is rebuilt only when its package changed since the frame it was built for, or the viewport moved; the
     // cell then keeps its generation and the composed layers below are reused as well.

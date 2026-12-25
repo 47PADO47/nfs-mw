@@ -13,7 +13,8 @@ fn every_scenario_builds_on_any_frame() {
     for scenario in HudScenario::ALL {
         for frame in [0, 1, PREEMPT_FRAME, 10_000] {
             let state = scenario.state(frame, VIEWPORT);
-            assert!(state.visible, "{scenario}: the HUD shows");
+            let hidden = scenario == HudScenario::Busted;
+            assert_eq!(state.visible, !hidden, "{scenario}: the arrest alone hides the HUD");
             assert!(state.minimap.is_some() && state.camera.is_some(), "{scenario}: a map place and a camera");
         }
         // A window of no height still builds a camera.
@@ -31,7 +32,7 @@ fn the_names_parse_back_and_are_unique() {
     let mut names: Vec<&str> = HudScenario::ALL.iter().map(|s| s.name()).collect();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 15);
+    assert_eq!(names.len(), 17);
 }
 
 #[test]
@@ -157,6 +158,32 @@ fn a_milestone_rises_and_is_reached_in_its_scenario() {
         (board.slots[1].value, board.slots.iter().filter(|slot| slot.done).count())
     };
     assert_eq!([0, RISE_FRAME, REACHED_FRAME].map(done_at), [(2.0, 1), (3.0, 1), (4.0, 2)]);
+}
+
+#[test]
+fn the_drag_strip_steps_through_every_kind_of_shift() {
+    use blackbox_vehicle::drivetrain::DragShift;
+    let at = |gear: u64, frame: u64| HudScenario::Drag.state(gear * GEAR_FRAMES + frame, VIEWPORT);
+    let last = |state: HudState| state.telemetry.drag.unwrap().last;
+    let rated = [1, 2, 3, 4].map(|gear| last(at(gear, 0)).unwrap());
+    assert_eq!(rated, [DragShift::Perfect, DragShift::OverRev, DragShift::Good, DragShift::Early]);
+    for (gear, verdict) in rated.into_iter().enumerate() {
+        let shifting = at(gear as u64, GEAR_FRAMES - 1);
+        assert!(shifting.drag && shifting.gear == gear as i32 + 1);
+        assert_eq!(shifting.telemetry.drag.unwrap().potential, Some(verdict), "gear {}", gear + 1);
+    }
+    assert!(at(1, GEAR_FRAMES - 1).telemetry.drag.unwrap().heat > 0.5, "the over-revved gear heats the engine");
+    assert_eq!(at(4, 90).telemetry.drag.unwrap().window, None, "the top gear");
+    assert_eq!((at(5, 0).gear, last(at(5, 0))), (1, None), "and over again");
+}
+
+#[test]
+fn the_arrest_flashes_once() {
+    let at = |frame| HudScenario::Busted.state(frame, VIEWPORT);
+    assert!(at(0).busted_overlay && at(0).busted_summary.is_some());
+    assert_eq!(at(FLASH_FRAME - 1).busted_overlay_cue, None);
+    assert!(at(FLASH_FRAME).busted_overlay_cue.is_some());
+    assert_eq!(at(FLASH_FRAME).busted_overlay_cue, at(FLASH_FRAME + 60).busted_overlay_cue, "the same message");
 }
 
 #[test]

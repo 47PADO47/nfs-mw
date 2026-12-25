@@ -5,12 +5,15 @@
 //!   the shift point (`shift_up_rpm`, or [`HOT_OF_RED_LINE`] of the red line when the gearbox reports none) steps out once
 //!   more, in the accent. Past the red line a tick is in `danger`. So the bands read by shape, not by colour alone.
 //! - **The head.** The last lit tick carries a small light, which is what the eye follows.
+//! - **The drag strip** marks the next gear's window instead: the ticks of a good shift in blue, of a perfect one in green.
 //! - **Shift cue:** when the gearbox wants the next gear (`shift_light`), or the player drives a manual box and the revs
 //!   reached `shift_up_rpm`. The gear shows it (`speed.rs`); the row flashes white once as it starts.
 
 use blackbox_ui::DEFAULT_Z;
+use blackbox_vehicle::drivetrain::DragShift;
 
 use super::super::dial::{TRACK, arc};
+use super::super::drag::verdict_key;
 use super::super::parts::Parts;
 use super::super::shape::{Shape, mix};
 use super::super::tokens::keys;
@@ -50,6 +53,9 @@ const BOOST_PSI: f32 = 20.0;
 pub enum Band {
     Normal,
     Hot,
+    /// The drag strip's window for a shift up: good, then perfect.
+    Good,
+    Perfect,
     Red,
 }
 
@@ -58,7 +64,26 @@ impl Band {
     pub fn length(self) -> f32 {
         match self {
             Band::Normal => 1.0,
-            Band::Hot | Band::Red => TALL,
+            Band::Hot | Band::Good | Band::Perfect | Band::Red => TALL,
+        }
+    }
+
+    /// The colour of a lit tick in the band.
+    pub fn key(self) -> &'static str {
+        match self {
+            Band::Normal => keys::TEXT,
+            Band::Hot => keys::ACCENT,
+            Band::Good => verdict_key(DragShift::Good),
+            Band::Perfect => verdict_key(DragShift::Perfect),
+            Band::Red => keys::DANGER,
+        }
+    }
+
+    /// An unlit tick's colour and its share: the drag strip's window and the red part stand in their own.
+    fn unlit(self) -> (&'static str, f32) {
+        match self {
+            Band::Normal | Band::Hot => (keys::TEXT, UNLIT),
+            Band::Good | Band::Perfect | Band::Red => (self.key(), UNLIT_RED),
         }
     }
 }
@@ -80,10 +105,27 @@ pub fn band(top: f32, hot: f32, red_line: f32) -> Band {
     Band::Normal
 }
 
+/// The band of a segment of `hud`'s row whose top end is at `top` rpm: [`band`], or on the drag strip the window for the
+/// next gear.
+pub fn band_at(top: f32, hud: &HudState) -> Band {
+    let Some(window) = hud.telemetry.drag.and_then(|drag| drag.window) else {
+        return band(top, hot_start(hud), hud.red_line);
+    };
+    if top > hud.red_line {
+        return Band::Red;
+    }
+    if top > window.perfect {
+        return Band::Perfect;
+    }
+    match top > window.good {
+        true => Band::Good,
+        false => Band::Normal,
+    }
+}
+
 /// The band of rev segment `index` for `hud`.
 pub fn segment_band(index: usize, hud: &HudState) -> Band {
-    let top = (index + 1) as f32 / SEGMENTS as f32 * hud.max_rpm;
-    band(top, hot_start(hud), hud.red_line)
+    band_at((index + 1) as f32 / SEGMENTS as f32 * hud.max_rpm, hud)
 }
 
 /// The share of the bar the revs fill, 0 to 1. An engine with no maximum fills none of it.
@@ -105,8 +147,11 @@ pub fn lit(index: usize, count: usize, fraction: f32) -> f32 {
 }
 
 /// Whether the shift cue shows: the gearbox wants the next gear, or the player drives a manual box and the revs reached
-/// the shift point.
+/// the shift point. On the drag strip it shows when a shift would count for something, or the engine over-revs.
 pub fn shift_cue(hud: &HudState, transmission: Transmission) -> bool {
+    if let Some(drag) = hud.telemetry.drag {
+        return drag.potential.is_some_and(|verdict| verdict != DragShift::Early);
+    }
     if hud.shift_light {
         return true;
     }
@@ -129,17 +174,14 @@ fn angle(along: f32) -> f32 {
 
 /// Adds the row for the presented revs.
 pub fn draw(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState, presented: &Presented) {
-    let [white, hot, red] = [keys::TEXT, keys::ACCENT, keys::DANGER].map(|key| parts.colour(key, 1.0));
-    let (off, off_red) = (parts.colour(keys::TEXT, UNLIT), parts.colour(keys::DANGER, UNLIT_RED));
+    let white = parts.colour(keys::TEXT, 1.0);
     let u = frame.unit();
     let mut shape = Shape::new().upright();
     for index in 0..SEGMENTS {
-        let (on, off) = match segment_band(index, hud) {
-            Band::Red => (red, off_red),
-            Band::Hot => (hot, off),
-            Band::Normal => (white, off),
-        };
-        let on = mix(on, white, presented.cue_pulse);
+        let band = segment_band(index, hud);
+        let (off_key, share) = band.unlit();
+        let off = parts.colour(off_key, share);
+        let on = mix(parts.colour(band.key(), 1.0), white, presented.cue_pulse);
         let at = angle((index as f32 + 0.5) / SEGMENTS as f32);
         let long = length(index, hud);
         let (outer, inner) = (frame.at(at, OUTER), frame.at(at, OUTER - long));
@@ -147,11 +189,7 @@ pub fn draw(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState, presented: &Pr
         shape = shape.tile((outer + inner) / 2.0, outer - inner, TICK * u, colour);
     }
     let head = frame.at(angle(presented.revs), OUTER - 0.5 * SHORT);
-    let key = match band(presented.revs * hud.max_rpm, hot_start(hud), hud.red_line) {
-        Band::Red => keys::DANGER,
-        Band::Hot => keys::ACCENT,
-        Band::Normal => keys::TEXT,
-    };
+    let key = band_at(presented.revs * hud.max_rpm, hud).key();
     let light = parts.colour(key, HEAD_LIGHT * (4.0 * presented.revs).min(1.0));
     parts.shape(shape.light(head.into(), (HEAD * u, HEAD * u), light));
 }

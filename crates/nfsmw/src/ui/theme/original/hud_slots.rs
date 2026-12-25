@@ -19,6 +19,8 @@
 //!   3-2-1-GO groups. No other slot's roots are above them, so they were drawn as unclaimed nodes before their slots.
 //! - **MilestoneBoard.** The career chase's milestones, a group of their own that no other slot's roots are above. Before
 //!   the slot a theme with its own pursuit display had the original's board drawn as well.
+//! - **DragInstruments.** What only the drag strip's package has: its tachometer with the engine heat, the shift light and
+//!   the shift call. The gear digit and the nitrous inside that tachometer stay with their own slots.
 //! - **Notifications, WorldMarkers and VehicleCondition.** No Original source: the Original theme leaves them empty.
 //! - **RadioCard and BustedOverlay.** Their packages have no HUD root, so each emits its whole package.
 //!
@@ -40,9 +42,9 @@ use super::frame::{FengSource, FrameCell};
 use super::structure::NONE;
 use super::subtree::{FengSubtree, Scope};
 
-/// The slots of the HUD layer, in catalogue order. The composer builds them in this order. The three before the last
-/// have no Original source and are drawn only by a theme that provides them.
-pub(crate) const HUD_SLOTS: [ElementId; 18] = [
+/// The slots of the HUD layer, in catalogue order. The composer builds them in this order. The three before the
+/// last two have no Original source and are drawn only by a theme that provides them.
+pub(crate) const HUD_SLOTS: [ElementId; 19] = [
     ElementId::Tachometer,
     ElementId::Speedometer,
     ElementId::GearIndicator,
@@ -61,6 +63,7 @@ pub(crate) const HUD_SLOTS: [ElementId; 18] = [
     ElementId::WorldMarkers,
     ElementId::VehicleCondition,
     ElementId::MilestoneBoard,
+    ElementId::DragInstruments,
 ];
 
 /// The slots whose FEng objects sit inside another slot's objects in the package, each with that host slot. When the
@@ -97,6 +100,7 @@ fn hud_scope(slot: ElementId) -> Option<Scope> {
         ElementId::BountyRow => scope(roots::bounty_row()),
         ElementId::Banner => scope(roots::banner()),
         ElementId::MilestoneBoard => scope(roots::milestone_board()),
+        ElementId::DragInstruments => scope(roots::drag_instruments()),
         _ => return None,
     })
 }

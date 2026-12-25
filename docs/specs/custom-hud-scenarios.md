@@ -36,12 +36,14 @@ nfsmw view-world --drive --at 2150,1399 --no-traffic --ui-style custom --hud-sce
 | `race-intro` | a 3-lap circuit of six, on the grid in 6th, countdown at 3, gate 1 of 24 next |
 | `racing` | 2nd of six on lap 2 of 3, 55 % done, 4.2 km left, gate 15 of 24 next, the leader 1.42 s ahead; checkpoint and place events |
 | `race-results` | over the line in 2nd, every gate passed, the leader 0.86 s ahead at the finish |
+| `drag` | a drag race of two, 3 s a gear: the shifts are rated perfect, over-revved, good and early, the engine heats up in 2nd and cools in 3rd |
 | `pursuit-active` | heat 3, 2:14 in, two cops in sight, the helicopter with the player in sight, a roadblock reported |
 | `search` | contact lost 3 s ago, the last-known place, the helicopter flying blind |
 | `cooldown` | the cool-down meter at 0.4, a hiding spot latched to 0.6 |
 | `escape` | got away at 4:05, the bounty banked |
 | `takedown` | `pursuit-active` with the takedown line up (a Civic Cruiser, 500 bounty) |
 | `milestones` | `pursuit-active` in the career with four milestones: a cop damaged on frame 300, the goal of four reached on frame 600, the bounty climbing, the roadblocks done before |
+| `busted` | the police camera of an arrest with the HUD hidden, its flash on frame 240 |
 | `critical-damage` | rear-left tyre blown, front-right punctured, heavy body damage, still driving |
 | `notify-preempt` | a Low notice (bounty) and two Medium ones (the wrong way and a lap) up; on frame 30 a Critical one (roadblock) displaces the Low |
 | `map-centered` | free roam with a GPS route, left in 300 m then right, the map Centered |

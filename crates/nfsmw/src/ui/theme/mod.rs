@@ -40,7 +40,7 @@ pub mod remastered;
 #[cfg(test)]
 mod tests;
 
-pub use car_card::{CarCard, CarFact, CarHeat, CarRival, HeatStep};
+pub use car_card::{CarCard, CarFact, CarHeat, CarRace, CarRival, HeatStep};
 #[cfg(test)]
 pub use compose::hud_layer;
 pub use compose::{hud_layer_without, slot_layer};

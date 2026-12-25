@@ -12,7 +12,7 @@ use blackbox_feng::fe_hash_upper;
 use super::bind::GEAR;
 use super::blip_styles;
 use super::elements::{
-    BOUNTY_ROW, COOLDOWN, NITROUS, PURSUIT_BOARD, PURSUIT_COPS, SPEEDOMETER, TACHOMETER, TURBO_GROUP,
+    BOUNTY_ROW, COOLDOWN, DRAG_TACHOMETER, NITROUS, PURSUIT_BOARD, PURSUIT_COPS, SPEEDOMETER, TACHOMETER, TURBO_GROUP,
 };
 use super::minimap::{ARROW, BACKING, GROUP as MINIMAP_GROUP, PIECES as MINIMAP_PIECES};
 use super::race;
@@ -56,6 +56,16 @@ pub(crate) fn speedometer() -> Roots {
 pub(crate) fn tachometer() -> Roots {
     static ROOTS: OnceLock<Roots> = OnceLock::new();
     shared(&ROOTS, || Roots::new(TACHOMETER, [name(GEAR)]))
+}
+
+/// The drag strip's own instruments (`HUD_Drag.fng`): the tall tachometer with its engine heat, the shift light at the
+/// middle of the screen with its hot one, and the call that rates a shift. The gear digit and the nitrous sit inside the
+/// tachometer and belong to [`gear`] and [`nitrous`].
+pub(crate) fn drag_instruments() -> Roots {
+    static ROOTS: OnceLock<Roots> = OnceLock::new();
+    let lights = [super::drag::LIGHT, super::drag::HOT_LIGHT, super::gauges::PERFECT_SHIFT];
+    let inside = NITROUS.into_iter().chain([name(GEAR)]);
+    shared(&ROOTS, || Roots::new(DRAG_TACHOMETER.into_iter().chain(lights), inside))
 }
 
 /// The gear digit (`3rdPersonGear`), on its own.

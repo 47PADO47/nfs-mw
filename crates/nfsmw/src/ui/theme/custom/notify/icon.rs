@@ -168,6 +168,25 @@ const DIAMOND: &[Stroke] = &[
 const TYRE: &[Stroke] = &[circle((0.0, 0.0), 0.85), circle((0.0, 0.0), 0.35)];
 const BOLT: &[Stroke] =
     &[Stroke::Line(&[(0.2, -0.95), (-0.5, 0.1), (0.05, 0.1), (-0.2, 0.95), (0.55, -0.15), (0.0, -0.15), (0.2, -0.95)])];
+/// An engine block from the side: the cover, the block with its sump, the fan's side and the gearbox's.
+const ENGINE: &[Stroke] = &[
+    Stroke::Line(&[(-0.35, -0.8), (0.35, -0.8)]),
+    Stroke::Line(&[(0.0, -0.8), (0.0, -0.45)]),
+    Stroke::Line(&[
+        (-0.55, -0.45),
+        (0.45, -0.45),
+        (0.6, -0.1),
+        (0.6, 0.4),
+        (0.35, 0.75),
+        (-0.3, 0.75),
+        (-0.55, 0.45),
+        (-0.55, -0.45),
+    ]),
+    Stroke::Line(&[(-0.95, -0.35), (-0.95, 0.45)]),
+    Stroke::Line(&[(-0.95, 0.05), (-0.55, 0.05)]),
+    Stroke::Line(&[(0.95, -0.25), (0.95, 0.5)]),
+    Stroke::Line(&[(0.6, 0.12), (0.95, 0.12)]),
+];
 const DOT: &[Stroke] = &[circle((0.0, 0.0), 0.8), circle((0.0, 0.0), 0.15)];
 
 /// The pictogram of the catalogue's icon `id`; `None` for an id without one.
@@ -198,6 +217,7 @@ fn strokes(id: &str) -> Option<&'static [Stroke]> {
         "bounty" => DIAMOND,
         "tyre" => TYRE,
         "nitrous" => BOLT,
+        "engine" => ENGINE,
         _ => return None,
     })
 }
