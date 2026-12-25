@@ -36,7 +36,6 @@ pub(super) fn see(world: &mut TrafficWorld, seen: bool) {
             forward: Vec3::X,
             speed: 10.0,
             nitrous: 0.0,
-            throttle: 0.0,
         },
         &|_, _| true,
     );
@@ -284,7 +283,6 @@ fn roadblock_cars_keep_the_layout_offsets_instead_of_snapping_into_lanes() {
         forward: space::to_render(Vec3::Z.to_array()),
         speed: 20.0,
         nitrous: 0.0,
-        throttle: 0.5,
     };
     let placed = world.place_roadblock(view, &floor(), &SurfaceTable::default()).unwrap();
     assert!(placed >= 2);

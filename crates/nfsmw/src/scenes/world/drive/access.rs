@@ -34,7 +34,6 @@ impl Drive {
                 }
                 0.0
             }),
-            throttle: self.cinematic_input.map_or(self.frame_input.throttle, |input| input.throttle),
         }
     }
 

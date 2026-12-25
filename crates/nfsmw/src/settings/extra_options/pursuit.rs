@@ -1,8 +1,9 @@
-//! The Extra Options pursuit keys: the heat range of a forced chase, and the speeds over which the Speeding and the
-//! Reckless Driving infractions are recorded. Each is set only when the file sets it. Absent, a chase keeps the
-//! vanilla heat range, Speeding keeps the port's own threshold, and no Reckless Driving is recorded.
+//! The Extra Options pursuit keys: the heat range of a forced chase, and the speeds over which the three
+//! speeding infractions are recorded. Each is set only when the file sets it. Absent, a chase keeps the vanilla heat
+//! range and the game's own speeds.
 
 use blackbox_pursuit::heat::MAX_LEVEL;
+use blackbox_pursuit::rules::SpeedLimits;
 
 use super::ExtraOptions;
 
@@ -36,7 +37,17 @@ impl ExtraOptions {
         })
     }
 
-    /// The speed (m/s) over which the Speeding infraction is recorded, when the file sets it.
+    /// The limits of the three speeding infractions: the file's, else the game's.
+    pub fn speed_limits(&self) -> SpeedLimits {
+        let game = SpeedLimits::default();
+        SpeedLimits {
+            racing: self.speeding_limit().unwrap_or(game.racing),
+            speeding: self.excessive_limit_mps.map_or(game.speeding, speed),
+            reckless: self.reckless_limit().unwrap_or(game.reckless),
+        }
+    }
+
+    /// The speed (m/s) over which plain speeding is recorded, when the file sets it.
     pub fn speeding_limit(&self) -> Option<f32> {
         self.speeding_limit_mps.map(speed)
     }

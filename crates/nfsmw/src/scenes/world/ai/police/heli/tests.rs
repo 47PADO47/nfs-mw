@@ -161,7 +161,6 @@ fn one_helicopter_at_a_time_and_none_while_one_is_on_its_way() {
         forward: Vec3::X,
         speed: 0.0,
         nitrous: 0.0,
-        throttle: 0.0,
     });
     assert!(police.helicopter_present());
     assert_eq!(police.heli_ask(5, 0.9), Ask::No);
@@ -230,7 +229,6 @@ fn a_breaker_destroys_the_helicopter_and_the_next_one_waits() {
         forward: Vec3::X,
         speed: 0.0,
         nitrous: 0.0,
-        throttle: 0.0,
     });
     police.helicopter_destroyed();
     assert!(!police.helicopter_present());
@@ -255,7 +253,6 @@ fn flying(fixes: bool) -> Police {
         forward: Vec3::X,
         speed: 0.0,
         nitrous: 0.0,
-        throttle: 0.0,
     });
     police
 }
@@ -294,7 +291,6 @@ fn the_status_tells_fuel_sight_and_mode_for_the_speech() {
         forward: Vec3::X,
         speed: 0.0,
         nitrous: 0.0,
-        throttle: 0.0,
     });
     let status = police.helicopter_status().expect("flying");
     assert_eq!(status.mode, HeliMode::Following);

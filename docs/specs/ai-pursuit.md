@@ -156,8 +156,7 @@ racer) every update:
 So at heat 1 to 3 a cop on patrol only reacts to **speeding over 65 mph, a recent traffic hit, or a 911 call**; at
 heat 4 and above being seen is enough. A cop that is hit by a car on purpose (a closing speed above 4 m/s, a head-on
 or deliberate hit by a player or, if allowed, a racer) also acquires that car as its target (`OnCausedCollision`).
-Which infractions the original counts as speeding or reckless driving is *not* in the decompiled sources (section
-4 of the heat spec).
+The speeding infractions of a running chase have limits of their own (section 4 of the heat spec).
 
 ### 4.3 The pursuit's own view (`mIsPerpInSight`, last known position)
 
@@ -388,5 +387,4 @@ In the original: (1) at heat 1 drive past a parked/patrolling cop at 60 mph (not
 - The exact meaning of `dT` for the variable-rate pursuit task (section 1.1). The busted timer and the cool-down run in
   real seconds in a stock-game capture (section 6.1).
 - Whether `TimeToHideInZone` is read anywhere (it is not in the decomp read).
-- The infraction detection rules (speeding, reckless, racing): `GInfractionManager.cpp` is empty in the decomp.
 - Whether `mCollapseActive` / finisher timings behave as written; the formation code is in [ai-pursuit-formations.md](ai-pursuit-formations.md).

@@ -41,9 +41,6 @@ pub const TUNNEL_ZONE: u32 = 3;
 /// The track path zone kind of a hiding spot (`pursuit-data.md` §5: type 8 HIDDEN).
 pub const HIDDEN_ZONE: u32 = 8;
 
-/// The throttle above which a hit counts as deliberate (unconfirmed).
-const DELIBERATE_THROTTLE: f32 = 0.5;
-
 /// How far from a road centreline (metres, horizontally) the player still counts as on the road. Unconfirmed: about a
 /// road's half width and a margin.
 const ROAD_EDGE: f32 = 9.0;
@@ -64,9 +61,6 @@ pub struct PlayerView {
     pub nos_input: bool,
     /// Installed extra nitrous torque multiplier; zero without a usable part.
     pub nitrous_boost: f32,
-    /// The throttle held this frame, 0 to 1. A hit with the throttle down counts as deliberate (a proxy: the install's
-    /// rule is not read yet).
-    pub throttle: f32,
 }
 
 /// What the world reports this frame, besides the player.
@@ -80,9 +74,9 @@ pub struct Sensed {
     pub on_road: bool,
     /// Distance from the player to the nearest cop, metres.
     pub nearest_cop: f32,
-    /// The player hit traffic within the traffic's hit memory.
+    /// The player drove into a traffic car since the last frame.
     pub hit_traffic: bool,
-    /// The player's hit this frame is the first that damages a cop (an assault).
+    /// The player drove into a cop this frame, the first hit that damages it (an assault).
     pub struck_cop: bool,
     /// The player's car touched a breakable prop this frame (damage to property).
     pub struck_property: bool,

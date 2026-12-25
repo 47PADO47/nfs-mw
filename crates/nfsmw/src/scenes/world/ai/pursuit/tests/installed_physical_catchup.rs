@@ -229,7 +229,6 @@ fn installed_physical_bmw_and_heat_five_cop_drive_a_matched_city_route() {
                 nitrous: player.telemetry().nitrous_burn(),
                 nos_input: player.nos_input(),
                 nitrous_boost: if nos.present() { nos.torque_boost } else { 0.0 },
-                throttle: input.throttle,
             },
             &|from, to| cast(from, to).is_none(),
         );

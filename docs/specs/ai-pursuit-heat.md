@@ -207,9 +207,9 @@ raise the heat cap to the requested level, and an explicit F8 heat cap can expos
 
 | Bit | Name | `infractions` fine **[verified]** | Raised by |
 |---|---|---|---|
-| 1 | speeding | 150 | not in the sources read (stripped) |
-| 2 | racing | 350 | not in the sources read |
-| 4 | reckless driving | 1000 | not in the sources read |
+| 1 | speeding (worded "Excessive Speeding") | 150 | over 80.5 m/s with the nearest cop under 25 m **[exe]** |
+| 2 | racing (worded "Speeding") | 350 | over 67 m/s with the nearest cop under 25 m **[exe]** |
+| 4 | reckless driving | 1000 | over 89.4 m/s with the nearest cop under 25 m **[exe]** |
 | 8 | assault (on police) | 350 | a deliberate hit on a cop in the player's pursuit that damages it for the first time |
 | 16 | hit and run | 300 | a deliberate hit on a traffic car (closing speed > 4 m/s) while a cop sees the player and the nearest cop is under 25 m, in the player's pursuit |
 | 32 | damage to property | 100 | a deliberate, direct hit on a root smackable object under the same conditions |
@@ -218,8 +218,8 @@ raise the heat cap to the requested level, and an explicit F8 heat cap can expos
 
 The manager is cleared when a player pursuit starts (`PursuitStarted`). The HUD shows each new infraction as a line
 (four slots) with a running count, through a radio-detector-style group; the text strings are front-end data. The
-detection thresholds for speeding, racing and reckless driving (`GetSpeedLimit`, `GetRacingSpeedLimit`,
-`GetRecklessSpeedThreshold`) are declared but empty in the decomp. **[unconfirmed]** The cop-side "pursuit type" text
+three speed limits need no sight, only a pursuit that has not ended, and a fast car commits all the kinds it is over.
+**[exe]** The cop-side "pursuit type" text
 (speeding, hit-and-run, reckless, rammed) is picked by the speech system from the last infraction message
 (`MMiscSound` on channel `Infraction`).
 
@@ -362,7 +362,6 @@ car select screen (x0.95); get busted three times and confirm the impound.
 ## Open questions
 
 - Where the player's starting heat is loaded and how `RacePreparationInfo.HeatLevel` is filled.
-- Detection rules for speeding, racing and reckless driving infractions (stripped from the decomp).
 - Whether `RepPointsPerMinute` is truly added every 10 s (`kSecondsPerRepUpdate`) as the code reads.
 - (Answered in [career-cooling.md](career-cooling.md): the `fecooling` values and the rule that applies them.)
 - The HUD feeder (pursuit values to elements) and the radar detector's target source.

@@ -88,7 +88,6 @@ fn view_on(grade: f32, z: f32) -> PlayerView {
         forward: space::to_render(Vec3::Z.to_array()),
         speed: 20.0,
         nitrous: 0.0,
-        throttle: 0.5,
     }
 }
 

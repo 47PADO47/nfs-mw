@@ -1,5 +1,6 @@
 //! Vehicle contacts and ordered moving traffic audio snapshots.
 
+use blackbox_pursuit::rules::HIT_AND_RUN_CLOSING;
 use blackbox_pursuit::sight;
 use glam::Vec3;
 
@@ -60,10 +61,12 @@ pub(super) struct Pass {
     relative_speed: f32,
 }
 
-/// What the player struck since the police last read it: a cop for the first time (an assault), or a prop (a breakable).
+/// What the player drove into since the police last read it: a cop for the first time (an assault), a traffic car, or a
+/// prop (a breakable).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Strikes {
     pub cop: bool,
+    pub traffic: bool,
     pub property: bool,
 }
 
@@ -211,21 +214,21 @@ impl TrafficWorld {
             .filter(|hit| {
                 hit.by_player
                     && self.cars[hit.owner].driver_class() == DriverClass::Traffic
-                    && hit.contact.closing > 4.0
+                    && hit.contact.closing > HIT_AND_RUN_CLOSING
                     && hit.contact.first_caused()
             })
             .map(|hit| self.cars[hit.owner].key())
             .collect();
+        if !traffic_impacts.is_empty() {
+            self.hit_timer = events.hit_memory;
+            self.strikes.traffic = true;
+        }
         self.police.traffic_impacts(traffic_impacts);
         self.player_hits.tick(self.step_delta);
         self.player_hits.note(traffic_hits.iter().map(|&(owner, _)| owner));
-        for hit in &hits {
-            if hit.by_player {
-                self.hit_timer = events.hit_memory;
-            }
-        }
         for hit in hits.drain(..) {
             self.note_pair_hit(hit.owner, hit.by_player, hit.striker, &hit.contact);
+            let meant = hit.by_player && hit.contact.closing > HIT_AND_RUN_CLOSING && hit.contact.first_caused();
             let first_damage = self.cars[hit.owner].on_hit(
                 hit.impulse,
                 hit.by_player,
@@ -234,7 +237,7 @@ impl TrafficWorld {
                 hit.damage,
                 hit.from_view,
             );
-            self.strikes.cop |= first_damage;
+            self.strikes.cop |= first_damage && meant;
         }
         self.hits = hits;
         for pass in passes.drain(..) {

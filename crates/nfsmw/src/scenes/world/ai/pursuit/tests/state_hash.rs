@@ -46,7 +46,6 @@ fn chase(seed: Option<u64>) -> Vec<u64> {
             forward: space::to_render(Vec3::Z.to_array()),
             speed: 12.0,
             nitrous: 0.0,
-            throttle: 1.0,
         };
         world.update_police(STEP, &view, &|_, _| true);
         if t % 60 == 59 {

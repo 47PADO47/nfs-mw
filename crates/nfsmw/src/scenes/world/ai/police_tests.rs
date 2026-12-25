@@ -15,7 +15,6 @@ pub(super) fn view(speed: f32) -> PlayerView {
         forward: Vec3::X,
         speed,
         nitrous: 0.0,
-        throttle: 0.0,
     }
 }
 
@@ -66,9 +65,10 @@ fn only_a_chase_counts_the_cops_it_wrecks_and_each_chase_starts_at_zero() {
 fn speeding_while_chased_is_recorded_once() {
     let mut police = Police::default();
     police.begin(1);
-    police.update(0.1, true, &view(40.0), sensed(true));
-    police.update(0.1, true, &view(40.0), sensed(true));
-    assert!(police.infractions().contains(Infraction::Speeding));
+    for speed in [40.0, 70.0, 70.0] {
+        police.update(0.1, true, &view(speed), sensed(true));
+    }
+    assert!(police.infractions().contains(Infraction::Racing));
     assert_eq!(police.infractions().count(), 1);
 }
 
@@ -156,16 +156,15 @@ fn speed_effects_follow_the_speed() {
 }
 
 #[test]
-fn a_hit_with_the_throttle_held_and_a_cop_close_is_hit_and_run() {
-    let watched = Sensed { hit_traffic: true, nearest_cop: 10.0, ..sensed(true) };
-    let mut accident = Police::default();
-    accident.begin(1);
-    accident.update(0.1, true, &PlayerView { speed: 20.0, throttle: 0.0, ..view(20.0) }, watched);
-    assert!(!accident.infractions().contains(Infraction::HitAndRun), "no throttle: an accident");
-    let mut deliberate = Police::default();
-    deliberate.begin(1);
-    deliberate.update(0.1, true, &PlayerView { speed: 20.0, throttle: 1.0, ..view(20.0) }, watched);
-    assert!(deliberate.infractions().contains(Infraction::HitAndRun));
+fn driving_into_traffic_with_a_cop_close_is_hit_and_run_with_or_without_the_throttle() {
+    let watched = Sensed { hit_traffic: true, ..sensed(true) };
+    let far = Sensed { nearest_cop: 25.0, ..watched };
+    for (at, wanted) in [(watched, true), (far, false)] {
+        let mut police = Police::default();
+        police.begin(1);
+        police.update(0.1, true, &view(20.0), at);
+        assert_eq!(police.infractions().contains(Infraction::HitAndRun), wanted);
+    }
 }
 
 #[test]
@@ -173,23 +172,19 @@ fn a_first_hit_on_a_cop_while_it_sees_the_player_is_assault() {
     let struck = Sensed { struck_cop: true, nearest_cop: 10.0, ..sensed(true) };
     let mut police = Police::default();
     police.begin(1);
-    police.update(0.1, true, &PlayerView { throttle: 1.0, ..view(20.0) }, struck);
+    police.update(0.1, true, &view(20.0), struck);
     assert!(police.infractions().contains(Infraction::Assault));
     assert_eq!(police.infractions().total_fines(), 350, "the assault fine");
 }
 
 #[test]
-fn an_assault_is_not_logged_from_an_accident_and_counts_once() {
+fn an_assault_counts_once() {
     let struck = Sensed { struck_cop: true, nearest_cop: 10.0, ..sensed(true) };
-    let mut accident = Police::default();
-    accident.begin(1);
-    accident.update(0.1, true, &PlayerView { throttle: 0.0, ..view(20.0) }, struck);
-    assert!(!accident.infractions().contains(Infraction::Assault), "no throttle: not deliberate");
     let mut police = Police::default();
     police.begin(1);
-    police.update(0.1, true, &PlayerView { throttle: 1.0, ..view(20.0) }, struck);
+    police.update(0.1, true, &view(20.0), struck);
     let count = police.infractions().count();
-    police.update(0.1, true, &PlayerView { throttle: 1.0, ..view(20.0) }, struck);
+    police.update(0.1, true, &view(20.0), struck);
     assert_eq!(police.infractions().count(), count, "each infraction is logged once");
 }
 
@@ -198,12 +193,12 @@ fn a_breakable_hit_while_the_cops_watch_is_damage_to_property() {
     let hit = Sensed { struck_property: true, nearest_cop: 10.0, ..sensed(true) };
     let mut police = Police::default();
     police.begin(1);
-    police.update(0.1, true, &PlayerView { throttle: 1.0, ..view(20.0) }, hit);
+    police.update(0.1, true, &view(20.0), hit);
     assert!(police.infractions().contains(Infraction::DamageToProperty));
     let unseen = Sensed { struck_property: true, ..sensed(false) };
     let mut quiet = Police::default();
     quiet.begin(1);
-    quiet.update(0.1, true, &PlayerView { throttle: 1.0, ..view(20.0) }, unseen);
+    quiet.update(0.1, true, &view(20.0), unseen);
     assert!(!quiet.infractions().contains(Infraction::DamageToProperty), "the cops do not see it");
 }
 
@@ -412,7 +407,7 @@ Speeding = 999
     assert_eq!(police.bust_speed(1), 10.0, "36 km/h is 10 m/s");
     assert_eq!(police.settings().time_per_level(1), 100.0);
     police.begin(1);
-    police.update(0.1, true, &view(40.0), sensed(true));
+    police.update(0.1, true, &view(70.0), sensed(true));
     assert_eq!(police.infractions().total_fines(), 999, "speeding is fined at the configured amount");
 }
 

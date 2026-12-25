@@ -37,7 +37,6 @@ fn tick(world: &mut TrafficWorld) {
             forward: Vec3::X,
             speed: 10.0,
             nitrous: 0.0,
-            throttle: 0.0,
         },
         &|_, _| true,
     );
