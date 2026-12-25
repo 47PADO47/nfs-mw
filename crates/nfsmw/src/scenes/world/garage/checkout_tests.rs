@@ -109,7 +109,15 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
     assert!(scene.garage_view(&mut renderer, crate::garage::View::Customization, "customize_customizemain").is_err());
     assert!(scene.garage_backdrop.is_none(), "a failed initial preview cannot publish an incomplete showroom");
     scene.garage.draft = valid_preview;
+    // Out of a downpour: the shop is dry, whatever the world set last.
+    scene.wet_road.settle(1.0);
+    scene.prepare_frame(&mut renderer, 16.0 / 9.0);
+    let soaked = renderer.surface_water;
+    assert!(soaked.dampness > 0.5, "the world is wet: {soaked:?}");
+    renderer.lens_drops = 3;
     scene.garage_view(&mut renderer, crate::garage::View::Customization, "customize_customizemain").unwrap();
+    scene.prepare_frame(&mut renderer, 16.0 / 9.0);
+    assert_eq!((renderer.surface_water, renderer.lens_drops), (Default::default(), 0), "no rain in the shop");
     scene.update(&mut renderer, &crate::input::ActionState::default(), 1.0);
     assert_eq!(scene.players.lead().unwrap().position(), position, "the shop keeps its resident world frozen");
     let (_, instances) = scene.frame(16.0 / 9.0);
@@ -122,6 +130,8 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
     assert_eq!(handle.with(|career| career.stable.clone()).unwrap(), original);
     scene.cancel_garage(&mut renderer).unwrap();
     assert!(scene.garage_backdrop.is_none(), "leaving the shop restores the resident world");
+    scene.prepare_frame(&mut renderer, 16.0 / 9.0);
+    assert_eq!(renderer.surface_water.dampness, soaked.dampness, "wet again in the first frame outside");
     assert_eq!(scene.garage.applied, baseline);
     scene.begin_garage_session(&mut renderer).unwrap();
     scene.preview_garage_session(&mut renderer, desired.clone()).unwrap();

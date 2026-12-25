@@ -343,6 +343,14 @@ impl Renderer {
         );
     }
 
+    /// The same water again keeps the still picture of a menu.
+    pub(super) fn take_surface_water(&mut self, water: blackbox_gfx::SurfaceWater) {
+        if self.surface_water != water {
+            self.touch_scene();
+            self.surface_water = water;
+        }
+    }
+
     pub(super) fn reflective_surface(&self, shading: blackbox_gfx::Shading) -> bool {
         if !self.experiments.original_world_materials {
             return false;

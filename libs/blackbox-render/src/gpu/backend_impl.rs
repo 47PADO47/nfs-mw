@@ -146,8 +146,7 @@ impl RenderBackend for Renderer {
         }
     }
     fn set_surface_water(&mut self, water: blackbox_gfx::SurfaceWater) {
-        self.touch_scene();
-        self.surface_water = water.sanitized();
+        self.take_surface_water(water.sanitized());
     }
     fn ray_reflections_enabled(&self) -> bool {
         self.ray_reflections.is_some()

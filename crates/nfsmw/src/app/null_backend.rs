@@ -47,6 +47,9 @@ pub struct NullBackend {
     pub shadow_updates: usize,
     track_reflections: bool,
     size: [u32; 2],
+    pub surface_water: blackbox_gfx::SurfaceWater,
+    /// The drops on the lens in the last effect layer.
+    pub lens_drops: usize,
     pub projected: Option<(FrameParams, [u32; 2], bool, Vec<Instance>)>,
     info: BackendInfo,
     caps: Capabilities,
@@ -106,6 +109,8 @@ impl NullBackend {
             track_reflections: false,
             size: [1280, 720],
             projected: None,
+            surface_water: Default::default(),
+            lens_drops: 0,
             info,
             caps,
             settings: GraphicsSettings::default(),
@@ -400,7 +405,12 @@ impl RenderBackend for NullBackend {
         self.lighting_updates += 1;
     }
     fn set_environment(&mut self, _environment: Environment<'_>) {}
-    fn set_effects(&mut self, _layer: &EffectLayer) {}
+    fn set_effects(&mut self, layer: &EffectLayer) {
+        self.lens_drops = layer.distortion.as_ref().map_or(0, |d| d.regions.len());
+    }
+    fn set_surface_water(&mut self, water: blackbox_gfx::SurfaceWater) {
+        self.surface_water = water;
+    }
     fn update_ui_texture(&mut self, patch: &UiTexturePatch<'_>) {
         if patch.offset.is_some() {
             return;
