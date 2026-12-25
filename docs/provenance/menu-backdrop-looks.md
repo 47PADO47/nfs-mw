@@ -148,6 +148,9 @@ Poses read (pitch, yaw, distance, roll, field of view, target):
   | `car_lot` | 94.4, -180, 22, -16, 55; -5, -2.1, 1; 8, 0.65, 2 | 95.8, -116, 6, 1, 49; 0.7, 0, 0.8; 9, 6.0, 1 |
 
   The main menu's final pose is `angle3` (`mainmenu`) with a 6 s intro; the crib's camera is not played yet.
+- The names section 3.4 builds for the Blacklist's pages (`career_safehouse...`), for the custom race's car select
+  (`quickrace_car_select`) and for the Showcase (`quickrace_showcase`, `carlot_showcase`) all exist in the installed
+  `FE_ATTRIB.bin`; the `real_install` pose test reads each of them.
 - Not read: which of the six callers of `FUN_007A94C0` sets the flag when the safe house opens (the garage's is
   `FUN_007A9620`), so "the move begins when the menu opens" is [unverified] for a safe house entered from free roam.
 

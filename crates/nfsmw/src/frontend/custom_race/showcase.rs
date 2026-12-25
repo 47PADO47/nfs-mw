@@ -1,6 +1,6 @@
 //! The Showcase (`Showcase.fng`, the original's `Showcase`): the picked car on the stage with nothing else on the screen. The
-//! arrow keys turn the camera round it and tilt it, `9` and `0` zoom (the backdrop scene does that, `scene.rs`
-//! `showcase_camera`); Accept or Back returns to the car select with the same car. Spec: `docs/specs/custom-race.md`
+//! arrow keys turn the camera round it and tilt it, `9` and `0` zoom (the backdrop scene does that,
+//! `garage_inspection.rs`); Accept or Back returns to the car select with the same car. Spec: `docs/specs/custom-race.md`
 //! section 6.
 
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BACK};

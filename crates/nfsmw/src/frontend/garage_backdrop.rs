@@ -14,7 +14,7 @@ use crate::settings::CarShading;
 use crate::viewer::Scene;
 
 #[path = "garage_inspection.rs"]
-mod inspection;
+pub(super) mod inspection;
 use inspection::Inspection;
 #[path = "garage_preview_cache.rs"]
 mod previews;
@@ -201,7 +201,7 @@ impl Scene for GarageBackdrop {
     fn update(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
         self.scene.advance(renderer);
         self.scene.update_reflections(renderer);
-        self.scene.update_car(renderer, input, dt);
+        self.scene.update_car(renderer, dt);
         self.scene.update_fx(renderer, dt);
         self.inspection.set_enabled(self.scene.rig.user_rotate());
         self.inspection.set_shape(self.scene.rig.screen_angle());

@@ -6,10 +6,6 @@ use blackbox_gfx::{PlanarReflectionScene, ReflectionQuality, RenderBackend};
 use glam::{Mat4, Vec3};
 
 impl MenuScene {
-    pub(super) fn update_floor_reflection(&mut self, renderer: &mut dyn RenderBackend) {
-        self.update_floor_reflection_from(renderer, None);
-    }
-
     pub(super) fn update_floor_reflection_from(
         &mut self,
         renderer: &mut dyn RenderBackend,

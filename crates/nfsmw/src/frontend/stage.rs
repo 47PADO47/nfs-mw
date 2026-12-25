@@ -46,18 +46,17 @@ impl Look {
         }
     }
 
-    /// The name of the look's camera intro, which runs from `angle_entry_<name>` onto `angle_final_<name>`, or `None` for
-    /// the Showcase, whose camera the player turns. [exe] The original names the crib's by the front end's context: the
-    /// career menu's is `career_manager`, the others' `main_fe`.
+    /// The name of the look's camera intro, which runs from `angle_entry_<name>` onto `angle_final_<name>`.
+    /// [exe] The original names the crib's by the front end's context: the career menu's is `career_manager`, the others'
+    /// `main_fe`.
     pub fn camera_intro(&self) -> Option<&'static str> {
         match self {
             Look::Main => Some("main_fe"),
-            Look::Car(_) => Some("career_manager"),
+            Look::Car(_) | Look::Showcase(_) => Some("career_manager"),
             Look::SafeHouse(_) => Some("career_safehouse"),
             Look::Customization(_) => Some("customization_shop"),
             Look::Backroom(_) => Some("backroom"),
-            Look::CarLot(_) => Some("car_lot"),
-            Look::Showcase(_) | Look::LotShowcase(_) => None,
+            Look::CarLot(_) | Look::LotShowcase(_) => Some("car_lot"),
         }
     }
 }
@@ -200,11 +199,12 @@ mod tests {
     }
 
     #[test]
-    fn every_look_but_the_showcase_has_a_camera_intro() {
+    fn every_look_has_a_camera_intro() {
         let car = CarLook::default_car;
         assert_eq!(Look::Main.camera_intro(), Some("main_fe"));
         assert_eq!(Look::Car(car()).camera_intro(), Some("career_manager"));
         assert_eq!(Look::SafeHouse(car()).camera_intro(), Some("career_safehouse"));
-        assert_eq!(Look::Showcase(car()).camera_intro(), None);
+        assert_eq!(Look::Showcase(car()).camera_intro(), Some("career_manager"));
+        assert_eq!(Look::LotShowcase(car()).camera_intro(), Some("car_lot"));
     }
 }

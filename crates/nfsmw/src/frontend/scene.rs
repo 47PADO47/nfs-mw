@@ -24,6 +24,7 @@ use crate::viewer::Scene;
 
 use self::build::Build;
 use self::cars::Cars;
+use self::garage::inspection::Inspection;
 
 /// Seconds the camera takes to settle on the menu pose after the menus come up. The original's camera mover runs
 /// its moves for 0.5 s (a constant read from the executable); its shots are not read yet, so this one shot is ours.
@@ -58,9 +59,10 @@ pub struct MenuScene {
     /// The camera's rest pose (yaw, distance), which the intro settles onto.
     rest: (f32, f32),
     /// The front end's camera, shared with the backdrops that come before and after this one (`camera_rig.rs`). It holds
-    /// no pose when the install has none, or the look is one the player turns (the Showcase): the car viewer's orbit
-    /// camera shows then.
+    /// no pose when the install has none: the car viewer's orbit camera shows then.
     rig: CameraRig,
+    /// The Showcase's camera while the player turns it, or while it turns by itself.
+    inspection: Inspection,
     /// Seconds since the menus came up, until the intro is over.
     intro: f32,
     /// The car and the room being read and uploaded (`backdrop_build.rs`); the backdrop is ready when it is done.
@@ -117,13 +119,25 @@ pub(super) fn flat_frame() -> FrameParams {
 }
 
 impl MenuScene {
+    /// Lets the player turn the Showcase's camera, as the garage's does. Any other look takes the camera back from where
+    /// the player left it.
+    fn inspect(&mut self, input: &ActionState, dt: f32) {
+        let showcase = matches!(self.look, Look::Showcase(_) | Look::LotShowcase(_));
+        self.inspection.set_showcase(showcase);
+        self.inspection.set_enabled(showcase && self.rig.user_rotate());
+        self.inspection.set_shape(self.rig.screen_angle());
+        if let Some(pose) = self.inspection.update(input, self.rig.pose(), dt, self.rig.moving()) {
+            self.rig.resume_from(pose);
+        }
+    }
+
     /// Advances the room's particles from the last frame's eye; nothing runs before the car is up.
     fn update_fx(&mut self, renderer: &mut dyn RenderBackend, dt: f32) {
         let Some((fx, (camera, forward))) = self.fx.as_mut().zip(self.eye) else { return };
         fx.update(renderer, camera, forward, dt);
     }
 
-    fn update_car(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
+    fn update_car(&mut self, renderer: &mut dyn RenderBackend, dt: f32) {
         let Some(car) = &mut self.car else {
             if self.room_first && self.look.camera_intro().is_some() {
                 self.rig.advance(dt);
@@ -131,10 +145,6 @@ impl MenuScene {
             return;
         };
         if self.look.camera_intro().is_some() && self.rig.advance(dt) {
-            return car.update(renderer, &ActionState::default(), dt);
-        }
-        if matches!(self.look, Look::Showcase(_) | Look::LotShowcase(_)) {
-            showcase_camera(car, input, self.rest, dt);
             return car.update(renderer, &ActionState::default(), dt);
         }
         // The backdrop takes no input and the car stands still: only the camera moves, once, into its rest pose.
@@ -234,7 +244,8 @@ impl Scene for MenuScene {
     fn update(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
         self.advance(renderer);
         self.update_reflections(renderer);
-        self.update_car(renderer, input, dt);
+        self.update_car(renderer, dt);
+        self.inspect(input, dt);
         self.update_fx(renderer, dt);
         if self.awaiting_car {
             self.update_menu_casters(renderer);
@@ -243,11 +254,11 @@ impl Scene for MenuScene {
         }
         // The shadow casters and the floor capture only follow the camera, the instances and the settings, so a
         // still backdrop leaves what the renderer holds from the last frame as it is.
-        if self.still_unchanged(renderer) {
+        if self.still_unchanged_from(renderer, self.inspection.pose()) {
             return;
         }
         self.update_menu_casters(renderer);
-        self.update_floor_reflection(renderer);
+        self.update_floor_reflection_from(renderer, self.inspection.pose());
     }
 
     /// Not ready until the car and the room are uploaded, so a screenshot waits for the backdrop.
@@ -271,14 +282,14 @@ impl Scene for MenuScene {
 
     fn frame(&mut self, aspect: f32) -> (FrameParams, &[Instance]) {
         let options = fe_shadows::active();
-        let Self { car, room, parts, rig, look, hide_car, awaiting_car, eye, room_first, .. } = self;
+        let Self { car, room, parts, rig, inspection, look, hide_car, awaiting_car, eye, room_first, .. } = self;
         let hide_car = *hide_car || *awaiting_car;
         let has_car = car.is_some();
         let (mut params, car_parts) = match car {
             Some(car) => car.frame(aspect),
             None => (flat_frame(), &[] as &[Instance]),
         };
-        let posed = rig.pose().filter(|_| look.camera_intro().is_some());
+        let posed = inspection.pose().or_else(|| rig.pose().filter(|_| look.camera_intro().is_some()));
         let room_shown = has_car || (*room_first && posed.is_some());
         if let Some(pose) = posed {
             let lens = pose.lens(aspect);
@@ -306,28 +317,6 @@ impl Scene for MenuScene {
         }
         (params, parts.as_slice())
     }
-}
-
-/// Radians a second the arrow keys turn the Showcase camera, and the share of the distance a second the zoom keys cover.
-const SHOWCASE_TURN: f32 = 1.6;
-const SHOWCASE_ZOOM: f32 = 0.9;
-/// The nearest and farthest the Showcase camera goes, as shares of the menu camera's distance, and how far it tilts (radians).
-const SHOWCASE_DISTANCE: (f32, f32) = (0.45, 1.6);
-const SHOWCASE_PITCH: (f32, f32) = (-0.05, 1.1);
-
-/// The Showcase's camera: left and right turn it round the car, up and down tilt it, and the zoom keys move it nearer or
-/// farther (`Showcase.fng`'s footer: `9 0 Zoom`, arrows `View Car`).
-fn showcase_camera(car: &mut CarScene, input: &ActionState, rest: (f32, f32), dt: f32) {
-    use crate::input::Action;
-    let axis = |plus: Action, minus: Action| {
-        f32::from(u8::from(input.pressed(plus))) - f32::from(u8::from(input.pressed(minus)))
-    };
-    let camera = car.camera_mut();
-    camera.yaw -= axis(Action::MenuRight, Action::MenuLeft) * SHOWCASE_TURN * dt;
-    camera.pitch = (camera.pitch + axis(Action::MenuUp, Action::MenuDown) * SHOWCASE_TURN * dt)
-        .clamp(SHOWCASE_PITCH.0, SHOWCASE_PITCH.1);
-    let zoom = 1.0 - axis(Action::MenuZoomIn, Action::MenuZoomOut) * SHOWCASE_ZOOM * dt;
-    camera.distance = (camera.distance * zoom).clamp(rest.1 * SHOWCASE_DISTANCE.0, rest.1 * SHOWCASE_DISTANCE.1);
 }
 
 /// The part of the car an instance belongs to: the placeholder floor is keyed with its own part number.

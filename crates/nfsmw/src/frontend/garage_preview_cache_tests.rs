@@ -131,7 +131,6 @@ fn batch12_restored_preview_uses_current_shading_backroom_and_camera_cut() {
 #[ignore = "requires installed car and frontend room assets"]
 fn batch12_restored_preview_keeps_its_own_fallback_orbit_rest_and_intro() {
     let (mut backdrop, mut renderer) = setup();
-    let input = crate::input::ActionState::default();
     let a = Selection { car: "BMWM3GTR".into(), ..Default::default() };
     let b = Selection { car: "CARRERAGT".into(), ..Default::default() };
     show(&mut backdrop, &mut renderer, &a);
@@ -139,13 +138,13 @@ fn batch12_restored_preview_keeps_its_own_fallback_orbit_rest_and_intro() {
     backdrop.scene.rig.reset();
     backdrop.scene.rest = (0.3, 7.0);
     backdrop.scene.intro = 0.1;
-    backdrop.scene.update_car(&mut renderer, &input, 0.05);
+    backdrop.scene.update_car(&mut renderer, 0.05);
     let a_orbit = (backdrop.scene.rest, backdrop.scene.intro);
     let a_eye = backdrop.frame(16.0 / 9.0).0.camera_position;
     show(&mut backdrop, &mut renderer, &b);
     backdrop.scene.rest = (1.1, 11.0);
     backdrop.scene.intro = 0.25;
-    backdrop.scene.update_car(&mut renderer, &input, 0.03);
+    backdrop.scene.update_car(&mut renderer, 0.03);
     let b_orbit = (backdrop.scene.rest, backdrop.scene.intro);
     let b_eye = backdrop.frame(16.0 / 9.0).0.camera_position;
     assert_ne!(a_eye, b_eye);
@@ -154,7 +153,7 @@ fn batch12_restored_preview_keeps_its_own_fallback_orbit_rest_and_intro() {
     assert!(backdrop.scene.rig.pose().is_none(), "the cache does not create a replacement stage mover");
     assert_eq!((backdrop.scene.rest, backdrop.scene.intro), a_orbit);
     assert_eq!(backdrop.frame(16.0 / 9.0).0.camera_position, a_eye);
-    backdrop.scene.update_car(&mut renderer, &input, 0.05);
+    backdrop.scene.update_car(&mut renderer, 0.05);
     let continued_intro = backdrop.scene.intro;
     assert!((continued_intro - (a_orbit.1 + 0.05)).abs() < 0.00001);
     assert!(backdrop.restore_preview(&mut renderer, &b));

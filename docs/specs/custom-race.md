@@ -179,7 +179,8 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
 manufacturer logo and the model picture (the rival block of the career's Showcase stays hidden). The backdrop camera turns round
 the car with the arrow keys, tilts, and zooms with `9` and `0` (`Look::Showcase`, `scene.rs`); footer: `Back`, `9 0 Zoom`,
 arrows `View Car` **[verified]** (screenshot 5). The shoulder buttons zoom on a pad. Accept or Back returns to the car select with
-the same car **[decomp]**. The rates and limits of the camera are ours.
+the same car **[decomp]**. The camera, its rates and limits
+are those of the garage's Showcase ([menu-backdrop-looks.md](menu-backdrop-looks.md) section 4.4).
 
 ## 7. Transmission and start
 
