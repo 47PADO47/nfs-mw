@@ -84,7 +84,7 @@ fn check_feedback(
             &WorldGround { collision: &collision, surfaces: &surfaces },
             Some(&collision),
         );
-        car.finish_step(&start, &collision, &mut props, &surfaces);
+        car.finish_step(&start, &net, &collision, &mut props, &surfaces);
     }
     assert!(changed, "the fixture must distinguish the two readings");
 }
@@ -134,6 +134,7 @@ fn the_race_think_pauses_while_a_stuck_racer_backs_up_and_restarts_after() {
 fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() {
     use crate::scenes::world::drive::reset_trail::Crumb;
     let (mut car, _, collision, surfaces) = fixture(false, 20.0);
+    let net = crate::scenes::world::race::test_roads::network();
     let ground = WorldGround { collision: &collision, surfaces: &surfaces };
     let limits = Performance { top_speed: 60.0, acceleration: [4.0; TABLE_SIZE], start_grip: 1.0, end_grip: 1.0 };
     let mut racer = RacerState::new(1, limits, Default::default(), limits, [1.0; 3], 0.5, 20.0);
@@ -145,7 +146,7 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
     car.step_delta = 0.125;
     assert!(car.sim.telemetry().wheels_on_ground < 4);
     for _ in 0..33 {
-        car.check_racer_reset(&ground);
+        car.check_racer_reset(&net, &ground);
     }
     assert!(!car.sim.reset_collision_active(), "no trail yet");
     let racer = car.racer_mut().unwrap();
@@ -154,11 +155,11 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
     racer.reset.trail.record(first);
     racer.reset.trail.record(Crumb { position: Vec3::new(9.0, 0.0, 0.0), heading: 0.0 });
     for _ in 0..32 {
-        car.check_racer_reset(&ground);
+        car.check_racer_reset(&net, &ground);
     }
     assert!(!car.sim.reset_collision_active(), "exactly four seconds");
     car.driver.start_reverse_override(2.0, false);
-    car.check_racer_reset(&ground);
+    car.check_racer_reset(&net, &ground);
     assert!(car.sim.reset_collision_active());
     assert_eq!(car.driver.reverse_override_left(), 0.0);
     assert!(car.sim.up().y > 0.99);
@@ -167,4 +168,36 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
     assert_eq!(reset.trail.oldest(), Some(first));
     assert_eq!(reset.trail.len(), 1);
     assert_eq!(reset.flip.elapsed(), 0.0);
+}
+
+#[test]
+fn an_overturned_opponent_in_a_race_lands_on_the_race_road_facing_along_it() {
+    use blackbox_roads::SegmentIndex;
+
+    use crate::scenes::world::drive::reset_trail::Crumb;
+    use crate::scenes::world::race::test_roads;
+    let (mut car, _, collision, surfaces) = fixture(false, 20.0);
+    let ground = WorldGround { collision: &collision, surfaces: &surfaces };
+    let net = test_roads::network();
+    let route = test_roads::route(&net, &SegmentIndex::build(&net));
+    let limits = Performance { top_speed: 60.0, acceleration: [4.0; TABLE_SIZE], start_grip: 1.0, end_grip: 1.0 };
+    let mut racer = RacerState::new(1, limits, Default::default(), limits, [1.0; 3], 0.5, 20.0);
+    racer.held = false;
+    racer.route = Some(route.into());
+    racer.set_leg(Some(0));
+    // It slid off the road's left side backwards: 20 m along the road, 12 m beside it (render space: x is the road).
+    let at = space::to_render([12.0, 0.0, 20.0]);
+    racer.reset.trail.record(Crumb { position: at, heading: std::f32::consts::PI });
+    car.role = Role::Racer(Box::new(racer));
+    car.driver = Driver::new(ControllerKind::Pid, false);
+    car.sim.configure_racer();
+    car.sim.body_mut().set_orientation(glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2));
+    car.step_delta = 0.125;
+    for _ in 0..33 {
+        car.check_racer_reset(&net, &ground);
+    }
+    let landed = Vec3::from(space::to_physics(car.current.position));
+    assert!(landed.x.abs() < 8.0 && (landed.z - 20.0).abs() < 1.0, "on the road beside it: {landed}");
+    let nose = Vec3::from(space::to_physics(car.current.rotation * Vec3::X));
+    assert!(nose.z > 0.99, "facing along the race: {nose}");
 }
