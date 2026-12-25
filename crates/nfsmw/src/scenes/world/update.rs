@@ -216,6 +216,7 @@ impl WorldScene {
         let weather_dt = nis_weather_dt.unwrap_or(sim_dt);
         let rain_dt = self.settled_weather_seconds(weather_dt, camera_dt);
         self.rain.update_view(rain_dt, lens.position, lens.forward, exposed);
+        self.wet_road.sheltered = !exposed;
         self.wet_road.drainage = options.road_drainage && options.enhanced_wet_surfaces;
         self.wet_road.step_rain(rain_dt, self.rain.intensity());
         let splash_rain = if exposed { self.rain.visible_intensity() } else { 0.0 };
@@ -226,6 +227,7 @@ impl WorldScene {
             splash_centre,
             super::effects::rain_splash::ground_query(self.residency.collision()),
         );
+        self.step_body_rain(options.enhanced_wet_surfaces, sim_dt);
         if let Some(traffic) = &mut self.traffic {
             traffic.step_rain(
                 self.physics.database(),

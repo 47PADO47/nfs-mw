@@ -29,6 +29,9 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     if let Some(style) = changes.exhaust_style {
         style.write(&mut table)?;
     }
+    if let Some(weather) = changes.enhanced_weather {
+        weather.write(&mut table)?;
+    }
     let mut put = |key: &str, value: Value| {
         table.insert(key.to_owned(), value);
     };

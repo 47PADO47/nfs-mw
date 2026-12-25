@@ -63,6 +63,10 @@ impl Rain {
         let layer = Layer::read_all(metadata)?.into_iter().find(|l| l.name_hash == bstring_hash("Rain"));
         Ok(Self { layer, zones: blackbox_roads::TrackZones::read(metadata)?, ..Self::new() })
     }
+    /// The same rain with `zones` for the shelters that the curtain of rain is drawn beyond.
+    pub fn with_zones(self, zones: Option<blackbox_roads::TrackZones>) -> Self {
+        Self { zones, ..self }
+    }
     pub fn configure(&mut self, always: bool, amount: f32) {
         self.always = always;
         if amount.is_finite() {

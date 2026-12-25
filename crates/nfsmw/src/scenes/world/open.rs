@@ -78,6 +78,8 @@ impl WorldScene {
         physics.set_joined_props(index.joined_props.clone());
         let globals = globals?;
         let pending_car = car?;
+        // The files read above know the track's own tunnels and garages; the index also has those of a joined city.
+        let audio_environment = audio_environment.map(|map| map.with_zones(index.track_zones.clone()));
         if let Some(environment) = &audio_environment {
             log::info!(
                 "audio environment: map {}, zones {}",
@@ -99,7 +101,8 @@ impl WorldScene {
             .as_deref()
             .map(crate::weather::rain::Rain::read)
             .and_then(|read| read.map_err(|error| log::warn!("authored rain map unavailable: {error:#}")).ok())
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .with_zones(index.track_zones.clone());
         let wind = track
             .as_deref()
             .map(crate::weather::wind::Wind::read)

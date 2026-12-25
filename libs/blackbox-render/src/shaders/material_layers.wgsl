@@ -164,8 +164,9 @@ fn beaded_surface(n: vec3<f32>, world: vec3<f32>, local: vec3<f32>, wet: f32, fo
     let flow = force - normal * dot(force, normal);
     var panel = local.xy;
     var drift = flow.xy;
+    var lengthwise = true;
     if abs(normal.x) > max(abs(normal.y), abs(normal.z)) {
-        panel = local.yz; drift = flow.yz;
+        panel = local.yz; drift = flow.yz; lengthwise = false;
     } else if abs(normal.y) > abs(normal.z) {
         panel = local.xz; drift = flow.xz;
     }
@@ -175,13 +176,14 @@ fn beaded_surface(n: vec3<f32>, world: vec3<f32>, local: vec3<f32>, wet: f32, fo
     let projected_flow = drift * (length(flow) / max(length(drift), 0.001));
     let runner = running_drop(panel, projected_flow);
     let pinned = fine.xy + vec2<f32>(0.8*broad.x + 0.6*broad.y, -0.6*broad.x + 0.8*broad.y);
-    let slope = pinned * (1.0 - runner.w) + runner.xy;
+    let rain = car_rain(panel, -projected_flow.x, lengthwise, n.z);
+    let slope = (pinned * (1.0 - runner.w) + runner.xy) * rain.beads + rain.slope;
     let dx = dpdx(world); let dy = dpdy(world);
     let u = cross(dy,n); let v = cross(n,dx);
     let det = dot(dx,u);
     let tilt = (dot(slope,dpdx(panel))*u + dot(slope,dpdy(panel))*v) * sign(det) / max(abs(det),1e-12);
     let top = smoothstep(-0.65, 0.20, n.z);
-    return vec4<f32>(normalize(n - tilt * wet * top), max(max(fine.z, broad.z) * (1.0 - runner.w), runner.z) * top);
+    return vec4<f32>(normalize(n - tilt * wet * top), max(max(max(fine.z, broad.z) * (1.0 - runner.w), runner.z) * rain.beads, rain.cover) * top);
 }
 
 fn layered_material(n: vec3<f32>, base_nv: f32, v: vec3<f32>, sun: vec3<f32>, base: vec3<f32>,

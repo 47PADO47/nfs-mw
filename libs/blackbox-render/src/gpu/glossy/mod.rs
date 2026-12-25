@@ -48,7 +48,8 @@ macro_rules! glossy_source {
             "\n",
             include_str!("../../shaders/reflection_probe.wgsl"),
             include_str!("../../shaders/paint_surface.wgsl"),
-            include_str!("../../shaders/material_layers.wgsl")
+            include_str!("../../shaders/material_layers.wgsl"),
+            include_str!("../../shaders/car_rain.wgsl")
         )
     };
 }

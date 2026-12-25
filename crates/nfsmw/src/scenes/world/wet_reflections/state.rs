@@ -6,6 +6,8 @@ pub(crate) struct WetRoad {
     pub instances: Vec<blackbox_gfx::Instance>,
     pub wetness: f32,
     pub drainage: bool,
+    /// The camera is under cover: no drops fall into the water around it.
+    pub sheltered: bool,
     pooling: f32,
     time: f32,
     rain: f32,
@@ -21,6 +23,7 @@ impl Default for WetRoad {
             instances: Vec::new(),
             wetness: 0.0,
             drainage: false,
+            sheltered: false,
             pooling: 0.0,
             time: 0.0,
             rain: 0.0,
@@ -96,7 +99,8 @@ impl WetRoad {
             dampness: self.amount(),
             pooling: self.override_amount.unwrap_or((self.pooling * self.look().pooling).clamp(0.0, 1.0)),
             time: self.time,
-            rain: self.rain,
+            rain: if self.sheltered { 0.0 } else { self.rain },
+            car_rain: 0.0,
         }
     }
     pub fn eligible(&self) -> bool {

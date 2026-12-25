@@ -402,6 +402,7 @@ impl Settings {
             enhanced_event_rings: Some(self.enhanced_event_rings),
             enhanced_lamps: Some(self.enhanced_lamps),
             exhaust_style: Some(self.exhaust_style),
+            enhanced_weather: Some(self.enhanced_weather),
             backfire_style: Some(self.backfire_style),
             spark_tuning: Some(self.spark_tuning),
             tail_trail_style: Some(self.tail_trail_style),
