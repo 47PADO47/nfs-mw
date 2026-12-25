@@ -14,7 +14,7 @@ use std::sync::Mutex;
 
 use blackbox_feng::ids::{PAD_BACK, PAD_BUTTON0, PAD_LEFT, PAD_RIGHT};
 use blackbox_text::label_hash;
-use nfsmw_career::phone::{InboxTab, ListEntry, OpenEffect, from_label_for, subject_label_for};
+use nfsmw_career::phone::{InboxTab, ListEntry, OpenEffect, subject_label_for};
 use nfsmw_career::settings::SmsInbox;
 
 use crate::audio::cell_call;
@@ -22,6 +22,7 @@ use crate::career::CareerHandle;
 use crate::frontend::confirm::Confirm;
 use crate::frontend::ids::{INIT_COMPLETE, INPUT_ENABLE, screen};
 use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
+use crate::frontend::scroll_bar::{self, Span};
 use crate::ui::Text;
 
 /// The pad buttons of the message screen (`docs/specs/career-phone.md` 4.3, `docs/specs/story-flow-2.md` F-28): button 4
@@ -49,7 +50,7 @@ const STORY_TAB: u32 = 0x000F_3404;
 const TIPS_TAB: u32 = 0x000F_3420;
 const STORY_NEW: u32 = 0x000F_321F;
 const TIPS_NEW: u32 = 0x000F_337E;
-/// The tab marks start on `HIDE` (no alpha); `SHOW` brings them up.
+/// The tab marks start on `HIDE` (no alpha); `SHOW` brings them up in the package's blue.
 const SHOW: u32 = 0x001C_A7C0;
 const HIDE: u32 = 0x0016_A259;
 /// The package's own messages for its list: `LIST_IN` brings the tabs, the rows and the footer in (the message screen's
@@ -139,14 +140,6 @@ pub const fn other_tab(tab: InboxTab) -> InboxTab {
     }
 }
 
-/// The new-message icons beside the two tabs, `(story, tips)`: they mark unread messages in the tab the list is not on.
-pub const fn unread_marks(tab: InboxTab, story_unread: bool, tips_unread: bool) -> (bool, bool) {
-    match tab {
-        InboxTab::Story => (false, tips_unread),
-        InboxTab::Tips => (story_unread, false),
-    }
-}
-
 /// Marks message `id` read, as opening it does (state 4). Returns what the opening asks for (the voice of an unread
 /// story message), or `None` when the id is not in the list.
 pub fn mark_read(inbox: &mut SmsInbox, id: u32) -> Option<OpenEffect> {
@@ -189,11 +182,6 @@ pub(super) fn lookup(label: &str) -> String {
     Text::Game(label_hash(label)).show()
 }
 
-/// The row's caption: the sender and the subject of message `id`.
-fn row_caption(id: u32) -> String {
-    format!("{}: {}", lookup(&from_label_for(id)), lookup(&subject_label_for(id)))
-}
-
 pub(super) fn show_object(cx: &mut Cx, guid: u32, shown: bool) {
     if let Some(o) = cx.guid(guid) {
         cx.rt.set_hidden(o, !shown);
@@ -206,14 +194,13 @@ pub(super) fn set_text(cx: &mut Cx, guid: u32, text: String) {
     }
 }
 
-/// Shows or hides a tab's new-message mark with its own scripts.
-fn show_mark(cx: &mut Cx, guid: u32, shown: bool) {
-    let Some(o) = cx.guid(guid) else { return };
-    let script = match shown {
-        true => SHOW,
-        false => HIDE,
-    };
-    cx.rt.run_script(o, script);
+/// The script of a tab's new-message mark: out without an unread message in the tab, bright on the selected tab.
+pub const fn mark_script(unread: bool, selected: bool) -> u32 {
+    match (unread, selected) {
+        (false, _) => HIDE,
+        (true, true) => TAB_SELECTED,
+        (true, false) => SHOW,
+    }
 }
 
 /// Fills one row of the list, or hides it when the page has no entry for it.
@@ -223,8 +210,7 @@ fn show_row(cx: &mut Cx, slot: usize, entry: Option<ListEntry>) {
         return;
     };
     show_object(cx, ROW_BUTTONS[slot], true);
-    let caption = row_caption(entry.id);
-    set_text(cx, ROW_TEXTS[slot], caption);
+    set_text(cx, ROW_TEXTS[slot], lookup(&subject_label_for(entry.id)));
     show_object(cx, ROW_NEW[slot], entry.unread);
 }
 
@@ -261,6 +247,8 @@ pub struct InboxLogic {
     at: usize,
     first: usize,
     entries: Vec<ListEntry>,
+    /// The message the other tab had the highlight on: the way back returns to it.
+    left_at: Option<u32>,
     /// A message opened from the list stands over it: the list is out and draws no hints.
     reading: bool,
     /// The message's exit has already started the inbox fade.
@@ -278,6 +266,7 @@ impl InboxLogic {
             at: 0,
             first: 0,
             entries: Vec::new(),
+            left_at: None,
             reading: false,
             returning: false,
             moved: false,
@@ -319,9 +308,14 @@ impl InboxLogic {
         } else {
             cx.rt.set_focus(cx.package, ROW_BUTTONS[self.at - self.first]);
         }
-        let (story_mark, tips_mark) = unread_marks(self.tab, story_unread, tips_unread);
-        show_mark(cx, STORY_NEW, story_mark);
-        show_mark(cx, TIPS_NEW, tips_mark);
+        for (guid, tab, unread) in [(STORY_NEW, InboxTab::Story, story_unread), (TIPS_NEW, InboxTab::Tips, tips_unread)]
+        {
+            if let Some(mark) = cx.guid(guid) {
+                cx.rt.run_script(mark, mark_script(unread, tab == self.tab));
+            }
+        }
+        let rows = self.entries.len();
+        scroll_bar::refresh(cx, Span { window: ROWS, rows, first: self.first, selected: self.at });
     }
 
     /// Puts the corner frame and the pulse on the selected tab, as the package's scripts for the two tabs do.
@@ -348,6 +342,18 @@ impl InboxLogic {
         let previous = self.at;
         (self.at, self.first) = moved(self.at, self.first, delta, self.entries.len());
         self.moved = self.at != previous;
+        self.refresh(cx);
+    }
+
+    /// Goes to the other tab, at the message it was left on.
+    fn switch_tab(&mut self, cx: &mut Cx) {
+        let here = self.focused(cx).map(|entry| entry.id);
+        let there = std::mem::replace(&mut self.left_at, here);
+        self.tab = other_tab(self.tab);
+        self.entries = self.read().0;
+        let at = self.entries.iter().position(|entry| Some(entry.id) == there).unwrap_or(0);
+        (self.at, self.first) = moved(at, 0, 0, self.entries.len());
+        self.show_tab(cx);
         self.refresh(cx);
     }
 
@@ -460,12 +466,7 @@ impl ScreenLogic for InboxLogic {
             LIST_IN if self.reading => self.returning = true,
             ROW => self.open_focused(cx),
             DELETE => self.delete_focused(cx),
-            PAD_LEFT | PAD_RIGHT => {
-                self.tab = other_tab(self.tab);
-                (self.at, self.first) = (0, 0);
-                self.show_tab(cx);
-                self.refresh(cx);
-            }
+            PAD_LEFT | PAD_RIGHT => self.switch_tab(cx),
             UP => self.move_highlight(cx, -1),
             DOWN => self.move_highlight(cx, 1),
             _ => {}
