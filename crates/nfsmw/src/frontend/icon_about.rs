@@ -77,7 +77,7 @@ fn page(category: Category) -> String {
         Category::Hud => t!("menus-about-hud"),
         Category::Discord => t!("menus-about-discord"),
         Category::Mods => t!("menus-about-mods"),
-        Category::Controls | Category::CustomRace => String::new(),
+        Category::VideoAdvanced | Category::Controls | Category::CustomRace => String::new(),
     }
 }
 
