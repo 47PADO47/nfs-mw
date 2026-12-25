@@ -214,6 +214,11 @@ impl ProfileSave {
         self.profile_buffer()[profile::AUTOSAVE] != 0
     }
 
+    /// The player's options, kept in the same block.
+    pub fn player_options(&self) -> super::PlayerOptions {
+        super::PlayerOptions::read(self.profile_buffer())
+    }
+
     /// Changes only the native Autosave option. `to_bytes` recomputes the integrity values.
     pub fn set_autosave_enabled(&mut self, enabled: bool) {
         self.bytes[PROFILE_AT + profile::AUTOSAVE] = u8::from(enabled);

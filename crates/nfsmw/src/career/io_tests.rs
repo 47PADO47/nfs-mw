@@ -55,6 +55,17 @@ fn a_second_write_replaces_the_first() {
 }
 
 #[test]
+fn deleting_a_career_deletes_its_settings() {
+    let scratch = Scratch::new("options");
+    let dir = scratch.dir();
+    dir.write("mwo", &valid_file()).unwrap();
+    super::super::player_options::create(&dir, "mwo");
+    assert!(dir.options_path("mwo").unwrap().is_file());
+    dir.remove("mwo").unwrap();
+    assert!(!scratch.root.join("mwo").exists(), "nothing is left for a later career of the same name");
+}
+
+#[test]
 fn a_refused_file_is_an_error_not_bytes() {
     let scratch = Scratch::new("garbage");
     let dir = scratch.dir();

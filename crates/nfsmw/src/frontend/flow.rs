@@ -169,6 +169,8 @@ pub struct Frontend {
     menu_in_window: bool,
     /// The career being played, empty outside career mode (quick race, free roam from the command line).
     pub(super) career: CareerHandle,
+    /// The settings that career keeps for itself (`career_settings.rs`).
+    pub(super) career_settings: super::career_settings::Followed,
     /// The driving clock while the career world gives the window to menus, movies or loading.
     pub(super) parked_career_clock: Option<crate::scenes::world::DayClock>,
     /// The profile folder careers are saved in. `None` when there is no per-user folder. Screenshot runs use a temp
@@ -256,6 +258,7 @@ impl Frontend {
             load: None,
             save_job: None,
             changed: Partial::default(),
+            career_settings: Default::default(),
             latch: true,
             console_was_open: false,
             quit: false,

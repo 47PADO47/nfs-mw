@@ -14,7 +14,7 @@ use anyhow::{Result, anyhow};
 use nfsmw_career::settings::NewCareer;
 
 use crate::app::Host;
-use crate::career::{Career, CareerData, ProfileDir, Sources};
+use crate::career::{Career, CareerData, ProfileDir, Sources, player_options};
 use crate::frontend::confirm::{Alert, AlertLogic};
 use crate::frontend::ids::screen::DIALOG;
 use crate::frontend::logic::{Command, Env, QuitTo};
@@ -78,6 +78,11 @@ impl Frontend {
             Ok(bytes) => bytes,
             Err(e) => return self.load_failed(alias, &e, host, env),
         };
+        if let Some(profiles) = &self.profiles
+            && let Err(e) = player_options::import(profiles, alias, &bytes)
+        {
+            log::warn!("the options of {alias} were not taken over: {e:#}");
+        }
         let top = self.screens.top().map(str::to_owned);
         self.start_save_job(Work::Load { alias: alias.to_owned(), bytes, top }, host, env);
     }
@@ -141,6 +146,7 @@ impl Frontend {
         log::info!("career: new career {alias}");
         crate::parity::career_trace::record("career_new", serde_json::json!({"alias": alias}));
         self.career.set(career);
+        self.career_settings.forget();
         if self.start_at_first_car_lot(host, env) {
             return;
         }
@@ -250,6 +256,7 @@ impl Frontend {
 fn new_saved(alias: &str, data: Arc<CareerData>, profiles: &ProfileDir) -> Result<Career> {
     let mut career = Career::new(alias, data, &NewCareer::default())?;
     profiles.write(alias, &career.profile_bytes())?;
+    player_options::create(profiles, alias);
     Ok(career)
 }
 

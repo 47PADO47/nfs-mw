@@ -120,7 +120,7 @@ impl ProfileDir {
         Ok(dir.join(MOD_DATA_DIR))
     }
 
-    /// Deletes the profile of `alias`, its mod data and its folder. The folder goes only when nothing else is left in
+    /// Deletes the profile of `alias`, its mod data, its settings and its folder. The folder goes only when nothing else is left in
     /// it. A missing profile is an error.
     pub fn remove(&self, alias: &str) -> Result<()> {
         let file = self.file_of(alias)?;
@@ -129,6 +129,10 @@ impl ProfileDir {
         let mods = dir.join(MOD_DATA_DIR);
         if mods.exists() {
             fs::remove_dir_all(&mods).with_context(|| format!("cannot delete {}", mods.display()))?;
+        }
+        let options = dir.join(super::player_options::FILE_NAME);
+        if options.exists() {
+            fs::remove_file(&options).with_context(|| format!("cannot delete {}", options.display()))?;
         }
         // Fails, and is ignored, when the folder still holds other files.
         let _ = fs::remove_dir(dir);

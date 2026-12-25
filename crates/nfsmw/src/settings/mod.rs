@@ -13,6 +13,7 @@ mod camera_mode;
 mod car_shading;
 #[cfg(test)]
 mod car_shading_tests;
+mod career_layer;
 mod controls;
 #[cfg(test)]
 mod controls_tests;
@@ -149,6 +150,7 @@ pub use blackbox_gfx::reflection::{MirrorTint, ReflectionSize};
 pub use blackbox_gfx::{AoMethod, AoQuality, ReflectionQuality, ShadowQuality, TextureFiltering};
 pub use camera_mode::{CameraMode, ViewKey};
 pub use car_shading::CarShading;
+pub use career_layer::{CareerLayer, units_in_use};
 pub use controls::{Controls, Deadzone, DeadzoneMode, Sensitivity};
 pub use custom_hud_skin::CustomHudSkin;
 pub use custom_music::{CustomContext, CustomMode, CustomMusic, Sources as CustomSources};

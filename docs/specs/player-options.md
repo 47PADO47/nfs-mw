@@ -27,9 +27,11 @@ saving as the Player page's) among its untitled rows, so the view can be switche
 every frame, the world follows it at once, and the C hotkey and both rows stay in step. The row steps through the game's
 nine cameras and then the extra views mods registered (`bb.camera` 1.1) that fit the car being driven.
 
+Which of these settings a career keeps for itself is in [career-player-options](career-player-options.md).
+
 ## The original's switches
 
-`[player_options]` in the config file. All are on by default, as in the original.
+`[player_options]` in the config file, or in the career's own file. All are on by default, as in the original.
 
 | Row | Key | Off |
 |---|---|---|
