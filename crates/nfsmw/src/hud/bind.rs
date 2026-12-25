@@ -256,7 +256,7 @@ impl HudBinding {
         self.cost_to_state.apply(rt, cost_script);
         self.total_bounty.apply(rt, bounty_script);
         self.infractions.apply(rt, s.pursuit.filter(|_| self.infractions_told).map(|p| p.infractions));
-        self.engage.apply(rt, s.context.engage_texture);
+        self.engage.apply(rt, s.context.engage_texture, s.context.message_arrived);
         // The mirror's frame rests at full alpha, every frame: its own colour track would otherwise leave it at zero.
         let alpha = mirror_fade_alpha(self.mirror_elapsed);
         for frame in self.mirror_frames.iter().flatten() {

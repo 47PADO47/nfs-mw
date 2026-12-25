@@ -54,6 +54,7 @@ fn a_queued_message_waits_until_the_world_is_clear_then_lands_unread() {
     let mut phone = PhoneState::default();
     let mut inbox = inbox();
     assert_eq!(phone.add_sms(&mut inbox, 15), AddOutcome::Queued);
+    assert!(!phone.logo_due());
 
     let chase = flush_context(&PhoneFacts { pursuing: true, ..clear() });
     assert!(phone.flush(&mut inbox, &chase).is_none());
@@ -65,6 +66,10 @@ fn a_queued_message_waits_until_the_world_is_clear_then_lands_unread() {
     assert_eq!(outcome.open_at, 15);
     assert_eq!(inbox.slots[15].state, 2, "delivered and unread");
     assert!(phone.queue.pending().is_empty());
+    phone.pass(5.9);
+    assert!(phone.logo_due(), "the logo stays for six seconds");
+    phone.pass(0.2);
+    assert!(!phone.logo_due());
 }
 
 #[test]
