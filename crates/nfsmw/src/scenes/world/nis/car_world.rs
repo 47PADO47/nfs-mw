@@ -170,7 +170,7 @@ impl WorldScene {
                 .car_motion(target)
                 .map_or((true, false), |(motion, _)| (motion.attached, motion.brake_lock.0 || motion.brake_lock.1));
             let spot = match self.nis.car_memory() {
-                _ if simulate_traffic && matches!(target, Target::Spawned(_)) => spot,
+                _ if simulate_traffic => spot,
                 Some(memory) => memory.coasts.place(target, spot, attached, braking, dt),
                 None => spot,
             };

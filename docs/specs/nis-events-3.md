@@ -142,12 +142,20 @@ Read in the PC camera mover. **[pc]**
 - Car events act on the car of their channel (`crates/nfsmw/src/scenes/world/nis/car_events.rs`): pitch, roll and the
   shake tilt the drawn body; the brake lock holds the wheels still; the lights set the car's light bar and head lights; the
   repairs repair the car. The events of a channel with no car are dropped.
-- A detached car keeps following its channel until the channel jumps more than 5 m in a frame (a cut); from there it
-  coasts in a straight line at the channel's last velocity, slowed at 8 m/s² while a brake is locked, on the ground under
-  it, until the reattach (`coast.rs`). The world here does not step its cars during a scene, so collisions, the
-  suspension and the NIS input are not modelled **[ours]**. Against the original's detached cars of `IntroNisDD` (812
-  samples, 1 run) this rule drew the car a median 8.7 m from the original's, following the channel throughout 13.1 m,
-  coasting from the detach 44.6 m.
+- In `IntroNisDD` and `EndingNis03`, hold the last continuous velocity when the scene
+  releases a channel. Sample wheel compression and speed at the last attached pose
+  so the first impact sees loaded springs. Advance all released bodies, resolve pairs, finish world contacts
+  for every body, then respond to the scene controls. Preserve the underlying race state
+  by using temporary bodies for borrowed cars. A reattached car follows its clip again.
+  Other scenes retain the existing channel and coasting fallback. **[ours]**
+- Scene suspension reads the front and rear locks and sets half throttle or full burnout.
+  Both locks request service brake and a rear lock alone requests handbrake. Wheel support
+  acts along the body's up axis. The wheels contribute pitch and roll torque only.
+  Prior collision impulses and body forces survive this restriction. **[pc + decomp]**
+  The host uses the vehicle's normal suspension after release and feeds it the
+  scene pedals. A separate projected suspension trial increased position error in
+  the opening crash. Exact tire forces, front-only lock, downforce and slide
+  distance remain approximate. **[ours]**
 - `ENISMotionBlur` 0 holds the radial blur off until the scene ends; `ENISStopEffects` ends every object effect at once.
 - The scene's police channels take the vehicles of the scene's list, made for the scene once their model has loaded;
   without a list, or when a model fails, the earlier police-car rule holds.
