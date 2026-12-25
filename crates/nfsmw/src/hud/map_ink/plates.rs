@@ -96,7 +96,9 @@ impl Plates {
         for plate in self.plates.iter().flatten() {
             // A finer tile counts no more than a coarse one.
             let weight = (self.fine as u64 / plate.side as u64).pow(2);
-            for &grey in plate.grey.iter().filter(|grey| **grey > EMPTY) {
+            // A sea drawn almost black passes for grey, and a wide one would pass for the ground.
+            let dry = plate.grey.iter().zip(&plate.water).filter(|(grey, water)| **grey > EMPTY && **water == 0);
+            for (&grey, _) in dry {
                 counts[usize::from(grey)] += weight;
             }
         }
