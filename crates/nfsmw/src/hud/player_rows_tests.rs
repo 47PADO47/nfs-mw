@@ -97,5 +97,12 @@ fn each_switch_hides_its_own_part() {
     let race = after(PlayerRows { race_information: false, ..shown });
     assert!(hides(&race, ElementId::RaceStatus) && !hides(&race, ElementId::Minimap));
     assert_eq!(after(PlayerRows { score: false, ..shown }).context.race_points, None);
+    assert!(after(PlayerRows { score: false, ..shown }).score_hidden);
+    // The drag strip's speedometer goes with the race readout; its other gauges stay.
+    let drag = |rows| HudState { drag: true, ..after(rows) };
+    let strip = drag(PlayerRows { race_information: false, ..shown });
+    assert!(hides(&strip, ElementId::Speedometer) && !hides(&strip, ElementId::Tachometer));
+    let strip = drag(PlayerRows { gauges: false, ..shown });
+    assert!(!hides(&strip, ElementId::Speedometer) && hides(&strip, ElementId::Tachometer));
     assert_eq!(after(PlayerRows { leaderboard: false, ..shown }).leaders, None);
 }

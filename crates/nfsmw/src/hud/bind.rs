@@ -229,6 +229,7 @@ impl HudBinding {
         let bounty_script = self.total_bounty.advance(s.total_bounty, self.frame_dt);
         let shown = Shown {
             no_gauges: s.gauges_hidden,
+            no_speedometer: s.speedometer_hidden(),
             nitrous: s.has_nos && !s.gauges_hidden,
             turbo: s.has_turbo && !s.gauges_hidden,
             // The race HUD always carries the speed breaker meter; its charge only moves the bar and the icon.
@@ -248,8 +249,8 @@ impl HudBinding {
             leaders: s.leaders.as_ref().map_or(0, |l| l.shown_rows() as u8),
             message: self.race.show_message(rt, s),
             milestones: s.milestone_board.is_some() && chase.is_some(),
-            cost_to_state: self.cost_to_state.shown(),
-            total_bounty: self.total_bounty.shown(),
+            cost_to_state: self.cost_to_state.shown() && !s.score_hidden,
+            total_bounty: self.total_bounty.shown() && !s.score_hidden,
         };
         self.layout.update(rt, shown);
         self.cost_to_state.apply(rt, cost_script);
@@ -294,7 +295,7 @@ impl HudBinding {
         if s.second_world {
             self.layout.hide_mapless(rt);
         }
-        if s.gauges_hidden {
+        if s.gauges_hidden || s.speedometer_hidden() {
             self.layout.keep_gauges_hidden(rt);
         }
         self.pursuit_meter.finish_frame(rt, s.pursuit_board());

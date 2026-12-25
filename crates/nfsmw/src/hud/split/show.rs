@@ -7,8 +7,8 @@ use blackbox_feng::{ObjectRef, PackageId, Runtime, fe_hash_upper};
 
 use super::Kind;
 use super::names::{
-    CLOCK, CLOCK_ICON, COUNTDOWN, ENGINE_HEAT, GENERIC_MESSAGE, INFO_GROUP, MILESTONE, NITROUS_BAR, NITROUS_GROUP,
-    SPEED_TRAP_ICON, TIME_GLOW, WRONG_WAY,
+    CLOCK, CLOCK_ICON, COUNTDOWN, ENGINE_HEAT, GAUGE_CLUSTER, GEAR, GENERIC_MESSAGE, INFO_GROUP, MILESTONE,
+    NITROUS_BAR, NITROUS_GROUP, RPM_BAR, SPEED_TRAP_ICON, SPEEDOMETER_GROUP, TIME_GLOW, UNITS, WRONG_WAY,
 };
 use crate::hud::minimap::{ARROW, BACKING, GROUP};
 
@@ -17,6 +17,12 @@ use crate::hud::minimap::{ARROW, BACKING, GROUP};
 pub struct Want {
     /// A race runs: the place and the clock show.
     pub race: bool,
+    /// The player hid the race information.
+    pub no_race_info: bool,
+    /// The player hid the gauges.
+    pub no_gauges: bool,
+    /// The player hid the part the speed belongs to (`HudState::speedometer_hidden`).
+    pub no_speedometer: bool,
     /// A countdown step is up.
     pub countdown: bool,
     /// A line of the message group is up.
@@ -33,6 +39,9 @@ pub struct Show {
     parent: Vec<Option<usize>>,
     always: Vec<usize>,
     race: Vec<usize>,
+    race_info: Vec<usize>,
+    gauges: Vec<usize>,
+    speedometer: Vec<usize>,
     countdown: Vec<usize>,
     message: Vec<usize>,
     nitrous: Vec<usize>,
@@ -74,11 +83,20 @@ impl Show {
             Kind::Race => named(INFO_GROUP).into_iter().chain(named(CLOCK_ICON)).collect(),
             Kind::Drag => by_name(CLOCK).into_iter().chain(named(CLOCK_ICON)).collect(),
         };
+        // The tachometer hides the cluster in a race. In a drag race it hides its own parts, because its gear sits in the
+        // race information.
+        let gauges = match kind {
+            Kind::Race => by_name(GAUGE_CLUSTER),
+            Kind::Drag => [RPM_BAR, GEAR, UNITS].into_iter().flat_map(by_name).collect(),
+        };
         let map = top(by_name(GROUP).into_iter().chain(by_name(BACKING)).chain(by_name(ARROW)).collect());
         Self {
             package,
             always,
             race,
+            race_info: named(INFO_GROUP).into_iter().chain(named(CLOCK_ICON)).collect(),
+            gauges,
+            speedometer: by_name(SPEEDOMETER_GROUP),
             countdown: by_name(COUNTDOWN),
             message: top(named(GENERIC_MESSAGE)),
             nitrous: named(NITROUS_GROUP).into_iter().chain(named(NITROUS_BAR)).collect(),
@@ -94,6 +112,9 @@ impl Show {
             parent: Vec::new(),
             always: Vec::new(),
             race: Vec::new(),
+            race_info: Vec::new(),
+            gauges: Vec::new(),
+            speedometer: Vec::new(),
             countdown: Vec::new(),
             message: Vec::new(),
             nitrous: Vec::new(),
@@ -112,6 +133,9 @@ impl Show {
         let mut hidden_roots: Vec<usize> = self.always.clone();
         let flags = [
             (want.race, &self.race),
+            (!want.no_race_info, &self.race_info),
+            (!want.no_gauges, &self.gauges),
+            (!want.no_speedometer, &self.speedometer),
             (want.countdown, &self.countdown),
             (want.message, &self.message),
             (want.nitrous, &self.nitrous),

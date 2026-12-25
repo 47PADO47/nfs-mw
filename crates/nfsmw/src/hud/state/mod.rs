@@ -59,6 +59,8 @@ pub struct HudState {
     /// The player switched the gauges off, or the race readout (`hud/player_rows.rs`).
     pub gauges_hidden: bool,
     pub race_info_hidden: bool,
+    /// The player switched Score off: no total bounty and no cost to state.
+    pub score_hidden: bool,
     /// Speed in metres per second.
     pub speed: f32,
     /// Show miles per hour instead of kilometres per hour.
@@ -201,6 +203,7 @@ impl Default for HudState {
             visible: true,
             gauges_hidden: false,
             race_info_hidden: false,
+            score_hidden: false,
             busted: 0.0,
             busted_overlay: false,
             message_card: false,
@@ -262,6 +265,14 @@ impl Default for HudState {
 }
 
 impl HudState {
+    /// The speedometer goes with the gauges, except on the drag strip, where it belongs to the race readout.
+    pub fn speedometer_hidden(&self) -> bool {
+        match self.drag {
+            true => self.race_info_hidden,
+            false => self.gauges_hidden,
+        }
+    }
+
     /// Position and standings take the board during an ordinary race, even with live police.
     pub fn race_board(&self) -> bool {
         self.race.is_some() && !self.pursuit_event

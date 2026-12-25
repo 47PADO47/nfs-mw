@@ -45,8 +45,10 @@ pub struct Shown {
     /// A world with no map (a second world): the minimap, the heat ring and flame and the detector's disc stay hidden even where
     /// the package's layout puts them under a group that shows (the PC layout's heat group and arcs are inside the tachometer's).
     pub mapless: bool,
-    /// The player hid the gauges: the speedometer and the tachometer do not show.
+    /// The player hid the gauges: the tachometer and the meters do not show.
     pub no_gauges: bool,
+    /// The player hid the speedometer: with the gauges, or with the race readout on the drag strip.
+    pub no_speedometer: bool,
     pub radar: bool,
     pub heat: bool,
     pub nitrous: bool,
@@ -192,8 +194,11 @@ impl Layout {
         let mut shown = vec![false; self.parent.len()];
         let mut roots: Vec<usize> = Vec::new();
         if !want.no_gauges {
-            roots.extend(self.speedometer.iter().chain(&self.tachometer));
+            roots.extend(&self.tachometer);
             roots.extend(&self.speedbreaker);
+        }
+        if !want.no_speedometer {
+            roots.extend(&self.speedometer);
         }
         roots.extend(&self.infractions);
         if want.mirror {
@@ -269,6 +274,11 @@ impl Layout {
                 }
             }
         }
+        if want.no_speedometer {
+            for (i, slot) in shown.iter_mut().enumerate() {
+                *slot &= !self.is_under_any(i, &self.speedometer);
+            }
+        }
         // The parts without a bound feed stay hidden under whatever shows around them.
         for (i, slot) in shown.iter_mut().enumerate() {
             // The lap group is the tollbooth milestone group (not bound); a lap count shows in the progress group.
@@ -285,7 +295,7 @@ impl Layout {
             }
         }
         let gauges = [&self.speedometer, &self.tachometer, &self.speedbreaker, &self.nitrous, &self.turbo];
-        self.gauges_off = match want.no_gauges {
+        self.gauges_off = match want.no_gauges || want.no_speedometer {
             true => (0..shown.len())
                 .filter(|&i| !shown[i] && gauges.iter().any(|roots| self.is_under_any(i, roots)))
                 .collect(),
