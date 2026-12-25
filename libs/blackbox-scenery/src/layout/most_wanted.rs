@@ -36,6 +36,7 @@ pub const MOST_WANTED: SceneryLayout = SceneryLayout {
     },
     header_section_number: 0x0C,
     hooks: HookLayout { len: 4, align: 1, override_index: 0, instance_index: 2 },
+    group_record: 0x17,
     spawners: SpawnerLayout {
         align: 16,
         header_len: 16,

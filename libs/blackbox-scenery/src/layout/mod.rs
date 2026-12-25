@@ -108,6 +108,8 @@ pub struct SceneryLayout {
     /// Offset of the u32 section number in `ScenerySectionHeader`.
     pub header_section_number: usize,
     pub hooks: HookLayout,
+    /// What a scenery group record adds to the two bytes of each of its override indexes, before it is cut to a multiple of 4.
+    pub group_record: usize,
     pub spawners: SpawnerLayout,
     pub visibility: VisibilityRules,
     pub lod: LodRules,
