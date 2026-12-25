@@ -11,6 +11,7 @@ use blackbox_tpk::{Texture, read_texture_packs, read_texture_packs_filtered, rea
 use game_install::{GameDir, Provider};
 use nfsmw_data::{read_unwrapped, shared_unwrapped};
 
+use super::parked::Parked;
 use super::{MAP_VARIANTS, RIVALS_FILE, TEXTURE_FILES, TIPS_FILE};
 use crate::ui::tips;
 
@@ -111,8 +112,10 @@ fn wanted_into(dir: &GameDir, rel: &str, quiet_if_missing: bool, keep: impl Fn(u
 
 /// The textures of `GLOBAL/RIVALS.BIN` (90 pictures, about 60 MiB once decoded), then of the tips' pack
 /// `GLOBAL/DYNTEX.BIN`, first name wins. Neither file is read whole: the 21 MB and 10 MB packs are read for the
-/// wanted textures only. A missing file is skipped quietly, as the other packs are.
-pub(super) fn rivals_and_tips(dir: &GameDir) -> Textures {
+/// wanted textures only. A missing file is skipped quietly, as the other packs are. The pixels of the big ones are read again when they
+/// are shown ([`Parked`]).
+pub(super) fn rivals_and_tips(dir: &GameDir) -> (Textures, Parked) {
+    let mut parked = Parked::new(dir);
     // The driving overview uses its own portrait and graffiti. Neither overview needs the in-game background variants.
     let rivals: HashSet<u32> = (1..=15)
         .flat_map(|n| {
@@ -120,11 +123,15 @@ pub(super) fn rivals_and_tips(dir: &GameDir) -> Textures {
         })
         .collect();
     let mut textures = wanted_into(dir, RIVALS_FILE, true, |hash| rivals.contains(&hash));
+    parked.park(RIVALS_FILE, &mut textures);
     // The full-screen drag gauge uses the dynamic scale faces in the same pack as the tips.
     let mut pictures: HashSet<u32> = tips::TIPS.iter().map(|key| fe_hash_upper(&tips::picture_name(key))).collect();
     pictures.extend([7000, 8000, 9000, 10000].map(|rpm| fe_hash_upper(&format!("DRAG_RPM_{rpm}_LINES"))));
-    merge(&mut textures, wanted_into(dir, TIPS_FILE, true, |hash| pictures.contains(&hash)));
-    textures
+    pictures.retain(|hash| !textures.contains_key(hash));
+    let mut tips = wanted_into(dir, TIPS_FILE, true, |hash| pictures.contains(&hash));
+    parked.park(TIPS_FILE, &mut tips);
+    merge(&mut textures, tips);
+    (textures, parked)
 }
 
 /// The minimap's tiles: the HUD swaps them into its pieces by name. Every variant's map is read, since the career stage

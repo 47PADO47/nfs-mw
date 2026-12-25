@@ -61,7 +61,7 @@ use nfsmw_data::world::{GlobalTextures, SectionData};
 pub use active::{Active, target_hash, world_copy_base};
 pub use adds::packs as added_packs;
 pub use catalog::{Catalog, SetRecord};
-pub use city::{mesh_key, set_cities};
+pub use city::{mesh_key, mesh_keys, set_cities};
 pub use load::load_set;
 pub use originals::{original, original_hashes};
 #[cfg(test)]
@@ -94,8 +94,9 @@ pub fn rewrite(data: &mut SectionData) {
 /// The global textures with the replacements in effect applied (the ones the sets replace) and the textures the sets add.
 pub fn apply_to_globals(globals: &mut GlobalTextures) {
     let Some(active) = active() else { return };
-    active.replace_textures(&mut globals.textures);
-    globals.textures.extend(active.textures().iter().map(|texture| (**texture).clone()));
+    active.replace_textures(&mut globals.textures, Some(&mut globals.finer));
+    globals.textures.extend(active.textures().iter().map(|picture| (*picture.texture).clone()));
+    globals.finer.extend(active.textures().iter().filter_map(|picture| picture.finer.clone()));
 }
 
 /// Tests that change the replacements in effect hold this first: the slot is one for the whole process, and tests run side by side.

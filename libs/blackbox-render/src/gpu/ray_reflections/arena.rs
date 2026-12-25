@@ -2,7 +2,7 @@
 //!
 //! The buffers hold the only copy of the whole arena. A mesh's data waits in [`Upload`] from the moment it joins until
 //! the frame's [`Arena::flush`], and growth copies the old buffer over on the GPU.
-use super::{FastMap, atlas::Atlas, bindings::Bindings, mesh::Mesh, ranges::Ranges, vertex::Vertex};
+use super::{FastMap, atlas::Atlas, bindings::Bindings, detail::Detail, mesh::Mesh, ranges::Ranges, vertex::Vertex};
 use std::{collections::HashMap, ops::Range};
 struct Record {
     vertices: Range<usize>,
@@ -53,7 +53,7 @@ impl Arena {
         mesh: &Mesh,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
-        (atlas, detail, detail_textures): (&mut Atlas, &mut Atlas, &std::collections::HashSet<usize>),
+        (atlas, detail, detail_textures): (&mut Atlas, &mut Detail, &std::collections::HashSet<usize>),
         views: &HashMap<usize, wgpu::TextureView>,
     ) -> bool {
         if self.records.contains_key(&id) {
@@ -75,7 +75,7 @@ impl Arena {
             _ => {
                 let layer = views.get(&handle).and_then(|view| {
                     if detail_textures.contains(&handle) && detail.can_fit(handle) {
-                        return detail.layer(device, encoder, handle, view).map(|layer| layer | 32768);
+                        return detail.slot(device, encoder, handle, view).map(|slot| slot | 32768);
                     }
                     atlas.layer(device, encoder, handle, view)
                 });
@@ -83,16 +83,16 @@ impl Arena {
                 layer
             }
         };
-        let mut placed = mesh.vertices.clone();
+        let mut placed = mesh.vertices.to_vec();
         for vertex in &mut placed {
             if let Some(handle) = vertex.normal_map() {
                 vertex.set_normal_map(layer_of(handle).map(|layer| layer as usize));
             }
         }
         let base = vertices.start as u32;
-        let hits = mesh.triangles.iter().map(|t| {
-            let layer = layer_of((t[3] & 65535) as usize).unwrap_or(white);
-            [t[0] + base, t[1] + base, t[2] + base, (t[3] & !65535) | layer]
+        let hits = mesh.triangles.corners().zip(mesh.triangles.flags()).map(|([a, b, c], flags)| {
+            let layer = layer_of((flags & 65535) as usize).unwrap_or(white);
+            [a + base, b + base, c + base, (flags & !65535) | layer]
         });
         self.uploads.push(Upload {
             first_vertex: vertices.start,

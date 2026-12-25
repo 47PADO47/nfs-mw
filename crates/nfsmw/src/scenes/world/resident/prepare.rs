@@ -7,13 +7,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use blackbox_gfx::InstanceKey;
 use blackbox_scene::Aabb;
+use blackbox_solid::Solid;
 use glam::Mat4;
 use nfsmw_data::world::{Prepare, PropCatalog, PropShape, SectionData};
 
 use super::reflections::{PreparedReflection, prepare_reflections};
 use super::{Placed, SKIPPED_MODELS, SectionResources, hidden_group, shadow_policy};
+use crate::modding::content::replace::mesh_keys;
 use crate::scenes::world::ai::signal_props::{SignalHead, signal_head};
 use crate::scenes::world::props::scenery::ModelParts;
+use crate::scenes::world::texture_stream::{self, TexelSpan};
 
 /// One scenery instance that is in the world, without its meshes.
 pub struct PreparedInstance {
@@ -41,12 +44,46 @@ pub struct Prepared {
     pub(in crate::scenes::world) parking: Option<super::parked::Parking>,
     pub(in crate::scenes::world) placed: Vec<PreparedInstance>,
     pub(in crate::scenes::world) reflections: Vec<PreparedReflection>,
+    /// The texture spans of the section's models, for texture streaming; taken by [`take_spans`].
+    spans: Vec<ModelSpans>,
+}
+
+/// A model by its name hash, and how far its textures stretch over it.
+pub type ModelSpans = (u32, Arc<[TexelSpan]>);
+
+/// The texture spans of `solids`; nothing when textures are not streamed.
+pub fn model_spans(solids: &[Solid]) -> Vec<ModelSpans> {
+    match texture_stream::enabled() {
+        true => solids.iter().map(|solid| (solid.name_hash, texture_stream::spans(solid).into())).collect(),
+        false => Vec::new(),
+    }
+}
+
+/// The texture spans of the models of `data`: those a loader thread worked out, or made here.
+pub fn take_spans(data: &mut SectionData) -> Vec<ModelSpans> {
+    match data.prepared.as_mut().and_then(|boxed| boxed.downcast_mut::<Prepared>()) {
+        Some(prepared) => std::mem::take(&mut prepared.spans),
+        None => model_spans(&data.solids),
+    }
+}
+
+impl PreparedInstance {
+    /// Where the instance is, how much its placement enlarges it, and its models. A model its city may have for itself is named by both
+    /// hashes ([`SectionResources::key_in`]).
+    pub fn worn(&self) -> (Aabb, f32, impl Iterator<Item = u32> + '_) {
+        let axes = [self.transform.x_axis, self.transform.y_axis, self.transform.z_axis];
+        let scale = axes.iter().map(|axis| axis.truncate().length()).fold(0.0, f32::max);
+        let parts = self.hierarchy.iter().flat_map(|hierarchy| hierarchy.nodes.iter().map(|node| node.model_hash));
+        let models = self.keys.iter().copied().filter(|&key| key != 0).chain(parts);
+        (self.bounds, scale, models.flat_map(|key| mesh_keys(self.section, key)))
+    }
 }
 
 /// The renderer-free half of placing `data`'s scenery: the instances the player view draws, and those a scenery group
 /// keeps while hidden (`groups` maps an override index to its group, see `WorldIndex::override_groups`).
 pub fn prepare(data: &SectionData, props: &PropCatalog, groups: &HashMap<u16, u16>) -> Prepared {
-    Prepared { parking: None, placed: prepare_placed(data, props, groups), reflections: prepare_reflections(data) }
+    let (placed, reflections) = (prepare_placed(data, props, groups), prepare_reflections(data));
+    Prepared { parking: None, placed, reflections, spans: Vec::new() }
 }
 
 /// The hook a stream loader runs on each section it parses: it leaves [`prepare`]'s result in the section. The loaders
@@ -55,9 +92,11 @@ pub fn worker_hook(catalog: PropCatalog, groups: HashMap<u16, u16>) -> Box<Prepa
     let catalog = Mutex::new(catalog);
     Box::new(move |data: &mut SectionData| {
         let parking = super::parked::prepare(data);
+        let spans = model_spans(&data.solids);
         let catalog = catalog.lock().unwrap_or_else(PoisonError::into_inner);
         let mut prepared = prepare(data, &catalog, &groups);
         prepared.parking = parking;
+        prepared.spans = spans;
         data.prepared = Some(Box::new(prepared));
     })
 }
@@ -180,9 +219,11 @@ mod tests {
     fn an_empty_section_prepares_and_resolves_to_nothing() {
         let data = SectionData {
             index: 0,
+            shared: false,
             solids: Vec::new(),
             textures: Vec::new(),
             decoded: Vec::new(),
+            finer: Vec::new(),
             anims: Vec::new(),
             scrolls: Vec::new(),
             scenery: Vec::new(),
@@ -203,9 +244,11 @@ mod tests {
     fn a_preparation_left_by_a_loader_is_the_one_used() {
         let mut data = SectionData {
             index: 0,
+            shared: false,
             solids: Vec::new(),
             textures: Vec::new(),
             decoded: Vec::new(),
+            finer: Vec::new(),
             anims: Vec::new(),
             scrolls: Vec::new(),
             scenery: Vec::new(),

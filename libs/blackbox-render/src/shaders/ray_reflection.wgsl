@@ -6,14 +6,16 @@ struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, 
 @group(0) @binding(4) var rt_textures: texture_2d_array<f32>;
 @group(0) @binding(5) var rt_sampler: sampler;
 struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
-@group(0) @binding(6) var<uniform> rt_control: RtControl;
+@group(4) @binding(1) var<uniform> rt_control: RtControl;
 // Per TLAS instance: bit 0 baked winding flip, bits 1.. the triangle index where the mesh's second
 // (opaque) BLAS geometry starts.
-@group(0) @binding(7) var<storage,read> rt_instance: array<vec2<u32>>;
+@group(0) @binding(6) var<storage,read> rt_instance: array<vec2<u32>>;
 fn rt_triangle_index(custom:u32,instance:u32,geometry:u32,primitive:u32)->u32 {
     return custom+primitive+select(0u,rt_instance[instance].x>>1u,geometry!=0u);
 }
-@group(0) @binding(9) var rt_detail_textures: texture_2d_array<f32>;
+// The textures near the camera, read at full detail; `rt_control.scene.z` is the finest side in pixels a ray may read.
+// The scene is in group 0 because a draw's new material binds every later group again (`ray_reflections/bindings.rs`).
+@group(0) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
 
 fn rt_normal(bits:u32)->vec3<f32> {
     if bits==0x80008000u { return vec3(0.0); }
@@ -28,14 +30,18 @@ fn rt_tex(triangle:vec4<u32>,bary:vec3<f32>,lod:f32)->vec4<f32> {
     return rt_sample(triangle.w&65535u,uv,lod);
 }
 fn rt_sample(layer:u32,uv:vec2<f32>,lod:f32)->vec4<f32> {
-    if (layer&32768u)!=0u { return textureSampleLevel(rt_detail_textures,rt_sampler,uv,i32(layer&32767u),clamp(lod+log2(f32(textureDimensions(rt_detail_textures).x)/128.0),0.0,f32(textureNumLevels(rt_detail_textures)-1u))); }
+    if (layer&32768u)!=0u {
+        let slot=layer&32767u; let size=textureDimensions(rt_detail_textures[slot]); let side=f32(max(size.x,size.y));
+        let level=max(lod+log2(side/128.0),log2(side/f32(rt_control.scene.z)));
+        return textureSampleLevel(rt_detail_textures[slot],rt_sampler,uv,max(level,0.0));
+    }
     return textureSampleLevel(rt_textures,rt_sampler,uv,i32(layer),clamp(lod,0.0,7.0));
 }
 struct RtHitMaterial {
     diffuse_min: vec4<f32>, diffuse_range: vec4<f32>, specular_min: vec4<f32>,
     specular_range: vec4<f32>, params: vec4<f32>, surface: vec4<f32>, live: vec4<f32>
 };
-@group(0) @binding(8) var<storage,read> rt_materials: array<RtHitMaterial>;
+@group(0) @binding(7) var<storage,read> rt_materials: array<RtHitMaterial>;
 fn rt_linear(c:vec3<f32>)->vec3<f32> {
     let v=max(c,vec3(0.0)); return select(pow((v+0.055)/1.055,vec3(2.4)),v/12.92,v<=vec3(0.04045));
 }

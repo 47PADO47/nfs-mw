@@ -7,7 +7,7 @@ use std::sync::Arc;
 use blackbox_hash::bstring_hash;
 use blackbox_modding::content::ReplaceSet;
 use blackbox_solid::Solid;
-use blackbox_tpk::Texture;
+use nfsmw_data::world::Picture;
 
 use super::active::{Entry, LoadedSet, target_hash};
 use super::city::City;
@@ -25,7 +25,7 @@ pub struct ReadySet {
     /// The model for each solid of the game it replaces, by the solid's name hash.
     pub(super) models: Vec<(u32, Entry)>,
     /// The textures it adds to the world.
-    pub(super) added: Vec<Arc<Texture>>,
+    pub(super) added: Vec<Picture>,
     /// The textures it replaces, by the hash of the game's texture.
     pub(super) replaced: Vec<(u32, Arc<TextureSlot>)>,
     /// The names of the solids in its geometry file, in upper case.
@@ -43,7 +43,7 @@ impl ReadySet {
             city: input.set.city.as_deref().and_then(City::named),
             set: input.set,
             models,
-            added: input.added.into_iter().map(Arc::new).collect(),
+            added: input.added,
             replaced: input.replaced,
             names: input.models.iter().map(|model| model.name.to_ascii_uppercase()).collect(),
         }
@@ -59,7 +59,7 @@ fn models(input: &LoadedSet) -> Vec<(u32, Entry)> {
     let set = &input.set;
     let label = format!("{}:{}", input.owner, set.id);
     let by_name: HashMap<u32, &Solid> = input.models.iter().map(|model| (bstring_hash(&model.name), model)).collect();
-    let provided: HashSet<u32> = input.added.iter().map(|texture| texture.name_hash).collect();
+    let provided: HashSet<u32> = input.added.iter().map(|picture| picture.texture.name_hash).collect();
     let mut prepared: HashMap<u32, Option<Arc<Prepared>>> = HashMap::new();
     let mut models = Vec::new();
     for entry in &set.models {

@@ -3,15 +3,18 @@ mod arena;
 mod atlas;
 pub(super) mod bindings;
 mod cache;
+mod detail;
 mod mesh;
 mod placements;
 mod preparing;
 mod ranges;
+mod resample;
 mod shadow;
 mod staging;
 mod surfaces;
 #[cfg(test)]
 mod tests;
+mod triangles;
 mod vertex;
 
 use super::Renderer;
@@ -22,7 +25,12 @@ use std::collections::HashMap;
 type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
 pub(super) use bindings::Bindings;
-pub(super) use bindings::layout_entries;
+pub(super) use bindings::{SCENE_GROUP, UNIFORM_GROUP, layouts, with_uniform_group};
+pub(super) use detail::SLOTS as DETAIL_SLOTS;
+/// What the adapter must have: ray queries, and an array of textures that every ray indexes on its own (`detail.rs`).
+pub(super) const FEATURES: wgpu::Features = wgpu::Features::EXPERIMENTAL_RAY_QUERY
+    .union(wgpu::Features::TEXTURE_BINDING_ARRAY)
+    .union(wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING);
 #[allow(unsafe_code)]
 pub(super) fn experimental_features(enabled: bool) -> wgpu::ExperimentalFeatures {
     if !enabled {
@@ -35,7 +43,7 @@ pub(super) fn experimental_features(enabled: bool) -> wgpu::ExperimentalFeatures
 pub(super) struct Scene {
     meshes: FastMap<usize, mesh::Mesh>,
     atlas: atlas::Atlas,
-    detail: atlas::Atlas,
+    detail: detail::Detail,
     /// The textures in the detail cache now, and the ones the last ranking wants there (`staging.rs`).
     detail_textures: std::collections::HashSet<usize>,
     detail_target: std::collections::HashSet<usize>,
@@ -43,8 +51,8 @@ pub(super) struct Scene {
     camera: glam::Vec3,
     ranked_at: Option<glam::Vec3>,
     pub bindings: Bindings,
-    /// Bumped whenever `bindings` change resources, so users can keep bind groups made from them.
-    pub generation: u64,
+    /// The groups of `bindings`, made again whenever those change resources; the TLAS is rebuilt in place.
+    pub groups: [wgpu::BindGroup; 2],
     selected: Vec<usize>,
     arena: arena::Arena,
     offscreen: Vec<Instance>,
@@ -65,13 +73,15 @@ pub(super) struct Scene {
     preparing: preparing::Preparing,
 }
 impl Scene {
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Self> {
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, globals: &wgpu::Buffer) -> Option<Self> {
         if !device.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) {
             return None;
         }
         let atlas = atlas::Atlas::new(device);
-        let detail = atlas::Atlas::detail(device);
-        let bindings = Bindings::new(device, &atlas, &detail);
+        let mut detail = detail::Detail::new(device, atlas.resampler.clone(), 1);
+        let shown = detail.array().expect("a new array is a changed one");
+        let bindings = Bindings::new(device, &atlas, shown);
+        let groups = bindings.groups(device, globals);
         let mut encoder = device.create_command_encoder(&Default::default());
         encoder.build_acceleration_structures(std::iter::empty(), [&bindings.tlas]);
         queue.submit([encoder.finish()]);
@@ -85,7 +95,7 @@ impl Scene {
             camera: glam::Vec3::ZERO,
             ranked_at: None,
             bindings,
-            generation: 0,
+            groups,
             selected: Vec::new(),
             arena: arena::Arena::default(),
             offscreen: Vec::new(),
@@ -128,11 +138,22 @@ impl Scene {
         }
         self.dirty = true;
     }
-    /// The texture shows another picture: the layers made from it are drawn again in place before the next frame's rays.
+    /// The texture shows another picture, or keeps it in another texture: what was made from it is made again in place
+    /// before the next frame's rays.
     /// No mesh, hit table or acceleration structure changes.
     pub fn repaint_texture(&mut self, handle: usize) {
         self.atlas.outdate(handle);
         self.detail.outdate(handle);
+    }
+    /// The texture shows the same picture with other levels: only what shows it at full detail follows.
+    pub fn resize_texture(&mut self, handle: usize) {
+        self.detail.outdate(handle);
+    }
+    /// Take the detail textures as they are now. True when they changed since the last call.
+    fn take_detail(&mut self) -> bool {
+        let Some(array) = self.detail.array() else { return false };
+        self.bindings.detail = array;
+        true
     }
     pub fn set_instances(&mut self, instances: &[Instance]) {
         self.offscreen.clear();
@@ -152,7 +173,7 @@ impl Scene {
             self.dirty = true;
         }
         self.atlas.repaint(device, encoder, views);
-        self.detail.repaint(device, encoder, views);
+        self.detail.refresh(device, encoder, views);
         // Exact mesh/transform identity merges main and offscreen feeds without losing repeated placements.
         let fed = self.offscreen.iter().chain(main).map(|i| (i, 1u8)).chain(self.shadow.iter().map(|i| (i, 2u8)));
         let unique = placements::merge(fed.filter(|(i, _)| {
@@ -228,7 +249,7 @@ impl Scene {
                     ("texture_MiB", (self.atlas.bytes() + self.detail.bytes()) as f64 / 1048576.0),
                 ],
             );
-            return false;
+            return self.take_detail();
         }
         self.previous = keys;
         self.previous_emission = emission;
@@ -337,12 +358,16 @@ impl Scene {
                 ("texture_MiB", (self.atlas.bytes() + self.detail.bytes()) as f64 / 1048576.0),
             ],
         );
-        queue.write_buffer(&self.bindings.control, 0, bytemuck::cast_slice(&[count as u32, u32::from(complete), 0, 0]));
+        queue.write_buffer(
+            &self.bindings.control,
+            0,
+            bytemuck::cast_slice(&[count as u32, u32::from(complete), self.detail.size(), 0]),
+        );
         if !winding.is_empty() {
             queue.write_buffer(&self.bindings.winding, 0, bytemuck::cast_slice(&winding));
         }
         self.live_count = count;
-        changed
+        changed | self.take_detail()
     }
 }
 impl Renderer {
@@ -404,15 +429,14 @@ impl Renderer {
         let resized = quality != rt.quality;
         if resized {
             rt.quality = quality;
-            rt.detail = atlas::Atlas::quality(&self.device, quality);
-            rt.bindings.detail = rt.detail.view.clone();
+            rt.detail = detail::Detail::new(&self.device, rt.atlas.resampler.clone(), quality);
             rt.arena = arena::Arena::default();
             rt.dirty = true;
             rt.ranked_at = None;
         }
         let changed = rt.prepare(&self.device, &self.queue, encoder, instances, &self.texture_views) || resized;
         if changed {
-            rt.generation = rt.generation.wrapping_add(1);
+            rt.groups = rt.bindings.groups(&self.device, &self.shared.bindings.globals);
         }
         self.queue.write_buffer(
             &rt.bindings.control,
@@ -428,10 +452,10 @@ impl Renderer {
             && let Some(glossy) = &mut self.glossy
             && let Some(ray) = &mut glossy.ray
         {
-            ray.set_scene(&self.device, &rt.bindings, &self.shared.bindings.globals);
+            ray.set_scene(&rt.groups);
         }
         if changed && let Some(normal) = &mut self.normal {
-            normal.set_ray_bindings(&self.device, rt.bindings.clone(), &self.shared.bindings.globals);
+            normal.set_ray_scene(&rt.groups);
         }
     }
 }

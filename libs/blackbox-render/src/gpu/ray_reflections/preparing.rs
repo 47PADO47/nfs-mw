@@ -13,7 +13,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blackbox_gfx::{MeshDesc, NormalMaterialDesc};
 
-use super::mesh::Mesh;
+use super::mesh::{Draft, Mesh};
 
 /// Meshes from this many vertices up are prepared on a worker.
 pub(super) const ASYNC_VERTICES: usize = 8192;
@@ -26,11 +26,10 @@ pub(super) fn prepare(
     layers: &[Option<u32>],
     surfaces: &[Option<NormalMaterialDesc>],
 ) -> Option<Mesh> {
-    let mut mesh = Mesh::new(desc, layers)?;
-    super::surfaces::apply(&mut mesh, desc, layers, surfaces);
-    super::shadow::classify(&mut mesh, desc, layers, surfaces);
-    mesh.partition_cutouts();
-    Some(mesh)
+    let mut draft = Draft::new(desc, layers)?;
+    super::surfaces::apply(&mut draft, desc, layers, surfaces);
+    super::shadow::classify(&mut draft, desc, layers, surfaces);
+    Some(draft.finish())
 }
 
 /// Meshes being prepared on workers.
@@ -152,7 +151,8 @@ mod tests {
         preparing.spawn(3, &desc, vec![Some(7)], vec![None]);
         let done = wait(&mut preparing);
         let [(3, Some(there))] = done.as_slice() else { panic!("one result for mesh 3") };
-        assert_eq!(there.triangles, here.triangles);
+        assert!(there.triangles.corners().eq(here.triangles.corners()));
+        assert!(there.triangles.flags().eq(here.triangles.flags()));
         assert_eq!(there.textures, here.textures);
         assert_eq!(there.vertices, here.vertices);
     }

@@ -1,12 +1,12 @@
 //! Preserve each normal material's UV translation and normal source in hit vertices.
-use super::mesh::Mesh;
+use super::mesh::Draft;
 use blackbox_gfx::{BlendMode, MeshDesc, NormalMaterialDesc, Shading};
 use std::collections::HashMap;
 
 type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
 pub(super) fn apply(
-    mesh: &mut Mesh,
+    mesh: &mut Draft,
     desc: &MeshDesc<'_>,
     layers: &[Option<u32>],
     surfaces: &[Option<NormalMaterialDesc>],
@@ -85,7 +85,7 @@ mod tests {
             secondary_uvs: None,
         };
         let layers = [Some(1), Some(1)];
-        let mut mesh = Mesh::new(&desc, &layers).unwrap();
+        let mut mesh = Draft::new(&desc, &layers).unwrap();
         let source = NormalMaterialDesc {
             model: NormalModel::Bump,
             diffuse: TextureHandle::from_raw(1),

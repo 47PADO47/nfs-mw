@@ -104,6 +104,12 @@ impl PostPass for DlssPass {
         if self.failed.load(Ordering::Acquire) {
             return self.copy.encode(ctx, io, encoder);
         }
+        if ctx.warming {
+            if ctx.guides.is_some() {
+                self.guides.get_or_insert_with(|| Guides::new(ctx.device));
+            }
+            return self.copy.encode(ctx, io, encoder);
+        }
         if self.size != io.output_size {
             self.release();
             let texture = ctx.device.create_texture(&wgpu::TextureDescriptor {

@@ -1,5 +1,5 @@
 //! Shadow-only eligibility and alpha rules alongside the shared reflection geometry.
-use super::{FastMap, Scene, mesh::Mesh};
+use super::{FastMap, Scene, mesh::Draft};
 use blackbox_gfx::{
     BlendMode, FrameParams, Instance, MeshDesc, NormalMaterialDesc, NormalModel, RenderExperiments, Shading,
 };
@@ -8,7 +8,7 @@ use blackbox_gfx::{
 const UNSEEN: u8 = u8::MAX;
 
 pub(super) fn classify(
-    mesh: &mut Mesh,
+    mesh: &mut Draft,
     desc: &MeshDesc<'_>,
     layers: &[Option<u32>],
     surfaces: &[Option<NormalMaterialDesc>],

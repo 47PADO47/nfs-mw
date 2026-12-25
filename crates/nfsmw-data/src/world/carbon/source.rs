@@ -151,9 +151,11 @@ impl CarbonSections {
 fn whole(index: usize, made: &Bridge) -> SectionData {
     SectionData {
         index,
+        shared: false,
         solids: made.solids.clone(),
         textures: Vec::new(),
         decoded: Vec::new(),
+        finer: Vec::new(),
         anims: Vec::new(),
         scrolls: Vec::new(),
         scenery: vec![made.scenery.clone()],

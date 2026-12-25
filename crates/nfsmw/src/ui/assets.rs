@@ -2,6 +2,7 @@
 //! the menus. The language's text is `crate::i18n`; the language's own fonts are here ([`UiAssets::font`]).
 
 mod load;
+mod parked;
 pub(crate) use load::read_wanted;
 
 use std::collections::{HashMap, HashSet};
@@ -16,6 +17,8 @@ use game_install::GameDir;
 use nfsmw_career::regions::MapVariant;
 use nfsmw_data::languages;
 use nfsmw_data::shared_unwrapped;
+
+use parked::Parked;
 
 use super::fonts::CustomFontSet;
 use super::fonts::look::{LookFont, LookFonts};
@@ -171,6 +174,8 @@ pub fn decode_png_rgba(data: &[u8]) -> Result<Image> {
 pub struct UiAssets {
     fonts: HashMap<u32, Font>,
     textures: HashMap<u32, Texture>,
+    /// The ones among them that come without pixels, which are read when they are shown.
+    parked: Parked,
     aliases: HashMap<u32, u32>,
     /// The stock size of each font texture, by texture hash, where known (see [`native_size`]).
     font_native: HashMap<u32, (u32, u32)>,
@@ -205,6 +210,7 @@ impl UiAssets {
         Self {
             fonts: HashMap::new(),
             textures: HashMap::new(),
+            parked: Parked::default(),
             aliases: HashMap::new(),
             font_native: HashMap::new(),
             custom: CustomFontSet::default(),
@@ -247,6 +253,7 @@ impl UiAssets {
             let (textures, stock) = load::texture_files(dir, &font_textures);
             (textures, stock, joined(rivals_and_tips), joined(minimap_tiles), joined(world_maps))
         });
+        let (rivals_and_tips, parked) = rivals_and_tips;
         load::merge(&mut textures, rivals_and_tips);
         load::merge(&mut textures, minimap_tiles);
         load::merge(&mut textures, world_maps);
@@ -261,6 +268,7 @@ impl UiAssets {
         let assets = Self {
             fonts,
             textures,
+            parked,
             aliases,
             font_native,
             custom,
@@ -434,6 +442,11 @@ impl UiAssets {
             return Some(Image { width: 2, height: 2, rgba: vec![255; 16], blend: 1 });
         }
         let t = self.texture(hash)?;
+        if t.data.is_empty()
+            && let Some(t) = self.parked.read(t.name_hash)
+        {
+            return Some(Image { width: t.width, height: t.height, rgba: decode_rgba8(&t)?, blend: t.alpha_blend });
+        }
         let rgba = decode_rgba8(&t)?;
         Some(Image { width: t.width, height: t.height, rgba, blend: t.alpha_blend })
     }

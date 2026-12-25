@@ -31,7 +31,7 @@ fn triangles(count: u16) -> mesh::Mesh {
         tangents: None,
         secondary_uvs: None,
     };
-    mesh::Mesh::new(&desc, &[Some(1)]).expect("triangles")
+    mesh::Draft::new(&desc, &[Some(1)]).expect("triangles").finish()
 }
 
 fn read<T: bytemuck::Pod>(device: &wgpu::Device, queue: &wgpu::Queue, buffer: &wgpu::Buffer) -> Vec<T> {
@@ -56,8 +56,9 @@ fn growth_keeps_the_meshes_that_were_there() {
     let Some(renderer) = test_support::headless((16, 16)) else { return };
     let (device, queue) = (&renderer.device, &renderer.queue);
     assert!(device.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY), "run with BLACKBOX_RT_REFLECTIONS=1");
-    let (mut atlas, mut detail) = (Atlas::new(device), Atlas::detail(device));
-    let mut bindings = Bindings::new(device, &atlas, &detail);
+    let mut atlas = Atlas::new(device);
+    let mut detail = Detail::new(device, atlas.resampler.clone(), 1);
+    let mut bindings = Bindings::new(device, &atlas, detail.array().expect("a new array"));
     let mut arena = Arena::default();
     let meshes = [triangles(3), triangles(5), triangles(400)];
     for (id, mesh) in meshes.iter().enumerate() {
@@ -72,7 +73,7 @@ fn growth_keeps_the_meshes_that_were_there() {
     let hits: Vec<[u32; 4]> = read(device, queue, &bindings.triangles);
     for (id, mesh) in meshes.iter().enumerate() {
         let first = arena.offset(id).unwrap() as usize;
-        for (hit, source) in hits[first..].iter().zip(&mesh.triangles) {
+        for (hit, source) in hits[first..].iter().zip(mesh.triangles.corners()) {
             for corner in 0..3 {
                 assert_eq!(vertices[hit[corner] as usize], mesh.vertices[source[corner] as usize], "mesh {id}");
             }

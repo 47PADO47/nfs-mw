@@ -102,14 +102,30 @@ fn a_missing_alias_is_an_error() {
 #[test]
 fn the_original_folder_is_documents_nfs_most_wanted_unless_given() {
     let user = Some(OsString::from("C:/Users/me"));
-    let dir = original_dir_from(None, user.clone()).unwrap();
+    let dir = original_dir_from(None, None, user.clone()).unwrap();
     assert_eq!(dir.root(), PathBuf::from("C:/Users/me").join("Documents").join("NFS Most Wanted"));
-    let given = original_dir_from(Some(OsString::from("D:/saves")), user).unwrap();
+    let given = original_dir_from(Some(OsString::from("D:/saves")), None, user).unwrap();
     assert_eq!(given.root(), PathBuf::from("D:/saves"));
 }
 
 #[test]
+fn a_moved_documents_folder_is_used_when_the_originals_saves_are_in_it() {
+    let scratch = Scratch::new("documents");
+    let moved = scratch.dir("OneDrive").root().to_owned();
+    let user = Some(OsString::from("C:/Users/me"));
+    let usual = PathBuf::from("C:/Users/me").join("Documents").join("NFS Most Wanted");
+    let without = original_dir_from(None, Some(moved.clone()), user.clone()).unwrap();
+    assert_eq!(without.root(), usual, "the system's folder holds no saves of the original");
+
+    let saves = moved.join("NFS Most Wanted");
+    fs::create_dir_all(&saves).unwrap();
+    assert_eq!(original_dir_from(None, Some(moved.clone()), user).unwrap().root(), saves);
+    assert_eq!(original_dir_from(None, Some(moved), None).unwrap().root(), saves);
+}
+
+#[test]
 fn an_empty_override_turns_the_originals_off() {
-    assert_eq!(original_dir_from(Some(OsString::new()), Some(OsString::from("C:/Users/me"))), None);
-    assert_eq!(original_dir_from(None, None), None);
+    let documents = Some(PathBuf::from("C:/Users/me/Documents"));
+    assert_eq!(original_dir_from(Some(OsString::new()), documents, Some(OsString::from("C:/Users/me"))), None);
+    assert_eq!(original_dir_from(None, None, None), None);
 }

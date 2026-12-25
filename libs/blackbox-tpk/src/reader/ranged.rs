@@ -4,9 +4,11 @@
 //! [`read_texture_packs_filtered`](crate::read_texture_packs_filtered).
 
 use std::io::{Read, Seek, SeekFrom};
+use std::ops::Range;
 
 use blackbox_chunk::{BARE_JDLZ_ID, CONTAINER_BIT, Chunk, HEADER_LEN, chunks, ids};
 
+use super::coarse::{Coarse, LeftOut};
 use super::compressed::{entry_fields, inflate_texture, outside_error};
 use super::parse_header;
 use crate::info::InfoRecord;
@@ -22,7 +24,8 @@ const HEADER: u64 = HEADER_LEN as u64;
 ///
 /// A chunk that overruns its parent ends the walk of that level quietly, as the in-memory walk does.
 pub fn read_texture_packs_ranged<R: Read + Seek>(src: &mut R, keep: impl Fn(u32) -> bool) -> Result<Vec<TexturePack>> {
-    read_wanted(src, &mut Wanted { keep: &keep, take: &mut |pack, texture| pack.textures.push(texture) })
+    let len = src.seek(SeekFrom::End(0))?;
+    read_wanted(src, 0..len, &mut Wanted::whole(&keep, &mut |pack, texture| pack.textures.push(texture)))
 }
 
 /// Hands each texture that [`read_texture_packs_ranged`] would return to `visit` as soon as it is read, in the same
@@ -32,19 +35,34 @@ pub fn visit_textures_ranged<R: Read + Seek>(
     keep: impl Fn(u32) -> bool,
     mut visit: impl FnMut(Texture),
 ) -> Result<()> {
-    read_wanted(src, &mut Wanted { keep: &keep, take: &mut |_, texture| visit(texture) }).map(drop)
+    let len = src.seek(SeekFrom::End(0))?;
+    read_wanted(src, 0..len, &mut Wanted::whole(&keep, &mut |_, texture| visit(texture))).map(drop)
 }
 
 /// The textures a read is after, and what becomes of each.
-struct Wanted<'a> {
-    keep: &'a dyn Fn(u32) -> bool,
-    take: &'a mut dyn FnMut(&mut TexturePack, Texture),
+pub(super) struct Wanted<'a> {
+    pub keep: &'a dyn Fn(u32) -> bool,
+    /// Which levels stay in the source; `None` reads them all.
+    pub coarse: Option<Coarse<'a>>,
+    pub take: &'a mut dyn FnMut(&mut TexturePack, Texture),
 }
 
-fn read_wanted<R: Read + Seek>(src: &mut R, wanted: &mut Wanted<'_>) -> Result<Vec<TexturePack>> {
+impl<'a> Wanted<'a> {
+    /// The textures `keep` accepts, with all their levels.
+    fn whole(keep: &'a dyn Fn(u32) -> bool, take: &'a mut dyn FnMut(&mut TexturePack, Texture)) -> Self {
+        Self { keep, coarse: None, take }
+    }
+}
+
+/// The packs among the chunks in `range` of the source.
+pub(super) fn read_wanted<R: Read + Seek>(
+    src: &mut R,
+    range: Range<u64>,
+    wanted: &mut Wanted<'_>,
+) -> Result<Vec<TexturePack>> {
     let len = src.seek(SeekFrom::End(0))?;
     let mut packs = Vec::new();
-    walk(src, 0, len, len, wanted, &mut packs)?;
+    walk(src, range.start, range.end.min(len), len, wanted, &mut packs)?;
     Ok(packs)
 }
 
@@ -197,12 +215,29 @@ fn read_plain<R: Read + Seek>(
             out.failed.push((rec.name_hash(), "pixel data lies outside TexturePackDataArray".into()));
             continue;
         }
-        let pixels = read_range(src, base + image.0, image.1)?;
         let colours = match palette.1 {
             0 => Vec::new(),
             n => read_range(src, base + palette.0, n)?,
         };
-        (wanted.take)(out, rec.build(plat, pixels, colours));
+        let name = rec.name();
+        let shape = rec.shape(&name, plat, image.1 as usize);
+        let skip = match &wanted.coarse {
+            Some(coarse) if colours.is_empty() => (coarse.skip)(&shape).min(shape.mip_levels - 1),
+            _ => 0,
+        };
+        let ahead = shape.bytes_from(0) - shape.bytes_from(skip);
+        let pixels = read_range(src, base + image.0 + ahead as u64, image.1 - ahead as u64)?;
+        if let Some(coarse) = wanted.coarse.as_mut().filter(|_| skip > 0) {
+            coarse.left_out.push(LeftOut {
+                name_hash: shape.name_hash,
+                width: shape.width,
+                height: shape.height,
+                levels: skip,
+                offset: base + image.0,
+                len: ahead,
+            });
+        }
+        (wanted.take)(out, rec.build_from(&shape, skip, pixels, colours));
     }
     Ok(())
 }

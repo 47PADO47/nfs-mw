@@ -312,6 +312,23 @@ impl RenderBackend for Renderer {
         Renderer::replace_texture(self, handle, size, rgba)
     }
 
+    fn resizes_textures(&self) -> bool {
+        self.caps.compressed_bc
+    }
+
+    fn begin_texture_resize(&mut self, handle: TextureHandle, size: [u32; 2]) -> Option<TextureHandle> {
+        Renderer::begin_texture_resize(self, handle, size)
+    }
+
+    fn write_texture_rows(&mut self, handle: TextureHandle, level: u32, first_row: u32, bytes: &[u8]) -> bool {
+        Renderer::write_texture_rows(self, handle, level, first_row, bytes)
+    }
+
+    fn finish_texture_resize(&mut self, handle: TextureHandle, resized: TextureHandle) -> bool {
+        self.touch_scene();
+        Renderer::finish_texture_resize(self, handle, resized)
+    }
+
     fn set_texture_uv_offset(&mut self, texture: TextureHandle, offset: [f32; 2]) {
         self.touch_scene();
         Renderer::set_texture_uv_offset(self, texture, offset);

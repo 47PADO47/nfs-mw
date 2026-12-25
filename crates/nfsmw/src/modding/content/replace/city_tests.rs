@@ -73,6 +73,8 @@ fn a_set_for_one_city_leaves_the_other_alone() {
     set_active(Some(Arc::new(one)));
     assert_eq!([0, 1, 2, 3, 99].map(|index| mesh_key(index, stock)), [None, None, Some(key), Some(key), None]);
     assert_eq!(mesh_key(3, own), None, "a model no such set replaces");
+    assert_eq!(mesh_keys(3, stock).collect::<Vec<_>>(), [key, stock]);
+    assert_eq!(mesh_keys(1, stock).collect::<Vec<_>>(), [stock]);
     set_active(None);
     assert_eq!(mesh_key(3, stock), None);
     set_cities(&[]);

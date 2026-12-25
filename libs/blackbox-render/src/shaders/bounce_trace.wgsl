@@ -1,4 +1,4 @@
-enable wgpu_ray_query;
+enable wgpu_ray_query, wgpu_binding_array;
 // Light that reaches a surface from its surroundings: one ray per half-resolution pixel and frame, spread over the
 // hemisphere by the cosine. A ray that hits a surface brings the light the surface shows on screen (sun with a shadow
 // ray, ambient, lamps), one that leaves the scene brings the sky.
@@ -14,10 +14,11 @@ struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
 @group(1) @binding(3) var<storage, read> rt_triangles: array<vec4<u32>>;
 @group(1) @binding(4) var rt_textures: texture_2d_array<f32>;
 @group(1) @binding(5) var rt_sampler: sampler;
-@group(1) @binding(6) var<uniform> rt_control: RtControl;
-@group(1) @binding(7) var<storage, read> rt_instance: array<vec2<u32>>;
-@group(1) @binding(8) var<storage, read> rt_materials: array<RtMaterial>;
-@group(1) @binding(9) var rt_detail_textures: texture_2d_array<f32>;
+@group(3) @binding(1) var<uniform> rt_control: RtControl;
+@group(1) @binding(6) var<storage, read> rt_instance: array<vec2<u32>>;
+@group(1) @binding(7) var<storage, read> rt_materials: array<RtMaterial>;
+// The textures near the camera, read at full detail; `rt_control.scene.z` is the finest side in pixels a ray may read.
+@group(1) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
 @group(0) @binding(1) var depth: texture_depth_2d;
 @group(0) @binding(2) var normals: texture_2d<f32>;
 @group(0) @binding(3) var out_light: texture_storage_2d<rgba16float, write>;
@@ -30,8 +31,11 @@ const LEAF_LIGHT = 0.6;
 
 fn hit_texture(layer: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
     if (layer & 32768u) != 0u {
-        let finer = log2(f32(textureDimensions(rt_detail_textures).x) / 128.0);
-        return textureSampleLevel(rt_detail_textures, rt_sampler, uv, i32(layer & 32767u), lod + finer);
+        let slot = layer & 32767u;
+        let size = textureDimensions(rt_detail_textures[slot]);
+        let side = f32(max(size.x, size.y));
+        let level = max(lod + log2(side / 128.0), log2(side / f32(rt_control.scene.z)));
+        return textureSampleLevel(rt_detail_textures[slot], rt_sampler, uv, max(level, 0.0));
     }
     return textureSampleLevel(rt_textures, rt_sampler, uv, i32(layer), lod);
 }

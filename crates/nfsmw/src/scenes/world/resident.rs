@@ -9,12 +9,15 @@ use blackbox_solid::Solid;
 use glam::Mat4;
 use nfsmw_data::world::{PropShape, SectionData};
 use std::sync::Arc;
+
+use super::texture_stream::TextureStream;
 mod cull;
 mod prepare;
 mod reflections;
 mod shadow_policy;
+mod streamed;
 pub(super) use cull::{CullEntry, CullTile, TileCull};
-pub(super) use prepare::{resolve_placed, take_prepared, worker_hook};
+pub(super) use prepare::{model_spans, resolve_placed, take_prepared, take_spans, worker_hook};
 pub(super) use reflections::{ReflectionPlaced, resolve_reflections};
 #[cfg(test)]
 mod group_tests;
@@ -138,6 +141,12 @@ pub struct SectionResources {
     /// The frame (its texture hash) each animation in `anims` was last redirected to, so a frame that is still
     /// showing costs no renderer call. Filled by `animate`.
     shown_frames: std::cell::RefCell<Vec<Option<u32>>>,
+    /// The textures here that have their finest levels only near the camera; the shared sets' own (`texture_stream.rs`).
+    pub(super) stream: TextureStream,
+    /// Where the objects here wear textures of the shared sets' stream.
+    pub(super) texture_uses: Vec<super::texture_stream::Use>,
+    /// How far the textures stretch over the models here, by model; kept for the shared sets, whose models the tiles place.
+    pub(super) spans: HashMap<u32, Arc<[super::texture_stream::TexelSpan]>>,
 }
 
 impl SectionResources {
@@ -145,17 +154,25 @@ impl SectionResources {
         Self { texture_discard, ..Default::default() }
     }
 
-    pub fn upload_textures(&mut self, renderer: &mut dyn RenderBackend, data: &SectionData) {
-        self.upload_texture_list(renderer, &data.textures, &data.decoded);
-    }
-
     /// Upload textures whose hash is not resident yet. `decoded` is, per texture, the RGBA8 a loader thread made
     /// (`SectionData::decoded`); it is empty when none were made.
+    #[cfg(test)]
     pub fn upload_texture_list(
         &mut self,
         renderer: &mut dyn RenderBackend,
         textures: &[blackbox_tpk::Texture],
         decoded: &[Option<Vec<u8>>],
+    ) {
+        self.upload_coarse_list(renderer, textures, decoded, |_| 0);
+    }
+
+    /// The same for textures that may have come without some of their finest levels; `missing` says by name hash how many.
+    fn upload_coarse_list(
+        &mut self,
+        renderer: &mut dyn RenderBackend,
+        textures: &[blackbox_tpk::Texture],
+        decoded: &[Option<Vec<u8>>],
+        missing: impl Fn(u32) -> u32,
     ) {
         for (i, t) in textures.iter().enumerate() {
             if self.materials.contains_key(&t.name_hash) {
@@ -164,7 +181,7 @@ impl SectionResources {
             let pixels = decoded.get(i).and_then(Option::as_deref);
             let discard = match t.name.starts_with("SKY") {
                 true => 0,
-                false => self.texture_discard,
+                false => self.texture_discard.saturating_sub(missing(t.name_hash)),
             };
             if let Some(handle) = upload_texture_predecoded_mips(renderer, t, pixels, discard) {
                 // Split even with street lights off: emission power, not the material, switches the glass, so
@@ -393,6 +410,7 @@ impl SectionResources {
     }
 
     pub fn release(mut self, renderer: &mut dyn RenderBackend) {
+        self.stream.release(renderer);
         if let Some(texture) = self.masked_fixture_texture {
             renderer.destroy_texture(texture);
         }

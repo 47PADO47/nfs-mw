@@ -92,6 +92,7 @@ mod temporal;
 mod temporal_tests;
 #[cfg(test)]
 mod test_support;
+mod texture_resize;
 mod textures;
 mod timing;
 mod ui;
@@ -198,6 +199,8 @@ pub struct Renderer {
     pipeline_cache: Option<wgpu::PipelineCache>,
     /// The file `pipeline_cache` is saved to, when `RendererOptions::pipeline_cache_dir` gave a directory.
     pipeline_cache_path: Option<std::path::PathBuf>,
+    /// The save that runs beside the frames, if one was started.
+    pipeline_cache_save: Option<std::thread::JoinHandle<()>>,
     /// Frames drawn so far. The pipeline cache is saved once the first ones have built their pipelines.
     frames: u32,
     /// What the last [`Renderer::prewarm`] built for, so asking again with nothing changed does nothing.

@@ -212,15 +212,17 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
     // The shadow uniform buffer holds the local lights (55 KiB); every desktop driver binds at least 64 KiB.
     limits.max_uniform_buffer_binding_size = adapter.limits().max_uniform_buffer_binding_size.min(65_536);
     let possible = info.backend == wgpu::Backend::Vulkan
-        && adapter.limits().max_bind_groups >= 4
+        && adapter.limits().max_bind_groups >= 5
         && adapter.limits().max_sampled_textures_per_shader_stage >= RAY_SAMPLED_TEXTURES
-        && adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+        && adapter.limits().max_binding_array_elements_per_shader_stage >= super::ray_reflections::DETAIL_SLOTS
+        && adapter.features().contains(super::ray_reflections::FEATURES);
     let rays = crate::ray_session::start(possible);
     if rays {
-        required_features |= wgpu::Features::EXPERIMENTAL_RAY_QUERY;
+        required_features |= super::ray_reflections::FEATURES;
         limits = limits.using_minimum_supported_acceleration_structure_values();
         limits.max_texture_array_layers = adapter.limits().max_texture_array_layers.min(2048);
-        limits.max_bind_groups = 4;
+        limits.max_bind_groups = 5;
+        limits.max_binding_array_elements_per_shader_stage = super::ray_reflections::DETAIL_SLOTS;
         // The wet-road RT pass binds its scene's two textures beside the 20 of the normal material and receiver groups.
         limits.max_sampled_textures_per_shader_stage = RAY_SAMPLED_TEXTURES;
         log::info!("Vulkan hardware reflection ray queries enabled");
@@ -357,7 +359,7 @@ fn assemble(
     let timing = super::timing::Timing::new(&device, &queue);
     let display = super::display::Display::new(&output, adapter);
     let activity = super::activity::Monitor::new(matches!(output, Output::Window { .. }));
-    let ray_reflections = super::ray_reflections::Scene::new(&device, &queue);
+    let ray_reflections = super::ray_reflections::Scene::new(&device, &queue, &shared.bindings.globals);
     let mut renderer = Renderer {
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         dlss: None,
@@ -429,6 +431,7 @@ fn assemble(
         draw_list: Default::default(),
         pipeline_cache,
         pipeline_cache_path,
+        pipeline_cache_save: None,
         frames: 0,
         prewarmed: None,
         screen_control_off: true,

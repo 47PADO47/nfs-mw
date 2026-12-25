@@ -72,11 +72,14 @@ fn a_file_that_is_not_a_picture_is_refused() {
 fn a_replacement_keeps_the_name_hash_and_by_default_the_draw_state_of_the_original() {
     let picture = TextureSource::new("MODS_OWN", 16, 16, PixelFormat::Dxt5, 1, vec![0; 256]).into_texture();
     let original = stock("ROAD_TEX");
-    let kept = TextureSlot::ready("m", "ROAD_TEX", picture.clone(), TextureState::Keep).replacement(&original).unwrap();
+    let kept = TextureSlot::ready("m", "ROAD_TEX", picture.clone(), TextureState::Keep)
+        .replacement(&original)
+        .unwrap()
+        .texture;
     assert_eq!((kept.name.as_str(), kept.name_hash), ("ROAD_TEX", original.name_hash));
     assert_eq!((kept.width, kept.format), (16, PixelFormat::Dxt5), "the pixels and the size are the picture's");
     assert_eq!((kept.alpha_usage, kept.alpha_blend, kept.flags, kept.tilable_uv), (AlphaUsage::PunchThrough, 1, 2, 3));
-    let own = TextureSlot::ready("m", "ROAD_TEX", picture, TextureState::File).replacement(&original).unwrap();
+    let own = TextureSlot::ready("m", "ROAD_TEX", picture, TextureState::File).replacement(&original).unwrap().texture;
     assert_eq!((own.alpha_usage, own.flags), (AlphaUsage::None, 0), "the file's own state");
     assert_eq!(own.name_hash, original.name_hash, "the hash is the original's either way");
 }
@@ -110,10 +113,10 @@ fn a_file_is_read_once_when_first_needed_and_a_missing_one_leaves_the_original()
     let slot =
         TextureSlot::file("m", "ROAD_TEX", "TEX/A.png", dir.clone(), TextureState::Keep, TextureConvert::Auto, None);
     let original = stock("ROAD_TEX");
-    let first = slot.replacement(&original).unwrap();
+    let first = slot.replacement(&original).unwrap().texture;
     assert_eq!((first.width, first.format, first.flags), (8, PixelFormat::Dxt1, 2));
     std::fs::remove_file(root.join("TEX/A.png")).unwrap();
-    assert_eq!(slot.replacement(&original).unwrap(), first, "kept: one read serves every section");
+    assert_eq!(slot.replacement(&original).unwrap().texture, first, "kept: one read serves every section");
     let missing = TextureSlot::file("m", "T", "TEX/NONE.png", dir, TextureState::Keep, TextureConvert::Auto, None);
     assert!(missing.replacement(&original).is_none(), "the game's texture stays");
     let _ = std::fs::remove_dir_all(root);

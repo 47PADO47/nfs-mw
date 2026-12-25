@@ -121,6 +121,7 @@ impl WorldScene {
         let extent = (1.0 + tan_y * tan_y * (1.0 + renderer.aspect_ratio().powi(2))).sqrt();
         self.residency.set_shadow_sun(self.sun.to_sun());
         self.residency.set_shadow_receiver_extent(extent, lens.position.truncate().distance(glam::Vec2::new(x, y)));
+        self.residency.set_view(renderer.surface_size()[1], tan_y);
         self.prepare_traffic_support();
         // Section overrides expire on reload only outside an active race (prop-lifetime.md).
         let racing = self.race.as_ref().is_some_and(|race| {

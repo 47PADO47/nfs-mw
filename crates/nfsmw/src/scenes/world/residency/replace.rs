@@ -39,8 +39,9 @@ impl Residency {
         }
         self.replace_seen = id;
         if let Some(active) = &active {
-            for texture in active.textures() {
-                self.shared.upload_texture_list(renderer, std::slice::from_ref(&**texture), &[]);
+            for picture in active.textures() {
+                let (texture, finer) = (std::slice::from_ref(&*picture.texture), picture.finer.as_slice());
+                self.shared.upload_streamed(renderer, texture, &[], finer);
             }
         }
         super::super::materials::road_surface::upload_detail(renderer, active.as_deref());

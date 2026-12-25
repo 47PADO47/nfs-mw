@@ -89,6 +89,11 @@ pub fn mesh_key(section: usize, hash: u32) -> Option<u32> {
     active.city_models.contains_key(&(city, hash)).then(|| city.key(hash))
 }
 
+/// The hashes the model `hash` may be kept by for what stands in section `section`: its city's own first, if it has one, then the game's.
+pub fn mesh_keys(section: usize, hash: u32) -> impl Iterator<Item = u32> {
+    mesh_key(section, hash).into_iter().chain([hash])
+}
+
 impl Active {
     /// The city whose own replacement `solid` gets in `place`.
     pub(super) fn own_city(&self, solid: &Solid, place: Place) -> Option<City> {

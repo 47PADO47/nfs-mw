@@ -111,6 +111,30 @@ impl Normal {
             material.water_group = None;
         }
     }
+    /// Show the texture of `new` in every material that shows the one of `old`.
+    pub(in crate::gpu) fn show_in_place(
+        &mut self,
+        device: &wgpu::Device,
+        old: &wgpu::TextureView,
+        new: &wgpu::TextureView,
+    ) {
+        for material in self.materials.iter_mut().filter(|material| material.views.contains(old)) {
+            for view in material.views.iter_mut().filter(|view| *view == old) {
+                *view = new.clone();
+            }
+            material.bind_group = material_group(
+                device,
+                &self.material_layout,
+                &self.sampler,
+                &self.lighting,
+                &material.views,
+                &material.offset,
+                &self.water,
+                false,
+            );
+            material.water_group = None;
+        }
+    }
     pub(in crate::gpu) fn hit_surface(&self, handle: NormalMaterialHandle) -> Option<NormalMaterialDesc> {
         self.materials.get(handle.raw()).map(|m| m.hit_surface)
     }

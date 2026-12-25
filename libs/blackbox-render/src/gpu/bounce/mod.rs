@@ -127,7 +127,7 @@ impl Renderer {
             images: &pass.images,
             shadows: &self.shared.shadows,
         };
-        pass.pipelines.encode(&self.device, encoder, &sources, rt, &self.shared.bindings.globals);
+        pass.pipelines.encode(&self.device, encoder, &sources, rt);
         if !still {
             pass.images.swap();
             pass.previous = Some(Previous { to_world: clip_to_world, near });

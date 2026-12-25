@@ -176,7 +176,11 @@ impl Residency {
         if count == 0 {
             return;
         }
+        for set in &mut sets {
+            self.shared.learn_spans(take_spans(set));
+        }
         self.shared.reflection_placed.clear();
+        self.shared.texture_uses.clear();
         let mut placed = Vec::new();
         for set in &mut sets {
             place_set(set, &mut self.shared, &mut placed, &self.catalog, &self.override_groups);

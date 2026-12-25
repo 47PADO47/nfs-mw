@@ -226,6 +226,26 @@ impl Renderer {
 }
 
 impl Window {
+    /// Show the texture of `new` in every material that shows the one of `old`.
+    pub(super) fn show_in_place(
+        &mut self,
+        device: &wgpu::Device,
+        sampler: &wgpu::Sampler,
+        old: &wgpu::TextureView,
+        new: &wgpu::TextureView,
+    ) {
+        for material in self.materials.iter_mut().filter(|material| material.views.contains(old)) {
+            for view in material.views.iter_mut().filter(|view| *view == old) {
+                *view = new.clone();
+            }
+            material.group = material_group(device, &self.material_layout, sampler, &material.views, &self.fallback);
+            material.scene_group = self
+                .environment
+                .as_ref()
+                .map(|v| material_group(device, &self.material_layout, sampler, &material.views, v));
+        }
+    }
+
     pub(super) fn set_sampler(&mut self, device: &wgpu::Device, sampler: &wgpu::Sampler) {
         for material in self.materials.iter_mut() {
             material.group = material_group(device, &self.material_layout, sampler, &material.views, &self.fallback);

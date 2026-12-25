@@ -11,7 +11,7 @@ use blackbox_modding::content::{FitLimits, Place, ReplaceSet, ReplaceTarget, Swa
 use blackbox_scenery::ScenerySection;
 use blackbox_solid::Solid;
 use blackbox_tpk::Texture;
-use nfsmw_data::world::SectionData;
+use nfsmw_data::world::{FinerLevels, Picture, SectionData};
 
 use super::city::{City, Place as Where};
 use super::clear::{self, Neighbours, Tally};
@@ -22,6 +22,7 @@ use super::roads;
 use super::settle::{Settled, Site};
 use super::textures::TextureSlot;
 use crate::scenes::culling::is_mirrored;
+use crate::scenes::world::texture_stream;
 
 /// What the name of a world-space copy of a solid has between the solid's name and the number of the copy
 /// (`<NAME>_DEINST<n>_<tile>`).
@@ -36,7 +37,7 @@ pub struct LoadedSet {
     /// The solids of the set's geometry file.
     pub models: Vec<Solid>,
     /// The textures added to the world by this set (its pack's, and the `name = ...` entries), by the names the models use.
-    pub added: Vec<Texture>,
+    pub added: Vec<Picture>,
     /// The textures this set replaces, by the hash of the game's texture.
     pub replaced: Vec<(u32, Arc<TextureSlot>)>,
 }
@@ -77,7 +78,7 @@ pub struct Active {
     settles: bool,
     settled: Mutex<Settled>,
     textures: HashMap<u32, Arc<TextureSlot>>,
-    added: Vec<Arc<Texture>>,
+    added: Vec<Picture>,
     objects: Vec<Added>,
     /// The sets in effect, in the order they were merged, and their names as `mod:set`.
     pub(super) ready: Vec<Arc<ReadySet>>,
@@ -174,7 +175,8 @@ impl Active {
             }
             active.note_paint_alpha(&input.set);
             // Two sets of one mod may share a pack (the 2012 mod's trees and bushes): a texture of the same name is added once.
-            active.added.extend(input.added.iter().filter(|texture| added.insert(texture.name_hash)).cloned());
+            let new = input.added.iter().filter(|picture| added.insert(picture.texture.name_hash));
+            active.added.extend(new.cloned());
             if let (false, Some(geometry)) = (input.set.adds.is_empty(), &input.set.geometry) {
                 active.objects.push(Added {
                     owner: input.owner.clone(),
@@ -266,7 +268,7 @@ impl Active {
 
     /// The textures the sets add to the world. They are not copied into the sections the sets rewrite: the world puts them in the
     /// shared sets once, and every section's solids find them there.
-    pub fn textures(&self) -> &[Arc<Texture>] {
+    pub fn textures(&self) -> &[Picture] {
         &self.added
     }
 
@@ -293,19 +295,34 @@ impl Active {
             }
             self.apply_models(data);
         }
-        self.replace_textures(&mut data.textures);
+        self.replace_textures(&mut data.textures, data.shared.then_some(&mut data.finer));
     }
 
-    /// Replace the textures of `textures` that a set replaces, by name hash.
-    pub fn replace_textures(&self, textures: &mut [Texture]) {
+    /// Replace the textures of `textures` that a set replaces, by name hash. The textures of the shared sets stay loaded and come with
+    /// `finer`, what they lack: the game's own is kept, so that it can be shown again, and a big picture may lack its finest levels too.
+    pub fn replace_textures(&self, textures: &mut [Texture], mut finer: Option<&mut Vec<FinerLevels>>) {
         if self.textures.is_empty() {
             return;
         }
         for texture in textures {
             let Some(slot) = self.textures.get(&texture.name_hash) else { continue };
-            let Some(new) = slot.replacement(texture) else { continue };
-            super::originals::note(texture);
-            *texture = new;
+            let Some(mut new) = slot.replacement(texture) else { continue };
+            if finer.is_none() || !texture_stream::may_coarsen(&texture.name, texture.name_hash) {
+                match new.whole() {
+                    Ok(whole) => new = Picture { texture: whole, finer: None },
+                    Err(error) => {
+                        log::warn!("replacements: the texture {} keeps the game's picture: {error}", texture.name);
+                        continue;
+                    }
+                }
+            }
+            let new_texture = Arc::unwrap_or_clone(new.texture);
+            let own = std::mem::replace(texture, new_texture);
+            let Some(finer) = &mut finer else { continue };
+            let lacks =
+                finer.iter().position(|levels| levels.name_hash == own.name_hash).map(|at| finer.swap_remove(at));
+            super::originals::note(Picture { texture: Arc::new(own), finer: lacks });
+            finer.extend(new.finer);
         }
     }
 

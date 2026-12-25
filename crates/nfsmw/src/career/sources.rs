@@ -13,8 +13,8 @@ use super::ProfileDir;
 
 /// The environment variable that names the original game's save folder. An empty value turns the original's saves off.
 const ORIGINAL_ENV: &str = "NFSMW_ORIGINAL_SAVES_DIR";
-/// The original's save folder under the user's profile folder.
-const ORIGINAL_FOLDER: [&str; 2] = ["Documents", "NFS Most Wanted"];
+/// The original's save folder in the documents folder.
+const ORIGINAL_FOLDER: &str = "NFS Most Wanted";
 
 /// The folders profiles are listed and read from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,25 +77,31 @@ impl Sources {
 }
 
 /// The original game's save folder: `NFSMW_ORIGINAL_SAVES_DIR` when it is set (empty means none), else
-/// `Documents\NFS Most Wanted` under the user's profile folder. `None` when there is none to look in.
+/// `NFS Most Wanted` in the documents folder the system names, or when it is not there, in `Documents` under the user's
+/// profile folder. `None` when there is none to look in.
 pub fn original_dir() -> Option<ProfileDir> {
     let given = std::env::var_os(ORIGINAL_ENV);
     let user = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
-    original_dir_from(given, user)
+    original_dir_from(given, game_install::documents_dir(), user)
 }
 
-/// [`original_dir`] over the two values it reads, so a test can give them.
-fn original_dir_from(given: Option<OsString>, user: Option<OsString>) -> Option<ProfileDir> {
+/// [`original_dir`] over the values it reads, so a test can give them.
+fn original_dir_from(
+    given: Option<OsString>,
+    documents: Option<PathBuf>,
+    user: Option<OsString>,
+) -> Option<ProfileDir> {
     if let Some(dir) = given {
         if dir.is_empty() {
             return None;
         }
         return Some(ProfileDir::new(dir));
     }
-    let user = user.filter(|user| !user.is_empty())?;
-    let mut path = PathBuf::from(user);
-    path.extend(ORIGINAL_FOLDER);
-    Some(ProfileDir::new(path))
+    let named = documents.map(|documents| documents.join(ORIGINAL_FOLDER));
+    let usual =
+        user.filter(|user| !user.is_empty()).map(|user| PathBuf::from(user).join("Documents").join(ORIGINAL_FOLDER));
+    let found = named.clone().filter(|dir| dir.is_dir());
+    found.or(usual).or(named).map(ProfileDir::new)
 }
 
 #[cfg(test)]
