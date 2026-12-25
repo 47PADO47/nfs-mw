@@ -1,5 +1,5 @@
 //! What a car touches on the roads made here: the deck, and a wall along each parapet, each wall of a tunnel and across each
-//! closed road.
+//! closed road and at each barrel.
 
 use anyhow::{Context, Result, ensure};
 use blackbox_chunk::ChunkWriter;
@@ -10,7 +10,7 @@ use glam::Vec2;
 
 use super::line::Station;
 use super::road::Road;
-use super::{roads, routes};
+use super::{gore, rail, roads, routes};
 use crate::world::carbon::place::to_physics;
 
 /// How far the walls reach above and below the deck.
@@ -23,7 +23,10 @@ pub fn build(number: u32) -> Result<CollisionPack> {
     let mut whole = CollisionPack { section: number, instances: Vec::new(), articles: Vec::new(), objects: Vec::new() };
     let spans =
         roads().into_iter().flat_map(|road| road.spans().map(move |(_, stations)| span(number, road, &stations)));
-    for pack in spans.chain(routes::CLOSED.iter().map(|ends| closed(number, *ends))) {
+    let across = routes::CLOSED.into_iter().chain(rail::barrels());
+    let gore: Vec<_> = gore::floor().into_iter().map(|corners| corners.map(to_physics)).collect();
+    let beside = std::iter::once_with(|| pack(number, &gore, &[]));
+    for pack in spans.chain(across.map(|ends| closed(number, ends))).chain(beside) {
         let mut pack = pack?;
         for instance in &mut pack.instances {
             instance.article = whole.articles.len() as u16;
@@ -52,7 +55,7 @@ fn span(number: u32, road: &Road, stations: &[Station]) -> Result<CollisionPack>
     pack(number, &deck, &walls)
 }
 
-/// A wall across a road that is there, over a strip of floor below that road: a wall has to stand on something.
+/// A wall across a road, or a part of it, over a strip of floor below that road: a wall has to stand on something.
 fn closed(number: u32, [from, to]: [[f32; 3]; 2]) -> Result<CollisionPack> {
     let along = Vec2::new(to[0] - from[0], to[1] - from[1]).normalize_or_zero();
     let corner = |p: [f32; 3], side: f32| {
@@ -95,7 +98,7 @@ mod tests {
     fn every_span_has_its_deck_and_its_walls_where_they_stand() {
         let pack = build(10_101).unwrap();
         let spans: Vec<_> = roads().into_iter().flat_map(|r| r.spans().map(move |(_, s)| (r, s))).collect();
-        assert_eq!(pack.instances.len(), spans.len() + routes::CLOSED.len());
+        assert_eq!(pack.instances.len(), spans.len() + routes::CLOSED.len() + rail::barrels().len() + 1);
         for (instance, (road, stations)) in pack.instances.iter().zip(spans) {
             let article = &pack.articles[usize::from(instance.article)];
             let middles: Vec<f32> = stations.windows(2).map(|w| (w[0].along + w[1].along) / 2.0).collect();

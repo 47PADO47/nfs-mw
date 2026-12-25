@@ -1,11 +1,9 @@
-//! What lies under and beside the bridge where neither city has anything: the sea, the hillside below the park that Palmont
-//! ends in there, and the west side of the canyon's last hill. The streets and the canyon road show neither open edge, the
-//! bridge shows both.
+//! What lies under and beside the bridge where neither city has anything: the sea, and the hillside below the park that
+//! Palmont ends in there. The streets do not show that open edge, the bridge does.
 
 use std::ops::Range;
 
 use super::mesh::Mesh;
-use super::model::NORMAL_MAPPED;
 
 /// The water of Carbon's own distant ocean. Its nearer water lets light through and needs a shore below it.
 const WATER: &str = "PAN_OCEANWATER_04_D";
@@ -83,35 +81,6 @@ const GRASS_REPEAT: f32 = 14.0;
 /// The parts a stretch of the edge is cut into.
 const PARTS: usize = 4;
 
-/// The open west edge of the canyon's hill from north to south with its height, and which way the ground falls there.
-const HILL: [[f32; 5]; 15] = [
-    [-2060.0, 1960.0, 392.0, 0.35, 0.94],
-    [-2069.6, 1904.5, 380.6, 0.7, 0.7],
-    [-2069.4, 1853.3, 371.3, 0.9, 0.4],
-    [-2069.3, 1802.2, 366.4, 1.0, 0.2],
-    [-2069.1, 1751.0, 360.3, 1.0, 0.1],
-    [-2068.9, 1699.8, 343.5, 1.0, 0.0],
-    [-2068.7, 1648.6, 304.0, 1.0, 0.0],
-    [-2068.6, 1597.5, 242.1, 1.0, 0.0],
-    [-2069.1, 1547.2, 176.0, 1.0, 0.0],
-    [-2070.0, 1497.3, 122.1, 1.0, 0.0],
-    [-2070.5, 1447.0, 79.8, 1.0, -0.1],
-    [-2063.0, 1421.9, 62.7, 0.9, -0.3],
-    [-2060.5, 1410.8, 51.9, 0.7, -0.7],
-    [-2036.0, 1406.0, 51.0, 0.2, -1.0],
-    [-2012.8, 1404.1, 50.0, 0.0, -1.0],
-];
-/// The middle of that edge and how far the hill reaches from it.
-pub const HILL_MIDDLE: [f32; 2] = [-2120.0, 1650.0];
-pub const HILL_RADIUS: f32 = 400.0;
-/// How the hill falls: the way out and the height, both as parts of the edge's height, and how much the way out differs
-/// from one stretch to the next.
-const SIDE: [[f32; 3]; 6] =
-    [[0.0, 1.0, 0.0], [0.07, 0.84, 0.03], [0.2, 0.6, 0.07], [0.3, 0.36, 0.08], [0.46, 0.14, 0.1], [0.62, -0.05, 0.08]];
-const ROCK: [&str; 2] = ["TRN_CLIFFA_DESERT_01_D", "TRN_CLIFFA_DESERT_01_N"];
-const ROCK_LIT: [u8; 4] = [46, 46, 46, 255];
-const ROCK_REPEAT: f32 = 75.0;
-
 pub fn sea() -> Mesh {
     let mut mesh = plane("CARBON_BRIDGE_SEA", SEA, LEVEL, SEA_LIT);
     mesh.material(0, [WATER; 2]);
@@ -179,22 +148,6 @@ fn down(i: usize) -> [[f32; 3]; ROWS] {
             place(out + differs * (i as f32 * 1.9 + row as f32).sin(), part * height)
         }
     })
-}
-
-pub fn flank() -> Mesh {
-    let place = |i: usize, [out, height, differs]: [f32; 3]| {
-        let [x, y, top, west, north] = HILL[i];
-        let out = (out + differs * (i as f32 * 2.4).sin()) * top;
-        [x - west * out, y + north * out, top * height]
-    };
-    let mut mesh = Mesh::new("CARBON_BRIDGE_FLANK".into(), [HILL_MIDDLE[0], HILL_MIDDLE[1], 150.0]);
-    for (i, side) in (1..HILL.len()).flat_map(|i| SIDE.windows(2).map(move |side| (i, side))) {
-        let corners = [place(i - 1, side[0]), place(i - 1, side[1]), place(i, side[0]), place(i, side[1])];
-        let uv = |[x, y, z]: [f32; 3]| [(y + 0.3 * x) / ROCK_REPEAT, -z / ROCK_REPEAT];
-        mesh.quad(corners, corners.map(uv), ROCK_LIT);
-    }
-    mesh.material(NORMAL_MAPPED, ROCK);
-    mesh
 }
 
 #[cfg(test)]

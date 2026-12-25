@@ -1,12 +1,14 @@
 //! Building the models made here: quads with a texture and its normal map.
 
+use std::collections::HashMap;
+
 use blackbox_scenery::build::Placement;
 use blackbox_solid::{ShadingGroup, Solid, Vertex, VertexBuffer};
 
 /// Bytes of a vertex with a tangent.
 const STRIDE: usize = 60;
 /// The flags of placements that cast no shadow map of their own and show in every view.
-const FLAGS: u32 = 0x60;
+pub(super) const FLAGS: u32 = 0x60;
 
 pub(super) struct Mesh {
     name: String,
@@ -46,13 +48,30 @@ impl Mesh {
         self.indices.extend([0, 1, 2, 1, 3, 2].map(|i| first + i));
     }
 
+    /// Shades everything added so far as one rounded surface: corners in the same place share the normal between them.
+    pub(super) fn round(&mut self) {
+        let place = |v: &Vertex| v.position.map(|p| (p * 100.0).round() as i32);
+        let mut normals: HashMap<[i32; 3], glam::Vec3> = HashMap::new();
+        for vertex in &self.vertices {
+            *normals.entry(place(vertex)).or_default() += glam::Vec3::from_array(vertex.normal);
+        }
+        for vertex in &mut self.vertices {
+            vertex.normal = normals[&place(vertex)].normalize_or_zero().to_array();
+        }
+    }
+
     /// Whether anything was added since the last material.
     pub(super) fn has_loose(&self) -> bool {
         self.groups.last().map_or(0, |g| g.first_index + g.num_indices) < self.indices.len() as u32
     }
 
     /// Ends the material of everything added since the last one: its diffuse and normal map.
-    pub(super) fn material(&mut self, effect_id: u32, textures: [&str; 2]) {
+    pub(super) fn material(&mut self, effect_id: u32, [diffuse, normal]: [&str; 2]) {
+        self.glossy(effect_id, [diffuse, normal, diffuse]);
+    }
+
+    /// The same with a gloss map of its own.
+    pub(super) fn glossy(&mut self, effect_id: u32, textures: [&str; 3]) {
         let first_index = self.groups.last().map_or(0, |g| g.first_index + g.num_indices);
         let num_indices = self.indices.len() as u32 - first_index;
         let slots = textures.map(|name| self.texture(name));
@@ -60,7 +79,7 @@ impl Mesh {
         self.groups.push(ShadingGroup {
             bounds_min,
             bounds_max,
-            texture_slots: [slots[0], slots[1], slots[0], slots[0], slots[0]],
+            texture_slots: [slots[0], slots[1], slots[0], slots[2], slots[0]],
             light_material: 0xFF,
             effect_id,
             flags: 0,
