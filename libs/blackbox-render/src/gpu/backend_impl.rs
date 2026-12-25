@@ -15,7 +15,7 @@ use super::Renderer;
 
 impl RenderBackend for Renderer {
     fn set_night_blend(&mut self, blend: Option<f32>) {
-        self.night_blend = blend.filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0));
+        self.take_night_blend(blend);
     }
     fn set_local_lights(&mut self, lights: &[blackbox_gfx::LocalLight]) {
         Renderer::set_local_lights(self, lights);
@@ -57,10 +57,9 @@ impl RenderBackend for Renderer {
         Renderer::destroy_sky_material(self, handle);
     }
     fn set_sun_glare(&mut self, glare: Option<blackbox_gfx::SunGlare>) {
-        self.sun_glare_state = glare;
+        self.take_sun_glare(glare);
     }
     fn set_sky_state(&mut self, state: blackbox_gfx::SkyState) {
-        self.touch_scene();
         Renderer::set_sky_state(self, state);
     }
     fn set_sky_panorama(&mut self, panorama: Option<blackbox_gfx::SkyPanorama>) {

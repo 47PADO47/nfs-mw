@@ -157,6 +157,8 @@ mod customization_tests;
 #[cfg(test)]
 mod driven_tests;
 #[cfg(test)]
+mod room_light_tests;
+#[cfg(test)]
 mod tests;
 
 impl WorldScene {

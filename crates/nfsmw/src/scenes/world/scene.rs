@@ -118,11 +118,7 @@ impl Scene for WorldScene {
         self.scene_set_tire_effects(smoke, skid_marks)
     }
     fn refresh_effects(&mut self, renderer: &mut dyn RenderBackend) {
-        self.update_car_shading(renderer);
-        self.update_shadow_casters(renderer);
-        self.update_reflections(renderer);
-        self.shadow_feed.cars.invalidate();
-        self.upload_effects(renderer);
+        self.refresh_shown(renderer);
     }
 
     fn set_spark_style(&mut self, style: crate::settings::SparkStyle) {

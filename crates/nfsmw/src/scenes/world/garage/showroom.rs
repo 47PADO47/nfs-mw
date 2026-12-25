@@ -44,6 +44,10 @@ impl WorldScene {
             true => Some(load_model(&self.dir, &self.garage.draft, previews)?),
             false => None,
         };
+        if new {
+            // The world stands still behind the shop: its night, weather and lamps stay out there.
+            crate::viewer::indoors::enter(renderer);
+        }
         let mut backdrop = self.garage_backdrop.take().unwrap_or_else(|| GarageBackdrop::shop(self.dir.clone()));
         backdrop.set_car_shading(self.car_shading);
         let draft = &self.garage.draft;
@@ -64,13 +68,21 @@ impl WorldScene {
             self.refresh_effects(renderer);
             return Err(error);
         }
-        if new {
-            // The world stands still behind the shop: its particles and the drops on the lens stay out there.
-            renderer.set_effects(&blackbox_gfx::EffectLayer::default());
-        }
         backdrop.show_camera(camera);
         self.garage_backdrop = Some(backdrop);
         Ok(())
+    }
+
+    /// Refreshes what is in the window: the shop, or the world.
+    pub(in crate::scenes::world) fn refresh_shown(&mut self, renderer: &mut dyn RenderBackend) {
+        if let Some(backdrop) = &mut self.garage_backdrop {
+            return backdrop.refresh_effects(renderer);
+        }
+        self.update_car_shading(renderer);
+        self.update_shadow_casters(renderer);
+        self.update_reflections(renderer);
+        self.shadow_feed.cars.invalidate();
+        self.upload_effects(renderer);
     }
 
     pub(in crate::scenes::world) fn update_garage_backdrop(

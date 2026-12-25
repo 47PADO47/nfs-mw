@@ -47,6 +47,14 @@ pub(in crate::gpu) struct Local {
     layers: Vec<wgpu::TextureView>,
 }
 impl Renderer {
+    pub(in crate::gpu) fn take_night_blend(&mut self, blend: Option<f32>) {
+        let blend = blend.filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0));
+        if self.night_blend != blend {
+            self.touch_scene();
+            self.night_blend = blend;
+        }
+    }
+
     pub fn set_local_lights(&mut self, lights: &[LocalLight]) {
         self.local_lights.clear();
         self.local_lights.extend(lights.iter().filter(|l| l.valid()).take(LIGHTS).copied());

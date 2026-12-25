@@ -7,7 +7,7 @@
 
 mod bench;
 mod cursor;
-mod graphics;
+pub(crate) mod graphics;
 mod host;
 mod latency;
 pub(crate) mod mirror;

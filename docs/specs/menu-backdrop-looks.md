@@ -298,6 +298,14 @@ keeping a still picture **[ours]**.
   through it. Building and closing every look three times in a row leaves no mesh or texture behind
   (`frontend/look_tests.rs`). **[verified]**
 
+### 5.1 The world outside **[ours]**
+
+A room has its own fixed surroundings, whatever hour, weather or chase the world was left in: dry, no night, no sky state, sun
+glare, street lamps, particles or lens drops, no grade by the hour and no pursuit look. `viewer/indoors.rs` sets them all:
+`enter` before a room uploads (its reflection is captured once, in the light set by then) and `hold` before every frame of
+any scene that is not the world. The world sets its own again before its next frame. A new per-frame value of the world goes
+into `hold` too. `room_light_tests` compares the pictures of the rooms at noon and on a rainy night.
+
 ## 6. Checking a look offscreen
 
 `nfsmw view-screen <screen>.fng --look main|car|safehouse [--car FOLDER[:PRESET]] --screenshot out.png` fixes the backdrop to a

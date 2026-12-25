@@ -13,9 +13,10 @@ impl WorldScene {
     pub(super) fn close_world(&mut self, renderer: &mut dyn RenderBackend) {
         // The player car goes with the world: its live heat goes into its career record.
         self.write_driven_heat();
-        renderer.set_night_blend(None);
-        renderer.set_sun_glare(None);
-        self.close_garage_backdrop(renderer);
+        // The next scene has set its light by now, so the world does not come back from behind an open shop.
+        if let Some(mut backdrop) = self.garage_backdrop.take() {
+            crate::viewer::Scene::close(&mut backdrop, renderer);
+        }
         // Camera water belongs to this world, and must not remain over the next menu or car viewer.
         renderer.set_effects(&blackbox_gfx::EffectLayer::default());
         renderer.set_shadow_casters(None);

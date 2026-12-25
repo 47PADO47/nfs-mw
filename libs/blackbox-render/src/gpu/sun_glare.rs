@@ -99,6 +99,13 @@ impl Pass {
     }
 }
 impl Renderer {
+    pub(super) fn take_sun_glare(&mut self, glare: Option<blackbox_gfx::SunGlare>) {
+        if self.sun_glare_state != glare {
+            self.touch_scene();
+            self.sun_glare_state = glare;
+        }
+    }
+
     pub(super) fn encode_sun_glare(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
