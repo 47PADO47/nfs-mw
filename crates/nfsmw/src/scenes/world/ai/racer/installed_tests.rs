@@ -1,6 +1,5 @@
 //! Production custom-race loading must retain the extended grid and use the native action estimate.
 
-use crate::app::test_backend::NullBackend;
 use crate::input::ActionState;
 use crate::scenes::world::drive::STEP;
 use crate::scenes::world::race::RaceOptions;
