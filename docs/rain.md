@@ -49,9 +49,15 @@ renderer adds [wet materials](specs/enhanced-wet-surfaces.md) and optional
 ### Rain on cars
 
 With the enhanced wet surfaces, rain also lands on cars. This is an addition: the original has none of it. Turn it off
-with F8 > Rain and puddles > **Rain on cars**, or `set car_rain off`; the beads on paint and glass then stay as before.
+with F8 > Rain and puddles > **Rain on cars**, or `set car_rain off`; cars are then as wet as the road, with beads that do not run in the wind.
 
-- Paint and glass of every car show rings where drops land and thin streams that run back with speed (`car_rain.wgsl`).
+- Water stands on paint and glass as beads from about 1 to 20 mm (`car_rain.wgsl`). A dry car is covered within seconds
+  of heavy rain; light rain leaves gaps. Afterwards it dries in under a minute, sooner in the wind of driving.
+- Drops run down doors and windows, and from about 30 km/h back over the panels, at a pace that follows the car's speed.
+  Each wipes the beads off its path. Towards 200 km/h the large drops are gone and the water lies in long threads.
+- A drop bends the light on the paint below it, shows the surroundings upside down on glass, and mirrors street lamps.
+- Drops that get smaller than a pixel turn into a soft blur of the reflection instead of flickering. A dry car skips all
+  of this.
 - On the player's car, drops break up on the panels that face the rain. A height map of the assembled car gives the
   places, so body kits, scoops and spoilers count. At speed the bonnet and the windscreen take more, the rear window less.
 - Above about 30 km/h the air tears water off the rear edge of the roof and of the body.

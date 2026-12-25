@@ -256,7 +256,7 @@ fn surface_water_changes_exposed_paint_and_dries_back_to_the_same_finish() {
     let paint = mesh(&mut r, GlossyMaterial { wettable: true, ..desc });
     let trim = mesh(&mut r, desc);
     let dry = r.capture(96, 96, &frame(), &paint).unwrap();
-    r.set_surface_water(blackbox_gfx::SurfaceWater { dampness: 1.0, ..Default::default() });
+    r.set_surface_water(blackbox_gfx::SurfaceWater { car_wet: 1.0, ..Default::default() });
     let wet = r.capture(96, 96, &frame(), &paint).unwrap();
     assert!(center(&wet) > center(&dry), "the wet top panel catches a sharper highlight");
     assert_eq!(dry, r.capture(96, 96, &frame(), &trim).unwrap());
@@ -278,9 +278,9 @@ fn runoff_moves_on_parked_glass_and_responds_to_vehicle_speed() {
     let glass = layer(SurfaceKind::Glass, 0.1, 0.0);
     let mut pane = mesh(&mut r, glass);
     pane[0].transform = Mat4::from_rotation_x(0.75);
-    let mut capture = |time, speed, dampness, car_rain| {
+    let mut capture = |time, speed, car_wet, car_rain| {
         pane[0].forward_speed = speed;
-        r.set_surface_water(blackbox_gfx::SurfaceWater { dampness, time, car_rain, ..Default::default() });
+        r.set_surface_water(blackbox_gfx::SurfaceWater { car_wet, time, car_rain, ..Default::default() });
         r.capture(96, 96, &view, &pane).unwrap()
     };
     let parked = capture(1.0, 0.0, 1.0, 0.0);
@@ -290,4 +290,35 @@ fn runoff_moves_on_parked_glass_and_responds_to_vehicle_speed() {
     let struck = capture(1.0, 0.0, 1.0, 1.0);
     assert!(struck != parked, "rain that falls on the car shows on it");
     assert!(struck != capture(1.05, 0.0, 1.0, 1.0), "and changes within a few frames");
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn water_on_paint_gathers_runs_with_the_wind_and_leaves_it_dry_as_before() {
+    let _serial = test_support::serial();
+    let Some(mut r) = test_support::headless(SIZE) else { return };
+    let face: Vec<u8> = (0..64 * 64).flat_map(|i| [if (i / 64) % 9 < 4 { 220 } else { 30 }, 90, 110, 255]).collect();
+    r.set_environment_faces(64, [&face; 6]);
+    rig(&mut r, 0.6);
+    r.set_render_experiments(RenderExperiments { enhanced_wet_surfaces: true, clearcoat: true, ..Default::default() });
+    let mut view = frame();
+    view.projection = Projection::PerspectiveInfiniteReverse { fov_y: 0.055, aspect: 1.0, near: 0.1 };
+    let paint =
+        GlossyMaterial { wettable: true, diffuse_min: [0.5, 0.2, 0.1, 1.0], ..layer(SurfaceKind::Coated, 0.2, 0.7) };
+    let mut panel = mesh(&mut r, paint);
+    // Tilted, so that the sun's own image does not wash the whole view out.
+    panel[0].transform = Mat4::from_rotation_x(0.75);
+    let mut capture = |car_wet, car_flow, speed| {
+        panel[0].forward_speed = speed;
+        r.set_surface_water(blackbox_gfx::SurfaceWater { car_wet, car_flow, dampness: 1.0, ..Default::default() });
+        r.capture(96, 96, &view, &panel).unwrap()
+    };
+    let changed = |a: &[u8], b: &[u8]| a.chunks(4).zip(b.chunks(4)).filter(|(a, b)| a != b).count();
+    let dry = capture(0.0, 0.0, 0.0);
+    assert_eq!(dry, capture(0.0, 3.0, 60.0), "a dry car on a wet road is untouched");
+    let (damp, soaked) = (capture(0.3, 0.0, 0.0), capture(1.0, 0.0, 0.0));
+    let drops = [changed(&dry, &damp), changed(&dry, &soaked), changed(&damp, &soaked)];
+    assert!(drops[2] > 200, "more water brings more drops: {drops:?}");
+    assert_eq!(soaked, capture(1.0, 3.0, 0.0), "drops on a car that stands still hold on");
+    assert!(changed(&capture(1.0, 0.0, 60.0), &capture(1.0, 0.03, 60.0)) > 50, "at speed they run back");
 }

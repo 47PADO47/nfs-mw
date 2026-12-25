@@ -273,7 +273,7 @@ fn enhanced_water_keeps_dry_pixels_and_produces_stable_patches() {
     options.enhanced_wet_surfaces = true;
     r.set_render_experiments(options);
     assert_eq!(dry.rgba, draw(&mut r, mesh, SurfaceWater::default(), false).rgba);
-    let water = SurfaceWater { dampness: 1.0, pooling: 1.0, time: 10.0, rain: 1.0, car_rain: 0.0 };
+    let water = SurfaceWater { dampness: 1.0, pooling: 1.0, time: 10.0, rain: 1.0, ..Default::default() };
     let pooled = draw(&mut r, mesh, water, false);
     assert_eq!(pooled.rgba, draw(&mut r, mesh, water, false).rgba, "no temporal history or camera dither");
     let film = draw(&mut r, mesh, SurfaceWater { pooling: 0.0, ..water }, false);

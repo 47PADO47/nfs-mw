@@ -99,7 +99,12 @@ impl Renderer {
                 },
             ],
             water: if self.experiments.enhanced_wet_surfaces {
-                [self.surface_water.dampness, self.surface_water.time, self.surface_water.car_rain, 0.0]
+                [
+                    self.surface_water.car_wet,
+                    self.surface_water.time,
+                    self.surface_water.car_rain,
+                    self.surface_water.car_flow,
+                ]
             } else {
                 [0.0; 4]
             },

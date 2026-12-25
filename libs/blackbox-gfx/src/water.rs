@@ -8,9 +8,15 @@ pub struct SurfaceWater {
     pub rain: f32,
     /// Rain that lands on the cars near the camera: none under cover.
     pub car_rain: f32,
+    /// Water that stands on the cars: it comes with rain within seconds, and the wind of driving dries it off.
+    pub car_wet: f32,
+    /// How far the wind has driven that water back over the panels, in metres; it wraps at [`Self::CAR_FLOW_WRAP`].
+    pub car_flow: f32,
 }
 
 impl SurfaceWater {
+    pub const CAR_FLOW_WRAP: f32 = 1024.0;
+
     pub fn sanitized(self) -> Self {
         let unit = |v: f32| match v.is_finite() {
             true => v.clamp(0.0, 1.0),
@@ -21,6 +27,11 @@ impl SurfaceWater {
             pooling: unit(self.pooling),
             rain: unit(self.rain),
             car_rain: unit(self.car_rain),
+            car_wet: unit(self.car_wet),
+            car_flow: match self.car_flow.is_finite() {
+                true => self.car_flow.rem_euclid(Self::CAR_FLOW_WRAP),
+                false => 0.0,
+            },
             time: match self.time.is_finite() {
                 true => self.time.max(0.0),
                 false => 0.0,
