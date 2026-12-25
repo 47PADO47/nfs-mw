@@ -214,11 +214,6 @@ impl Vehicle {
         &self.spec
     }
 
-    /// Body-ground observations from the latest tick, including material and pre-response velocity.
-    pub fn body_contacts(&self) -> &[crate::rigid_body::GroundContact] {
-        &self.body_contacts
-    }
-
     /// Resets every dynamic state and puts the body at `position` with `orientation`, at rest.
     pub fn place(&mut self, position: Vec3, orientation: Quat) {
         self.reset_dynamics();
