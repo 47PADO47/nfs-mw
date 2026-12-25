@@ -36,6 +36,17 @@ pub const DEFAULT_RACE_WIN_HEAT_FACTOR: f32 = 0.94;
 /// (`career-milestones.md`), so a completed milestone cools nothing and this is not applied.
 pub const DEFAULT_MILESTONE_HEAT_FACTOR: f32 = 0.93;
 
+/// The live heat a bin's script sets (`Game.SetWorldHeat`, `docs/specs/career-scripts.md` 3.3): the check runs on every first
+/// place while the bin's rival is still locked, and fires when the bin's races-won counter stands at 4 after it. `None` for
+/// the bins without such a step. The records keep their heat.
+pub fn scripted_heat(bin: u8, races_won: usize) -> Option<f32> {
+    match (bin, races_won) {
+        (7, 4) => Some(1.0),
+        (2, 4) => Some(5.0),
+        _ => None,
+    }
+}
+
 /// Multiplies the heat of every live car record of the stable by `factor` (pursuit evaded, career race won,
 /// milestone completed). The live heat of a running world is not part of this.
 pub fn apply_heat_factor(stable: &mut Stable, factor: f32) {
@@ -83,6 +94,15 @@ mod tests {
             stable.careers[slot] = CareerRecord { heat, ..CareerRecord::new(slot as u8) };
         }
         stable
+    }
+
+    #[test]
+    fn only_the_fourth_win_of_ranks_7_and_2_sets_the_heat() {
+        assert_eq!(scripted_heat(7, 4), Some(1.0));
+        assert_eq!(scripted_heat(2, 4), Some(5.0));
+        for (bin, won) in [(7, 3), (7, 5), (2, 3), (2, 5), (6, 4), (15, 4)] {
+            assert_eq!(scripted_heat(bin, won), None, "bin {bin} after {won} wins");
+        }
     }
 
     #[test]

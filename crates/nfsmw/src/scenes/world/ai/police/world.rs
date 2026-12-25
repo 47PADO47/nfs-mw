@@ -167,6 +167,12 @@ impl super::super::TrafficWorld {
         self.police.set_carried_heat(heat);
     }
 
+    /// Sets the live heat of the player's car (`Game.SetWorldHeat`): of a running chase and of what the car carries on.
+    pub fn set_live_heat(&mut self, heat: f32) {
+        self.police.set_carried_heat(heat);
+        self.police.set_heat(heat);
+    }
+
     /// The infraction log of the chase; kept after it ends until the next chase begins.
     pub fn infractions(&self) -> &InfractionLog {
         self.police.infractions()
