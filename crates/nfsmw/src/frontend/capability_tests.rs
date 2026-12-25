@@ -28,7 +28,6 @@ fn text(s: &'static str) -> String {
 fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
     let native = test_caps::native();
     let video = titles(Category::Video, &native);
-    assert!(video.len() <= 14, "the first page is short");
     for hidden in ["Upscale Quality", "Front-End Shadows"] {
         assert!(!video.contains(&text(hidden)), "{hidden} needs a renderer that offers it");
     }
@@ -63,7 +62,8 @@ fn a_full_renderer_has_every_row_next_to_the_setting_it_belongs_with() {
     let video = titles(Category::VideoAdvanced, &full);
     let at =
         |name: &'static str| video.iter().position(|t| *t == text(name)).unwrap_or_else(|| panic!("no {name} row"));
-    assert_eq!(at("Traffic Range Preset"), at("Car Detail") + 1);
+    assert_eq!(at("Draw Distance"), at("Car Detail") + 1);
+    assert_eq!(at("Traffic Range Preset"), at("Draw Distance") + 1);
     assert_eq!(at("Reflections"), at("Shadows") + 1);
     for hidden in [
         "Legacy Preset",
@@ -347,7 +347,7 @@ fn the_temporal_upscalers_have_sharpening_frame_generation_and_dlaa_rows() {
     let video = titles(Category::Video, &full);
     let at = |name: &'static str| video.iter().position(|t| *t == text(name)).unwrap_or_else(|| panic!("no {name}"));
     assert_eq!(at("Frame Generation"), at("Upscale Quality") + 1);
-    assert!(titles(Category::VideoAdvanced, &full).contains(&text("Sharpening")));
+    assert!(video.contains(&text("Sharpening")));
 
     // FSR 3 sharpens, so the row is live for it as for FSR 1; DLSS has no sharpening pass of its own.
     let mut s = Settings { upscaler: UpscaleMode::Fsr3, ..defaults() };

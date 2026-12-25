@@ -86,10 +86,30 @@ fn the_advanced_page_opens_on_the_quality_choices_and_groups_the_rest() {
     assert_eq!(heading_titles(&page), ["Picture", "Effects", "Display", "Extras"]);
     assert!(under(&page, "Picture").contains(&Setting::Page(PageSetting::Vignette)));
     assert!(under(&page, "Effects").contains(&Setting::SpeedTrails));
-    assert!(under(&page, "Display").contains(&Setting::RenderScale));
+    assert!(under(&page, "Display").contains(&Setting::Page(PageSetting::Monitor)));
     assert!(under(&page, "Extras").contains(&Setting::Metrics));
     let heading_at = page.iter().position(|row| row.setting.is_heading()).unwrap();
-    assert_eq!(heading_at, 8, "seven quality choices and the traffic's range");
+    assert!(page[..7].iter().all(|row| matches!(row.setting, Setting::Page(PageSetting::Level(_)))));
+    assert_eq!(heading_at, 14, "seven quality choices, then distances, filtering, shadows and wet roads");
+}
+
+#[test]
+fn the_video_page_has_the_presets_on_top_and_upscaling_and_rays_in_plain_sight() {
+    use crate::frontend::graphics_options::GraphicsSetting;
+    use crate::frontend::graphics_page::PageSetting;
+    use crate::frontend::graphics_switches::Switch;
+    let mut rtx = Capabilities::mock_dlss("blackbox", blackbox_gfx::GraphicsApi::Vulkan);
+    let page = page(Category::Video, &rtx, Vec::new());
+    assert_eq!(page[0].setting, Setting::Graphics(GraphicsSetting::Quality));
+    assert_eq!(heading_titles(&page), ["Upscaling", "Ray Tracing", "Picture", "More"]);
+    assert_eq!(under(&page, "Upscaling")[0], Setting::Upscaler);
+    assert!(under(&page, "Upscaling").contains(&Setting::Page(PageSetting::Switch(Switch::RayReconstruction))));
+    assert!(under(&page, "Ray Tracing").contains(&Setting::Page(PageSetting::Switch(Switch::RayShadows))));
+    assert!(under(&page, "Picture").contains(&Setting::Page(PageSetting::Switch(Switch::SunShafts))));
+    assert_eq!(under(&page, "More"), [Setting::AdvancedGraphics]);
+    rtx.ray_tracing = blackbox_gfx::RtSupport::None;
+    let page = super::page(Category::Video, &rtx, Vec::new());
+    assert_eq!(under(&page, "Ray Tracing"), [Setting::Page(PageSetting::RayTracing)]);
 }
 
 #[test]

@@ -62,10 +62,7 @@ fn wet(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings, d: &Se
         }
         let mut on = settings.road_reflections != RoadReflections::Off;
         if kit::toggle(ui, "Road reflections", &mut on, true, "The street mirrored in a wet road.") {
-            settings.road_reflections = match on {
-                true => RoadReflections::Vehicles,
-                false => RoadReflections::Off,
-            };
+            settings.road_reflections = RoadReflections::switched(on, true);
         }
         kit::needs(ui, lab.ray_reflections_available, "Needs a session started with ray tracing.", |ui| {
             let help = "Traced reflections also show what is outside the picture. Off uses what is on screen.";

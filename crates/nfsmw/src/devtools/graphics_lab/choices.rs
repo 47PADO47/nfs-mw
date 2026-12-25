@@ -48,10 +48,12 @@ pub(super) fn advanced(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut 
         }
     });
     lab.options = settings.appearance.lighting;
+    super::everyday::traffic(ui, settings);
     if kit::searching(ui.ctx()) {
         return;
     }
     let d = super::profiles::defaults(settings);
+    super::everyday::show(ui, lab, settings, &d);
     kit::heading(ui, "Picture");
     let look = &mut settings.appearance;
     let help = "Light scattered by a lens.";
@@ -74,12 +76,24 @@ pub(super) fn advanced(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut 
 }
 
 const LEVELS: [(Group, &str, &str); 7] = [
-    (Group::Shadows, "Shadow quality", "How sharp the sun's shadows are and how far they reach."),
-    (Group::Reflections, "Reflection quality", "In paint, windows and wet roads."),
-    (Group::Lamps, "Lamp lighting", "How many street lamps and headlights light the world, and their shadows."),
-    (Group::Surface, "Surface detail", "Depth in walls and grain in the asphalt."),
-    (Group::Ambient, "Ambient shade quality", "The soft shade in corners and under cars."),
-    (Group::World, "World quality", "How far away scenery is drawn in full."),
+    (
+        Group::Shadows,
+        "Shadow quality",
+        "How sharp the sun's shadows are and how far they reach. Medium frame rate cost.",
+    ),
+    (
+        Group::Reflections,
+        "Reflection quality",
+        "In paint, windows and wet roads. Medium frame rate cost, and up to 2 GB of video memory with ray tracing.",
+    ),
+    (
+        Group::Lamps,
+        "Lamp lighting",
+        "How many street lamps and headlights light the world, and their shadows. Medium frame rate cost at night.",
+    ),
+    (Group::Surface, "Surface detail", "Depth in walls and grain in the asphalt. Hardly any frame rate cost."),
+    (Group::Ambient, "Ambient shade quality", "The soft shade in corners and under cars. Low frame rate cost."),
+    (Group::World, "World quality", "How far away scenery is drawn in full. Low frame rate cost."),
     (Group::Car, "Car quality", "The models of all cars."),
 ];
 

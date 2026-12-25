@@ -6,12 +6,15 @@ use super::options::hd_options::HdSetting;
 use super::options::hud_options::HudSetting;
 use super::options::rider_options::RiderSetting;
 use crate::frontend::graphics_options::GraphicsSetting;
+use crate::frontend::graphics_page::PageSetting;
+use crate::frontend::graphics_switches::Switch;
 use crate::frontend::input_options::InputSetting;
 use crate::frontend::post_options::PostSetting;
 use crate::frontend::renderer_options::RendererSetting;
 use crate::i18n::t;
 use crate::settings::MinimapContext;
 use crate::settings::game_moments::MomentKind;
+use crate::settings::levels::Group;
 
 /// What `setting` does; empty for a row with nothing to say about it (a mod's, a section title, a race's rule).
 pub fn about(setting: Setting) -> String {
@@ -60,6 +63,7 @@ pub fn about(setting: Setting) -> String {
         Setting::Renderer(RendererSetting::UpscaleQuality) => t!("options-about-upscale-quality"),
         Setting::Renderer(RendererSetting::FrameGeneration) => t!("options-about-frame-generation"),
         Setting::Renderer(RendererSetting::RayTracing) => t!("options-about-ray-tracing"),
+        Setting::Page(page) => about_page(page),
         Setting::Transmission => t!("options-about-transmission"),
         Setting::Camera => t!("options-about-camera"),
         Setting::Hud => t!("options-about-gauges"),
@@ -99,6 +103,45 @@ pub fn about(setting: Setting) -> String {
         Setting::Input(InputSetting::InvertCameraY) => t!("options-about-invert-camera"),
         Setting::CustomHud(hud) => about_hud(hud),
         _ => String::new(),
+    }
+}
+
+/// The rows of the Video pages that stand for more or less than one setting, with what they cost where that was measured.
+fn about_page(page: PageSetting) -> String {
+    match page {
+        PageSetting::Look => t!("options-about-visual-style"),
+        PageSetting::Level(Group::Shadows) => t!("options-about-shadow-quality"),
+        PageSetting::Level(Group::Reflections) => t!("options-about-reflection-quality"),
+        PageSetting::Level(Group::Lamps) => t!("options-about-lamp-quality"),
+        PageSetting::Level(Group::Surface) => t!("options-about-surface-quality"),
+        PageSetting::Level(Group::Ambient) => t!("options-about-ambient-occlusion"),
+        PageSetting::Level(Group::World) => t!("options-about-world-detail"),
+        PageSetting::Level(Group::Car) => t!("options-about-car-detail"),
+        PageSetting::RayTracing => t!("options-about-ray-tracing"),
+        PageSetting::MotionBlur => t!("options-about-motion-blur"),
+        PageSetting::NightBrightness => t!("options-about-night-brightness"),
+        PageSetting::Reflex => t!("options-about-reflex"),
+        PageSetting::DlssModel => t!("options-about-dlss-model"),
+        PageSetting::HdrBrightness => t!("options-about-hdr-brightness"),
+        PageSetting::Switch(switch) => about_switch(switch),
+        _ => String::new(),
+    }
+}
+
+fn about_switch(switch: Switch) -> String {
+    match switch {
+        Switch::RayReconstruction => t!("options-about-ray-reconstruction"),
+        Switch::RayReflections => t!("options-about-ray-reflections"),
+        Switch::RayShadows => t!("options-about-ray-shadows"),
+        Switch::BounceLight => t!("options-about-bounce-light"),
+        Switch::RayTextures => t!("options-about-ray-textures"),
+        Switch::DrawDistance => t!("options-about-draw-distance"),
+        Switch::SoftShadows => t!("options-about-soft-shadows"),
+        Switch::ContactShadows => t!("options-about-contact-shadows"),
+        Switch::WetRoads => t!("options-about-wet-roads"),
+        Switch::RoadReflections => t!("options-about-road-reflections"),
+        Switch::SunShafts => t!("options-about-sun-shafts"),
+        Switch::LitFog => t!("options-about-lit-fog"),
     }
 }
 

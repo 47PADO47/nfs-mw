@@ -36,6 +36,12 @@ options-renderer = Renderer (After Restart)
 options-graphics-api = Graphics API (After Restart)
 options-ray-tracing = Ray Tracing
 options-frame-generation = Frame Generation
+# NVIDIA's name for the part of DLSS that cleans up traced light.
+options-ray-reconstruction = Ray Reconstruction
+options-ray-reflections = RT Reflections
+options-ray-shadows = RT Shadows
+options-bounce-light = RT Bounce Light
+options-ray-textures = RT Texture Quality
 options-rays-reflections = Reflections
 options-rays-shadows = Reflections and Shadows
 options-rays-everything = Everything
@@ -90,6 +96,16 @@ options-treatment-reference = Reference (mod)
 options-treatment-custom = Custom ({ $percent }%)
 
 ## Detail
+
+options-draw-distance = Draw Distance
+# The draw distance without a limit.
+options-draw-full = Full
+options-soft-shadows = Soft Shadows
+options-contact-shadows = Contact Shadows
+options-wet-roads = Enhanced Wet Roads
+options-road-reflections = Road Reflections
+options-sun-shafts = Sun Shafts
+options-lit-fog = Lit Fog
 
 # $level is the world detail (Low, Maximum).
 options-world-detail-value = { $level } (Textures: next world load)

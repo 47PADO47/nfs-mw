@@ -1,6 +1,9 @@
 //! Main-view detail; other render views keep their own budgets. And the replacement content in use.
 use super::kit;
-use crate::settings::{CarGeometry, Settings, WorldDetail, detail::DetailRange};
+use crate::settings::{
+    CarGeometry, Settings, WorldDetail,
+    detail::{DetailRange, DrawDistance},
+};
 
 pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings) {
     let all = super::profiles::defaults(settings);
@@ -11,19 +14,8 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings) {
     let help = "Which models and textures the world uses. Textures change at the next load.";
     kit::pick_named(ui, "World detail", &mut detail.world, &WorldDetail::ALL, d.world, name, help);
     let help = "Sets the rows below: how far away full models and small things are drawn.";
-    match kit::buttons(ui, "Draw distance", &["Original", "1.5×", "2×", "Full"], help) {
-        Some(3) => {
-            detail.world = WorldDetail::Maximum;
-            detail.highest_world = true;
-        }
-        Some(at) => {
-            let range = [DetailRange::Original, DetailRange::Extended, DetailRange::Double][at];
-            detail.geometry_range = range;
-            detail.visibility_range = range;
-            detail.highest_world = false;
-        }
-        None => {}
-    }
+    draw_distance(ui, settings, help);
+    let detail = &mut settings.detail;
     kit::needs(ui, !detail.world.coarse(), "Needs a higher World detail.", |ui| {
         let help = "Never swaps scenery for simpler models and never drops small things.";
         kit::toggle(ui, "Always full scenery", &mut detail.highest_world, d.highest_world, help);
@@ -48,6 +40,24 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings) {
     kit::pick_named(ui, "Car detail", &mut detail.car, &CarGeometry::ALL, d.car, name, "The models of all cars.");
     kit::toggle(ui, "Your car at full detail", &mut detail.highest_player, d.highest_player, "");
     content(ui, settings, &all);
+}
+
+/// How far scenery is drawn, as one choice.
+pub(super) fn draw_distance(ui: &mut egui::Ui, settings: &mut Settings, help: &str) {
+    let usual = super::profiles::defaults(settings).detail.draw_distance();
+    let mut distance = settings.detail.draw_distance();
+    let name = |distance: &Option<DrawDistance>| match distance {
+        Some(DrawDistance::Range(DetailRange::Original)) => "Original".to_owned(),
+        Some(DrawDistance::Range(range)) => range.label().to_owned(),
+        Some(DrawDistance::Full) => "Full".to_owned(),
+        None => "Own mix".to_owned(),
+    };
+    let all = DrawDistance::ALL.map(Some);
+    if kit::pick_named(ui, "Draw distance", &mut distance, &all, usual.map(Some), name, help)
+        && let Some(distance) = distance
+    {
+        settings.detail.set_draw_distance(distance);
+    }
 }
 
 fn content(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {

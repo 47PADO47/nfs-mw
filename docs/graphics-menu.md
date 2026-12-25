@@ -1,10 +1,15 @@
 # Video options
 
-The Video page holds what most players look for: the graphics preset, the visual style, window, resolution, frame limit,
-VSync, upscaling, ray tracing, HDR, motion blur and the brightness of the night. Its last row opens **Advanced Graphics**
-with the quality choices one by one and the sections Picture, Effects, Display and Extras. The last row there opens the
+The Video page starts with the graphics preset, the visual style, the window, the resolution, the frame limit and VSync. Below
+them are the sections **Upscaling** (the upscaler, its quality, frame generation, Ray Reconstruction, sharpening, anti-aliasing,
+Reflex), **Ray Tracing** (all of it, or reflections, shadows and bounce light one by one) and **Picture** (HDR, motion blur, sun
+shafts, the brightness of the night). Its last row opens **Advanced Graphics** with the quality choices one by one, the
+distances, texture filtering, shadows and wet roads, and the sections Picture, Effects, Display and Extras. The last row there opens the
 [graphics panel](graphics-lab.md) (F8). Renderer and graphics API choices explicitly say they apply after restarting.
-Unsupported renderer features remain hidden.
+Unsupported renderer features remain hidden: Ray Reconstruction shows only where DLSS and its files can run it.
+
+Anything a player can see or feel in the frame rate has a row here and on a normal page of the panel. Only fine tuning, tests and
+second ways to the same value are on the developer pages.
 
 ## Presets and quality choices
 

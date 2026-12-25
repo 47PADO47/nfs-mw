@@ -5,14 +5,14 @@
 
 ## The pages
 
-The first two pages are for everyone. **Developer pages** on the Overview page shows the others, with every fine control; the
+The first three pages are for everyone. **Developer pages** on the Overview page shows the others, with every fine control; the
 search finds those controls either way.
 
 | Page | What is on it |
 |---|---|
 | **Overview** | the style, the preset, ray tracing, motion blur, night brightness, your presets, the graphics this session began with |
-| **Advanced** | the quality choices one by one and the picture choices ([graphics-menu.md](graphics-menu.md)) |
 | **Video** | upscaling, frame rate, frame generation, window and resolution, HDR |
+| **Advanced** | the quality choices one by one, distances, ray tracing, shadows, wet roads, picture and effects ([graphics-menu.md](graphics-menu.md)) |
 | **Look** | tone mapping, bloom, exposure, the original's colour treatment, vignette |
 | **Lighting** | the light on cars and world, bounce light, ambient occlusion, every kind of lamp, haze and glow |
 | **Shadows** | the sun's shadows, contact shadows, ray-traced shadows |

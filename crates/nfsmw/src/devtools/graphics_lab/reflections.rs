@@ -39,15 +39,20 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     });
 }
 
+/// The textures things have in traced reflections.
+pub(super) fn texture_detail(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
+    let help = "Textures in all RT reflections: up to 2 GB of video memory, hardly any frame rate. A change can pause the game for a moment.";
+    let name = |quality: &u32| RT_TEXTURES[(*quality).min(3) as usize].to_owned();
+    let value = &mut o.ray_texture_quality;
+    kit::pick_named(ui, "RT texture detail", value, &[0, 1, 2, 3], d.ray_texture_quality, name, help);
+}
+
 fn rays(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     let help = "Traced reflections in Enhanced paint, glass, rims and chrome.";
     kit::toggle(ui, "RT car reflections", &mut o.ray_car_reflections, d.ray_car_reflections, help);
     let help = "Lights what a reflection shows as the world is lit: dark at night, with pools of lamp light.";
     kit::toggle(ui, "Night light in RT", &mut o.car_rt_lamp_lighting, d.car_rt_lamp_lighting, help);
-    let help = "Textures in all RT reflections. A change can pause the game for a moment.";
-    let name = |quality: &u32| RT_TEXTURES[(*quality).min(3) as usize].to_owned();
-    let value = &mut o.ray_texture_quality;
-    kit::pick_named(ui, "RT texture detail", value, &[0, 1, 2, 3], d.ray_texture_quality, name, help);
+    texture_detail(ui, o, d);
     kit::slider(ui, "RT distance", &mut o.ray_car_range, 40.0..=800.0, d.ray_car_range, Fmt::METRES, "");
     let help = "0 shows only the simpler surroundings, 1 the traced ones.";
     kit::slider(ui, "RT amount", &mut o.ray_car_blend, 0.0..=1.0, d.ray_car_blend, Fmt::NUMBER, help);

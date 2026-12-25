@@ -39,6 +39,10 @@ fn attach_dlss(renderer: &mut Renderer, runtime: DlssRuntime) {
             renderer.caps.frame_generation = renderer.presentation.status.max_generated_frames > 0;
             if runtime.supported && renderer.hdr_format == targets::HDR_FORMAT {
                 renderer.caps.upscalers.insert(blackbox_gfx::Upscaler::Dlss);
+                if renderer.caps.ray_tracing.is_available() && renderer.reconstruction_supported() {
+                    let denoiser = Some(blackbox_gfx::Denoiser::DlssRr);
+                    renderer.caps.ray_tracing = blackbox_gfx::RtSupport::Available { denoiser };
+                }
             }
         }
     }

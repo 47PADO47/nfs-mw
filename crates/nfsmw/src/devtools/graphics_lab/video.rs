@@ -117,13 +117,13 @@ fn upscaling(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &
     }
     let temporal = settings.upscaler.upscaler().is_temporal();
     kit::needs(ui, temporal, "For DLSS and FSR 3.", |ui| {
-        let help = "How many pixels are rendered. Native renders them all (DLAA with DLSS).";
+        let help = "How many pixels are rendered. Native renders them all (DLAA with DLSS). High frame rate cost: about a third more work from Performance to Quality.";
         let all = &UpscaleQuality::ALL;
         kit::pick(ui, "Upscale quality", &mut settings.upscale_quality, all, d.upscale_quality, help);
     });
     let dlss = matches!(settings.upscaler, UpscaleMode::Dlss);
     kit::needs(ui, dlss, "For DLSS.", |ui| {
-        let help = "Auto follows NVIDIA's choice for each quality. The NVIDIA app can overrule it.";
+        let help = "Auto follows NVIDIA's choice for each quality. Hardly any frame rate cost. The NVIDIA app can overrule it.";
         let model = &mut settings.appearance.dlss_model;
         let all = &crate::settings::appearance::DlssModel::ALL;
         kit::pick(ui, "DLSS model", model, all, d.appearance.dlss_model, help);
@@ -168,7 +168,7 @@ fn reconstruction_needs(lab: &GraphicsLab, settings: &Settings) -> Option<&'stat
         return Some("Ray Reconstruction needs DLSS as the upscaler.");
     }
     if !lab.options.ray_sun_shadows {
-        return Some("Ray Reconstruction needs Shadows > RT sun shadows.");
+        return Some("Ray Reconstruction needs RT sun shadows, on the Advanced page.");
     }
     None
 }
@@ -179,9 +179,9 @@ fn ray_reconstruction(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Setti
     let default = &d.appearance.ray_reconstruction;
     let chosen = &mut settings.appearance.ray_reconstruction;
     kit::needs(ui, missing.is_none(), missing.unwrap_or_default(), |ui| {
-        let help = "DLSS removes the noise of the shadow rays while it upscales, in place of the shadow filters. Costs more than normal DLSS and uses its own model.";
+        let help = "DLSS removes the noise of the shadow rays while it upscales, in place of the shadow filters. High frame rate cost.";
         kit::toggle(ui, "Ray Reconstruction", &mut chosen.enabled, default.enabled, help);
-        if chosen.enabled {
+        kit::group(ui, "Ray Reconstruction details", |ui| {
             let all = &ReconstructionPreset::ALL;
             kit::pick(
                 ui,
@@ -192,7 +192,7 @@ fn ray_reconstruction(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Setti
                 "Auto follows NVIDIA's choice.",
             );
             kit::pick(ui, "Sun rays per pixel", &mut chosen.rays, &[1, 2, 4, 8], default.rays, "");
-        }
+        });
     });
 }
 

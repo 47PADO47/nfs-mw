@@ -6,6 +6,7 @@ mod diagnostics;
 mod display;
 mod effects;
 mod environment;
+mod everyday;
 mod lighting;
 mod look;
 mod materials;
