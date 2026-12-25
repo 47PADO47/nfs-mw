@@ -32,7 +32,7 @@ As in this game, a wall is a [scenery group](../formats/maps.md): placements tha
 the group on ([race barriers](race-barriers.md)).
 
 - A race of Carbon lists its walls as signed 16-bit numbers: `n` is the group `BARRIER_SPLINE_<n>`. A negative number is read as
-  this game's leading `*`, the wall turned round **[unconfirmed]**.
+  this game's leading `*`, the wall turned round: read that way, the arrows of the walls seen in all three races follow the road.
 - Group numbers start from 1 in both games. Carbon's get `0x4000` added, in the groups and in the collision instances, and
   its override indexes `0x8000`, as the overrides of the city have.
 - The groups are called `BARRIER_SPLINE_PALMONT_<n>` here. Only groups with a `BARRIER_SPLINE_` name join, so the gates round
