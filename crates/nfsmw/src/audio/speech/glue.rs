@@ -124,7 +124,8 @@ impl Audio {
         let State::Ready(speech) = &mut self.speech.state else { return };
         speech.set_context(self.speech.context);
         speech.dispatcher_mut().set_pursuit_secs(self.speech.pursuit_secs);
-        speech.update(dt);
+        let chirp = speech.update(dt);
+        self.update_radio_static(chirp, dt);
         // The audio trace marks when a line starts to sound (the stop is traced by `silence_speech`).
         if !was_busy && self.speech.channel_busy() {
             self.trace_stream(
@@ -139,6 +140,9 @@ impl Audio {
     /// The speech volume (linear, 0 to 1). Zero refuses requests and keeps speech from loading.
     pub fn set_speech_volume(&mut self, amplitude: f32) {
         self.speech.volume = amplitude;
+        if let Some(out) = self.output.as_mut() {
+            out.radio.set_volume(crate::audio::volume::decibels(amplitude), kira::Tween::default());
+        }
         if let State::Ready(speech) = &mut self.speech.state {
             speech.set_volume(amplitude);
         }

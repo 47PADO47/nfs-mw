@@ -61,6 +61,7 @@ fn installed_levels_at_rest_are_the_authored_ones() {
     eprintln!("STREAM_LEVELS rest {rest:?}");
     assert_eq!(first, rest, "the levels hold from the first frame");
     assert_eq!([rest.menu_song, rest.game_song, rest.pursuit], [0.27, 0.50, 0.88]);
+    assert!((db(rest.radio_static) + 2.0).abs() < 0.1, "{rest:?}");
     assert!((db(rest.nis_start) + 3.9).abs() < 0.2 && (db(rest.nis_busted) + 3.4).abs() < 0.3, "{rest:?}");
 }
 

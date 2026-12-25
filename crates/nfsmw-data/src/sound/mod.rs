@@ -33,7 +33,7 @@ pub use moment::{MomentSound, moment_take, moment_takes};
 pub use nis::{NIS_SCENES, NisBranch, NisTake, nis_branch, nis_countdown_take, nis_row, nis_take};
 pub use nis_revs::{NisRev, NisRevs};
 pub use shift::{ShiftSound, ShiftStage, Wobble};
-pub use stitch::{Stitch, StitchPiece, collision_stitches, whoosh_stitches};
+pub use stitch::{Stitch, StitchPiece, collision_stitches, static_stitches, whoosh_stitches};
 pub use sweetener::StreamSweetener;
 pub use turbo::TurboSound;
 

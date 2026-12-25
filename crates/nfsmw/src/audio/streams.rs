@@ -69,6 +69,7 @@ impl Audio {
 
     /// Stops the line that sounds and clears the speech queue; a line that was cut is traced as a speech stop.
     pub(super) fn silence_speech(&mut self, reason: &str) {
+        self.stop_radio_static();
         let busy = self.speech.channel_busy();
         let Some(speech) = self.speech.loaded_mut() else { return };
         speech.silence();

@@ -1,16 +1,13 @@
 //! Scene forwarding while menus conceal or pause the world.
 use super::*;
+use crate::extra_options::Action as ExtraAction;
 use crate::viewer::Fullscreen;
 
 impl Scene for Pausable {
     fn extra_options(&mut self) -> Option<&mut crate::extra_options::State> {
         self.inner.extra_options()
     }
-    fn apply_extra_option(
-        &mut self,
-        renderer: &mut dyn RenderBackend,
-        action: crate::extra_options::Action,
-    ) -> Result<()> {
+    fn apply_extra_option(&mut self, renderer: &mut dyn RenderBackend, action: ExtraAction) -> Result<()> {
         self.inner.apply_extra_option(renderer, action)
     }
     fn screenshot_ui_hidden(&self) -> bool {
@@ -304,6 +301,10 @@ impl Scene for Pausable {
     }
     fn radio_on_menus(&self) -> bool {
         self.inner.radio_on_menus()
+    }
+
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        self.inner.menu_room()
     }
 
     fn second_car_sound(&mut self) -> Option<crate::audio::CarSoundState> {

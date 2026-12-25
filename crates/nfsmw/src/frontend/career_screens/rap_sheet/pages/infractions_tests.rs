@@ -25,6 +25,7 @@ fn the_unserved_view_shows_the_unserved_count_and_the_fines_due() {
     assert_eq!(head.title, "RAP_UNSERVED_INFRACTIONS");
     assert_eq!((head.count, head.fines, head.fines_value), (8, "RAP_FINES_DUE", 1_500));
     assert_eq!(head.column, "RAP_US_UNSERVED");
+    assert_eq!(head.switch, "RAP_SERVED_INFRACTIONS_TOGGLE", "the key's label names the set it switches to");
 }
 
 #[test]
@@ -33,4 +34,5 @@ fn the_served_view_shows_the_served_count_and_the_fines_paid() {
     assert_eq!(head.title, "RAP_SERVED_INFRACTIONS");
     assert_eq!((head.count, head.fines, head.fines_value), (3, "RAP_FINES_PAID", 40));
     assert_eq!(head.column, "RAP_US_SERVED");
+    assert_eq!(head.switch, "RAP_UNSERVED_INFRACTIONS_TOGGLE");
 }

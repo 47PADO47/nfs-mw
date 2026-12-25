@@ -20,6 +20,8 @@ const NAME: u32 = 0x1FFF_B988;
 const VIEW_TITLE: u32 = 0x1FFF_B989;
 const BOUNTY: u32 = 0x1FFF_B98A;
 const FINES: u32 = 0x1FFF_B98B;
+/// The labels at the switch key, one for the keyboard and one for the pad: the set it would switch to.
+const SWITCH_LABELS: [u32; 2] = [0x2ECA_FA80, 0xBBE8_8932];
 
 /// What the header and the column say for a view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +34,8 @@ pub struct ViewHeader {
     pub fines_value: u64,
     /// The column header label.
     pub column: &'static str,
+    /// The label at the switch key: the other set's name.
+    pub switch: &'static str,
 }
 
 /// The header of a view: the unserved view shows the fines due, the served view the fines paid.
@@ -43,6 +47,7 @@ pub fn view_header(view: InfractionView, totals: &RapTotals) -> ViewHeader {
             fines: "RAP_FINES_DUE",
             fines_value: totals.fines_due,
             column: "RAP_US_UNSERVED",
+            switch: "RAP_SERVED_INFRACTIONS_TOGGLE",
         },
         InfractionView::Served => ViewHeader {
             title: "RAP_SERVED_INFRACTIONS",
@@ -50,6 +55,7 @@ pub fn view_header(view: InfractionView, totals: &RapTotals) -> ViewHeader {
             fines: "RAP_FINES_PAID",
             fines_value: totals.fines_paid,
             column: "RAP_US_SERVED",
+            switch: "RAP_UNSERVED_INFRACTIONS_TOGGLE",
         },
     }
 }
@@ -83,6 +89,9 @@ impl InfractionsPage {
         put_value(cx, FINES, head.fines, &number(head.fines_value));
         put_value(cx, BOUNTY, "RAP_TOTAL_BOUNTY", &number(totals.bounty));
         put_label(cx, COLUMN, head.column);
+        for name in SWITCH_LABELS {
+            put_label(cx, name, head.switch);
+        }
     }
 }
 

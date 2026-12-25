@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::extra_options::Action as ExtraAction;
+use crate::garage::View as GarageView;
 use crate::viewer::Fullscreen;
 
 impl Scene for WorldScene {
@@ -42,12 +43,7 @@ impl Scene for WorldScene {
     fn confirm_tuning(&mut self, renderer: &mut dyn RenderBackend, selection: crate::garage::Selection) -> Result<()> {
         self.confirm_garage_tuning(renderer, selection)
     }
-    fn garage_view(
-        &mut self,
-        renderer: &mut dyn RenderBackend,
-        stage: crate::garage::View,
-        camera: &'static str,
-    ) -> Result<()> {
+    fn garage_view(&mut self, renderer: &mut dyn RenderBackend, stage: GarageView, camera: &'static str) -> Result<()> {
         self.show_garage_view(renderer, stage, camera)
     }
     fn preview_garage(&mut self, renderer: &mut dyn RenderBackend, selection: crate::garage::Selection) -> Result<()> {
@@ -321,6 +317,10 @@ impl Scene for WorldScene {
     }
     fn radio_on_menus(&self) -> bool {
         self.garage_backdrop.is_some()
+    }
+
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        self.garage_backdrop.as_ref().map_or(crate::audio::MenuRoom::Main, |backdrop| backdrop.menu_room())
     }
     fn second_car_sound(&mut self) -> Option<crate::audio::CarSoundState> {
         self.guest_audio_state()

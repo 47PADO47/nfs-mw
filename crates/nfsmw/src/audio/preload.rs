@@ -11,7 +11,7 @@ use super::refs::{COLLISION_BANK, ROAD_NOISE_BANK, WIND_BANK};
 const TRANSMISSION_BANK: &str = "ENGINE/CAR_TRANNY.abk";
 
 /// The game-wide banks a drive plays from, in the order they are usually first heard.
-const DRIVING_BANKS: [&str; 9] = [
+const DRIVING_BANKS: [&str; 10] = [
     TRANSMISSION_BANK,
     WIND_BANK,
     ROAD_NOISE_BANK,
@@ -20,6 +20,7 @@ const DRIVING_BANKS: [&str; 9] = [
     super::traffic::HORN_BANK,
     super::traffic::WHOOSH_BANK,
     super::siren::BANK,
+    super::radio_static::BANK,
     COLLISION_BANK,
 ];
 

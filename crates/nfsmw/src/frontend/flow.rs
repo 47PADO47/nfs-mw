@@ -237,6 +237,11 @@ impl Frontend {
         self.stage == Stage::Paused && self.screens.has_pause_menu()
     }
 
+    /// A screen of the rap sheet is open, itself or under another one: it has its own background sound and no songs.
+    pub(crate) fn rap_sheet_open(&self) -> bool {
+        self.screens.rap_sheet_open()
+    }
+
     pub(crate) fn photo_audio_state(&self) -> Option<bool> {
         self.screens.photo_audio_state()
     }

@@ -119,6 +119,7 @@ pub(super) fn drive_car(
     let paused = host.scene.paused();
     let driving = car.is_some() || paused;
     let hold = frontend.as_ref().is_some_and(|frontend| frontend.holds_game_audio());
+    let rap_sheet = frontend.as_ref().is_some_and(|frontend| frontend.rap_sheet_open());
     let preview = frontend.is_some_and(|frontend| frontend.jukebox_active());
     if let Some(settings) = settings.as_ref() {
         let wanted = volumes_in_context(settings, driving, preview);
@@ -214,14 +215,14 @@ pub(super) fn drive_car(
     audio.update_radio(
         driving,
         host.scene.radio_on_menus(),
-        !songs_free || scene_soundtrack || host.scene.holds_radio(),
+        !songs_free || scene_soundtrack || host.scene.holds_radio() || rap_sheet,
     );
     audio.follow_clip(host.scene.as_mut());
     let view = super::AudioView { speedbreaker: car.is_some() && view.speedbreaker, ..view };
     audio.update_stream_levels(!driving || preview, view, time.delta_secs());
-    audio.update_menu_ambience(
-        host.scene.radio_on_menus() && !driving && !scene_soundtrack && !host.scene.holds_radio(),
-    );
+    let menus = host.scene.radio_on_menus() && !driving && !scene_soundtrack && !host.scene.holds_radio();
+    let room = if rap_sheet { super::MenuRoom::RapSheet } else { host.scene.menu_room() };
+    audio.update_menu_ambience(menus.then_some(room));
 }
 
 #[cfg(test)]

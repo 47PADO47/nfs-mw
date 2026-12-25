@@ -56,6 +56,7 @@ mod preload;
 pub mod preview;
 pub mod preview_play;
 mod radio;
+mod radio_static;
 mod refs;
 mod scene_sound;
 mod silent;
@@ -89,6 +90,7 @@ pub use car::{
 };
 pub use engine::{EngineHandle, EngineMix, EngineVoice, LoopMix};
 pub use interactive::{MusicInput, PursuitFeed};
+pub use menu_ambience::MenuRoom;
 pub use plugin::AudioPlugin;
 pub use radio::NowPlaying;
 pub use silent::request_silent_output;
@@ -109,6 +111,8 @@ struct Output {
     engine: TrackHandle,
     /// The HUD's cues (`Group::Hud`).
     hud: TrackHandle,
+    /// The static around the police radio's lines (`Group::Radio`), at the speech volume.
+    radio: TrackHandle,
     wet: wet::Bus,
 }
 
@@ -131,6 +135,7 @@ pub struct Audio {
     moments_preloaded: bool,
     nis: nis::NisAudio,
     stream_levels: stream_levels::Slot,
+    radio_static: radio_static::Slot,
     dir: GameDir,
     volumes: Volumes,
     world_muted: bool,
@@ -254,6 +259,7 @@ impl Audio {
             moments_preloaded: false,
             nis: nis::NisAudio::default(),
             stream_levels: stream_levels::Slot::default(),
+            radio_static: radio_static::Slot::default(),
             dir,
             volumes,
             world_muted: false,
@@ -392,6 +398,7 @@ impl Audio {
             Group::Music => &mut out.music,
             Group::Engine => &mut out.engine,
             Group::Hud => &mut out.hud,
+            Group::Radio => &mut out.radio,
         };
         track.play(data).map_err(|e| e.to_string())
     }

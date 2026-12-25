@@ -254,13 +254,26 @@ pub fn pose_for(name: &str, args: &Args) -> Option<&'static str> {
         (screen::TRACK_SELECT, "quickrace_track_select"),
         (screen::TRACK_OPTIONS, "quickrace_track_options"),
         (screen::MC_PROFILE_MANAGER, "mc_profilemanager"),
-        (screen::SAFE_HOUSE_RIVAL_CHALLENGE, "career_safehouserivalchallenge"),
     ];
     if is(screen::CAR_SELECT) && args.in_lot() {
         return Some("carlot_car_select");
     }
-    if args.pause && is(screen::SAFE_HOUSE_RIVAL_CHALLENGE) {
-        return None;
+    if is(screen::CAR_SELECT) && args.custom {
+        return Some("quickrace_car_select");
+    }
+    if is(screen::SHOWCASE) {
+        return Some(if args.safehouse { "carlot_showcase" } else { "quickrace_showcase" });
+    }
+    // The Blacklist's pages in the safe house. Opened from the pause menu they keep the world behind them.
+    let safe_house = [
+        (screen::SAFE_HOUSE_RIVAL_CHALLENGE, "career_safehouserivalchallenge"),
+        (screen::SAFE_HOUSE_REPUTATION_OVERVIEW, "career_safehousereputationoverview"),
+        (screen::SAFE_HOUSE_RACE_SHEET, "career_safehouseracesheet"),
+        (screen::SAFE_HOUSE_MILESTONES, "career_safehousemilestones"),
+        (screen::SAFE_HOUSE_BOUNTY, "career_safehousebounty"),
+    ];
+    if let Some((_, pose)) = safe_house.iter().find(|(file, _)| is(file)) {
+        return (!args.pause).then_some(*pose);
     }
     poses.iter().find(|(file, _)| is(file)).map(|(_, pose)| *pose)
 }

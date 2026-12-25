@@ -162,7 +162,8 @@ car's tail. That is the low rear three-quarter view of the red M3 with its wing 
 The other safe house screens have their own poses (`career_manager` `angle_career_manager`, `career_safehousebounty`
 `angles_bounty`, `career_safehousemilestones` `angle21`, `career_safehouseracesheet` `angle_racesheet`,
 `career_safehousereputationoverview` `angle20`, `career_safehouserivalchallenge` `angle22`, `career_car_select` `angle4_d`);
-the rewrite binds the career car selector to `career_car_select`; the other unbound sheets keep `angle10` **[ours]**.
+the rewrite binds each of them, also for the rival challenge on the road. Opened from the pause menu these pages have no menu
+room behind them and ask for no pose **[ours]**. The custom race's car select uses `quickrace_car_select`.
 Table of values: provenance, section 3.
 
 ### 4.4 The move onto a pose **[exe]**
@@ -197,8 +198,8 @@ from `FE_ATTRIB.bin` (provenance, section 3.6):
 | `angle_final_career_safehouse` | 9 | **3.15 s** | 1 |
 | `angle10` (`career_mainmenu_sub`, the menu's own pose) | 8 | 0.6 s | 2 |
 
-A later screen with another pose hash starts a 0.4 to 1 s move from wherever the camera is. The bound safe house screens
-use this mover; unbound screens keep the current pose **[ours]**. **[verified: `real_install` test reads the values]**
+A later screen with another pose hash starts a 0.4 to 1 s move from wherever the camera is. The bound screens use
+this mover; a screen without a pose of its own keeps the current one **[ours]**. **[verified: `real_install` test reads the values]**
 
 `CameraMove` (`frontend/camera_move.rs`) implements the blend. The camera is one object for the whole front end,
 `CameraRig` (`frontend/camera_rig.rs`), because the original's mover outlives its screens while a `MenuScene` is rebuilt
@@ -234,8 +235,9 @@ is then on top. The first screen of a stage only notes its pose while the intro 
 flag does **[ours: the flag's other callers were not read]**.
 
 A backdrop built from nothing (the menus coming up after free roam or a race) resets the rig, so its stage plays its intro;
-a backdrop swapped for another look of the same stage keeps the camera. The Showcase keeps the car viewer's orbit camera
-(the player turns it) **[ours]**. `view-screen --screenshot` starts the camera at the end of its intro (`CameraRig::settled`);
+a backdrop swapped for another look of the same stage keeps the camera. The Showcase has a pose of its own (`quickrace_showcase`, in the
+car lot `carlot_showcase`), which the player turns by hand and which turns by itself when left alone, as in the garage's
+Showcase; leaving it gives the camera back to the mover **[decomp]**. `view-screen --screenshot` starts the camera at the end of its intro (`CameraRig::settled`);
 a scripted `play` run plays the intros.
 The car stands as in section 4.1 in the crib too (yaw 304.97, platform 1).
 

@@ -13,6 +13,8 @@ const NIS: ObjectRef = ObjectRef { state: 0, instance: 0, object: 5 };
 const MOMENT: ObjectRef = ObjectRef { state: 0, instance: 0, object: 6 };
 const MUSIC: ObjectRef = ObjectRef { state: 1, instance: 0, object: 1 };
 
+/// The static around a radio line. The original adds the speech slider here; ours sits on the track.
+const RADIO_STATIC_SLOT: usize = 13;
 const MENU_SONG_SLOT: usize = 0;
 const GAME_SONG_SLOT: usize = 1;
 const PURSUIT_SLOT: usize = 3;
@@ -93,14 +95,22 @@ pub(super) struct Levels {
     pub game_song: f32,
     pub pursuit: f32,
     pub speech: f32,
+    pub radio_static: f32,
     pub nis_start: f32,
     pub nis_busted: f32,
 }
 
 impl Levels {
     /// Every stream at full level, for an install whose mixer map cannot be read.
-    const FULL: Self =
-        Self { menu_song: 1.0, game_song: 1.0, pursuit: 1.0, speech: 1.0, nis_start: 1.0, nis_busted: 1.0 };
+    const FULL: Self = Self {
+        menu_song: 1.0,
+        game_song: 1.0,
+        pursuit: 1.0,
+        speech: 1.0,
+        radio_static: 1.0,
+        nis_start: 1.0,
+        nis_busted: 1.0,
+    };
 }
 
 pub(super) struct StreamMixer {
@@ -144,6 +154,7 @@ impl StreamMixer {
             game_song: percent_gain(level(MUSIC, GAME_SONG_SLOT)?),
             pursuit: percent_gain(level(MUSIC, PURSUIT_SLOT)?),
             speech: speech_gain(speech),
+            radio_static: level(SPEECH, RADIO_STATIC_SLOT)?,
             nis_start: moment_gain(level(NIS, NIS_START_SLOT)?),
             nis_busted: moment_gain(level(NIS, NIS_BUSTED_SLOT)?),
         })
@@ -161,6 +172,10 @@ pub(super) struct Slot {
 impl Slot {
     pub(super) fn menu_ambience(&self) -> f32 {
         self.mixer.as_ref().and_then(|m| m.mixer.volume(MUSIC, 4)).map(percent_gain).unwrap_or(0.25)
+    }
+
+    pub(super) fn radio_static(&self) -> f32 {
+        self.levels.unwrap_or(Levels::FULL).radio_static
     }
 
     pub(super) fn snapshot(&self) -> Option<Shared> {

@@ -107,10 +107,10 @@ pub struct PlayerFeed {
     pub handbrake: f32,
     /// The y component of the car's up vector: negative on its roof.
     pub up_y: f32,
-    /// The id of the place under the car on the speech map (an off-road moment), when the track has one.
-    pub offroad: Option<u8>,
-    /// The raw id of the speech map's set under the car, -1 outside every named place.
+    /// The id of the speech map's area under the car, -1 outside every area.
     pub speech_map_id: i32,
+    /// The player reads speeds in kilometres per hour.
+    pub metric: bool,
 }
 
 impl Default for PlayerFeed {
@@ -126,8 +126,8 @@ impl Default for PlayerFeed {
             brake: 0.0,
             handbrake: 0.0,
             up_y: 1.0,
-            offroad: None,
             speech_map_id: -1,
+            metric: false,
         }
     }
 }
@@ -147,6 +147,8 @@ pub struct StatusFeed {
     pub busted: f32,
     /// The infractions committed in this chase.
     pub infractions: InfractionLog,
+    /// The chase belongs to a pursuit race.
+    pub pursuit_race: bool,
 }
 
 /// Everything the chase speech reads.
@@ -157,6 +159,8 @@ pub struct SpeechFeed {
     pub heli: Option<HeliFeed>,
     pub roadblock: Option<RoadblockFeed>,
     pub player: PlayerFeed,
+    /// Metres from the camera to the nearest computer racer, `None` without one.
+    pub racer_distance: Option<f32>,
     pub status: StatusFeed,
     /// What happened in the world lately that the cops remark on.
     pub events: EventLog,

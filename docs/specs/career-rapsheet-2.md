@@ -82,7 +82,9 @@ pass flag 0; the ranking detail passes `0x10`. **[exe]**
 ### 1.4 The detail page (`RapSheetRankingsDetail`)
 
 Argument `stat`. Ten visible rows (`RANK_n`, `PLAYER_NAME_n` `0xBD1C275C`, `VEHICLE_n` `0x2112BA8F`, `TIME_n`
-`0x7C4B7FFE`, each + n-1) over a scrolling list. The title object `0x8224E17C` shows the statistic's label: `RAP_PD_`
+`0x7C4B7FFE`, each + n-1 for rows 1 to 9; row 10 has its own names, `0x5933242B`, `0x60A1130C`, `0x436A0C9F` and
+`0x05BB7FEE`) over a scrolling list. The view's title `0x001E4FDA` and the switch key's labels `0x0DD2F4FB` and
+`0x9AE9B5CD` (which name the other view) are filled here as on the rankings page. The title object `0x8224E17C` shows the statistic's label: `RAP_PD_`
 `PURSUIT_LENGTH`, `COPS_INVOLVED`, `COPS_DAMANGED`, `COPS_DESTROYED`, `SPIKE_STRIPS_DODGED`, `ROADBLOCKS_DODGED`,
 `HELICOPTERS_INVOLVED`, `COST_TO_STATE`, `INFRATIONS_RECORDED`, `BOUNTY_ACCUMULATED` for statistic 0 to 9. **[exe]**
 
@@ -107,10 +109,12 @@ The rank cell is the number (`%$d`) or `--` (`RAP_RANKINGS_UNRANKED_RANK`) when 
 
 Row types: statistic 0 uses the **timer** slot (the value is `value * 4000 + 0.5` ticks, formatted with flag `0x10`);
 the other nine use the plain slot (value printed `%$.0f`). The player's name cell shows the profile name (`%s`).
-After building, the list scrolls down `rank - 6` times (only when positive) so the player row lies in view, then the
-object `POS<k>` (k = row index inside the window, 1 to 10) plays its highlight script. Up and down move the highlight
-and repeat the `POS` script. The key `0xC519BFC4` toggles the detail's own view byte and rebuilds. On leave the detail's
-view byte is copied back to the page's. **[exe]**
+After building, the list scrolls down `rank - 6` times (only when positive) so the player row lies in view. **[exe]**
+The highlight always marks the player's own row: the message `POS<k>` (k = the row's place in the window, 1 to 10), or
+`0x58B123F7` when the row is out of view. Up and down scroll the list, one row on every press, and stop at the last full
+page; no row is a cursor, and the arrows of the scroll bar stay bright at both ends. **[runtime]**
+The key `0xC519BFC4` toggles the detail's own view byte and rebuilds. On leave the detail's view byte is copied back
+to the page's. **[exe]**
 
 ### 1.5 Table data **[verified]**
 

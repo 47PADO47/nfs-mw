@@ -2,6 +2,7 @@
 //! stands in it and where the camera is. Spec: `docs/specs/menu-backdrop-looks.md`.
 
 use super::look::Look;
+use crate::audio::MenuRoom;
 
 /// A front-end platform (`FRONTEND/PLATFORMS/*.BIN`, `docs/specs/menu-backdrop.md` section 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +17,18 @@ pub enum Stage {
     Backroom,
     /// Platform 5: the car lot, its own room, which the lot zones and the first car's purchase open.
     CarLot,
+}
+
+impl Stage {
+    /// The room whose background sound belongs to the platform.
+    pub fn menu_room(self) -> MenuRoom {
+        match self {
+            Stage::Crib => MenuRoom::Main,
+            Stage::SafeHouse => MenuRoom::SafeHouse,
+            Stage::Customization | Stage::Backroom => MenuRoom::Shop,
+            Stage::CarLot => MenuRoom::CarLot,
+        }
+    }
 }
 
 /// How the original stands a car on a platform: the yaw of the car and the height its wheels rest at. [exe]
@@ -46,18 +59,17 @@ impl Look {
         }
     }
 
-    /// The name of the look's camera intro, which runs from `angle_entry_<name>` onto `angle_final_<name>`, or `None` for
-    /// the Showcase, whose camera the player turns. [exe] The original names the crib's by the front end's context: the
-    /// career menu's is `career_manager`, the others' `main_fe`.
+    /// The name of the look's camera intro, which runs from `angle_entry_<name>` onto `angle_final_<name>`.
+    /// [exe] The original names the crib's by the front end's context: the career menu's is `career_manager`, the others'
+    /// `main_fe`.
     pub fn camera_intro(&self) -> Option<&'static str> {
         match self {
             Look::Main => Some("main_fe"),
-            Look::Car(_) => Some("career_manager"),
+            Look::Car(_) | Look::Showcase(_) => Some("career_manager"),
             Look::SafeHouse(_) => Some("career_safehouse"),
             Look::Customization(_) => Some("customization_shop"),
             Look::Backroom(_) => Some("backroom"),
-            Look::CarLot(_) => Some("car_lot"),
-            Look::Showcase(_) | Look::LotShowcase(_) => None,
+            Look::CarLot(_) | Look::LotShowcase(_) => Some("car_lot"),
         }
     }
 }
@@ -143,6 +155,18 @@ mod tests {
     use crate::frontend::look::CarLook;
 
     #[test]
+    fn each_room_has_its_own_background_sound_and_the_shop_shares_it_with_its_backroom() {
+        let car = CarLook::default_car;
+        let room = |look: Look| look.stage().menu_room();
+        assert_eq!(room(Look::Main), MenuRoom::Main);
+        assert_eq!(room(Look::Showcase(car())), MenuRoom::Main);
+        assert_eq!(room(Look::SafeHouse(car())), MenuRoom::SafeHouse);
+        assert_eq!(room(Look::Customization(car())), MenuRoom::Shop);
+        assert_eq!(room(Look::Backroom(car())), MenuRoom::Shop);
+        assert_eq!(room(Look::LotShowcase(car())), MenuRoom::CarLot);
+    }
+
+    #[test]
     fn the_looks_pick_their_stage() {
         assert_eq!(Look::Main.stage(), Stage::Crib);
         assert_eq!(Look::Car(CarLook::default_car()).stage(), Stage::Crib);
@@ -200,11 +224,12 @@ mod tests {
     }
 
     #[test]
-    fn every_look_but_the_showcase_has_a_camera_intro() {
+    fn every_look_has_a_camera_intro() {
         let car = CarLook::default_car;
         assert_eq!(Look::Main.camera_intro(), Some("main_fe"));
         assert_eq!(Look::Car(car()).camera_intro(), Some("career_manager"));
         assert_eq!(Look::SafeHouse(car()).camera_intro(), Some("career_safehouse"));
-        assert_eq!(Look::Showcase(car()).camera_intro(), None);
+        assert_eq!(Look::Showcase(car()).camera_intro(), Some("career_manager"));
+        assert_eq!(Look::LotShowcase(car()).camera_intro(), Some("car_lot"));
     }
 }

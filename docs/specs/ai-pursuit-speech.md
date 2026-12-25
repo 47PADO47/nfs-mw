@@ -365,12 +365,12 @@ change what is said. Each trace sample also carries the machine's focus, pursuit
   machine a free-roam frame (the player, the heat, the lockout, the props smashed and the traffic hits since the last frame, a restart
   after a lockout); the machine says the report and `Audio::take_911_call` returns `Lifetime911` to the world. See
   [ai-pursuit-heat.md](ai-pursuit-heat.md) section 5.3.
-- **Not supplied by the world, so unset:** the off-road places (the track's "Speech" parameter map is installed and
-  holds the place ids, but the id-to-place table of the original was not available), AI racers (this world has none). **Never raised by the original:** the helicopter
+- **Session state:** `ChaseRadio` counts the chases since the world was loaded; the world supplies the nearest racer, the pursuit race,
+  the off-road place and the player's speed unit. **Never raised by the original:** the helicopter
   joining a roadblock (`ReqHeliJoin` has no sender), the guardrail, train and spin-out variants of a crash. Dispatch's "no" to a heavy or leader support request has no recording (event 184 has only the
   "no units" version), so it is not heard, as in the original.
 - The siren state and the pursuit music (section 9, 10) are separate and unchanged. The busted level for the radio's muffling and the 911 call's `Lifetime911` leave the machine as effects and are held by `ChaseRadio` (the
-  speech sink plays a line at the speech volume only: the radio chirp, clarity, pan and the busted muffling go through the dynamic mixer's speech object, see
+  speech sink plays a line at the speech volume only: the radio static around it is `audio/radio_static.rs`; clarity, pan and the busted muffling go through the dynamic mixer's speech object, see
   [ai-pursuit-speech-world.md](ai-pursuit-speech-world.md) section 5).
 - Voices and call signs use a seeded generator; the shuffling is cosmetic.
 

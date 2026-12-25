@@ -74,6 +74,11 @@ pub fn whoosh_stitches(ingame_b: &[u8]) -> Vec<Stitch> {
     family_stitches(ingame_b, 1)
 }
 
+/// Radio static stitches, indexed independently from the other two families.
+pub fn static_stitches(ingame_b: &[u8]) -> Vec<Stitch> {
+    family_stitches(ingame_b, 2)
+}
+
 fn family_stitches(ingame_b: &[u8], family: u8) -> Vec<Stitch> {
     let mut result = Vec::new();
     for bundle in chunks(ingame_b).filter_map(Result::ok).filter(|c| c.id == BUNDLE) {
@@ -136,5 +141,7 @@ mod tests {
         let whoosh = whoosh_stitches(&bytes);
         assert_eq!(whoosh.len(), 2);
         assert_eq!(whoosh.iter().map(|s| s.pieces[0].sample).collect::<Vec<_>>(), [9, 10]);
+        let radio = static_stitches(&bytes);
+        assert_eq!(radio.iter().map(|s| s.pieces[0].sample).collect::<Vec<_>>(), [30]);
     }
 }

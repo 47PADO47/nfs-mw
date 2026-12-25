@@ -9,6 +9,7 @@ use ea_audio::speech::Params;
 use nfsmw_data::speech::SpeechTune;
 
 use super::event;
+use crate::audio::radio_static::Chirp;
 use crate::audio::speech::params::values::{pursuit_type, speaker_battalion};
 use crate::audio::speech::random::Rng;
 use crate::audio::speech::{Lines, Outcome, Param, Sink, Speech, SpeechParams};
@@ -241,4 +242,42 @@ fn the_channel_names_its_speaker_and_a_replayed_phone_call() {
     assert_eq!(speech.line(), Some(Line { speaker: 0, clarity: 10, phone_call: true, double_level: false }));
     log.borrow_mut().busy = false;
     assert_eq!(speech.line(), None, "the line has ended");
+}
+
+#[test]
+fn a_radio_line_asks_for_static_when_it_starts_and_when_it_ends_by_itself() {
+    let (_, log) = speech();
+    let events = vec![
+        event(1, |e| {
+            e.radio_chirp = true;
+            e.enforce_dead_air = 0.0;
+        }),
+        event(2, |e| {
+            e.radio_chirp = false;
+            e.enforce_dead_air = 0.0;
+        }),
+        event(3, |e| {
+            e.radio_chirp = true;
+            e.enforce_dead_air = 0.0;
+        }),
+    ];
+    let lines = FakeLines(HashMap::from([(1, 11), (2, 22), (3, 33)]), Asked::default());
+    let mut speech =
+        Speech::new(events, SpeechTune::default(), Box::new(lines), Box::new(FakeSink(log.clone())), Rng::new(1));
+    let asked = |speech: &mut Speech| -> Vec<Chirp> { (0..5).filter_map(|_| speech.update(0.1)).collect() };
+
+    speech.request(1, 0);
+    assert_eq!(asked(&mut speech), [Chirp::Before]);
+    log.borrow_mut().busy = false;
+    assert_eq!(asked(&mut speech), [Chirp::After]);
+
+    speech.request(2, 0);
+    assert_eq!(asked(&mut speech), [], "a line without the flag");
+    log.borrow_mut().busy = false;
+    assert_eq!(asked(&mut speech), []);
+
+    speech.request(3, 0);
+    assert_eq!(asked(&mut speech), [Chirp::Before]);
+    speech.clear_playback();
+    assert_eq!(asked(&mut speech), [], "a line that was cut off has no end");
 }

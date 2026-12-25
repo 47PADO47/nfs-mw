@@ -140,3 +140,62 @@ fn the_blacklist_pages_opened_from_the_pause_menu_keep_the_world_behind_them() {
     assert!(look_for(screen::SAFE_HOUSE_RIVAL_CHALLENGE, &room).is_some());
     assert!(pose_for(screen::SAFE_HOUSE_RIVAL_CHALLENGE, &room).is_some());
 }
+
+#[test]
+fn the_blacklist_sheets_and_the_race_car_select_have_their_own_poses() {
+    let pages = [
+        (screen::SAFE_HOUSE_RACE_SHEET, "career_safehouseracesheet"),
+        (screen::SAFE_HOUSE_MILESTONES, "career_safehousemilestones"),
+        (screen::SAFE_HOUSE_BOUNTY, "career_safehousebounty"),
+        (screen::SAFE_HOUSE_REPUTATION_OVERVIEW, "career_safehousereputationoverview"),
+    ];
+    let room = Args { safehouse: true, ..Args::default() };
+    for (page, pose) in pages {
+        assert_eq!(pose_for(page, &room), Some(pose));
+        assert_eq!(pose_for(page, &Args { pause: true, ..room }), None, "{page} from the pause menu");
+    }
+    let custom = Args { custom: true, ..Args::default() };
+    assert_eq!(pose_for(screen::CAR_SELECT, &custom), Some("quickrace_car_select"));
+    assert_eq!(pose_for(screen::SHOWCASE, &custom), Some("quickrace_showcase"));
+    assert_eq!(pose_for(screen::SHOWCASE, &room), Some("carlot_showcase"));
+}
+
+#[test]
+fn every_pose_the_screens_ask_for_is_in_the_install() {
+    let Some(dir) = std::env::var_os("NFSMW_GAME_DIR") else { return };
+    let dir = game_install::GameDir::open(dir).unwrap();
+    let book = nfsmw_data::frontend_camera::PoseBook::load(&dir).unwrap();
+    let looks = [
+        Args { safehouse: true, ..Args::default() },
+        Args { custom: true, ..Args::default() },
+        Args { sub: Sub::Career, ..Args::default() },
+        Args { sub: Sub::QuickRace, ..Args::default() },
+        Args { sub: Sub::CustomRace, ..Args::default() },
+        plain(),
+    ];
+    let screens = [
+        screen::MAIN_MENU,
+        screen::MAIN_MENU_SUB,
+        screen::MC_PROFILE_MANAGER,
+        screen::OPTIONS,
+        screen::CONTROLS,
+        screen::CREDITS,
+        screen::EA_TRAX_JUKEBOX,
+        screen::QUICK_RACE_BRIEF,
+        screen::CHALLENGE_SERIES,
+        screen::TRACK_SELECT,
+        screen::TRACK_OPTIONS,
+        screen::CAR_SELECT,
+        screen::SHOWCASE,
+        screen::SAFE_HOUSE_RIVAL_CHALLENGE,
+        screen::SAFE_HOUSE_REPUTATION_OVERVIEW,
+        screen::SAFE_HOUSE_RACE_SHEET,
+        screen::SAFE_HOUSE_MILESTONES,
+        screen::SAFE_HOUSE_BOUNTY,
+    ];
+    for args in looks {
+        for pose in screens.iter().filter_map(|name| pose_for(name, &args)) {
+            assert!(book.screen(pose).is_some(), "{pose}");
+        }
+    }
+}
