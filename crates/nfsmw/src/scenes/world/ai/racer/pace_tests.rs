@@ -4,6 +4,7 @@ use crate::frontend::custom_race::{Mode, settings::Settings};
 use crate::input::ActionState;
 use crate::scenes::world::race::RaceOptions;
 use crate::scenes::world::{drive::STEP, road::Spawn, space};
+use crate::settings::{DEFAULT_COP_SHARE, TrafficSettings};
 use crate::viewer::Scene;
 use glam::Vec3;
 
@@ -167,6 +168,9 @@ fn run_trace(path: &std::path::Path) {
     );
     if trace.career {
         scene.prepare_career_car(&mut renderer, &name).unwrap();
+        // A bare scene has no police share: the patrols that join a race's chase would never come.
+        let traffic = TrafficSettings { cop_share: DEFAULT_COP_SHARE, ..scene.traffic_setting };
+        scene.apply_traffic_setting(traffic);
     }
     scene.start_race(&name, options).unwrap();
     if !trace.drag_characters.is_empty() {
@@ -221,6 +225,7 @@ fn run_trace(path: &std::path::Path) {
     assert!(started);
     let engine = scene.race.as_ref().unwrap().engine.as_ref().unwrap();
     assert_eq!(engine.racers().len(), opponents + 1);
+    eprintln!("PACE_PERCENT {:?}", engine.racers().iter().map(|racer| racer.percent).collect::<Vec<_>>());
     if let Some(count) = trace.pc_gate_count {
         let course = engine.course();
         assert_eq!(course.checkpoints.len() + usize::from(course.finish.is_some()), count);
@@ -348,6 +353,9 @@ fn run_trace(path: &std::path::Path) {
             continue;
         }
         last_logged = slot;
+        let traffic = scene.traffic.as_ref().unwrap();
+        let (waiting, next) = (traffic.cop_requests_waiting(), traffic.next_cop_diagnostic(position));
+        eprintln!("PACE_NEXT t={time:.2} waiting={waiting} {next}");
         let engine = scene.race.as_ref().unwrap().engine.as_ref().unwrap();
         for car in &scene.traffic.as_ref().unwrap().cars {
             let Some(id) = car.racer_id() else { continue };

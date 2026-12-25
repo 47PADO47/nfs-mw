@@ -78,6 +78,31 @@ impl TrafficWorld {
         Some(nav).filter(|nav| nav.position.is_finite())
     }
 
+    /// What the chase waits for: the cops it wants, its timer, and where the course would put the next one from `at`.
+    #[cfg(test)]
+    pub(super) fn next_cop_diagnostic(&self, at: Vec3) -> String {
+        let patrols = format!(
+            "patrols {} share {} begin {} spawning {} models {}",
+            self.patrols_wanted(),
+            self.cop_share,
+            self.police.can_begin(),
+            self.cops.spawning_enabled(),
+            self.cop_models.len()
+        );
+        let Some(pursuit) = self.pursuit.as_ref() else { return patrols };
+        let wanted = pursuit.wanted(self.police.settings(), false);
+        let wave: Vec<_> = pursuit.wave().collect();
+        let gap = self
+            .race_course
+            .as_deref()
+            .and_then(|course| course.locate(&self.network, at, 0..course.legs.len()))
+            .map(|here| here.gap);
+        let forward = glam::Vec2::Y;
+        let body = Body { position: at, velocity: Vec3::ZERO, forward, half_width: 1.0, half_length: 2.0 };
+        let spot = self.race_spawn_cursor(&body).map(|nav| self.cops.window_gap(nav.position, at));
+        format!("{patrols} wanted {wanted} of {wave:?}, course {} gap {gap:?} spot {spot:?}", self.race_places_cops())
+    }
+
     /// Whether a race's course places the chase's cops now.
     pub(super) fn race_places_cops(&self) -> bool {
         let context = self.police.pursuit_context();
