@@ -43,7 +43,7 @@ impl Drop for Folder {
 #[test]
 fn a_mod_that_only_replaces_is_switched_live_on_or_off() {
     let mods = Folder::new("plain");
-    mods.pack("a.walls", "");
+    mods.pack("a.walls", "[manager]\ncategory = 'world'");
     mods.put("a.walls/README.md", "words are fine");
     assert_eq!(mods.live(&[]), ["a.walls"]);
     assert_eq!(mods.live(&["a.walls"]), ["a.walls"], "a mod that is off can be switched on");

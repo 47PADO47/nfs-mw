@@ -18,6 +18,7 @@ struct Shipped {
 #[derive(Debug, Clone, Default)]
 pub struct Changes {
     files: BTreeMap<String, Shipped>,
+    shadowed: std::collections::BTreeSet<String>,
 }
 
 /// One file of a mod.
@@ -50,7 +51,13 @@ impl Changes {
                 files.entry(path).or_insert_with(|| Shipped { mods: Vec::new(), stock }).mods.push(id.to_owned());
             }
         }
-        Self { files }
+        let shadowed = files.values().flat_map(|file| file.mods.iter().skip(1).cloned()).collect();
+        Self { files, shadowed }
+    }
+
+    /// Is another overlay supplying at least one of this mod's files?
+    pub fn shadowed(&self, id: &str) -> bool {
+        self.shadowed.contains(id)
     }
 
     /// The files of the mod `id`: those that lose first, then those that win, then the rest.

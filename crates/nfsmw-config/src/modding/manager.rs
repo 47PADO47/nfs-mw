@@ -14,9 +14,11 @@ use std::path::{Path, PathBuf};
 
 use blackbox_modding::host::{HostOffer, Manifest, RejectReason, parse};
 
+use super::catalog::Details;
 use super::policy;
 use super::priority::Priorities;
 use crate::settings::mods::{ALLOWLIST_KEY, DISABLED_KEY, ModsMode, ModsSettings, write_list};
+use std::sync::Arc;
 
 /// Read only the already discovered manifest, including for a switched-off mod.
 pub fn metadata(dir: &std::path::Path, id: &str) -> Option<toml::Value> {
@@ -45,6 +47,7 @@ fn title(table: &toml::Value, id: &str) -> String {
 /// One mod the manager lists: its id, whether it is loaded in this run, and whether the next start will load it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Row {
+    pub details: Arc<Details>,
     pub id: String,
     pub title: String,
     /// It runs now. A mod that is switched at once runs whenever it is on.
@@ -66,6 +69,8 @@ pub struct Row {
 /// Something a mod needs, or is better or worse with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Need {
+    /// A compatible, installed dependency the player can switch on.
+    pub enable: Option<String>,
     pub text: String,
     pub met: bool,
 }
@@ -73,6 +78,7 @@ pub struct Need {
 /// What the manager knows of a mod from its manifest.
 #[derive(Debug, Default)]
 struct About {
+    details: Arc<Details>,
     title: String,
     manifest: Option<Manifest>,
     reason: Option<String>,
@@ -120,9 +126,11 @@ impl ModManager {
         }
         let Some(table) = metadata(dir, id) else { return };
         let manifest = std::fs::read_to_string(dir.join(blackbox_modding::host::MANIFEST_FILE)).ok();
+        let manifest = manifest.and_then(|text| parse(&text).ok());
         let about = About {
+            details: Arc::new(Details::read(dir, &table, manifest.as_ref())),
             title: title(&table, id),
-            manifest: manifest.and_then(|text| parse(&text).ok()),
+            manifest,
             reason: reason.filter(|reason| **reason != RejectReason::NotAllowed).map(RejectReason::to_string),
         };
         self.about.insert(id.to_owned(), about);
@@ -149,7 +157,13 @@ impl ModManager {
         let runs = |id: &str| rows.iter().any(|row| row.id == id && row.loaded);
         let named = |id: &str| rows.iter().find(|row| row.id == id).map_or(id, |row| row.title.as_str()).to_owned();
         let mut needs = Vec::new();
-        let mut add = |text: String, met: bool| needs.push(Need { text, met });
+        let mut add = |text: String, met: bool| needs.push(Need { text, met, enable: None });
+        if let Some(min) = &manifest.min_game {
+            add(
+                format!("Game {min} or newer (this build {})", offer.game_version),
+                manifest.supports_version(&offer.game_version),
+            );
+        }
         for need in &manifest.installs {
             let install = offer.install(&need.id);
             let name = install.map_or(need.id.as_str(), |install| install.name.as_str());
@@ -165,17 +179,36 @@ impl ModManager {
             let name = feature.map_or(id.as_str(), |feature| feature.name.as_str());
             add(state(name, on, "on", "off, or not in this version", true), on);
         }
-        for other in &manifest.dependencies {
-            let on = runs(&other.id);
-            add(state(&format!("{} {}", named(&other.id), other.requirement), on, "running", "not running", true), on);
-        }
+        let version = |id: &str| self.about.get(id).and_then(|a| a.manifest.as_ref()).map(|m| &m.version);
         for other in &manifest.recommends {
-            add(state(&named(&other.id), runs(&other.id), "running", "not running", false), true);
+            let met = runs(&other.id) && version(&other.id).is_some_and(|v| other.requirement.matches(v));
+            add(
+                state(&format!("{} {}", named(&other.id), other.requirement), met, "available", "unavailable", false),
+                true,
+            );
         }
         for other in &manifest.conflicts {
-            let on = runs(&other.id);
-            let word = if on { "it is running" } else { "it is not running" };
-            add(format!("Does not run beside {}: {word}.", named(&other.id)), !on);
+            let on = runs(&other.id) && version(&other.id).is_some_and(|v| other.requirement.matches(v));
+            let word = match on {
+                true => "conflict",
+                false => "no conflict",
+            };
+            add(format!("Incompatible with {} {} - {word}.", named(&other.id), other.requirement), !on);
+        }
+        for other in &manifest.dependencies {
+            let name = named(&other.id);
+            let found = version(&other.id);
+            let row = rows.iter().find(|row| row.id == other.id);
+            let (message, met, enable) = match (found, row) {
+                (Some(v), _) if !other.requirement.matches(v) => {
+                    (format!("installed version {v} is incompatible"), false, None)
+                }
+                (Some(_), Some(row)) if !row.enabled => ("switched off".into(), row.loaded, Some(other.id.clone())),
+                (Some(_), Some(row)) if row.loaded => ("available".into(), true, None),
+                (Some(_), Some(_)) => ("not loaded".into(), false, None),
+                _ => ("not installed".into(), false, None),
+            };
+            needs.push(Need { text: format!("Needs {name} {} - {message}", other.requirement), met, enable });
         }
         needs
     }
@@ -192,6 +225,7 @@ impl ModManager {
                 let (live, enabled) = (self.is_live(id), policy.allows(id));
                 let given = self.priorities.get(id).copied();
                 Row {
+                    details: about.map(|a| Arc::clone(&a.details)).unwrap_or_default(),
                     id: id.clone(),
                     title: about.map_or(id, |about| &about.title).clone(),
                     loaded: *loaded && (enabled || !live),
@@ -205,6 +239,30 @@ impl ModManager {
                 }
             })
             .collect()
+    }
+
+    /// Give a mod the first choice of files after a restart. The current overlays stay unchanged.
+    pub fn prefer(&self, id: &str) -> Result<(), String> {
+        let path = self.path.as_deref().ok_or("no config folder")?;
+        let rows = self.rows();
+        if !rows.iter().any(|r| r.id == id) {
+            return Err("unknown mod".into());
+        }
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(e.to_string()),
+        };
+        let config: toml::Table = text.parse().map_err(|e| format!("{e}"))?;
+        let mut priorities = super::priority::read(&config);
+        let highest = rows
+            .iter()
+            .filter(|row| row.id != id)
+            .map(|row| priorities.get(&row.id).copied().unwrap_or(row.priority))
+            .max()
+            .unwrap_or(0);
+        priorities.insert(id.into(), highest.checked_add(1).ok_or("the highest priority is already taken")?);
+        super::priority::save(path, &priorities)
     }
 
     /// Whether any mod is listed.
@@ -271,6 +329,20 @@ mod tests {
 
     fn settings(mode: ModsMode) -> ModsSettings {
         ModsSettings { mode, allowlist: vec!["on.mod".into()], disabled: vec!["off.mod".into()] }
+    }
+
+    #[test]
+    fn prefer_saves_a_winning_priority_without_changing_the_current_run() {
+        let path = std::env::temp_dir().join(format!("prefer-{}.toml", std::process::id()));
+        std::fs::write(&path, "[mods_priority]\nfirst=15\nabsent=10").unwrap();
+        let manager =
+            ModManager::new(ModsSettings::default(), Some(path.clone()), &["first".into(), "second".into()], &[]);
+        manager.prefer("second").unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+        let priorities = super::super::priority::read(&saved);
+        assert_eq!((priorities["second"], priorities["absent"]), (16, 10));
+        assert_eq!(manager.rows()[1].priority, 0);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

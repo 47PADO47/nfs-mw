@@ -11,8 +11,10 @@ publish.workspace = true
 anyhow.workspace = true
 blackbox-modding = { workspace = true, features = ["host"] }
 game-install.workspace = true
+image.workspace = true
 log.workspace = true
 nfsmw-data.workspace = true
+nfsmw-modding.workspace = true
 save-store.workspace = true
 serde.workspace = true
 toml.workspace = true

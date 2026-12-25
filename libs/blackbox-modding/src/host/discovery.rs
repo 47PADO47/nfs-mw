@@ -53,6 +53,11 @@ pub fn check_offer(manifest: &Manifest, offer: &HostOffer) -> Result<(), RejectR
     if !manifest.games.supports(&offer.game_id) {
         return Err(RejectReason::GameUnsupported { host: offer.game_id.clone() });
     }
+    if let Some(minimum) = &manifest.min_game
+        && !manifest.supports_version(&offer.game_version)
+    {
+        return Err(RejectReason::GameVersion { minimum: minimum.to_string(), current: offer.game_version.clone() });
+    }
     if check_handshake(ABI_VERSION, manifest.api).is_err() {
         return Err(RejectReason::AbiNotOffered { module: abi_text(manifest.api), host: abi_text(ABI_VERSION) });
     }
@@ -168,7 +173,7 @@ fn resolve_duplicates(found: &mut Discovery) {
             None => {
                 kept.insert(id, candidate);
             }
-            Some(current_version) if new_version > current_version => {
+            Some(current_version) if new_version.cmp_precedence(&current_version).is_gt() => {
                 if let Some(previous) = kept.insert(id, candidate) {
                     losers.push((previous, new_version.to_string()));
                 }

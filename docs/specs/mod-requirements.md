@@ -96,3 +96,29 @@ A change shows at once, like any choice of a replacement set. A `when` that name
 
 `manifest/tests.rs`, `setting_tests.rs`, `discovery/tests.rs`, `order/tests.rs`, `table/config_tests.rs` in `libs/blackbox-modding`;
 `other_games_tests.rs`, `backends/replace_tests.rs` in `crates/nfsmw/src/modding`.
+
+## Manager metadata
+
+The optional table below is independent of the plugin ABI. Earlier builds ignore it.
+Use the existing mod fields for `authors` (an array), `description`, `license` and `version`.
+The title falls back to the name and then the ID.
+
+```toml
+[manager]
+category = "world"
+min_game = "0.1.0"
+homepage = "https://example.org/project"
+credits = "Models by the scenery team"
+changelog = "Adjusted the roadside signs."
+
+[dependencies]
+"example.base" = ">=1.10.0"
+```
+
+All fields are optional. The minimum refers to the game's package version, independent of the build revision.
+Both tools compare semantic versions, including prereleases and ignoring build metadata for precedence.
+Older builds cannot enforce the minimum. The existing dependency syntax accepts semantic version requirements.
+
+Categories are `cars`, `traffic`, `police`, `world`, `textures`, `effects`, `sound`, `interface`, `gameplay` and `other`.
+An explicit category wins. Without a known value the manager checks declarations, car roles, file paths and
+name hints. A category never changes what loads. For a picture put preview.png or preview.jpg beside mod.toml.

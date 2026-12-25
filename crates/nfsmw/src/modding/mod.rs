@@ -24,7 +24,6 @@ mod console;
 pub(crate) mod content;
 pub(crate) mod cop_rows;
 mod events;
-mod live;
 mod mw_events;
 mod open;
 pub mod outbox;
@@ -39,7 +38,7 @@ mod hello_tests;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use nfsmw_config::modding::{changes, layers, manager, other_games, policy, priority};
+pub(crate) use nfsmw_config::modding::{changes, layers, live, manager, other_games, policy, priority};
 
 pub use backends::menus::{RowInfo, change as change_menu_row, choose as choose_menu_row, rows as menu_rows};
 pub use backends::settings::{
