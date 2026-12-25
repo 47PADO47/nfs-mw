@@ -73,8 +73,8 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
 - **Parapets** slope down over 4 m where they begin or end in the open, and have a face at each end. They go on to the
   canyon's own barriers without a gap at the end of the exit and at the start of the bridge. There the left
   parapet takes the place of the canyon's barriers from the second one on: they would break and let a car into the sea.
-  On the right a car would drive through the cliff and fall from 5 to 17 m along the bridge: there it has a wall that is
-  not drawn, at the face of the rock.
+  On the right a car would drive through the cliff and fall, from the last 8 m of the canyon road before the bridge to 17 m
+  along the bridge: there it has a wall that is not drawn, at the face of the rock.
 - **The bridge.** 1,865 m from the straight before the canyon road turns away on the shore to Palmont's park road, which it
   meets heading along it, 80 m up. It lies on the canyon road from its start, in line with it, and goes on straight where that
   road bends off; it ends lying on the park road for 75 m. Two lanes that widen to four over the first 75 m, and

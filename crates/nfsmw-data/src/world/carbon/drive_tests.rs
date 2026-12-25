@@ -16,8 +16,8 @@ use crate::world::{DEFAULT_TRACK, WorldIndex};
 const FROM: [f32; 3] = [-558.0, 2790.0, 220.0];
 const TO: [f32; 3] = [-3900.0, 1381.0, 80.0];
 const STEP: f32 = 2.0;
-/// The wall of the bridge begins at this x, and the exit ends at this y, on the canyon road.
-const BRIDGE_FROM: f32 = -1808.0;
+/// The walls of the bridge begin at this x, and the exit ends at this y, on the canyon road.
+const BRIDGE_FROM: f32 = -1790.0;
 const EXIT_TO: f32 = 1868.0;
 /// How far to each side it is looked where a car can get.
 const OUT: f32 = 30.0;

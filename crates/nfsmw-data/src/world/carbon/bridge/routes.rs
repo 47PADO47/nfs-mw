@@ -195,6 +195,10 @@ pub fn roads() -> [&'static Road; 2] {
 /// Walls across the parts of the canyon road that lead nowhere here, from one end to the other: the road uphill of the exit.
 pub const CLOSED: [[[f32; 3]; 2]; 1] = [[[-846.3, 1913.0, 262.7], [-863.0, 1912.0, 260.5]]];
 
+/// Walls nobody sees, where a car would drive into a cliff of the canyon road and drop out of the world: the last metres before
+/// the bridge, up to where its own wall in the rock begins.
+pub const ROCK: [[[f32; 3]; 2]; 1] = [[[-1796.5, 1245.1, 8.0], [-1806.5, 1245.5, 8.0]]];
+
 #[cfg(test)]
 mod tests {
     use super::*;
