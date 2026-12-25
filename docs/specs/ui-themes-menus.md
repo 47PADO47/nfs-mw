@@ -77,8 +77,8 @@ The first matching row wins. "Name" is the package file name, any case.
 - **Fallbacks.** `safehouse_menu::make` returns `Plain` when no career is loaded, and `rap_sheet::make` returns `None`
   when the rap sheet is locked (`unlocked()`). The screen then runs as a plain package. Map by name and `Args` (the
   table), not by the logic type, so the slot is the same either way. The screen still has a tree to store.
-- **Not in any slot.** `WorldMapMain.fng`, `Showcase.fng`, `CustomHUD.fng`, `Numbers.fng`, the `_ENDGAME` rap sheet pages and
-  split screen's Press Start. They get no slot (ui-themes.md section 6), so the cell never holds their trees.
+- **Not in any slot.** `WorldMapMain.fng`, `Showcase.fng`, `CustomHUD.fng`, `Numbers.fng` and split screen's Press
+  Start. They get no slot (ui-themes.md section 6), so the cell never holds their trees.
 
 ## 4. Fill procedure (frontend plugin, as built in T12)
 

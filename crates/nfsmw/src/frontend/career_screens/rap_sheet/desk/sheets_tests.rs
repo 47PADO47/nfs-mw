@@ -18,7 +18,7 @@ fn bin(number: u8) -> BinDef {
 }
 
 /// A new career with two pursuits behind it.
-fn career() -> Career {
+pub(crate) fn career() -> Career {
     let data = CareerData {
         bins: (1..=15).map(bin).collect(),
         milestones: Vec::new(),
@@ -36,7 +36,7 @@ fn career() -> Career {
     career
 }
 
-fn card(list: &MenuList, row: usize) -> Option<&PartCard> {
+pub(crate) fn card(list: &MenuList, row: usize) -> Option<&PartCard> {
     match &list.entries[row].value {
         MenuValue::Part(row) => row.card.as_deref(),
         other => panic!("{other:?}"),

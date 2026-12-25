@@ -6,6 +6,7 @@
 //! only started, never heard, in one that draws the list: the package still plays its scripts behind it.
 
 mod sheets;
+pub mod warrant;
 
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BACK, PAD_DOWN, PAD_LEFT};
 use blackbox_feng::runtime::pad;
@@ -71,6 +72,11 @@ impl Desk {
         ];
         let kind = kinds.into_iter().find(|(page, _)| is_file(name, *page))?.1;
         Some(Self { inner: (), kind, listed: false, at: 0, list: None, leaving: false })
+    }
+
+    /// A login page: a list with no rows, which goes straight on.
+    pub fn blank() -> MenuList {
+        sheets::blank()
     }
 
     /// The list over `logic`.

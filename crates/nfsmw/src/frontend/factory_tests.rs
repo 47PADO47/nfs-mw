@@ -47,6 +47,8 @@ fn career_screens_take_their_career_slots() {
         ("Car_Select.fng", ElementId::CarLot),
         ("RapSheetMain.fng", ElementId::RapSheet),
         ("RapSheetRankingsDetail.fng", ElementId::RapSheet),
+        ("RapSheetLogin_ENDGAME.fng", ElementId::RapSheet),
+        ("RapSheetMain_ENDGAME.fng", ElementId::RapSheet),
         ("SafehouseRegionUnlock.fng", ElementId::RegionUnlock),
         ("GameWon.fng", ElementId::RegionUnlock),
         ("SafehouseMarkers.fng", ElementId::RaceResults),
