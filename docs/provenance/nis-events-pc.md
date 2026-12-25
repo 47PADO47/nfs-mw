@@ -80,3 +80,25 @@ was missing. The release and reattach handlers are described in the event spec.
 
 The later ramp pile-up remains an imperfect match. In particular, body contact alone does not reconstruct
 the authored prop effect or establish its debris, smoke, or camera response.
+
+## Released vehicles in the prologue
+
+PC 1.3. Release at 0x639C70 clears animation ownership. 0x6B34A0 sets the pedal
+inputs before the wheel update at 0x6AE710. Its body-space projection retains
+vertical support and discards yaw torque. The CC0 SuspensionSpline reference
+identifies the matching task and axis convention. In an opening PC trace the
+first two racers both released during the crash near 38 seconds. The stock
+sequence reattached them before the rolling race start. The earlier traffic
+implementation had pair contacts but skipped the response phase.
+
+When the event factor is positive the same task calls 0x68D8E0 with zero
+drag, the factor as the downforce scale, the two axle locations and no
+player tuning. PC 0x66BAE0 supplies the load scale. The opening event set
+the factor to 0.9 near the first frame in the retained PC run.
+
+A fixed-step headless replay compared the opening crash with recorded PC
+positions from 36.8 to 42.8 seconds. Projecting forces from a newly placed
+vehicle did not reproduce continuous scene suspension. It prolonged several
+slides. The regular vehicle response improved the two police trajectories
+in the collision. Some released racers and civilian cars still overshoot.
+The test checks release and return to the animation, not an exact path.

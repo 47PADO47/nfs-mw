@@ -11,6 +11,38 @@ use blackbox_vehicle::vehicle::SimpleChassisConfig;
 pub(super) type Saved = (ControlConfig, Option<SimpleChassisConfig>, bool);
 
 impl super::CarSim {
+    /// Temporary collision car for an actor borrowed from a race. Use its actual
+    /// tuned chassis and model dimensions without moving or damaging the live car.
+    pub(in crate::scenes::world) fn scene_copy(&self) -> Self {
+        let physics = super::CarPhysics {
+            spec: self.vehicle.spec().clone(),
+            effect_source: self.effect_source,
+            tire_integration: self.vehicle.tire_integration(),
+            jump_config: self.vehicle.jump_config,
+            bounds: nfsmw_data::car::physics::CarBounds {
+                half_dimensions: self.vehicle.spec().dimension,
+                pivot: self.pivot,
+            },
+            walls: self.walls,
+            geometry: self.geometry.clone(),
+            reactions: self.reactions.clone(),
+            events: None,
+            bike: None,
+        };
+        let mut sim = Self::new(physics, self.rest_height);
+        sim.collision_role = self.collision_role;
+        sim.collision_racer = self.collision_racer;
+        sim
+    }
+
+    pub(in crate::scenes::world) fn prepare_scene_wheels(
+        &mut self,
+        dt: f32,
+        ground: &dyn blackbox_vehicle::ground::Ground,
+    ) {
+        self.vehicle.prepare_scene_wheels(dt, ground);
+    }
+
     /// Place a scene-owned car from its animated model origin and carry the channel's velocity into physics.
     pub(in crate::scenes::world) fn place_scene_body(
         &mut self,

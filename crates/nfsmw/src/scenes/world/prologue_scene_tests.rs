@@ -108,11 +108,12 @@ fn prologue_world() -> (WorldScene, NullBackend) {
     scene.init(&mut renderer).unwrap();
     let input = ActionState::default();
     let mut step = |scene: &mut WorldScene| scene.update(&mut renderer, &input, STEP);
-    let mut frames = 0;
+    // A null renderer can run thousands of frames before the asset worker gets its turn.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while !scene.ready() {
         step(&mut scene);
-        frames += 1;
-        assert!(frames < 20_000, "the world never loaded");
+        assert!(std::time::Instant::now() < deadline, "the world never loaded");
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
     (scene, renderer)
 }
@@ -176,4 +177,52 @@ fn installed_second_razor_launch_through_world() {
         }
     }
     assert!(green && five, "the production world must reach GO and five seconds of racing");
+}
+
+#[test]
+#[ignore = "requires installed prologue cars and scene data"]
+fn installed_released_prologue_racers_rejoin_their_channels() {
+    let (mut scene, mut renderer) = prologue_world();
+    scene.queue_race("16.1.0".into(), RaceOptions { career: true, traffic: Some(0), ..Default::default() });
+    let mut released = [false; 2];
+    let mut rejoined = [false; 2];
+    let input = ActionState::default();
+    for _ in 0..40_000 {
+        scene.update(&mut renderer, &input, STEP);
+        // Only the opening movie precedes the in-world scene in this race.
+        scene.stop_story_movie();
+        if !scene.nis.cop_waiting().is_empty() {
+            super::ai::load_requested(&mut scene, &mut renderer, true, true);
+        }
+        let Some(now) = scene.nis.capture_now() else { continue };
+        if !now.name.eq_ignore_ascii_case("IntroNisDD") || now.scene_time < 36.8 {
+            continue;
+        }
+        for ch in &now.channels {
+            let Some(target) = ch.target else { continue };
+            let at = match target {
+                super::nis::Target::Player => scene.players.lead().unwrap().render_pose().position,
+                super::nis::Target::Traffic(i) | super::nis::Target::Spawned(i) => {
+                    scene.traffic.as_ref().unwrap().car_render_pose(i).unwrap().position
+                }
+            };
+            assert!(at.is_finite());
+            if now.frame % 3 == 0 {
+                eprintln!("release {:.5} {} {} {} {}", now.scene_time, ch.slot, at.x, at.y, at.z);
+            }
+            if ch.slot >= 2 {
+                continue;
+            }
+            if ch.motion == Some("detached_physics") {
+                released[ch.slot] = true;
+            } else if released[ch.slot] && ch.motion == Some("attached") {
+                rejoined[ch.slot] = true;
+            }
+        }
+        if now.scene_time > 42.8 {
+            break;
+        }
+    }
+    assert_eq!(released, [true; 2]);
+    assert_eq!(rejoined, [true; 2]);
 }

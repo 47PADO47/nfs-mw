@@ -1,13 +1,55 @@
-//! Scene-owned prologue traffic keeps its physical body when the animation releases it.
+//! Release prologue cars into a shared collision step. The racing cars use temporary bodies.
 use glam::{Mat3, Quat, Vec3};
 
 use super::cars::{CarSpot, Target};
 use crate::scenes::world::drive::{DriveInput, FixedClock, STEP, WorldGround};
 use crate::scenes::world::{WorldScene, space};
 
+use crate::scenes::world::{ai::TrafficWorld, drive::CarSim};
+
+enum SceneBody {
+    Owned(usize),
+    Borrowed(Box<CarSim>),
+}
+
+impl std::fmt::Debug for SceneBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Owned(index) => f.debug_tuple("Owned").field(index).finish(),
+            Self::Borrowed(_) => f.write_str("Borrowed"),
+        }
+    }
+}
+
+impl SceneBody {
+    fn sim<'a>(&'a mut self, traffic: &'a mut TrafficWorld) -> Option<&'a mut CarSim> {
+        match self {
+            Self::Owned(index) => traffic.nis_sim(*index),
+            Self::Borrowed(sim) => Some(sim.as_mut()),
+        }
+    }
+
+    fn collide(&mut self, other: &mut Self, traffic: &mut TrafficWorld) {
+        match (self, other) {
+            (Self::Owned(a), Self::Owned(b)) => traffic.collide_nis_cars(*a, *b),
+            (Self::Borrowed(a), other) => {
+                if let Some(b) = other.sim(traffic) {
+                    a.collide_with_each(b, |_, _, _| {});
+                }
+            }
+            (other, Self::Borrowed(b)) => {
+                if let Some(a) = other.sim(traffic) {
+                    a.collide_with_each(b, |_, _, _| {});
+                }
+            }
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Actor {
-    index: usize,
+    target: Target,
+    body: SceneBody,
     last: CarSpot,
     velocity: Vec3,
     yaw_rate: f32,
@@ -31,8 +73,7 @@ fn orientation(q: Quat) -> Quat {
 
 impl OpeningCrash {
     pub(super) fn mode(&self, target: Target) -> Option<&'static str> {
-        let Target::Spawned(index) = target else { return None };
-        let actor = self.actors.iter().find(|a| a.index == index)?;
+        let actor = self.actors.iter().find(|a| a.target == target)?;
         Some(if actor.released { "detached_physics" } else { "attached" })
     }
 }
@@ -52,14 +93,24 @@ impl WorldScene {
         let ground = WorldGround { collision, surfaces: &self.physics.surfaces };
         let mut frame = Vec::new();
         for (slot, &(target, spot)) in channels.iter().enumerate() {
-            let Target::Spawned(index) = target else { continue };
             let Some((motion, _)) = self.nis.car_motion(target) else { continue };
-            let Some(sim) = traffic.nis_sim(index) else { continue };
-            let at = match crash.actors.iter().position(|a| a.index == index) {
+            let at = match crash.actors.iter().position(|a| a.target == target) {
                 Some(at) => at,
                 None => {
+                    let body = match target {
+                        Target::Spawned(i) => SceneBody::Owned(i),
+                        Target::Player => {
+                            let Some(sim) = self.players.lead().and_then(|d| d.sim()) else { continue };
+                            SceneBody::Borrowed(Box::new(sim.scene_copy()))
+                        }
+                        Target::Traffic(i) => {
+                            let Some(sim) = traffic.nis_sim(i) else { continue };
+                            SceneBody::Borrowed(Box::new(sim.scene_copy()))
+                        }
+                    };
                     crash.actors.push(Actor {
-                        index,
+                        target,
+                        body,
                         last: spot,
                         ground: None,
                         velocity: Vec3::ZERO,
@@ -70,6 +121,7 @@ impl WorldScene {
                 }
             };
             let actor = &mut crash.actors[at];
+            let Some(sim) = actor.body.sim(traffic) else { continue };
             // The collision rig has its own pivot, tyre clearance and animation frame.
             // Moving its box to fit the drawn wheels changes collision impulses at release.
             let p = spot.position;
@@ -93,6 +145,7 @@ impl WorldScene {
             if !motion.attached && !actor.released {
                 sim.place_scene_body(physical(actor.last.position), orientation(actor.last.rotation), actor.velocity);
                 sim.body_mut().angular_velocity.y = actor.yaw_rate;
+                sim.prepare_scene_wheels(STEP, &ground);
             }
             actor.released = !motion.attached;
             let start = if continuous { actor.last } else { spot };
@@ -116,12 +169,12 @@ impl WorldScene {
             let fraction = (1.0 - lag / dt).clamp(0.0, 1.0);
             let mut running = Vec::new();
             for &(at, _, start, input) in &frame {
-                let actor = &crash.actors[at];
-                let Some(sim) = traffic.nis_sim(actor.index) else { continue };
+                let actor = &mut crash.actors[at];
+                let Some(sim) = actor.body.sim(traffic) else { continue };
                 if actor.released {
                     let state = sim.begin_step_with_delta(delta, &input, true, Some(props));
                     sim.begin_body(&state, Some(collision));
-                    running.push((actor.index, state));
+                    running.push((at, state));
                 } else {
                     let pos = start.position.lerp(actor.last.position, fraction);
                     let rot = start.rotation.slerp(actor.last.rotation, fraction);
@@ -131,21 +184,25 @@ impl WorldScene {
             }
             for (n, &(at, ..)) in frame.iter().enumerate() {
                 for &(other, ..) in &frame[n + 1..] {
-                    let a = &crash.actors[at];
-                    let b = &crash.actors[other];
-                    if a.released || b.released {
-                        traffic.collide_nis_cars(a.index, b.index);
+                    if let Ok([a, b]) = crash.actors.get_disjoint_mut([at, other])
+                        && (a.released || b.released)
+                    {
+                        a.body.collide(&mut b.body, traffic);
                     }
                 }
             }
-            for (index, state) in running {
-                let Some(sim) = traffic.nis_sim(index) else { continue };
-                sim.finish_body(&state, &ground, Some((collision, props)));
+            for (at, state) in &running {
+                let Some(sim) = crash.actors[*at].body.sim(traffic) else { continue };
+                sim.finish_body(state, &ground, Some((collision, props)));
+            }
+            for (at, state) in running {
+                let Some(sim) = crash.actors[at].body.sim(traffic) else { continue };
+                sim.integration().run(&state, &ground, Some(collision));
                 sim.end_step(&state, &ground, Some((collision, props)));
             }
             let mut contacts = props.take_impact_effects();
             for &(at, ..) in &frame {
-                if let Some(sim) = traffic.nis_sim(crash.actors[at].index) {
+                if let Some(sim) = crash.actors[at].body.sim(traffic) {
                     sim.drain_impact_effects_into(&mut contacts);
                 }
             }
@@ -153,15 +210,16 @@ impl WorldScene {
             self.impact_fx.step(self.physics.database(), contacts, camera, delta);
         }
         for (at, slot, ..) in frame {
-            let actor = &crash.actors[at];
+            let actor = &mut crash.actors[at];
             if actor.released
-                && let Some(sim) = traffic.nis_sim(actor.index)
+                && let Some(sim) = actor.body.sim(traffic)
             {
                 let pose = sim.pose();
                 travel[slot] = pose.wheels.map(|w| w.travel);
                 let mut spot = CarSpot { position: pose.position, rotation: pose.rotation };
-                if let Some(base) = traffic.car_pose(actor.index)
-                    && let Some((treads, scale, true)) = traffic.scene_treads(actor.index, base)
+                if let Target::Spawned(i) | Target::Traffic(i) = actor.target
+                    && let Some(base) = traffic.car_pose(i)
+                    && let Some((treads, scale, true)) = traffic.scene_treads(i, base)
                 {
                     super::road_pose::released(&mut spot, &mut travel[slot], treads, scale, |p| {
                         space::ground_below(collision, p.x, p.y, p.z + 0.65, p.z - 0.5)
