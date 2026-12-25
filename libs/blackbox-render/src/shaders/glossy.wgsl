@@ -30,8 +30,8 @@ const PI_F: f32 = 3.14159265358979;
 /// E = exp(-(Br + Bm) * d); c is the angle cosine between view ray and sun.
 fn scatter_fog(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let offset = world - globals.camera_pos.xyz;
-    let d = length(offset);
-    let view = offset / max(d, 1e-4);
+    let far = length(offset); let fog = globals.scatter_rayleigh.w - 1.0;
+    let d = far * mix(1.0, globals.to_sun.w, fog); let view = offset / max(far, 1e-4);
     let c = dot(view, globals.to_sun.xyz);
     let br = globals.scatter_rayleigh.xyz;
     let bm = globals.scatter_mie.xyz;
@@ -40,7 +40,7 @@ fn scatter_fog(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let e = exp(-(br + bm) * d);
     let hg = (1.0 - g) * (1.0 - g) / (4.0 * PI_F * pow(max(1.0 + g * g - 2.0 * g * c, 1e-6), 1.5));
     let rayleigh = 3.0 / (16.0 * PI_F) * (1.0 + c * c);
-    let inscatter = (br * rayleigh + bm * hg) * (vec3<f32>(1.0) - e) / sum;
+    let inscatter = (br * rayleigh + bm * hg) * (vec3<f32>(1.0) - e) / sum * mix(1.0, globals.surface_diffuse.w, fog);
     return colour * e + inscatter * mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
 }
 
@@ -225,8 +225,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     let mirrored = 2.0 * n_sun * n - sun;
     let glint = visibility * 2.0 * pow(saturate(dot(mirrored, v)), 16.0) * step(0.0, n_sun);
 
-    // Environment reflection of the view vector mirrored about the normal.
-    let reflected = 2.0 * f * n - v;
+    let reflected = 2.0 * f * n - v; // The view vector mirrored about the normal.
     // Reproject sharp clearcoat against nearby geometry at the coat's width, independently
     // of how broadly the pigment below it scatters. Filter unresolved normal changes in motion.
     let painted = finish_on && material.lighting.w > 0.5;
@@ -284,7 +283,8 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
             if beads.w > 0.0 {
                 layer_normal = beads.xyz;
                 layer_ray = probe_direction(in.world, reflect(-v, layer_normal), surface.x);
-                layer_sharp = env_scale * textureSampleLevel(env_map, env_sampler, layer_ray, 0.0).rgb;
+                // Thin water keeps the pane's own (traced) reflection; only a drop shows the stored one.
+                layer_sharp = mix(sharp_env, env_scale * textureSampleLevel(env_map, env_sampler, layer_ray, 0.0).rgb, smoothstep(0.03, 0.3, beads.w));
             }
         }
         let color = layered_material(layer_normal, saturate(dot(n,v)), v, sun, diffuse_rgb, layer_albedo, diff.a,

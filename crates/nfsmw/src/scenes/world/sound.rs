@@ -114,6 +114,7 @@ impl WorldScene {
             _ => (0, 32767),
         };
         state.view = crate::audio::AudioView {
+            lightning: self.storm.thunder(self.rain.visible_intensity()),
             rain_intensity: self.rain.intensity(),
             weather_streaming: !self.residency.complete(),
             car_identity: state.view.car_identity,

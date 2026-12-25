@@ -34,7 +34,7 @@ impl Renderer {
         let mip_bias = self.scene_mip_bias(reflection, offscreen);
         let (scatter_rayleigh, scatter_mie, to_sun) = match frame.scattering {
             Some(s) => (
-                [s.rayleigh[0], s.rayleigh[1], s.rayleigh[2], 1.0],
+                [s.rayleigh[0], s.rayleigh[1], s.rayleigh[2], 1.0 + s.fog.clamp(0.0, 1.0)],
                 [s.mie[0], s.mie[1], s.mie[2], s.g],
                 s.to_sun.normalize_or_zero().extend(s.distance_scale).to_array(),
             ),

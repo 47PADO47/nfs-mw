@@ -44,14 +44,20 @@ impl WorldScene {
             inputs.haze_scale,
             inputs.g,
         );
-        Some(blackbox_gfx::Scattering {
-            rayleigh: s.br,
-            mie: s.bm,
-            g: s.g,
-            to_sun: sun,
-            distance_scale: inputs.distance_scale,
-            in_scatter_scale: inputs.in_scatter_scale,
-        })
+        let mut air = self.city_weather.scattering(
+            blackbox_gfx::Scattering {
+                rayleigh: s.br,
+                mie: s.bm,
+                g: s.g,
+                to_sun: sun,
+                distance_scale: inputs.distance_scale,
+                in_scatter_scale: inputs.in_scatter_scale,
+                fog: 0.0,
+            },
+            self.sun.preset_height(),
+        );
+        air.in_scatter_scale *= self.storm.haze();
+        Some(air)
     }
 
     /// Authored world lighting. Normal-mapped materials consume specular colour/power;
@@ -61,15 +67,19 @@ impl WorldScene {
         let diffuse = inputs.lighting.diffuse.map(|channel| channel.min(1.0));
         let (keep, fill) = self.moonlight(diffuse);
         let moon = |colour: [f32; 3]| self.moon_colour(colour).map(|channel| channel * keep);
-        let ambient = std::array::from_fn(|i| (inputs.lighting.ambient[i] + fill[i]).min(1.0));
+        let flash = self.storm.ambient();
+        // Fog spreads the sun's light to every side.
+        let fog = self.city_weather.fog();
+        let direct = moon(diffuse);
+        let ambient = std::array::from_fn(|i| {
+            (inputs.lighting.ambient[i] + fill[i] + direct[i] * 0.25 * fog).min(1.0) + flash[i]
+        });
+        let shadows = nfsmw_data::time_of_day::shadows::strength(self.visible_overcast(), self.sun.preset_height());
         Some(blackbox_gfx::SurfaceLight {
-            shadow_strength: nfsmw_data::time_of_day::shadows::strength(
-                self.visible_overcast(),
-                self.sun.preset_height(),
-            ),
+            shadow_strength: shadows * (1.0 - 0.7 * fog),
             ambient,
             // The common PC shader updater caps diffuse before the material's Lambert term.
-            diffuse: moon(diffuse),
+            diffuse: direct.map(|channel| channel * (1.0 - 0.6 * fog)),
             ambient_alpha: inputs.ambient_alpha,
             specular: moon(inputs.lighting.specular),
             specular_power: inputs.specular_power,
@@ -105,6 +115,7 @@ impl WorldScene {
 
     /// The fog colour for the sun's height and the blend weight `t`.
     pub(super) fn fog_colour(&self) -> [f32; 3] {
-        self.atmosphere_inputs().map_or(CLEAR, |inputs| inputs.lighting.fog_haze)
+        let clear = self.atmosphere_inputs().map_or(CLEAR, |inputs| inputs.lighting.fog_haze);
+        self.city_weather.colour(clear, self.sun.preset_height())
     }
 }

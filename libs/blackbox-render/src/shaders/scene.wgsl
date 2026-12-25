@@ -18,6 +18,8 @@ override LEAVES: bool = false;
 override DISTANT_SCENERY: bool = false;
 // Blended artwork can be emissive; only opaque unlit surfaces receive night lighting.
 override NIGHT_OPAQUE: bool = false;
+// 0 for draws that add or subtract light: fog fades them, the grey is already in what they are drawn on.
+override FOG_SHARE: f32 = 1.0;
 // Set only for planar-reflection captures: discard fragments behind `globals.clip_plane`. Left off elsewhere so
 // the opaque draws of the main view keep early depth testing.
 override CLIP_PLANE: bool = false;
@@ -46,8 +48,10 @@ const PI_F: f32 = 3.14159265358979;
 /// `E = exp(−(Br + Bm)·d)` and the in-scattered light for the angle `c` between the view ray and the sun.
 fn scatter_fog(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let offset = world - globals.camera_pos.xyz;
-    let d = length(offset);
-    let view = offset / max(d, 1e-4);
+    let far = length(offset);
+    let fog = globals.scatter_rayleigh.w - 1.0;
+    let d = far * mix(1.0, globals.to_sun.w, fog);
+    let view = offset / max(far, 1e-4);
     let c = dot(view, globals.to_sun.xyz);
     let br = globals.scatter_rayleigh.xyz;
     let bm = globals.scatter_mie.xyz;
@@ -56,7 +60,7 @@ fn scatter_fog(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let e = exp(-(br + bm) * d);
     let hg = (1.0 - g) * (1.0 - g) / (4.0 * PI_F * pow(max(1.0 + g * g - 2.0 * g * c, 1e-6), 1.5));
     let rayleigh = 3.0 / (16.0 * PI_F) * (1.0 + c * c);
-    let inscatter = (br * rayleigh + bm * hg) * (vec3<f32>(1.0) - e) / sum;
+    let inscatter = (br * rayleigh + bm * hg) * (vec3<f32>(1.0) - e) / sum * mix(1.0, globals.surface_diffuse.w, fog);
     return colour * e + inscatter * mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
 }
 
@@ -232,7 +236,7 @@ fn character_pixel(in: VsOut, base: vec4<f32>) -> vec4<f32> {
 fn distant_night(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     if DISTANT_SCENERY {
         let distant = smoothstep(60.0, 180.0, distance(world, globals.camera_pos.xyz));
-        return colour * mix(1.0, 0.40, shadow_data.local_options.w * distant);
+        return colour * mix(1.0, 0.40, shadow_data.local_options.w * distant * clear_air());
     }
     return colour;
 }

@@ -74,7 +74,7 @@ fn triangles(model: &CarModel, scale: f32) -> Vec<[Point; 3]> {
         for group in &solid.groups {
             let first = group.first_index as usize;
             let indices = solid.indices.get(first..first + group.num_indices as usize).unwrap_or_default();
-            out.extend(indices.chunks_exact(3).filter_map(|corner| {
+            out.extend(indices.as_chunks::<3>().0.iter().filter_map(|corner| {
                 let corner = |i: usize| point(u32::from(corner[i]) + group.base_vertex);
                 Some([corner(0)?, corner(1)?, corner(2)?])
             }));

@@ -6,6 +6,8 @@ pub(crate) struct WetRoad {
     pub instances: Vec<blackbox_gfx::Instance>,
     pub wetness: f32,
     pub drainage: bool,
+    /// Wets and dries at the pace of a real road, and light rain leaves it less than soaked.
+    pub gradual: bool,
     /// The camera is under cover: no drops fall into the water around it.
     pub sheltered: bool,
     pooling: f32,
@@ -23,6 +25,7 @@ impl Default for WetRoad {
             instances: Vec::new(),
             wetness: 0.0,
             drainage: false,
+            gradual: false,
             sheltered: false,
             pooling: 0.0,
             time: 0.0,
@@ -57,7 +60,10 @@ impl WetRoad {
             false => 0.0,
         };
         let raining = intensity > 0.0;
-        let target = u8::from(raining) as f32;
+        let target = match self.gradual && raining {
+            true => 0.55 + 0.45 * intensity.min(0.6) / 0.6,
+            false => u8::from(raining) as f32,
+        };
         self.rain = intensity;
         self.time = (self.time + dt) % 4096.0;
         // Pools form after saturation. In drainage mode the low spots retain water as the film thins.
@@ -68,6 +74,7 @@ impl WetRoad {
             false if self.drainage => (0.028, look.dry),
             false => (0.45, look.dry),
         };
+        let pace = pace * if self.gradual { 0.2 } else { 1.0 };
         let rate = rate * pace;
         self.pooling += (pool_target - self.pooling) * (1.0 - (-rate * dt).exp());
         if self.drainage && !raining {
