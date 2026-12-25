@@ -304,7 +304,10 @@ fn switch_look(s: &mut Settings) {
         return s.select_visual_style(VisualStyle::OriginalPc);
     }
     match tuned.take() {
-        Some(own) => s.wear(&own),
+        Some(own) => {
+            s.wear(&own);
+            s.spark_style = own.spark_style;
+        }
         None => s.select_visual_style(VisualStyle::Enhanced),
     }
 }
