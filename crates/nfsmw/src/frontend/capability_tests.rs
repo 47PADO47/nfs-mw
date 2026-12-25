@@ -50,7 +50,7 @@ fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
         "master, effects, engine, menu music, game music, dispatch, interactive music and EA Trax"
     );
     let gameplay = titles(Category::Gameplay, &test_caps::native());
-    assert_eq!(gameplay.len(), 29);
+    assert_eq!(gameplay.len(), 30);
     assert!(gameplay.contains(&text("Boot to main menu")));
     assert_eq!(titles(Category::Player, &test_caps::native()).len(), 7);
     assert_eq!(titles(Category::Discord, &test_caps::native()).len(), 3, "the Discord toggles have their own category");
