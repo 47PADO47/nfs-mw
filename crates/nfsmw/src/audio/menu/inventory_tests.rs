@@ -11,6 +11,8 @@ const CHECKED_PACKAGES: &[&str] = &[
     "PostRace_Pursuit.fng",
     "PostRace_Results.fng",
     "InGameMilestones.fng",
+    "InGameRaceSheet.fng",
+    "InGameBounty.fng",
     "SafeHouseMilestones.fng",
     "Car_Select.fng",
     "Dialog.fng",

@@ -9,6 +9,7 @@
 //! mouse, go as on the overview: Back returns to it, at the rival the sheet was opened for.
 
 mod bounty;
+mod common;
 mod icons;
 #[cfg(test)]
 mod install_tests;
@@ -134,9 +135,11 @@ impl Kind {
     pub fn of(name: &str) -> Option<Kind> {
         [
             (Kind::Race, screen::SAFE_HOUSE_RACE_SHEET),
+            (Kind::Race, screen::IN_GAME_RACE_SHEET),
             (Kind::Milestones, screen::SAFE_HOUSE_MILESTONES),
             (Kind::Milestones, screen::IN_GAME_MILESTONES),
             (Kind::Bounty, screen::SAFE_HOUSE_BOUNTY),
+            (Kind::Bounty, screen::IN_GAME_BOUNTY),
         ]
         .into_iter()
         .find(|(_, package)| package.to_ascii_lowercase() == name)
@@ -245,6 +248,12 @@ impl Sheet {
         let now = if self.len() == 0 { 0 } else { self.at + 1 };
         cx.text_object(COUNTER_NOW, &now.to_string());
         cx.text_object(COUNTER_OF, &self.len().to_string());
+        if self.args.pause {
+            common::title(cx, self.kind);
+        }
+        if self.args.pause || self.kind == Kind::Race {
+            common::ticker(cx);
+        }
         if self.len() > 0 {
             self.page.fill(cx, self.at);
         }

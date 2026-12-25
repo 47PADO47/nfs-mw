@@ -86,9 +86,14 @@ pub(super) fn hide(tree: &mut UiTree, splash: bool, brief: bool, settings: bool,
 
 /// The driving reputation footer shares its bar with the selected category title.
 pub(super) fn hide_in_game_reputation(tree: &mut UiTree, name: &str) {
-    if ![ids::screen::IN_GAME_REPUTATION_OVERVIEW, ids::screen::IN_GAME_MILESTONES]
-        .iter()
-        .any(|package| name.eq_ignore_ascii_case(package))
+    if ![
+        ids::screen::IN_GAME_REPUTATION_OVERVIEW,
+        ids::screen::IN_GAME_RACE_SHEET,
+        ids::screen::IN_GAME_MILESTONES,
+        ids::screen::IN_GAME_BOUNTY,
+    ]
+    .iter()
+    .any(|package| name.eq_ignore_ascii_case(package))
     {
         return;
     }

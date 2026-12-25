@@ -134,9 +134,10 @@ reload forgot every race won and every rival state.
 ## 7. From the pause menu and in the Remastered look **[ours]**
 
 The original opens in-game twins for the reputation overview, race sheet, milestones, and bounty [exe]. The remake opens
-`InGameReputationOverview.fng` and `InGameMilestones.fng` from Pause in the Original look. The race
-sheet, and bounty still use the safe-house packages over the frozen world [ours]. Back goes to the
-pause menu. A Yes on a race starts it in the running world (`Scene::start_career_event`) and a Yes on a jump moves the car
+all four from Pause. The twins of the three sheets show the same rows. Their layout differs: a text there is a group with
+the text and its shadow, the race sheet has no race icon and no track name, and all three show the career's bounty and
+cash above the footer. Their titles are `BL_REP_RACE_EVENTS`, `PRP_HEADER_MILESTONES` and `TIP_BOUNTY_HEADER` [exe].
+Rival Bio has no twin. Back goes to the pause menu. A Yes on a race starts it in the running world (`Scene::start_career_event`) and a Yes on a jump moves the car
 (`Scene::jump_player`), then the game goes on.
 
 The Remastered look has no overview package. Its Blacklist wall (the list of rivals) opens a list for the pressed rival:
@@ -163,5 +164,4 @@ and restore its route when the panel closes.
 
 1. What switches the sheet to the second row mode (every bin from the career's bin up).
 2. The flag for the one-time bounty warning.
-3. The in-game twins' own object layout.
-4. Exact scroll animation and trap artwork.
+3. Exact scroll animation and trap artwork.
