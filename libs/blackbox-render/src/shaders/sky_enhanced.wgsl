@@ -272,15 +272,15 @@ fn moon_picture_colour(ray: vec3<f32>, moon: vec3<f32>) -> vec3<f32> {
 }
 
 // Lightning inside the cloud: brightest around the strike, broken up by the thickness of the cloud there, and a dim
-// light over the rest of the cover.
-fn lightning_glow(ray: vec3<f32>, cover: f32) -> vec3<f32> {
+// light over the rest of the cover. By day the clouds are bright already, and less of it leaves the bolt visible.
+fn lightning_glow(ray: vec3<f32>, cover: f32, daylight: f32) -> vec3<f32> {
     let level = material.lightning.w;
     if level <= 0.0 || ray.z < -0.05 { return vec3(0.0); }
     let toward = dot(ray, normalize(vec3(material.lightning.xy, 0.22)));
     let plane = ray.xy / (max(ray.z, 0.0) + 0.18);
     let thick = textureSampleLevel(cloud_noise, cloud_sampler, vec3(plane * 0.22, material.lightning.x), 0.0).r;
     let folds = smoothstep(0.2, 0.8, thick);
-    let glow = 0.05 + 0.20 * exp((toward - 1.0) * 5.0) + 0.50 * exp((toward - 1.0) * 26.0);
+    let glow = 0.05 + 0.20 * exp((toward - 1.0) * 5.0) + 0.50 * exp((toward - 1.0) * 26.0) * (1.0 - 0.6 * daylight);
     return vec3(0.55, 0.68, 1.0) * glow * mix(0.35, 1.3, folds) * level * cover;
 }
 
@@ -320,7 +320,7 @@ fn lightning_glow(ray: vec3<f32>, cover: f32) -> vec3<f32> {
     }
     // Down at the horizon the map has no clouds, but an overcast goes on there.
     let cover = max(1.0 - cloud.a, coverage * (1.0 - smoothstep(0.0, 0.08, ray.z)));
-    celestial += lightning_glow(ray, cover);
+    celestial += lightning_glow(ray, cover, smoothstep(-0.12, 0.18, sun.z));
     // Fog on the ground hides the horizon, and most of what is overhead.
     let veil = 1.0 - exp(-material.lightning.z * material.lightning.z * 1.6 / max(ray.z, 0.02));
     let grey = fog_colour() * mix(1.0, 1.25, smoothstep(0.0, 0.8, ray.z));

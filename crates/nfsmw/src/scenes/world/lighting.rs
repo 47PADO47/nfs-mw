@@ -56,7 +56,7 @@ impl WorldScene {
             },
             self.sun.preset_height(),
         );
-        air.in_scatter_scale *= self.storm.haze();
+        air.in_scatter_scale *= self.storm.haze(self.moonlight[0]);
         Some(air)
     }
 

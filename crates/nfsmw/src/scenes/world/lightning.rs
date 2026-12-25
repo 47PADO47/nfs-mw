@@ -54,9 +54,17 @@ impl Storm {
         COLOUR * 0.55 * reach * self.level()
     }
 
-    /// How much brighter the air between the viewer and the city gets.
-    pub fn haze(&self) -> f32 {
-        1.0 + 1.2 * self.level()
+    /// How much brighter the air between the viewer and the city gets; by day it is bright already.
+    pub fn haze(&self, night: f32) -> f32 {
+        1.0 + (0.3 + 0.9 * night.clamp(0.0, 1.0)) * self.level()
+    }
+
+    /// What the clouds of a storm leave of the brightness of the sky, against which its bolts stand out.
+    pub fn gloom(&self, rain: f32) -> f32 {
+        if !self.enabled {
+            return 1.0;
+        }
+        1.0 - 0.45 * ((rain - 0.5) * 2.0).clamp(0.0, 1.0)
     }
 
     /// For the sky: the direction of the flash and its level.
@@ -179,9 +187,11 @@ mod tests {
     #[test]
     fn a_strike_lights_the_scene_and_draws_a_bolt_then_leaves_everything_as_it_was() {
         let mut storm = Storm { enabled: true, ..Default::default() };
-        assert_eq!((storm.ambient(), storm.haze(), storm.sky()), (Vec3::ZERO, 1.0, [0.0; 4]));
+        assert_eq!((storm.ambient(), storm.haze(1.0), storm.sky()), (Vec3::ZERO, 1.0, [0.0; 4]));
         assert_eq!(storm.thunder(0.3), None, "the original's own thunder below a storm");
+        assert_eq!((storm.gloom(0.5), storm.gloom(1.0) < 0.7), (1.0, true), "only a storm darkens the sky");
         storm.lightning.strike_ahead(Vec3::X);
+        assert!(storm.haze(0.0) < storm.haze(1.0));
         let mut vertices = Vec::new();
         storm.draw(Vec3::ZERO, &mut vertices);
         assert!(vertices.len() > 300 && vertices.len() % 6 == 0);
