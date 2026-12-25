@@ -186,6 +186,7 @@ impl Settings {
         let old = self.appearance;
         if style == VisualStyle::Enhanced && self.renderer == super::RendererKind::Blackbox {
             self.wear(&super::look::standard());
+            self.spark_style = SparkStyle::Enhanced;
             return self.select_levels(old.quality);
         }
         let old = old.lighting;
