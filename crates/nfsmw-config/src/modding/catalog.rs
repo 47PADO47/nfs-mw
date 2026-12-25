@@ -312,7 +312,9 @@ impl Inventory {
         let has = |k: &str| self.groups.contains_key(k);
         let word = |s: &str| hint.split(|c: char| !c.is_ascii_alphanumeric()).any(|part| part == s);
         match () {
-            _ if !self.geometry && (word("textures") || word("vinyls")) && !word("traffic") => Category::Textures,
+            _ if !self.geometry && !word("traffic") && (word("texture") || word("textures") || word("vinyls")) => {
+                Category::Textures
+            }
             _ if self.police => Category::Police,
             _ if self.traffic || word("traffic") => Category::Traffic,
             _ if has("Replacement sets") || has("World files") => Category::World,
@@ -367,6 +369,10 @@ mod tests {
             inv.track(file);
             assert_eq!(inv.infer(""), expected);
         }
+        let mut mixed = Inventory::default();
+        mixed.track("files/cars/copcar/textures.bin");
+        mixed.track("files/cars/sport/textures.bin");
+        assert_eq!(mixed.infer("car texture pack"), Category::Textures);
         let table = toml::from_str("[manager]\ncategory='other'\nhomepage='file:///bad'\n[career]\n").unwrap();
         let details = Details::read(Path::new(""), &table, None);
         assert!(details.homepage.is_none());
