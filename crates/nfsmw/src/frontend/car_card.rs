@@ -30,6 +30,16 @@ pub(super) fn names(car: &PoolCar) -> (String, String) {
     crate::car_names::display(&car.folder, maker, &[], &crate::i18n::game)
 }
 
+/// The written name of a car of which only the front-end collection's name is known (`911turbo`), and of its maker: the
+/// one whose cars include it.
+pub(super) fn names_of_collection(name: &str) -> (String, String) {
+    collection_names(name, &crate::i18n::game)
+}
+
+fn collection_names(name: &str, label_text: &dyn Fn(u32) -> Option<String>) -> (String, String) {
+    crate::car_names::display(&name.replace('_', ""), "", &text::manufacturers(), label_text)
+}
+
 /// A fact that stands in nobody's way.
 pub(super) fn fact(name: String, value: String) -> CarFact {
     CarFact { name, value, short: false }
@@ -83,5 +93,13 @@ mod tests {
         };
         assert_eq!(names(&car), ("Carrera GT".to_owned(), "Porsche".to_owned()));
         assert_eq!(names(&PoolCar { manufacturer: None, ..car }).1, "");
+    }
+
+    #[test]
+    fn a_collection_is_named_by_the_maker_that_has_the_car() {
+        let label =
+            |hash| (hash == blackbox_text::label_hash("CARNAME_PORSCHE_911TURBO")).then(|| "911 Turbo".to_owned());
+        assert_eq!(collection_names("911turbo", &label), ("911 Turbo".to_owned(), "Porsche".to_owned()));
+        assert_eq!(collection_names("carrera_gt", &label).0, "Carrera GT");
     }
 }

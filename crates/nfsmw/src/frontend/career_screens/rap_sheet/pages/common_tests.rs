@@ -48,5 +48,6 @@ fn a_car_is_written_with_its_maker_once() {
     let full = |name: &str, maker: &str| with_maker((name.to_owned(), maker.to_owned()));
     assert_eq!(full("Elise", "Lotus"), "Lotus Elise");
     assert_eq!(full("Porsche 911 Turbo", "Porsche"), "Porsche 911 Turbo");
+    assert_eq!(full("VW Golf GTI", "Volkswagen"), "VW Golf GTI");
     assert_eq!(full("Elise", ""), "Elise");
 }

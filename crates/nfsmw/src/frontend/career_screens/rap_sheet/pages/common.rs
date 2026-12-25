@@ -9,7 +9,7 @@ use nfsmw_career::rapsheet::{Page, RankingViews, Step, back_target};
 use super::super::main_page::serial_text;
 use super::super::open;
 use crate::career::Career;
-use crate::frontend::car_card::names;
+use crate::frontend::car_card::{names, names_of_collection};
 use crate::frontend::career_screens::car_lot_look::pool_car;
 use crate::frontend::ids::LEAVE_SCREEN;
 use crate::frontend::logic::{Command, Cx};
@@ -75,15 +75,16 @@ pub fn header(cx: &mut Cx, career: &Career, name: u32) {
 }
 
 /// The written name of a car type from its front-end key, its maker first. Empty when the car lot's catalogue has no such
-/// car, and the catalogue's own name when no model is known for it.
+/// car. A car the pool does not have, or not yet, is named after its entry in the catalogue.
 pub fn car_name(career: &Career, frontend_key: u32) -> String {
     let Some(car) = by_frontend_key(&career.data.cars, frontend_key) else { return String::new() };
-    pool_car(&car.name).map_or_else(|| car.name.clone(), |(model, _)| with_maker(names(&model)))
+    with_maker(pool_car(&car.name).map_or_else(|| names_of_collection(&car.name), |(model, _)| names(&model)))
 }
 
-/// `name` behind its maker, which some names already start with.
+/// `name` behind its maker, which some names already start with, one of them by its initials ("VW Golf GTI").
 fn with_maker((name, maker): (String, String)) -> String {
-    let named = name.get(..maker.len()).is_some_and(|head| head.eq_ignore_ascii_case(&maker));
+    let named =
+        name.starts_with("VW ") || name.get(..maker.len()).is_some_and(|head| head.eq_ignore_ascii_case(&maker));
     if named { name } else { format!("{maker} {name}") }
 }
 

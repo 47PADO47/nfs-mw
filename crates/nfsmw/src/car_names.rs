@@ -1,8 +1,21 @@
-//! Display names come from the language's game labels (`crate::i18n::game`); model folder names remain the fallback.
+//! Display names come from the mod that adds the car, then from the language's game labels (`crate::i18n::game`); model
+//! folder names remain the fallback.
 
 use blackbox_text::label_hash;
+use nfsmw_data::car::mods;
 
+/// The name and the brand a screen shows for the car in `folder`.
 pub(crate) fn display(
+    folder: &str,
+    manufacturer: &str,
+    brands: &[String],
+    label_text: &dyn Fn(u32) -> Option<String>,
+) -> (String, String) {
+    let (name, brand) = of_the_game(folder, manufacturer, brands, label_text);
+    mods::titled(folder, name, brand)
+}
+
+fn of_the_game(
     folder: &str,
     manufacturer: &str,
     brands: &[String],
