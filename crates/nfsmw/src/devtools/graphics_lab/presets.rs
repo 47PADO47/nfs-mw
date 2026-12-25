@@ -95,12 +95,13 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     {
         lab.select_quality(level, settings);
     }
+    choices::simple(ui, lab, settings);
     saved::show(ui, lab, settings);
     kit::heading(ui, "This session");
     if kit::action(ui, "As it was at the start", "Restore", "The graphics this session began with. Key 0.") {
         lab.restore_startup(settings);
     }
-    if native {
+    if native && lab.developer {
         kit::group(ui, "Lighting tests", |ui| {
             let names = ["Off", "Sky", "Sun", "Far", "Detail", "Coat"];
             let help = "Adds one layer of light at a time, to see what each does. Not for playing.";
@@ -124,10 +125,10 @@ fn style(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
 
 fn quality_name(quality: Quality) -> &'static str {
     match quality {
-        Quality::Low => "Low",
+        Quality::Low => "Performance",
         Quality::Balanced => "Balanced",
         Quality::High => "High",
-        Quality::VeryHigh => "Very high",
+        Quality::VeryHigh => "Ultra",
     }
 }
 
@@ -195,25 +196,5 @@ pub(super) fn restore_graphics(settings: &mut Settings, snapshot: &Settings) {
 }
 
 pub(super) fn restore_appearance(settings: &mut Settings, snapshot: &Settings) {
-    settings.detail = snapshot.detail;
-    settings.appearance = snapshot.appearance;
-    settings.graphics_preset = snapshot.graphics_preset;
-    settings.car_shading = snapshot.car_shading;
-    settings.shadows = snapshot.shadows;
-    settings.reflections = snapshot.reflections;
-    settings.reflection_extra.distance = snapshot.reflection_extra.distance;
-    settings.reflection_cube_size = snapshot.reflection_cube_size;
-    settings.texture_filtering = snapshot.texture_filtering;
-    settings.rain_droplet_scale = snapshot.rain_droplet_scale;
-    settings.road_reflections = snapshot.road_reflections;
-    settings.road_reflection_resolution = snapshot.road_reflection_resolution;
-    settings.ao = snapshot.ao;
-    settings.ao_intensity = snapshot.ao_intensity;
-    settings.ao_compare = snapshot.ao_compare;
-    settings.ao_depth_mips = snapshot.ao_depth_mips;
-    settings.ao_method = snapshot.ao_method;
-    settings.post_tonemap = snapshot.post_tonemap;
-    settings.post_bloom = snapshot.post_bloom;
-    settings.post_aa = snapshot.post_aa;
-    settings.visual_treatment = snapshot.visual_treatment;
+    settings.copy_appearance(snapshot);
 }

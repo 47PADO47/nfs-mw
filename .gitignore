@@ -50,6 +50,8 @@
 !/crates/*/Cargo.toml
 !/crates/*/src/**/*.rs
 !/crates/*/src/**/*.wgsl
+# The look of a new profile (settings/look.rs).
+!/crates/nfsmw/src/settings/standard_look.toml
 !/crates/*/tests/**/*.rs
 !/crates/nfsmw-data/examples/physics_profiles.rs
 # The dedicated server's sample config (docs/specs/multiplayer/server.md).

@@ -4,14 +4,13 @@ use super::options::{Control, Data, Setting, Title, rows};
 use crate::settings::{Partial, Settings};
 
 #[test]
-fn the_video_screen_has_one_exhaust_flames_row_after_the_vehicle_effects() {
-    let video = rows(Category::Video, &crate::settings::test_caps::native());
+fn the_advanced_page_has_one_exhaust_flames_row_after_the_vehicle_effects() {
+    let video = rows(Category::VideoAdvanced, &crate::settings::test_caps::native());
     let at = video.iter().position(|r| r.setting == Setting::ExhaustFlames).expect("a row");
     assert_eq!(video[at].title, Title::Key("options-exhaust-flames"));
-    // The experimental Speed Trails rows are under the Experimental title, after the ordinary rows.
     assert_eq!(video[at - 1].setting, Setting::CollisionSparks);
     let trails = video.iter().position(|r| r.setting == Setting::SpeedTrails).expect("a row");
-    assert!(trails > at, "Speed Trails is in the Experimental section");
+    assert_eq!(trails, at + 1);
     assert_eq!(video[trails + 1].setting, Setting::SpeedTrailStyle);
     // The pause menu shows the same rows as the main menu.
     assert_eq!(video.iter().filter(|r| r.setting == Setting::ExhaustFlames).count(), 1);
@@ -78,9 +77,9 @@ fn main_and_pause_video_screens_show_the_exhaust_flames_row_and_save_it() {
             caps: crate::settings::test_caps::native(),
             mods: None,
         };
-        screens.open(name, Args { pause, category: Category::Video, ..Args::default() }, true, &mut env);
+        screens.open(name, Args { pause, category: Category::VideoAdvanced, ..Args::default() }, true, &mut env);
         run(&mut screens, &mut env, 0, 60);
-        let at = rows(Category::Video, &crate::settings::test_caps::native())
+        let at = rows(Category::VideoAdvanced, &crate::settings::test_caps::native())
             .iter()
             .position(|r| r.setting == Setting::ExhaustFlames)
             .unwrap();

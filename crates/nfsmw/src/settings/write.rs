@@ -359,7 +359,7 @@ pub fn write(path: &Path, changes: &Partial) -> Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
     };
-    let text = merge(&existing, changes).with_context(|| path.display().to_string())?;
+    let text = merge(&super::look::marked(existing), changes).with_context(|| path.display().to_string())?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }

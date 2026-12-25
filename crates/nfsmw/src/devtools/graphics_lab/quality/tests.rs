@@ -15,20 +15,20 @@ fn enhanced_high_keeps_quality_controls_and_calibrated_indirect_balance() {
             && options.clearcoat
             && options.car_skylight
     );
-    assert!(!options.far_shadows && !options.world_ambient && !options.original_shadows && !options.freeze_sun);
+    assert!(!options.far_shadows && !options.original_shadows && !options.freeze_sun);
     assert_eq!(options.lighting_debug, LightingDebug::Off);
-    assert_eq!(options.shadow_resolution, 4096);
-    assert_eq!(options.shadow_distance, 320.0);
+    assert_eq!(options.shadow_resolution, 2048);
+    assert_eq!(options.shadow_distance, 255.0);
     assert_eq!((options.shadow_filter, options.sun_angle, options.contact_length), (1.0, 0.55, 0.8));
-    assert_eq!((options.sky_strength, options.ground_strength), (0.85, 0.45));
+    assert_eq!((options.sky_strength, options.ground_strength), (0.85, 0.7));
     assert_eq!(settings.reflections, ReflectionQuality::High);
     assert_eq!(settings.ao, AoQuality::High);
-    assert_eq!(settings.ao_intensity, Percent(80));
+    assert_eq!(settings.ao_intensity, Percent(90));
     assert!(!settings.ao_compare);
-    assert_eq!(settings.post_tonemap, PostTonemap::Aces);
+    assert_eq!(settings.post_tonemap, PostTonemap::Off);
     assert_eq!(settings.post_bloom, PostBloom::Off);
     assert_eq!(settings.post_aa, PostAa::Smaa);
-    assert_eq!(settings.visual_treatment, VisualTreatment::Low);
+    assert_eq!(settings.visual_treatment, VisualTreatment::Reference);
 }
 
 #[test]

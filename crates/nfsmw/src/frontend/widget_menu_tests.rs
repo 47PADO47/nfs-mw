@@ -167,7 +167,7 @@ fn vehicle_effects_retail_title_animation_matches_the_unmodified_asset() {
 
 #[test]
 #[ignore = "needs the game (set NFSMW_GAME_DIR)"]
-fn installed_advanced_graphics_action_opens_the_overlay_without_changing_settings() {
+fn installed_all_graphics_settings_action_opens_the_overlay_without_changing_settings() {
     let dir = GameDir::open(std::path::PathBuf::from(std::env::var_os("NFSMW_GAME_DIR").unwrap())).unwrap();
     let catalog = Catalog::load(&dir, &SCREEN_FILES);
     let assets = UiAssets::load(&dir).unwrap();
@@ -191,10 +191,14 @@ fn installed_advanced_graphics_action_opens_the_overlay_without_changing_setting
             mods: None,
             name,
         };
-        let mut menu =
-            WidgetMenu::new(Args { pause, category: super::super::logic::Category::Video, ..Default::default() });
+        let mut menu = WidgetMenu::new(Args {
+            pause,
+            category: super::super::logic::Category::VideoAdvanced,
+            ..Default::default()
+        });
         menu.start(&mut cx);
-        menu.selected = menu.rows.iter().position(|row| row.setting == options::Setting::AdvancedGraphics).unwrap();
+        let all = options::Setting::Page(crate::frontend::graphics_page::PageSetting::AllSettings);
+        menu.selected = menu.rows.iter().position(|row| row.setting == all).unwrap();
         for message in [PAD_RIGHT, PAD_LEFT, BUTTON_PRESSED, PAD_ACCEPT] {
             cx.commands.clear();
             menu.message(&mut cx, message);
