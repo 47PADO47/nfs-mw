@@ -6,7 +6,7 @@ use nfsmw_career::economy::aftermath::{Payment, after_payment_of};
 
 use super::*;
 use crate::frontend::career_screens::car_select::{self, CarSelectAction, CareerCarSelectLogic};
-use crate::frontend::confirm::{Alert, AlertLogic};
+use crate::frontend::confirm::{Alert, AlertLogic, Look as DialogLook};
 use crate::frontend::ids::screen::{CAR_SELECT, DIALOG};
 use crate::ui::Text;
 use nfsmw_career::economy::aftermath::CarSelectEntry;
@@ -58,7 +58,8 @@ impl Frontend {
         };
         let text = Text::Game(blackbox_text::label_hash(notice.label()));
         let then = Command::CareerCar(CarSelectAction::Open(after.entry));
-        let alert = Alert { on_close: Some(Box::new(then)), ..Alert::untitled(text).answered_ok() };
+        let alert =
+            Alert { on_close: Some(Box::new(then)), ..Alert::looking(DialogLook::Attention, text).answered_ok() };
         let commands = self.screens.open_with(DIALOG, Box::new(AlertLogic::new(alert)), false, env);
         self.apply(commands, host, env);
     }
@@ -90,7 +91,7 @@ impl Frontend {
             }
         };
         let Some(Err(text)) = refused else { return };
-        let alert = Alert::untitled(text);
+        let alert = Alert::looking(DialogLook::Attention, text);
         let commands = self.screens.open_with(DIALOG, Box::new(AlertLogic::new(alert)), false, env);
         self.apply(commands, host, env);
     }

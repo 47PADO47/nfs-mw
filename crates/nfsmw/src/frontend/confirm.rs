@@ -10,6 +10,12 @@ use super::logic::{Command, Cx, Pick, QuitTo, ScreenLogic};
 use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle};
 use crate::ui::{Text, UiAssets};
 
+#[path = "confirm_look.rs"]
+mod look;
+
+pub use look::Look;
+use look::{fit, wear};
+
 /// The original quit question (English table `0x075CAC3B`).
 pub const QUIT_MESSAGE: u32 = 0x075c_ac3b;
 /// The quit and restart questions of the pause menu in a race (English table).
@@ -24,32 +30,11 @@ pub const NO: u32 = 0x417b_25e4;
 pub const OK: u32 = 0x417b_2601;
 pub const CANCEL: u32 = 0x1a29_4dad;
 
-/// The header and picture of a dialog (`feDialogScreen`, the dialog's title kind): the alert's "attention" over a
-/// triangle with a mark, the confirmation's "selection" over a question mark (docs/specs/challenge-series.md).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Look {
-    Attention,
-    Selection,
-}
-
-impl Look {
-    /// The header label and the picture texture of the look (the original's `0x6FD91524` and `0x60249A74` labels).
-    fn parts(self) -> (u32, u32) {
-        match self {
-            Look::Attention => (0x6fd9_1524, 0x6948_e2b3),
-            Look::Selection => (0x6024_9a74, 0x3994_9433),
-        }
-    }
-}
-
-/// The picture objects of `Dialog.fng` (the header's icon and the big faint one behind the panel).
-const ICON_OBJECTS: [u32; 2] = [0x0d4f_4069, 0xfac8_8427];
-
 /// A question with a yes and a no, and the command to run on yes (no runs nothing and closes the dialog, unless the
 /// caller gave a command for no). Back closes the dialog without answering.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Confirm {
-    /// The header above the question. The original's quit question has none (its caller passes an empty name).
+    /// The header above the question.
     pub title: Option<Text>,
     pub message: Text,
     pub yes: Text,
@@ -65,10 +50,10 @@ pub struct Confirm {
 }
 
 impl Confirm {
-    /// A question with the game's own Yes and No answers.
+    /// A question with the game's own Yes and No answers, under the attention header nearly all of them have.
     pub fn new(message: Text, on_yes: Command) -> Self {
         Self {
-            title: None,
+            title: Some(Text::Game(Look::Attention.parts().0)),
             message,
             yes: Text::Game(YES),
             no: Text::Game(NO),
@@ -76,7 +61,7 @@ impl Confirm {
             on_no: None,
             focus_yes: false,
             cancel: false,
-            look: None,
+            look: Some(Look::Attention),
         }
     }
 
@@ -171,11 +156,12 @@ pub struct ConfirmLogic {
     vertical: bool,
     selected: usize,
     last_sound_button: Option<u32>,
+    answered: bool,
 }
 
 impl ConfirmLogic {
     pub fn new(confirm: Confirm) -> Self {
-        Self { confirm, vertical: false, selected: 1, last_sound_button: None }
+        Self { confirm, vertical: false, selected: 1, last_sound_button: None, answered: false }
     }
 }
 
@@ -233,13 +219,10 @@ impl ScreenLogic for ConfirmLogic {
             }
         }
         if let Some(look) = self.confirm.look {
-            for name in ICON_OBJECTS {
-                if let Some(o) = cx.object(name) {
-                    cx.rt.set_texture(o, look.parts().1);
-                }
-            }
+            wear(cx, look);
         }
         set_text(cx, MESSAGE, &self.confirm.message);
+        fit(cx, &self.confirm.message);
         if self.confirm.cancel {
             set_text(cx, UNUSED_BUTTON, &self.confirm.yes);
             set_text(cx, YES_BUTTON, &self.confirm.no);
@@ -317,7 +300,8 @@ impl ScreenLogic for ConfirmLogic {
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
             ANSWERED => {
-                self.answer(cx, self.focused(cx));
+                let row = self.focused(cx);
+                self.answer(cx, row);
             }
             // The package sets its own focus when it has appeared, after `start`: the first answer takes it back.
             ids::INIT_COMPLETE => focus(cx, self.first_holder()),
@@ -343,18 +327,20 @@ pub struct Alert {
     pub message: Text,
     /// The label of the one answer.
     pub answer: Text,
+    /// The picture; none leaves the package's own.
+    pub look: Option<Look>,
     pub on_close: Option<Box<Command>>,
 }
 
 impl Alert {
     /// A notice titled "save/load" that does nothing when it is closed.
     pub fn new(message: Text) -> Self {
-        Self { title: Text::Game(SAVE_LOAD_TITLE), message, answer: Text::Game(CONTINUE), on_close: None }
+        Self { title: Text::Game(SAVE_LOAD_TITLE), message, answer: Text::Game(CONTINUE), look: None, on_close: None }
     }
 
-    /// A notice with an empty title, as the original's one-button dialogs are.
-    pub fn untitled(message: Text) -> Self {
-        Self { title: Text::Literal(String::new()), ..Self::new(message) }
+    /// A notice with the header and picture of `look`, as every one-button dialog of the original has.
+    pub fn looking(look: Look, message: Text) -> Self {
+        Self { title: Text::Game(look.parts().0), look: Some(look), ..Self::new(message) }
     }
 
     /// A notice that runs `then` when it is closed.
@@ -429,6 +415,10 @@ impl ScreenLogic for AlertLogic {
         prepare_notice(cx);
         set_text(cx, YES_BUTTON, &self.alert.answer);
         set_text(cx, MESSAGE, &self.alert.message);
+        fit(cx, &self.alert.message);
+        if let Some(look) = self.alert.look {
+            wear(cx, look);
+        }
         set_text(cx, ids::HEADER_TEXT, &self.alert.title);
     }
 

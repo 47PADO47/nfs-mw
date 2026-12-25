@@ -34,7 +34,11 @@ impl ConfirmLogic {
         self.holders().iter().position(|&id| by_guid(cx, id) == Some(hit))
     }
 
-    pub(super) fn answer(&self, cx: &mut Cx, row: usize) {
+    /// A question takes one answer: a second press as the dialog closes cannot buy or pay twice.
+    pub(super) fn answer(&mut self, cx: &mut Cx, row: usize) {
+        if std::mem::replace(&mut self.answered, true) {
+            return;
+        }
         cx.send(Command::Pop);
         let action = match row {
             0 => Some(&*self.confirm.on_yes),

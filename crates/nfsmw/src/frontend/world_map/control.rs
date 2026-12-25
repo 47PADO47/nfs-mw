@@ -10,7 +10,7 @@ use nfsmw_career::regions::MapVariant;
 use super::screen::WorldMapLogic;
 use super::{Chrome, MapInput, Outcome};
 use crate::app::Host;
-use crate::frontend::confirm::{Confirm, ConfirmLogic};
+use crate::frontend::confirm::{Confirm, ConfirmLogic, Look};
 use crate::frontend::flow::{Frontend, Stage};
 use crate::frontend::ids::screen::DIALOG;
 use crate::frontend::logic::{Command, Env};
@@ -240,7 +240,7 @@ fn ask_gps(
         return draw(fe, overlay, dt, chrome, host, env);
     };
     let question = Text::Game(blackbox_text::label_hash("WM_DLG_ACTIVATE_GPS"));
-    let confirm = Confirm::new(question, Command::SetWaypoint(target));
+    let confirm = Confirm::new(question, Command::SetWaypoint(target)).looking(Look::Selection);
     let commands = fe.screens.open_with(DIALOG, Box::new(ConfirmLogic::new(confirm)), false, env);
     fe.apply(commands, host, env);
     draw(fe, overlay, dt, chrome, host, env);

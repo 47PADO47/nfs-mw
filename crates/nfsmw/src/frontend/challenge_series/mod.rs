@@ -339,8 +339,7 @@ impl ChallengeSeries {
             return;
         }
         let question =
-            Confirm::new(Text::Game(LAUNCH_QUESTION), Command::Confirm(self.transmission_question(cx, entry)))
-                .looking(Look::Attention);
+            Confirm::new(Text::Game(LAUNCH_QUESTION), Command::Confirm(self.transmission_question(cx, entry)));
         cx.send(Command::Confirm(question));
     }
 

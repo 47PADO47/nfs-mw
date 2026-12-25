@@ -39,3 +39,12 @@ fn custom_text_stays_as_given() {
     assert_eq!(c.message, Text::Literal("Delete car?".into()));
     assert_eq!(*c.on_yes, Command::QuitGame);
 }
+
+#[test]
+fn a_question_is_attention_and_leaving_the_game_a_selection() {
+    let look = |c: Confirm| (c.look, c.title);
+    let of = |look: Look| (Some(look), Some(Text::Game(look.parts().0)));
+    assert_eq!(look(Confirm::new(Text::Game(0x7431_7cbc), Command::Resume)), of(Look::Attention), "buying a car");
+    assert_eq!(look(Confirm::quit_to(QuitTo::Main, true)), of(Look::Attention), "a race would be lost");
+    assert_eq!(look(Confirm::quit_game()), of(Look::Selection));
+}
