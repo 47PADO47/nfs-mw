@@ -36,6 +36,12 @@ pub fn cache_dir(spec: &GameSpec) -> Option<PathBuf> {
     directories::ProjectDirs::from("", "", spec.app_dir).map(|d| d.data_local_dir().join("cache"))
 }
 
+/// The user's documents folder, asked of the system: on Windows it may have been moved to another drive or into
+/// OneDrive. `None` when the system names none.
+pub fn documents_dir() -> Option<PathBuf> {
+    directories::UserDirs::new().and_then(|dirs| dirs.document_dir().map(Path::to_owned))
+}
+
 /// Reject a relative override instead of silently writing into the normal profile.
 fn profile_dir(root: &Path, app_dir: &str, subdir: &str) -> Option<PathBuf> {
     root.is_absolute().then(|| root.join(app_dir).join(subdir))
