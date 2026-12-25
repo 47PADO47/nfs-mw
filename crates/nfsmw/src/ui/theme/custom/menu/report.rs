@@ -10,6 +10,7 @@ use glam::Vec2;
 use super::layout::MenuFrame;
 use super::list::row_colour;
 use super::{Align, Parts};
+use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::shape::{Shape, clear, ease_out};
 use crate::ui::theme::custom::text::{Label, Sizing, size};
 use crate::ui::theme::custom::tokens::{fade, keys};
@@ -345,13 +346,7 @@ impl Parts<'_, '_> {
             return;
         }
         let accent = self.colour(keys::ACCENT, alpha);
-        let tick = Shape::new().tile(at(-3.2, 1.4), Vec2::new(4.2 * s, 4.2 * s), 2.2 * s, accent).tile(
-            at(1.8, -0.6),
-            Vec2::new(-6.6 * s, 8.2 * s),
-            2.2 * s,
-            accent,
-        );
-        self.shape(tick);
+        self.shape(Shape::new().upright().texture(art::CHECK, Rect::new(x, y, 16.0 * s, 16.0 * s), accent));
     }
 }
 

@@ -5,6 +5,8 @@
 //! Every texture is white with its shape in the alpha channel, so a component tints it like a solid colour. The host
 //! asks [`image`] for a key it does not know (`UiAssets::image`), as it does for the input prompts' atlas.
 
+use glam::Vec2;
+
 use crate::ui::assets::Image;
 
 /// A round light: bright in the middle, gone at the edge.
@@ -21,6 +23,11 @@ pub const RING: u32 = 0xE0C0_0014;
 pub const LINE: u32 = 0xE0C0_0015;
 /// A solid arrowhead pointing up, notched at the back.
 pub const CHEVRON: u32 = 0xE0C0_0016;
+
+/// A check mark in one piece, round at its ends and its corner.
+pub const CHECK: u32 = 0xE0C0_0018;
+/// [`CHECK`] made wider all round: the outline to draw under it, over the same rectangle.
+pub const CHECK_EDGE: u32 = 0xE0C0_0019;
 
 /// A dial's shade: even over the dial's face, then fading smoothly to nothing at the edge (`dial.rs`).
 pub const SHADE: u32 = 0xE0C0_0017;
@@ -40,6 +47,8 @@ pub fn image(key: u32) -> Option<Image> {
         RING => Some(paint(256, 256, |u, v| ring(radius(u, v)))),
         LINE => Some(paint(4, 32, |_, v| smooth(((1.0 - (2.0 * v - 1.0).abs()) * 2.0).min(1.0)))),
         CHEVRON => Some(paint(128, 128, chevron)),
+        CHECK => Some(paint(64, 64, |u, v| check(u, v, 0.15))),
+        CHECK_EDGE => Some(paint(64, 64, |u, v| check(u, v, 0.31))),
         SHADE => Some(paint(256, 256, |u, v| shade(radius(u, v)))),
         _ => None,
     }
@@ -88,6 +97,18 @@ fn chevron(u: f32, v: f32) -> f32 {
         (x * drop - (y - from) * run) / (run * run + drop * drop).sqrt()
     };
     edge((-beyond(-0.98)).min(beyond(0.42)), 0.05)
+}
+
+/// The check mark: every place nearer than `half` to its two arms, so the corner and the ends are round.
+fn check(u: f32, v: f32, half: f32) -> f32 {
+    let at = Vec2::new(u, v) * 2.0 - 1.0;
+    let [start, corner, end] = [Vec2::new(-0.60, 0.05), Vec2::new(-0.19, 0.46), Vec2::new(0.60, -0.44)];
+    let away = |from: Vec2, to: Vec2| {
+        let arm = to - from;
+        let along = ((at - from).dot(arm) / arm.length_squared()).clamp(0.0, 1.0);
+        at.distance(from + along * arm)
+    };
+    edge(half - away(start, corner).min(away(corner, end)) + 0.03, 0.06)
 }
 
 /// 0 below nothing, 1 past `soft`, smooth between.
@@ -154,7 +175,7 @@ mod tests {
 
     #[test]
     fn every_key_paints_a_picture_and_no_other_key_does() {
-        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, SHADE] {
+        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE] {
             let image = image(key).expect("one of the look's textures");
             assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
             assert!(image.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0), "{key:#x} shows something");
@@ -178,6 +199,16 @@ mod tests {
         assert!(alpha(&image, 0.5, 0.4) > 250, "the body");
         assert_eq!((alpha(&image, 0.5, 0.9), alpha(&image, 0.1, 0.2)), (0, 0), "the notch and beside the tip");
         assert!(alpha(&image, 0.15, 0.86) > 200, "a back corner");
+    }
+
+    #[test]
+    fn the_check_mark_is_solid_at_its_corner_and_its_outline_goes_round_it() {
+        let [mark, outline] = [CHECK, CHECK_EDGE].map(|key| image(key).expect("a texture"));
+        for (u, v) in [(0.2, 0.525), (0.405, 0.73), (0.8, 0.28)] {
+            assert_eq!((alpha(&mark, u, v), alpha(&outline, u, v)), (255, 255), "an end or the corner");
+        }
+        assert_eq!((alpha(&mark, 0.405, 0.85), alpha(&outline, 0.405, 0.85)), (0, 255), "under the corner");
+        assert!((0..64).all(|i| [outline.rgba[i * 4 + 3], outline.rgba[(63 * 64 + i) * 4 + 3]] == [0, 0]), "not cut");
     }
 
     #[test]

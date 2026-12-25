@@ -16,6 +16,7 @@
 use blackbox_ui::{Component, DEFAULT_Z, Image, LayoutCx, Rect, Skin};
 use glam::Vec2;
 
+use super::super::art;
 use super::super::memory::Frame;
 use super::super::parts::{Parts, edges, left, right};
 use super::super::shape::{Shape, ease_back, ease_out, leaned};
@@ -32,6 +33,8 @@ const PROGRESS_ROW: f32 = 21.0;
 const PAD: f32 = 10.0;
 const ICON: f32 = 21.0;
 const CELL: f32 = 27.0;
+/// The side of a tick's square, its outline included.
+const TICK: f32 = 14.0;
 /// The bar: its height, and how far its middle is above the plate's foot.
 const BAR: f32 = 2.6;
 const BAR_UP: f32 = 4.6;
@@ -132,10 +135,9 @@ fn stamp(reached: Option<f32>, motion: &Motion) -> f32 {
 /// The tick over the lower right of a done milestone's icon, `size` times its own size.
 fn tick(parts: &mut Parts<'_>, cell: Rect, u: f32, size: f32) {
     let at = Vec2::new(cell.x + 0.24 * ICON * u, cell.y + 0.22 * ICON * u);
-    let points = [(-4.2, 0.2), (-1.2, 3.4), (4.8, -4.0)];
-    let points = points.map(|(x, y)| at + Vec2::new(x, y) * u * size);
-    parts.stroke(points.to_vec(), 4.6, keys::INK);
-    parts.stroke(points.to_vec(), 2.2, keys::SUCCESS);
+    let mark = Rect::new(at.x, at.y, TICK * u * size, TICK * u * size);
+    let inks = [parts.colour(keys::INK, 1.0), parts.colour(keys::SUCCESS, 1.0)];
+    parts.shape(Shape::new().upright().texture(art::CHECK_EDGE, mark, inks[0]).texture(art::CHECK, mark, inks[1]));
 }
 
 /// How many of the milestones are done, at the right of the icons.
