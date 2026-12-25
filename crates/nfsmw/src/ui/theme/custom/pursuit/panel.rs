@@ -11,7 +11,7 @@
 //!
 //! It says what the original's board says: the clock, the three counts of cops, the chase's bounty and the backup on its
 //! way, whose clock turns to the danger colour for the last [`BACKUP_CLOSE`] seconds. A milestone the chase counts for is
-//! a line under it (`goals.rs`). The heat is on the ring round the corner map; without that map it has a tile here.
+//! on a plate under it (`goals.rs`). The heat is on the ring round the corner map; without that map it has a tile here.
 //!
 //! A police light bar runs over it, its two halves breathing in turn while a cop has the player in sight; they rest
 //! when contact is lost, and never flash. The cost to the state comes up under the panel for a moment when it rises (with
@@ -175,9 +175,11 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         }
     }
     if let Some(goals) = feed.hud.milestone_board.as_ref().filter(|_| !in_race && feed.settings.pursuit_info) {
-        let row = edges(body.min_x(), foot + 2.5 * s, body.max_x(), foot + 2.5 * s + goals::HEIGHT * t * s);
-        if goals::draw(&mut parts, leaned(row, body.y), goals, frame.now) {
-            foot = row.max_y();
+        let height = goals::height(goals, &frame.marks.goals, frame.now) * t * s;
+        if height > 0.0 {
+            let area = edges(body.min_x(), foot + 2.5 * s, body.max_x(), foot + 2.5 * s + height);
+            goals::draw(&mut parts, (area, body.y), goals, (frame, &motion));
+            foot = area.max_y();
         }
     }
     if !in_race {

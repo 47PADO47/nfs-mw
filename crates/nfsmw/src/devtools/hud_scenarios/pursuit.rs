@@ -3,11 +3,12 @@
 //! where the police last saw the player.
 
 use blackbox_pursuit::{EndReason, Infraction};
+use blackbox_text::label_hash;
 
 use super::common::{HEADING, at, car, career};
 use crate::hud::{
-    COP, HELICOPTER, HelicopterIntel, HudContext, HudEvent, HudState, LastKnown, MapBlip, PoliceIntel, PursuitEndCard,
-    PursuitHud, PursuitPhase, ROADBLOCK, RadarHud,
+    BoardSlot, COP, HELICOPTER, HelicopterIntel, HudContext, HudEvent, HudState, LastKnown, MapBlip, MilestoneBoard,
+    MilestoneDisplay, PoliceIntel, PursuitEndCard, PursuitHud, PursuitPhase, ROADBLOCK, RadarHud,
 };
 
 /// The chase's heat.
@@ -120,6 +121,42 @@ Combo Bounty: 500",
         )
     });
     HudState { message: Some(message), ..active(viewport) }
+}
+
+/// The frames on which the third and the fourth cop car of [`milestones`] are damaged; the fourth reaches the goal.
+pub const RISE_FRAME: u64 = 300;
+pub const REACHED_FRAME: u64 = 600;
+
+/// The chase under way in the career, with the four milestones of a bin on the board: the length runs, the cops damaged
+/// rise on [`RISE_FRAME`] and reach their goal on [`REACHED_FRAME`], the bounty climbs every second, and the roadblocks
+/// were done before.
+pub fn milestones(frame: u64, viewport: [f32; 2]) -> HudState {
+    let damaged = DAMAGED + u32::from(frame >= RISE_FRAME) + u32::from(frame >= REACHED_FRAME);
+    let seconds = (frame / 60) as f32;
+    let bounty = 12_500 + 50 * (frame / 60) as u32;
+    // The icons are the original's own, by their texture keys, and the names its short ones, by their number.
+    let slot = |icon, name: u32, display, value: f32, goal: f32| BoardSlot {
+        icon,
+        label: Some(label_hash(&format!("BLACKLIST_PURSUIT_MILESTONES_{name:02}_SHORT"))),
+        display,
+        value,
+        goal,
+        done: value >= goal,
+    };
+    let slots = vec![
+        slot(0x950F_CEBC, 1, MilestoneDisplay::Time, 134.0 + seconds, 300.0),
+        slot(0x88E8_DE9E, 7, MilestoneDisplay::Number, damaged as f32, 4.0),
+        slot(0xB4E6_456B, 3, MilestoneDisplay::Number, bounty as f32, 25_000.0),
+        slot(0xC439_59D2, 6, MilestoneDisplay::Number, 3.0, 3.0),
+    ];
+    let state = active(viewport);
+    HudState {
+        pursuit: state.pursuit.map(|chase| PursuitHud { secs: 134.0 + seconds, ..chase }),
+        context: HudContext { chase_bounty: Some(bounty), ..state.context.clone() },
+        cops_damaged: damaged,
+        milestone_board: Some(MilestoneBoard { slots }),
+        ..state
+    }
 }
 
 /// The chase's own numbers on top of the car: the heat, the units, the career numbers and what the police know.

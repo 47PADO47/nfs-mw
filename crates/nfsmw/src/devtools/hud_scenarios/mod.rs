@@ -17,7 +17,7 @@
 //! - `common`: the fixture car, its camera and the state every scenario starts from.
 //! - `driving`: free roam, the damaged car and the notification preemption.
 //! - `race`: the race intro, the race under way and the results.
-//! - `pursuit`: the chase, the search, the cool-down and the escape.
+//! - `pursuit`: the chase, the search, the cool-down, the escape and the milestones of a career chase.
 //! - `map`: the GPS route under the centred and the expanded map.
 //! - `inject`: the resource, the settings a run starts with, the system that writes the state, and the label.
 
@@ -38,6 +38,8 @@ pub use common::VIEWPORT;
 #[cfg(test)]
 pub use driving::PREEMPT_FRAME;
 pub use inject::{ActiveScenario, apply, label, switch};
+#[cfg(test)]
+pub use pursuit::{REACHED_FRAME, RISE_FRAME};
 
 use crate::hud::HudState;
 use crate::settings::hud::MapMode;
@@ -63,6 +65,8 @@ pub enum HudScenario {
     Escape,
     /// A cop car wrecked in the chase: the takedown line up.
     Takedown,
+    /// A career chase with four milestones: one rises, and is reached a while later.
+    Milestones,
     /// A blown tyre, a punctured one and heavy body damage.
     CriticalDamage,
     /// A Low notice and two Medium ones up, then a Critical event that displaces the Low one.
@@ -77,7 +81,7 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::FreeRoam,
         Self::RaceIntro,
         Self::Racing,
@@ -87,6 +91,7 @@ impl HudScenario {
         Self::Cooldown,
         Self::Escape,
         Self::Takedown,
+        Self::Milestones,
         Self::CriticalDamage,
         Self::NotifyPreempt,
         Self::MapCompact,
@@ -106,6 +111,7 @@ impl HudScenario {
             Self::Cooldown => "cooldown",
             Self::Escape => "escape",
             Self::Takedown => "takedown",
+            Self::Milestones => "milestones",
             Self::CriticalDamage => "critical-damage",
             Self::NotifyPreempt => "notify-preempt",
             Self::MapCompact => "map-compact",
@@ -127,7 +133,10 @@ impl HudScenario {
     /// The HUD state of `frame` (counted from 0, the first frame the HUD is up), for a window of `viewport` logical
     /// pixels. The events of a frame are new on that frame only: `events_frame` moves on every frame.
     pub fn state(self, frame: u64, viewport: [f32; 2]) -> HudState {
-        let mut state = self.fixture(viewport);
+        let mut state = match self {
+            Self::Milestones => pursuit::milestones(frame, viewport),
+            _ => self.fixture(viewport),
+        };
         state.events = self.events(frame, std::mem::take(&mut state.events));
         state.events_frame = frame + 1;
         state
@@ -145,6 +154,7 @@ impl HudScenario {
             Self::Cooldown => pursuit::cooldown(viewport),
             Self::Escape => pursuit::escape(viewport),
             Self::Takedown => pursuit::takedown(viewport),
+            Self::Milestones => pursuit::milestones(0, viewport),
             Self::CriticalDamage => driving::critical_damage(viewport),
             Self::NotifyPreempt => driving::free_roam(viewport),
             Self::MapCompact | Self::MapCentered | Self::MapExpanded => map::route(viewport),

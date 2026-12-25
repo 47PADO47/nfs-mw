@@ -106,6 +106,7 @@ fn custom_fills_the_hud_the_menus_the_lan_screens_the_radio_card_and_the_map_and
                 | ElementId::BountyRow
                 | ElementId::PoliceRadar
                 | ElementId::VehicleCondition
+                | ElementId::MilestoneBoard
                 | ElementId::Minimap
                 | ElementId::Blips
         ) || super::menu::SLOTS.contains(element);

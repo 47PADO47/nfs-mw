@@ -9,9 +9,9 @@ use crate::ui::theme::ElementId;
 
 use super::{FengSource, FrameCell, OriginalTheme};
 
-/// The HUD slots, and the menu slots, which T8 fills. The Custom HUD's slots (13 to 19) are here too: the synthetic
+/// The HUD slots, and the menu slots, which T8 fills. The Custom HUD's slots (13 to 19 and 34) are here too: the synthetic
 /// package below has none of their objects, so they emit nothing from it (their objects are tested in `compose_tests`).
-const HUD_SLOTS: [ElementId; 17] = [
+const HUD_SLOTS: [ElementId; 18] = [
     ElementId::Tachometer,
     ElementId::Speedometer,
     ElementId::GearIndicator,
@@ -29,6 +29,7 @@ const HUD_SLOTS: [ElementId; 17] = [
     ElementId::Notifications,
     ElementId::WorldMarkers,
     ElementId::VehicleCondition,
+    ElementId::MilestoneBoard,
 ];
 
 #[test]

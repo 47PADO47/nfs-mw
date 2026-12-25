@@ -20,7 +20,14 @@ fn installed_milestone_board_shows_its_slots_and_progress_line() {
         assert!(rt.find(id, blackbox_feng::fe_hash_upper(name)).is_some(), "{name} is in the HUD package");
     }
     let mut binding = HudBinding::new(&mut rt, id);
-    let slot = |value, done| BoardSlot { icon: 0x8780_7869, display: Display::Number, value, goal: 25_000.0, done };
+    let slot = |value, done| BoardSlot {
+        icon: 0x8780_7869,
+        label: None,
+        display: Display::Number,
+        value,
+        goal: 25_000.0,
+        done,
+    };
     let state = HudState {
         pursuit: Some(PursuitHud::default()),
         milestone_board: Some(MilestoneBoard { slots: vec![slot(1_500.0, false), slot(30_000.0, true)] }),

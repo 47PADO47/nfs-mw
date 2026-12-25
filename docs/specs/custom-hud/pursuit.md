@@ -59,7 +59,10 @@ it; its halves breathe in turn while a cop has the player in sight and rest when
  ▟ TO EVADE  DAMAGED  WRECKED ▛
  ▟ BOUNTY             +12,500 ▛
  ▟ BACKUP IN             0:24 ▛
- ▟ o o o o              3/10  ▛
+
+ ▟ (o) o  o  o           1/4  ▛   milestones, section 2.1
+ ▟ TRADE PAINT          3/10  ▛
+ ▟ ▬▬▬▬▬▬▬▬▬───────────────── ▛
 ```
 
 Which way the chase is going is not in the panel but at the bottom centre, under the road the player watches
@@ -76,7 +79,7 @@ close it is.
 | cops: still to evade in this wave, damaged, wrecked | `HudState::cops_engaged`, `cops_damaged`, `PursuitHud::cops_destroyed` | every running phase |
 | bounty earned in this chase | `HudContext::chase_bounty` | career only |
 | backup | `PursuitHud::backup_eta`, in `danger` for its last 10 s | while it is on its way, not in the cooldown |
-| milestones | `HudState::milestone_board`: the bin's icons, done ones dimmed, and the progress of one open milestone after the other, 3 s each (`pursuit/goals.rs`) | career chases outside a race |
+| milestones | `HudState::milestone_board`, on a plate of their own under the panel (section 2.1) | career chases outside a race |
 | cooldown progress | `PursuitHud::evade`, the meter's right side | `Cooldown` only |
 | hiding | `PursuitHud::hiding`: `HIDING` and its latch progress on the meter's right side | while `Some` |
 | bust | the positive part of `PursuitHud::busted`, the meter's left side | while above zero |
@@ -101,6 +104,26 @@ Heat levels above 5 (possible with tuning or mods) fill the bar and show their n
 
 The egui end-of-pursuit card (`hud/pursuit_end.rs`) is routed through the banner when the style is Custom (PR 8).
 Original and Remastered keep it.
+
+### 2.1 Milestones
+
+What the original's board shows ([hud-milestone-board.md](../hud-milestone-board.md)), on a plate right under the panel
+(`pursuit/goals.rs`; its memory is `pursuit/goal_track.rs`). It is on by default and goes with `pursuit_info`.
+
+- **Icons:** the bin's milestones in their order, the game's own icons, 21 units (47 px at 1080p). A done one is dimmed
+  and has a `success` tick.
+- **Count:** the done ones of all, such as `1/4`, at the right.
+- **Progress:** one open milestone at a time: a light plate behind its icon and, under the icons, the game's short name
+  (`BLACKLIST_PURSUIT_MILESTONES_<NN>_SHORT`, left out for a kind without one), `value/goal` and a bar. With several
+  open ones the light moves on every 3 s.
+- **A value rises:** its milestone comes forward at once, its plate flashes in `accent` and fades over 0.9 s, and the
+  bar runs on from the old value. As in the original, a time does not come forward. **[ours]** A value that rises again
+  within 1.5 s is on the move and is no news, so a bounty that climbs all the time cannot hide the others.
+- **Reached in the chase [ours]:** the plate flashes in `success`, the tick lands on the icon, and the line says
+  `REACHED` with a full bar in `success` for 3 s, whatever else changes. There is no sound.
+- **All done:** only the icons and the count stay.
+
+Without motion the tick does not grow; the colours still change.
 
 ## 3. Police awareness
 

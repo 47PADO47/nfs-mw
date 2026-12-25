@@ -3,7 +3,8 @@
 //!
 //! - [`model`]: what the panel shows per phase, detail level and `[custom_hud] pursuit_info`.
 //! - [`panel`]: the panel (slot `PursuitMeter`), and the compact strip under the leaderboard in a race.
-//! - [`goals`]: the milestones the chase counts for, one line under the panel.
+//! - [`goals`]: the milestones the chase counts for, on a plate under the panel; [`goal_track`] remembers which one is in
+//!   the light and what just changed.
 //! - [`meter`]: busted or away, at the bottom centre.
 //! - [`end_card`]: the escape and busted cards (drawn in the `Banner` slot).
 //!
@@ -11,6 +12,7 @@
 //! slot draws nothing, since the map and the edge arrows show what the player can know of the police.
 
 pub mod end_card;
+pub mod goal_track;
 mod goals;
 mod meter;
 pub mod model;

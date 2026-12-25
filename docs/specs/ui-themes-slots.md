@@ -31,6 +31,7 @@ end. `ElementId::is_menu` (raw 20 and up) does not class them as menus.
 | `Notifications` (17) | No Original source: empty under Original. Custom: the notification stack (PR 4, drawn in PR 8) |
 | `WorldMarkers` (18) | No Original source: empty under Original. Custom: the world markers and edge arrows (PR 9) |
 | `VehicleCondition` (19) | No Original source: empty under Original. Custom: the condition chip (PR 8) |
+| `MilestoneBoard` (34) | The career chase's milestone board `0x2269D232` (`hud/milestone_board.rs`, `hud/roots.rs::milestone_board`). A HUD slot numbered after the HUD block, which was full. Custom: nothing of its own, the milestones are drawn with the pursuit panel ([custom-hud/pursuit.md](custom-hud/pursuit.md) section 2.1). Remastered keeps the package's |
 
 ## Where the new slots' objects sit **[verified]**
 

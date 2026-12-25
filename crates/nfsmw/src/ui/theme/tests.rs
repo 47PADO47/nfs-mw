@@ -44,6 +44,7 @@ const PINNED: &[(ElementId, u32)] = &[
     (ElementId::LanMenu, 31),
     (ElementId::LanHud, 32),
     (ElementId::RaceResults, 33),
+    (ElementId::MilestoneBoard, 34),
     (ElementId::Blacklist, 40),
     (ElementId::CarLot, 41),
     (ElementId::RapSheet, 42),

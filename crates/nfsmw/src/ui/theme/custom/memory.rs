@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
 use super::mode::{HudMode, ModeClock, resolve};
+use super::pursuit::goal_track::Goals;
 use super::tokens::Motion;
 use crate::hud::{Count, HudState, NavMarker, PursuitPhase};
 
@@ -51,6 +52,8 @@ pub struct Marks {
     /// The bounty the last chase earned, as last seen while it ran: kept after it ends for the escape card (the world
     /// banks it then), replaced by the next chase's.
     pub chase_bounty: Option<u32>,
+    /// The milestones the running chase counts for.
+    pub goals: Goals,
 }
 
 impl Marks {
@@ -61,6 +64,7 @@ impl Marks {
         self.cost = mark(self.cost, cost, now);
         self.count = mark(self.count, hud.race.and_then(|race| race.count), now);
         self.message = mark(self.message, hud.message.as_ref().map(|message| message.serial), now);
+        self.goals.update(hud.milestone_board.as_ref(), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);
     }
 }

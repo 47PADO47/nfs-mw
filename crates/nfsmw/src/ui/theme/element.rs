@@ -15,9 +15,14 @@ use blackbox_ui::SlotId;
 impl ElementId {
     /// Whether the slot is a menu or career screen (raw 20 and up), which the menu cell feeds, rather than a HUD slot.
     /// The world-map chrome and the two LAN slots are numbered with the frontend block but are not menu-cell-fed (the map's
-    /// chrome is its own overlay layer, the LAN screens have their own cell, `LanCell`), so they are not menu slots.
+    /// chrome is its own overlay layer, the LAN screens have their own cell, `LanCell`), so they are not menu slots. Neither is
+    /// the milestone board, a HUD slot added after the HUD's own numbers had run out.
     pub const fn is_menu(self) -> bool {
-        self.raw() >= 20 && !matches!(self, ElementId::WorldMapChrome | ElementId::LanMenu | ElementId::LanHud)
+        self.raw() >= 20
+            && !matches!(
+                self,
+                ElementId::WorldMapChrome | ElementId::LanMenu | ElementId::LanHud | ElementId::MilestoneBoard
+            )
     }
 }
 
@@ -107,6 +112,8 @@ catalogue! {
     LanHud = 32,
     // The results of a race and of a pursuit (`frontend/post_race`, `frontend/pursuit_results.rs`).
     RaceResults = 33,
+    // A HUD slot: the milestones a career chase counts for (`hud/milestone_board.rs`).
+    MilestoneBoard = 34,
     // Career screens (`frontend/career_screens/`). Numbers 40 to 46.
     Blacklist = 40,
     CarLot = 41,

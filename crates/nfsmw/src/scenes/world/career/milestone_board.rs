@@ -2,7 +2,9 @@
 //! bin's milestones in their order, each with its icon, its statistic's current value, its goal, and whether it is at
 //! stake or banked. [decomp] The original builds the board this way every frame of a chase outside a race.
 
+use blackbox_text::label_hash;
 use nfsmw_career::milestones::{MilestoneState, StatType};
+use nfsmw_data::gameplay::GameplayData;
 
 use crate::hud::{BoardSlot, MilestoneBoard, MilestoneDisplay};
 use crate::scenes::world::WorldScene;
@@ -33,6 +35,12 @@ fn display(stat: StatType) -> MilestoneDisplay {
     }
 }
 
+/// The language label of the short name of a statistic's milestone kind; 8 of the 30 kinds have one **[install]**.
+pub(super) fn short_name(data: &GameplayData, stat: StatType) -> Option<u32> {
+    let kind = data.milestone_types.iter().find(|kind| kind.name == stat.name())?;
+    kind.label.map(|index| label_hash(&format!("BLACKLIST_PURSUIT_MILESTONES_{index:02}_SHORT")))
+}
+
 impl WorldScene {
     /// The board of this frame: during a chase outside a race, in the career; `None` otherwise.
     pub(in crate::scenes::world) fn milestone_board(&self, pursuing: bool) -> Option<MilestoneBoard> {
@@ -49,6 +57,7 @@ impl WorldScene {
                 .take(crate::hud::MILESTONE_SLOTS)
                 .map(|m| BoardSlot {
                     icon: icon(m.def.stat),
+                    label: short_name(&career.data.gameplay, m.def.stat),
                     display: display(m.def.stat),
                     value: career.milestones.stat(m.def.stat).current.unwrap_or(0.0),
                     goal: m.def.threshold,

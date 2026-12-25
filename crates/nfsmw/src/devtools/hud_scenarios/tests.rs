@@ -31,7 +31,7 @@ fn the_names_parse_back_and_are_unique() {
     let mut names: Vec<&str> = HudScenario::ALL.iter().map(|s| s.name()).collect();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 14);
+    assert_eq!(names.len(), 15);
 }
 
 #[test]
@@ -148,6 +148,15 @@ fn the_escape_holds_the_escaped_phase() {
     assert_eq!(state.pursuit_phase, PursuitPhase::Escaped);
     assert!((state.pursuit.unwrap().secs - 245.0).abs() < 1e-6);
     assert!(state.events.contains(&HudEvent::Escaped));
+}
+
+#[test]
+fn a_milestone_rises_and_is_reached_in_its_scenario() {
+    let done_at = |frame| {
+        let board = HudScenario::Milestones.state(frame, VIEWPORT).milestone_board.unwrap();
+        (board.slots[1].value, board.slots.iter().filter(|slot| slot.done).count())
+    };
+    assert_eq!([0, RISE_FRAME, REACHED_FRAME].map(done_at), [(2.0, 1), (3.0, 1), (4.0, 2)]);
 }
 
 #[test]
