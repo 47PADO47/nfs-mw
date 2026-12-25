@@ -24,6 +24,7 @@ mod io;
 mod jump_point;
 mod mod_data;
 mod paired_save;
+pub(crate) mod player_options;
 mod rewards;
 mod sources;
 mod start;

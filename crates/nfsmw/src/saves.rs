@@ -119,6 +119,8 @@ pub fn partial_of(s: &Settings) -> Partial {
         traffic_policy: None,
         pursuit_options: Some(s.pursuit_options),
         game_moments: Some(s.game_moments),
+        player_rows: Some(s.player_rows),
+        interactive_music: Some(s.interactive_music),
         detail: None,
         appearance: Some(s.appearance),
         deadzone_mode: Some(c.deadzone_mode),

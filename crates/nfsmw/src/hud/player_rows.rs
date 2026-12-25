@@ -1,0 +1,112 @@
+//! The original's HUD switches of the Player page (`docs/specs/player-options.md`), applied to the state the scene
+//! filled: the parts the player hid, and the Split Time line.
+
+use bevy_ecs::prelude::*;
+use bevy_time::Time;
+use blackbox_ui::UiTree;
+
+use super::race::{Count, Message, MessageKind};
+use super::split_time::{Moment, Split, SplitTimer};
+use super::state::HudState;
+use crate::settings::Settings;
+use crate::settings::player_rows::{PlayerRows, SplitTime};
+use crate::ui::theme::{ElementId, UiThemes, hud_layer_without};
+
+/// The line's caption (`SPLIT TIME`).
+const LABEL_SPLIT_TIME: u32 = 0x7771_A159;
+/// The seconds the line stays up: the length of its script.
+const LINE_SECS: f32 = 3.2;
+
+/// The Split Time line between frames.
+#[derive(Default)]
+pub(super) struct Splits {
+    timer: SplitTimer,
+    /// A gap that waits for another line to leave.
+    waiting: Option<Split>,
+    line: Option<(Message, f32)>,
+    serial: u32,
+}
+
+/// Applies the player's switches to this frame's state. Runs after the scene's state is taken over.
+pub(super) fn apply(settings: Res<Settings>, time: Res<Time>, mut state: ResMut<HudState>, mut splits: Local<Splits>) {
+    splits.advance(&mut state, settings.player_rows.split_time, time.delta_secs());
+    hide(&mut state, settings.player_rows);
+}
+
+fn hide(state: &mut HudState, rows: PlayerRows) {
+    state.gauges_hidden = !rows.gauges;
+    state.race_info_hidden = !rows.race_information;
+    if !rows.score {
+        state.context.race_points = None;
+    }
+    if !rows.leaderboard {
+        state.leaders = None;
+    }
+}
+
+impl Splits {
+    fn advance(&mut self, state: &mut HudState, option: SplitTime, dt: f32) {
+        let before_start =
+            state.race.is_none_or(|race| matches!(race.count, Some(Count::Three | Count::Two | Count::One)));
+        if before_start {
+            *self = Self { serial: self.serial, ..Self::default() };
+            return;
+        }
+        if let Some(split) = moment(state, |now| self.timer.step(now)) {
+            self.waiting = Some(split);
+        }
+        if option == SplitTime::Off {
+            self.waiting = None;
+            self.line = None;
+            return;
+        }
+        // Another line of the group takes the place of this one; a new gap waits until it is gone.
+        if state.message.as_ref().is_some_and(|m| !matches!(m.kind, MessageKind::Split { .. })) {
+            self.line = None;
+            return;
+        }
+        if let Some(split) = self.waiting.take() {
+            self.serial += 1;
+            let text = split.text(&super::game_word(LABEL_SPLIT_TIME, "SPLIT TIME"));
+            let kind = MessageKind::Split { ahead: split.ahead };
+            self.line = Some((Message { serial: self.serial, text, kind }, LINE_SECS));
+        }
+        self.line = self.line.take().map(|(line, left)| (line, left - dt)).filter(|(_, left)| *left > 0.0);
+        state.message = self.line.as_ref().map(|(line, _)| line.clone());
+    }
+}
+
+/// Hands the race of `state` to `step`; `None` without a leaderboard that holds the player.
+fn moment(state: &HudState, step: impl FnOnce(Moment) -> Option<Split>) -> Option<Split> {
+    let (race, info, leaders) = (state.race?, state.race_info.as_ref()?, state.leaders.as_ref()?);
+    let percent: Vec<f32> = leaders.rows.iter().map(|row| row.percent).collect();
+    step(Moment {
+        kind: info.kind,
+        laps: race.lap.map_or(1, |(_, laps)| laps),
+        clock: race.clock,
+        percent: &percent,
+        player: leaders.player?,
+    })
+}
+
+/// The HUD layer of a theme that composes its own, without the slots the player hid.
+pub(super) fn layer(themes: &UiThemes, state: &HudState, time_s: f32) -> UiTree {
+    hud_layer_without(themes, time_s, |slot| hides(state, slot))
+}
+
+fn hides(state: &HudState, slot: ElementId) -> bool {
+    match slot {
+        ElementId::Tachometer
+        | ElementId::Speedometer
+        | ElementId::GearIndicator
+        | ElementId::Nitrous
+        | ElementId::Turbo
+        | ElementId::Speedbreaker => state.gauges_hidden,
+        ElementId::RaceStatus => state.race_info_hidden,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+#[path = "player_rows_tests.rs"]
+mod tests;

@@ -4,6 +4,7 @@ use blackbox_sequence::{Action, Engine, Event, Package, Response, State, System}
 use nfsmw_data::world::sequences::Sequence;
 
 use super::*;
+mod car_damage_off;
 mod damage_pipeline;
 mod lights;
 

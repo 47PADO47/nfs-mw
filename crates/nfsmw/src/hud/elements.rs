@@ -45,6 +45,8 @@ pub struct Shown {
     /// A world with no map (a second world): the minimap, the heat ring and flame and the detector's disc stay hidden even where
     /// the package's layout puts them under a group that shows (the PC layout's heat group and arcs are inside the tachometer's).
     pub mapless: bool,
+    /// The player hid the gauges: the speedometer and the tachometer do not show.
+    pub no_gauges: bool,
     pub radar: bool,
     pub heat: bool,
     pub nitrous: bool,
@@ -109,6 +111,8 @@ pub struct Layout {
     leader_rows: Vec<Vec<usize>>,
     leader_icons: Vec<usize>,
     applied: Option<Shown>,
+    /// The objects of the gauges that do not show while the player hides them.
+    gauges_off: Vec<usize>,
 }
 
 impl Layout {
@@ -174,10 +178,11 @@ impl Layout {
                 .collect(),
             leader_icons: find(&leaderboard::row_hashes(Kind::Icon)),
             applied: None,
+            gauges_off: Vec::new(),
         }
     }
 
-    /// Shows the speedometer, the tachometer and the features asked for, and hides everything else in the package.
+    /// Shows the speedometer and the tachometer (unless the player hid them) and the features asked for, and hides everything else in the package.
     /// Nothing happens while the request is the one already applied.
     pub fn update(&mut self, rt: &mut Runtime, want: Shown) {
         if self.applied == Some(want) {
@@ -185,8 +190,11 @@ impl Layout {
         }
         self.applied = Some(want);
         let mut shown = vec![false; self.parent.len()];
-        let mut roots: Vec<usize> = self.speedometer.iter().chain(&self.tachometer).copied().collect();
-        roots.extend(&self.speedbreaker);
+        let mut roots: Vec<usize> = Vec::new();
+        if !want.no_gauges {
+            roots.extend(self.speedometer.iter().chain(&self.tachometer));
+            roots.extend(&self.speedbreaker);
+        }
         roots.extend(&self.infractions);
         if want.mirror {
             roots.extend(&self.mirror);
@@ -276,6 +284,13 @@ impl Layout {
                 *slot = false;
             }
         }
+        let gauges = [&self.speedometer, &self.tachometer, &self.speedbreaker, &self.nitrous, &self.turbo];
+        self.gauges_off = match want.no_gauges {
+            true => (0..shown.len())
+                .filter(|&i| !shown[i] && gauges.iter().any(|roots| self.is_under_any(i, roots)))
+                .collect(),
+            false => Vec::new(),
+        };
         for (index, shown) in shown.into_iter().enumerate() {
             rt.set_hidden(ObjectRef { package: self.package, index }, !shown);
         }
@@ -284,6 +299,13 @@ impl Layout {
     /// A radar or leave script can otherwise show the old board after a race starts.
     pub fn hide_chase_board(&self, rt: &mut Runtime) {
         for &index in self.pursuit.iter().chain(&self.pursuit_cops).chain(&self.cooldown).chain(&self.milestones) {
+            rt.set_hidden(ObjectRef { package: self.package, index }, true);
+        }
+    }
+
+    /// Hides the gauges the player switched off again, after the package's scripts ran for the frame.
+    pub fn keep_gauges_hidden(&self, rt: &mut Runtime) {
+        for &index in &self.gauges_off {
             rt.set_hidden(ObjectRef { package: self.package, index }, true);
         }
     }

@@ -9,6 +9,7 @@ mod camera_choice;
 mod camera_cycle;
 mod camera_original;
 mod camera_pose;
+pub(crate) mod car_damage;
 mod car_light_flares;
 mod car_lights;
 mod car_loader;

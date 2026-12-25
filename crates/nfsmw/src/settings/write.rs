@@ -23,6 +23,7 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     let traffic = changes.traffic_policy.map(|v| v.merge(table.get("traffic_tuning"))).transpose()?;
     let pursuit = changes.pursuit_options.map(|v| v.merge(table.get("pursuit_options"))).transpose()?;
     let moments = changes.game_moments.map(|v| v.merge(table.get("game_moments"))).transpose()?;
+    let player = changes.player_rows.map(|v| v.merge(table.get("player_options"))).transpose()?;
     let detail = changes.detail.map(|v| v.merge(table.get("detail"))).transpose()?;
     let appearance = changes.appearance.map(|v| v.merge(table.get("appearance"))).transpose()?;
     if let Some(style) = changes.exhaust_style {
@@ -48,9 +49,8 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     if let Some(v) = pursuit {
         put("pursuit_options", v);
     }
-    if let Some(v) = moments {
-        put("game_moments", v);
-    }
+    moments.into_iter().for_each(|v| put("game_moments", v));
+    player.into_iter().for_each(|v| put("player_options", v));
     if let Some(v) = detail {
         put("detail", v);
     }
@@ -139,9 +139,8 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     if let Some(v) = changes.tire_smoke {
         put("tire_smoke", Value::Boolean(v));
     }
-    if let Some(v) = changes.radio {
-        put("radio", Value::Boolean(v));
-    }
+    changes.radio.into_iter().for_each(|v| put("radio", Value::Boolean(v)));
+    changes.interactive_music.into_iter().for_each(|v| put("interactive_music", Value::Boolean(v)));
     if let Some(v) = changes.traffic {
         put("traffic", Value::Integer(i64::from(v)));
     }

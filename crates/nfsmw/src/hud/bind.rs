@@ -228,10 +228,11 @@ impl HudBinding {
         let cost_script = self.cost_to_state.advance(cost, self.frame_dt);
         let bounty_script = self.total_bounty.advance(s.total_bounty, self.frame_dt);
         let shown = Shown {
-            nitrous: s.has_nos,
-            turbo: s.has_turbo,
+            no_gauges: s.gauges_hidden,
+            nitrous: s.has_nos && !s.gauges_hidden,
+            turbo: s.has_turbo && !s.gauges_hidden,
             // The race HUD always carries the speed breaker meter; its charge only moves the bar and the icon.
-            speedbreaker: true,
+            speedbreaker: !s.gauges_hidden,
             minimap: map.is_some(),
             laser: s.cop_nearby,
             // The detector's own scripts hide its two layouts and preserve their exit animations.
@@ -242,7 +243,7 @@ impl HudBinding {
             mirror: self.mirror_shown,
             pursuit: chase.is_some(),
             cooldown: chase.is_some_and(|p| p.cooldown_shown()),
-            race: s.race_board(),
+            race: s.race_board() && !s.race_info_hidden,
             countdown: s.race.is_some_and(|r| r.count.is_some()),
             leaders: s.leaders.as_ref().map_or(0, |l| l.shown_rows() as u8),
             message: self.race.show_message(rt, s),
@@ -292,6 +293,9 @@ impl HudBinding {
     pub fn finish_frame(&mut self, rt: &mut Runtime, s: &HudState) {
         if s.second_world {
             self.layout.hide_mapless(rt);
+        }
+        if s.gauges_hidden {
+            self.layout.keep_gauges_hidden(rt);
         }
         self.pursuit_meter.finish_frame(rt, s.pursuit_board());
         if s.race_board() {

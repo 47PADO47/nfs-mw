@@ -33,7 +33,7 @@ use crate::gui::UiOutput;
 use crate::settings::{Settings, SpeedUnits, UiStyle};
 use crate::ui::present::Screen;
 use crate::ui::theme::original::FengSource;
-use crate::ui::theme::{ElementId, UiThemes, hud_layer, slot_layer};
+use crate::ui::theme::{ElementId, UiThemes, slot_layer};
 use crate::ui::{AssetsLoad, Catalog, Job, Presenter, SharedAssets, UiAssets, UiLoading};
 
 /// The package that is the in-game HUD, and the files that hold it.
@@ -120,6 +120,7 @@ impl Plugin for HudPlugin {
             .add_systems(Update, notify.in_set(FrameSet::SceneUpdate).after(sync))
             .add_systems(Update, super::notify::output.in_set(FrameSet::SceneUpdate).after(notify))
             .add_systems(Update, super::map_keys::apply.in_set(FrameSet::SceneUpdate).after(sync))
+            .add_systems(Update, super::player_rows::apply.in_set(FrameSet::SceneUpdate).after(sync))
             .add_systems(Update, present.in_set(FrameSet::Hud).in_set(super::HudPresent).run_if(ready).run_if(shared))
             .add_systems(Update, present_lan.in_set(FrameSet::Hud).after(present).run_if(ready).run_if(shared));
         super::split::install(app);
@@ -311,9 +312,8 @@ fn present_lan(
 }
 
 /// Draws the HUD through the theme composer (`ui/theme/compose.rs`). Each frame the plugin stores each source's tree in
-/// the frame cell, with the transforms the presenter always got (the chyron placed, the HUD viewported, the busted
-/// overlay as it is). The layers are then composed from the active theme's slots and presented in order: the radio
-/// layer, the HUD, the busted overlay.
+/// the frame cell, transformed (the chyron placed, the HUD viewported, the busted overlay as it is). The layers are then
+/// composed from the active theme's slots and presented in order: the radio layer, the HUD, the busted overlay.
 #[allow(clippy::too_many_arguments)]
 fn present(
     mut hud: ResMut<Hud>,
@@ -459,7 +459,7 @@ fn present(
     let layers = hud.cache.layers(frame.generation(), static_hud, || {
         [
             slot_layer(&themes, ElementId::RadioCard, time_s),
-            if static_hud { UiTree::default() } else { hud_layer(&themes, time_s) },
+            if static_hud { UiTree::default() } else { super::player_rows::layer(&themes, &state, time_s) },
             slot_layer(&themes, ElementId::BustedOverlay, time_s),
         ]
     });

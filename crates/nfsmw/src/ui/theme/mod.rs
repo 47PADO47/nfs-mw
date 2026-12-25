@@ -38,7 +38,9 @@ pub mod remastered;
 #[cfg(test)]
 mod tests;
 
-pub use compose::{hud_layer, slot_layer};
+#[cfg(test)]
+pub use compose::hud_layer;
+pub use compose::{hud_layer_without, slot_layer};
 
 pub use element::ElementId;
 pub use lan::{LanCell, LanHud, LanLine, LanLineKind, LanPage, LanSpectator};

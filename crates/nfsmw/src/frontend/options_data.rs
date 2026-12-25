@@ -20,6 +20,7 @@ impl Setting {
             Setting::Autosave => autosave::data(),
             Setting::Custom(row) => super::super::custom_race::options::data(row),
             Setting::TrafficPreset => Data::Text(s.traffic_preset().menu_label()),
+            Setting::Player(row) => row.data(s),
             Setting::Input(setting) => setting.data(s),
             Setting::Post(setting) => setting.data(s),
             Setting::Graphics(setting) => setting.data(s),
