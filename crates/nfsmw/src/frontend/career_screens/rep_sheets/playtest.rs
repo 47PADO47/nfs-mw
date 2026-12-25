@@ -33,6 +33,26 @@ impl Harness {
         }
     }
 
+    /// The screens opened from now on are drawn in the Custom look.
+    pub fn custom(mut self) -> Self {
+        self.settings.ui_style = crate::settings::UiStyle::Custom;
+        self.screens.set_list_geometry(crate::frontend::screens::ListGeometry::of(&self.settings));
+        self
+    }
+
+    /// The list a look draws the top screen from.
+    pub fn list(&self) -> crate::ui::theme::MenuList {
+        let shown = self.screens.presented(&Default::default(), crate::input::InputDevice::Xbox);
+        shown.last().and_then(|top| top.list.clone()).expect("the look draws a list")
+    }
+
+    pub fn hover(&mut self, point: Vec2) {
+        let mut env =
+            Env { settings: &mut self.settings, changed: &mut self.changed, caps: test_caps::native(), mods: None };
+        self.screens.hover_row(Some(point), &mut env);
+        self.run(0, 1);
+    }
+
     pub fn open(&mut self, name: &str, logic: Box<dyn ScreenLogic>) {
         let mut env =
             Env { settings: &mut self.settings, changed: &mut self.changed, caps: test_caps::native(), mods: None };

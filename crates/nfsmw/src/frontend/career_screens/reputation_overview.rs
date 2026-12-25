@@ -156,6 +156,12 @@ fn text_of(label: u32) -> String {
 }
 
 impl Overview {
+    /// Asks the look in use whether it draws the page as a list, whose way to the next rival the package has no answer for.
+    fn ask_look(&mut self, cx: &mut Cx) {
+        self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        cx.rt.set_host_directions(cx.package, self.vertical);
+    }
+
     fn fill_rival(&self, cx: &mut Cx) {
         if let Some(title) = rank_title(self.shown) {
             cx.text_group(TITLE, &title);
@@ -262,6 +268,15 @@ impl Overview {
         self.keep_cursor();
     }
 
+    /// Steps with the sound of a direction, for a way to step that the package has no sound for.
+    fn step_rival_aloud(&mut self, cx: &mut Cx, up: bool) {
+        let before = self.shown;
+        self.step_rival(cx, up);
+        if before != self.shown {
+            crate::audio::menu::request(if up { PAD_UP } else { PAD_DOWN });
+        }
+    }
+
     /// A beaten rival has no challenge to stand on.
     fn keep_cursor(&mut self) {
         self.cursor = self.cursor.min(self.list_entries().len().saturating_sub(1));
@@ -307,7 +322,7 @@ impl ScreenLogic for Overview {
     }
 
     fn start(&mut self, cx: &mut Cx) {
-        self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        self.ask_look(cx);
         self.row.start(cx, self.sheet);
         let completed = CareerHandle::shared()
             .with(|c| c.settings.flags.contains(nfsmw_career::settings::Flags::CAREER_COMPLETE))
@@ -328,7 +343,7 @@ impl ScreenLogic for Overview {
     }
 
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
-        self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        self.ask_look(cx);
         // Back starts a package fade that clears the root's hidden bit. Keep a locked challenge hidden through exit.
         cx.hide(BUTTON_GROUP, !self.challenge_available);
         if self.challenge_available {
@@ -414,19 +429,11 @@ impl ScreenLogic for Overview {
             return true;
         }
         if hit(cx, STEPPER_UP, point) {
-            let before = self.shown;
-            self.step_rival(cx, true);
-            if before != self.shown {
-                crate::audio::menu::request(PAD_UP);
-            }
+            self.step_rival_aloud(cx, true);
             return true;
         }
         if hit(cx, STEPPER_DOWN, point) {
-            let before = self.shown;
-            self.step_rival(cx, false);
-            if before != self.shown {
-                crate::audio::menu::request(PAD_DOWN);
-            }
+            self.step_rival_aloud(cx, false);
             return true;
         }
         if hit(cx, ARROW_LEFT, point) {
@@ -465,8 +472,8 @@ impl ScreenLogic for Overview {
                     false => self.cursor.saturating_sub(1),
                 };
             }
-            PAD_LTRIGGER if self.vertical => self.step_rival(cx, true),
-            PAD_RTRIGGER if self.vertical => self.step_rival(cx, false),
+            PAD_LTRIGGER if self.vertical => self.step_rival_aloud(cx, true),
+            PAD_RTRIGGER if self.vertical => self.step_rival_aloud(cx, false),
             PAD_UP => self.step_rival(cx, true),
             PAD_DOWN => self.step_rival(cx, false),
             PAD_LEFT => self.step_sheet(cx, false),

@@ -153,3 +153,94 @@ fn installed_challenge_draws_each_rank_in_race_order() {
     }
     shared.clear();
 }
+
+/// The Blacklist of a career at rival 8, in the Custom look.
+fn custom_career() -> Harness {
+    use crate::career::{Career, CareerData};
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let mut career = Career::new("list", CareerData::cached(&dir).unwrap(), &Default::default()).unwrap();
+    for rank in (8..=15).rev() {
+        career.blacklist.enter_bin(rank);
+    }
+    career.blacklist.apply_to_settings(&mut career.settings);
+    CareerHandle::shared().set(career);
+    CareerHandle::shared().begin_play();
+    Harness::installed().custom()
+}
+
+/// How the safe house and the pause menu open the Blacklist.
+fn routes() -> [Args; 2] {
+    let safehouse = Args { safehouse: true, ..Args::default() };
+    [safehouse.clone(), Args { pause: true, ..safehouse }]
+}
+
+#[test]
+#[ignore = "requires the installed rival packages"]
+fn installed_custom_blacklist_steps_with_one_sound_a_row() {
+    use blackbox_feng::runtime::pad;
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = custom_career();
+    for args in routes() {
+        h.open(screen::SAFE_HOUSE_RIVAL_CHALLENGE, Box::new(ChallengeLogic::new(args)));
+        let start = h.list().selected;
+        crate::audio::menu::take();
+        h.press(pad::UP);
+        assert_eq!(h.list().selected, start - 1, "up goes one row up");
+        assert_eq!(crate::audio::menu::take().len(), 1);
+        for _ in 0..2 {
+            h.press(pad::DOWN);
+        }
+        assert_eq!(h.list().selected, start + 1);
+        assert_eq!(crate::audio::menu::take().len(), 2);
+        h.run(pad::DOWN, 240);
+        h.run(0, 30);
+        assert_eq!(h.list().selected, 14, "held, it runs to the last rival");
+        assert_eq!(crate::audio::menu::take().len(), 13 - start, "with a sound a row, and none at the end");
+    }
+    CareerHandle::shared().clear();
+}
+
+#[test]
+#[ignore = "requires the installed rival packages"]
+fn installed_custom_blacklist_is_silent_under_the_pointer() {
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = custom_career();
+    for args in routes() {
+        h.open(screen::SAFE_HOUSE_RIVAL_CHALLENGE, Box::new(ChallengeLogic::new(args)));
+        crate::audio::menu::take();
+        let mut seen = std::collections::BTreeSet::new();
+        for step in 0..160 {
+            h.hover(glam::Vec2::new(-250.0, -200.0 + 2.5 * step as f32));
+            seen.insert(h.list().selected);
+        }
+        h.run(0, 60);
+        assert!(seen.len() > 5, "the pointer selects the rows it goes over: {seen:?}");
+        assert!(crate::audio::menu::take().is_empty(), "and makes no sound");
+    }
+    CareerHandle::shared().clear();
+}
+
+#[test]
+#[ignore = "requires the installed rival packages"]
+fn installed_custom_rival_page_goes_to_the_next_rival_sideways() {
+    use blackbox_feng::runtime::pad;
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = custom_career();
+    for args in routes() {
+        let name = super::super::reputation_overview::package(args.pause);
+        let logic = super::super::reputation_overview::make(name, Args { rival: 12, ..args }).unwrap();
+        h.open(name, logic);
+        let title = h.list().title;
+        crate::audio::menu::take();
+        h.press(pad::DOWN);
+        assert_eq!(h.list().selected, 1, "up and down choose on the page");
+        assert_eq!(crate::audio::menu::take().len(), 1);
+        h.press(pad::RIGHT);
+        assert_ne!(h.list().title, title, "right goes to the next rival");
+        assert_eq!(crate::audio::menu::take().len(), 1);
+        h.press(pad::LEFT);
+        assert_eq!(h.list().title, title, "and left back");
+        assert_eq!(crate::audio::menu::take().len(), 1);
+    }
+    CareerHandle::shared().clear();
+}

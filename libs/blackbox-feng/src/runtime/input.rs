@@ -130,6 +130,22 @@ impl Runtime {
         }
     }
 
+    /// Sends the directions and the triggers that neither the current button nor the package answers to the game, with
+    /// the usual repeat and without a sound. A host that draws its own list over a package needs them: a package that has
+    /// no use for a direction never mentions it.
+    pub fn set_host_directions(&mut self, package: PackageId, on: bool) {
+        if let Some(p) = self.running_mut(package) {
+            p.host_directions = on;
+        }
+    }
+
+    /// Whether a pad message goes straight to the host (see [`Runtime::set_host_directions`]).
+    fn goes_to_host(&self, package: PackageId, button: Option<usize>, message: u32) -> bool {
+        self.running(package).is_some_and(|p| p.host_directions)
+            && !button.is_some_and(|b| self.has_response(package, b, message))
+            && !self.has_package_response(package, message)
+    }
+
     /// Sets the pad state for the next [`Runtime::update`]: a mask of [`pad`] bits.
     pub fn set_pad_mask(&mut self, mask: u32) {
         self.pad_next = mask;
@@ -264,6 +280,9 @@ impl Runtime {
         }
         if bit != 4 && pressed {
             self.remember_press(package, bit, current);
+            if (bit == 7 || bit == 8) && self.goes_to_host(package, current, pressed_message(bit)) {
+                self.queue(pressed_message(bit), None, package, Target::Game);
+            }
             self.send_pad_message(package, current, pressed_message(bit));
         }
         if released {
@@ -333,6 +352,9 @@ impl Runtime {
     /// A direction fired: tell the current button or the package, and move the focus.
     fn fire_direction(&mut self, package: PackageId, message: u32, case: usize) {
         let current = self.current(package);
+        if self.goes_to_host(package, current, message) {
+            return self.queue(message, None, package, Target::Game);
+        }
         let Some(button) = current else {
             if self.has_package_response(package, message) {
                 self.queue(message, None, package, Target::ThisGlobal);

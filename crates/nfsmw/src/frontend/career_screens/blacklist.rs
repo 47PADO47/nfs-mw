@@ -278,10 +278,12 @@ impl ChallengeLogic {
     }
 
     /// Asks the look in use what it draws: the list of rivals, or the races of the one the page was opened for.
-    fn ask_look(&mut self, cx: &Cx) {
+    fn ask_look(&mut self, cx: &mut Cx) {
         let one = self.args.sequence || self.overview;
         self.vertical = !one && cx.screen_list_look(ListScreen::Blacklist);
         self.races = one && cx.screen_list_look(ListScreen::RivalRaces);
+        // The package answers no direction, so without this none would reach the list.
+        cx.rt.set_host_directions(cx.package, self.vertical);
     }
 
     /// Whether the races of `row` can be run again: a beaten rival's, with the mods that allow it.
@@ -334,8 +336,23 @@ impl ChallengeLogic {
         if self.overview {
             return;
         }
-        self.selected = step_bin(self.selected, right);
-        self.fill(cx);
+        let next = step_bin(self.selected, right);
+        if next == self.selected {
+            return;
+        }
+        self.select(cx, next);
+        if self.vertical {
+            crate::audio::menu::request(if right { PAD_RIGHT } else { PAD_LEFT });
+        }
+    }
+
+    /// Goes to a rival. A look that draws the list needs nothing from the package, whose own page would play its opening
+    /// again, with its sounds, for every rival.
+    fn select(&mut self, cx: &mut Cx, bin: u8) {
+        self.selected = bin;
+        if !self.vertical {
+            self.fill(cx);
+        }
     }
 
     /// Accept on the challenge button starts the rival's boss race, when the button is on. Accept anywhere else is
@@ -381,7 +398,12 @@ impl ScreenLogic for ChallengeLogic {
     }
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
+        let listed = self.vertical;
         self.ask_look(cx);
+        // The package's page is on screen from now: it shows the rival the list was on.
+        if listed && !self.vertical {
+            self.fill(cx);
+        }
     }
 
     fn vertical(&self) -> bool {
@@ -430,8 +452,7 @@ impl ScreenLogic for ChallengeLogic {
         }
         let Some(picked) = career_rows().get(row).map(|row| row.bin) else { return };
         if self.selected != picked {
-            self.selected = picked;
-            self.fill(cx);
+            self.select(cx, picked);
         }
         if matches!(pick, Pick::Press(..)) {
             self.view_rival(cx);
