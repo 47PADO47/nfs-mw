@@ -1,6 +1,6 @@
 use blackbox_vehicle::air_control::AirAxes;
 
-use super::terrain::TerrainQuery;
+use super::terrain::{BodyGround, TerrainQuery};
 use super::*;
 
 mod air;
@@ -154,7 +154,11 @@ impl CarSim {
         };
         match self.ride.as_deref_mut() {
             Some(ride) => ride.finish_body(&mut self.vehicle, start.delta, ground),
-            None => self.vehicle.finish_body_step(start.delta, ground),
+            None => {
+                let prepared = start.prepared().then(|| BodyGround::new(ground, &self.ground_reference));
+                let ground = prepared.as_ref().map_or(ground, |prepared| prepared as &dyn Ground);
+                self.vehicle.finish_body_step(start.delta, ground);
+            }
         }
     }
 

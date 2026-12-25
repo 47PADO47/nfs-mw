@@ -1,19 +1,34 @@
-//! Ordered ground support of the body box, used when suspension bottoms out or a car overturns.
+//! Ordered ground support of the body, used when suspension bottoms out or a car overturns.
 
 use super::Vehicle;
 use crate::ground::Ground;
 use crate::rigid_body::BOX_CORNERS;
+use glam::Vec3;
+
+/// A body answers at most this many ground contacts in one step.
+const MAX_CONTACTS: usize = 16;
 
 impl Vehicle {
     pub(super) fn collide_body_with_ground(&mut self, ground: &dyn Ground, dt: f32) -> usize {
-        let half = self.body.dimension() + self.body.spec().collision_box_pad;
-        let points = BOX_CORNERS.map(|corner| self.body.position + self.body.rotation() * (half * corner));
-        let mut contacts: Vec<_> =
-            points.into_iter().filter_map(|point| self.body.ground_contact(point, ground, dt)).collect();
+        let (position, rotation) = (self.body.position, self.body.rotation());
+        let contact = |point: &Vec3| self.body.ground_contact(position + rotation * point, ground, dt);
+        let mut contacts: Vec<_> = match &self.ground_points {
+            Some(points) => points.iter().filter_map(contact).take(MAX_CONTACTS).collect(),
+            None => {
+                let half = self.body.dimension() + self.body.spec().collision_box_pad;
+                BOX_CORNERS.map(|corner| half * corner).iter().filter_map(contact).collect()
+            }
+        };
         self.body.resolve_ground(&mut contacts);
         let count = contacts.len();
         self.body_contacts = contacts;
         count
+    }
+
+    /// The points of the body that meet the ground, in the body's frame, for a car whose own shape is known. Without them
+    /// the corners of the body box stand in, which reach wider and lower than the shape of most cars.
+    pub fn set_ground_points(&mut self, points: Vec<Vec3>) {
+        self.ground_points = Some(points.into());
     }
 
     /// Forgets the body-ground observations of the last tick. [`Vehicle::begin_body_step`] does it for a car; a host that moves
@@ -28,7 +43,6 @@ impl Vehicle {
 mod tests {
     use super::*;
     use crate::{InputState, VehicleSpec};
-    use glam::Vec3;
     use std::cell::RefCell;
 
     #[derive(Default)]
@@ -61,5 +75,37 @@ mod tests {
             let actual = actual.0.borrow();
             assert_eq!(&actual[..8], expected.0.borrow().as_slice(), "dt {dt}");
         }
+    }
+
+    /// Flat ground at y = 0.
+    struct Flat;
+
+    impl Ground for Flat {
+        fn hit(&self, origin: Vec3, _: Vec3, distance: f32) -> Option<crate::ground::GroundHit> {
+            let below = origin.y;
+            (0.0..=distance).contains(&below).then(|| crate::ground::GroundHit {
+                distance: below,
+                normal: Vec3::Y,
+                surface: crate::ground::SurfaceGrip::DEFAULT,
+            })
+        }
+    }
+
+    #[test]
+    fn a_car_with_known_ground_points_meets_the_ground_with_those_and_not_with_its_box() {
+        let mut car = Vehicle::new(VehicleSpec::example());
+        let half = car.body.dimension();
+        // The corners of the box are 5 cm in the ground; the car's own lowest point is 5 cm above it.
+        car.body.position = Vec3::Y * (half.y - 0.05);
+        let mut boxed = car.clone();
+        assert_eq!(boxed.collide_body_with_ground(&Flat, crate::FIXED_STEP), 4);
+
+        let low = Vec3::new(0.0, 0.1 - half.y, half.z);
+        car.set_ground_points(vec![low, Vec3::Y * half.y]);
+        assert_eq!(car.collide_body_with_ground(&Flat, crate::FIXED_STEP), 0);
+
+        car.body.position.y -= 0.07;
+        assert_eq!(car.collide_body_with_ground(&Flat, crate::FIXED_STEP), 1);
+        assert!(car.body_contacts[0].local_arm.distance(low) < 1e-5);
     }
 }
