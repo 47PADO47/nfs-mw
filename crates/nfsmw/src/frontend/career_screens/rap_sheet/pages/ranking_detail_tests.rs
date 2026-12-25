@@ -31,19 +31,25 @@ fn an_unranked_player_is_the_last_row_with_rank_sixteen() {
 }
 
 #[test]
-fn the_window_starts_so_the_player_is_in_view() {
-    assert_eq!(start_top(0, 15), 0);
-    assert_eq!(start_top(6, 16), 1, "rank 7 scrolls once");
-    assert_eq!(start_top(15, 16), 6, "the last full window, rows 7 to 16");
-    assert_eq!(start_top(15, 12), 2, "a short list stops at its last full window");
+fn the_list_opens_with_the_players_row_in_view() {
+    assert_eq!(opening_top(0, 15), 0);
+    assert_eq!(opening_top(9, 15), 4, "rank 10");
+    assert_eq!(opening_top(15, 16), 6, "rank 16 is the last row of the last page");
 }
 
 #[test]
-fn the_window_follows_the_cursor_and_the_cursor_stops_at_the_ends() {
-    assert_eq!(follow(0, 9, VISIBLE), 0);
-    assert_eq!(follow(0, 10, VISIBLE), 1);
-    assert_eq!(follow(5, 2, VISIBLE), 2);
-    assert_eq!(move_cursor(0, 16, Step::Up), 0);
-    assert_eq!(move_cursor(15, 16, Step::Down), 15);
-    assert_eq!(move_cursor(3, 16, Step::Down), 4);
+fn the_highlight_marks_the_players_row_wherever_the_list_is() {
+    assert_eq!(highlight_message(0, 0), fe_hash_upper("POS1"));
+    assert_eq!(highlight_message(12, 3), fe_hash_upper("POS10"));
+    assert_eq!(highlight_message(13, 3), NO_ROW, "below the window");
+    assert_eq!(highlight_message(2, 3), NO_ROW, "above the window");
+}
+
+#[test]
+fn the_tenth_row_has_its_own_cells() {
+    for (cells, name) in [(RANK, "RANK"), (PLAYER_NAME, "PLAYER_NAME"), (VEHICLE, "VEHICLE"), (TIME, "TIME")] {
+        for n in 1..=10 {
+            assert_eq!(cell(cells, n), fe_hash_upper(&format!("{name}_{n}")));
+        }
+    }
 }

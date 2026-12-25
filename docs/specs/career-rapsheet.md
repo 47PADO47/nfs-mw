@@ -262,7 +262,7 @@ Header (refilled on every toggle), with `view` = the flag:
 
 ## 6. Vehicle database (`RapSheetVD`)
 
-A 2-row list (two cars visible, the list scrolls with up and down). One row per owned car, in car slot order 0 to 199
+A 2-row list: two cars visible, every press of up or down scrolls one car, also the first **[runtime]**. One row per owned car, in car slot order 0 to 199
 (not by name or bounty). A car is listed when its slot has a handle, `(flags & 0xF0002)` has both a category bit and
 the owned bit, and it has a career record. **[exe]**
 

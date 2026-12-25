@@ -26,22 +26,31 @@ fn handle(span: Span, track: f32) -> (f32, f32) {
     (height, span.first as f32 * travel)
 }
 
-/// Puts the bar at `span`, or hides it when the whole list fits the window.
-pub(super) fn refresh(cx: &mut Cx, span: Span) {
+/// Puts the handle at `span`, or hides the bar when the whole list fits the window. The arrows stay as they are, for a list
+/// without a highlighted row. Whether the bar is shown.
+pub(super) fn place(cx: &mut Cx, span: Span) -> bool {
     let shown = span.rows > span.window;
     for object in PARTS.map(|name| cx.named(name)).into_iter().flatten() {
         cx.rt.set_hidden(object, !shown);
     }
     if !shown {
-        return;
+        return false;
     }
-    let (Some(backing), Some(bar)) = (cx.named(PARTS[0]), cx.named(PARTS[1])) else { return };
+    let (Some(backing), Some(bar)) = (cx.named(PARTS[0]), cx.named(PARTS[1])) else { return false };
     let (Some(at), Some(size), Some(width)) = (cx.rt.position(backing), cx.rt.size(backing), cx.rt.size(bar)) else {
-        return;
+        return false;
     };
     let (height, from_top) = handle(span, size.y);
     cx.rt.set_size_xy(bar, width.x, height);
     cx.rt.set_position_xy(bar, at.x, at.y - size.y * 0.5 + from_top + height * 0.5);
+    true
+}
+
+/// Puts the bar at `span` and dims the arrow at the end of the list the highlight is on.
+pub(super) fn refresh(cx: &mut Cx, span: Span) {
+    if !place(cx, span) {
+        return;
+    }
     for (name, dim) in [(PARTS[2], span.selected == 0), (PARTS[3], span.selected + 1 == span.rows)] {
         let Some(object) = cx.named(name) else { continue };
         let script = fe_hash_upper(match dim {

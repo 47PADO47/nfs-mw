@@ -25,3 +25,20 @@ fn numbers_group_by_thousands_and_saturate() {
     assert_eq!(number(1_234_567), "1,234,567");
     assert_eq!(number(u64::MAX), "4,294,967,295");
 }
+
+#[test]
+fn every_step_moves_the_window_until_its_last_full_page() {
+    let walk = |from, step, times| (0..times).fold(from, |first, _| scroll_window(first, step, 15, 10));
+    assert_eq!(walk(0, Step::Down, 1), 1, "the first press already scrolls");
+    assert_eq!(walk(0, Step::Down, 6), 5, "15 rows: ranks 6 to 15 are the last page");
+    assert_eq!(walk(5, Step::Up, 1), 4);
+    assert_eq!(walk(5, Step::Up, 9), 0);
+    assert_eq!(scroll_window(0, Step::Down, 1, 2), 0, "a list that fits the page");
+}
+
+#[test]
+fn the_switch_label_names_the_other_ranking_view() {
+    assert_eq!(view_title(true), "RAP_RANKINGS_CAREER_PURSUIT_VIEW");
+    assert_eq!(switch_label(true), "RAP_RANKINGS_SINGLE_PURSUIT_VIEW_TOGGLE");
+    assert_eq!(switch_label(false), "RAP_RANKINGS_CAREER_PURSUIT_VIEW_TOGGLE");
+}

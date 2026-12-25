@@ -9,14 +9,14 @@ use nfsmw_career::stable::Stable;
 use nfsmw_data::rank_thresholds::RankThresholds;
 
 use super::common::{
-    Leave, RANKING_STAT, SWITCH_VIEW, back_to, go, header, load_views, put_label, put_text, remember, store_views,
+    Leave, RANKING_STAT, SWITCH_VIEW, back_to, go, header, load_views, put_label, put_text, put_view, remember,
+    store_views,
 };
 use crate::career::{Career, CareerHandle};
 use crate::frontend::ids::EXIT_COMPLETE;
 use crate::frontend::logic::{Cx, ScreenLogic};
 
-/// The title of the view, and the header name.
-const TITLE: u32 = 0x001E_4FDA;
+/// The header name.
 const NAME: u32 = 0xEB40_6FEC;
 /// The rank cells `RANK_n` and the buttons `BUTTON_n`. Rows 1 to 9 are consecutive hashes, row 10 has its own.
 const RANK_FIRST: u32 = 0x7711_109B;
@@ -87,14 +87,6 @@ pub fn categories(
     CATEGORY_ROWS.iter().map(|&stat| rank_of(ranks, stable, history, stat, lifetime)).collect()
 }
 
-/// The title label of a view.
-pub fn view_title(lifetime: bool) -> &'static str {
-    match lifetime {
-        true => "RAP_RANKINGS_CAREER_PURSUIT_VIEW",
-        false => "RAP_RANKINGS_SINGLE_PURSUIT_VIEW",
-    }
-}
-
 /// The rankings category page.
 pub struct RankingsPage {
     leave: Leave,
@@ -112,7 +104,7 @@ impl RankingsPage {
     fn render(&self, cx: &mut Cx, career: &Career) {
         let lifetime = load_views(cx).page_lifetime;
         header(cx, career, NAME);
-        put_label(cx, TITLE, view_title(lifetime));
+        put_view(cx, lifetime);
         let ranks = categories(career.data.ranks.as_ref(), &career.stable, &career.history, lifetime);
         for (slot, rank) in ranks.into_iter().enumerate() {
             paint_rank(cx, rank_slot(slot as u32 + 1), rank);
