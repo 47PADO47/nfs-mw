@@ -431,6 +431,7 @@ fn assemble(
         draw_list: Default::default(),
         pipeline_cache,
         pipeline_cache_path,
+        pipeline_cache_save: None,
         frames: 0,
         prewarmed: None,
         screen_control_off: true,

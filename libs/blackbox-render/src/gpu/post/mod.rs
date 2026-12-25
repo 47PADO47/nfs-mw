@@ -87,6 +87,9 @@ pub(super) struct PassContext<'a> {
     pub dlss_model: u32,
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
     pub reconstruction_preset: u32,
+    /// A prewarm frame (see `prewarm.rs`), which nobody sees: a pass builds its pipelines and asks no SDK for anything.
+    #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
+    pub warming: bool,
     /// The command buffers queued ahead of the encoder the chain records into. A pass that submits that encoder
     /// itself sends them first.
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
@@ -258,6 +261,11 @@ impl PostChain {
     /// snap the exposure to an empty black scene and fade it back.
     pub(in crate::gpu) fn set_warming(&mut self, warming: bool) {
         self.warming = warming;
+    }
+
+    /// Whether the frame being recorded is a prewarm frame.
+    pub(in crate::gpu) fn warming(&self) -> bool {
+        self.warming
     }
 
     /// Insert `pass` so it runs at `index` among the passes (0 = first). Past-the-end indices put it at the

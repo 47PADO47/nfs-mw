@@ -20,7 +20,7 @@ mod validate;
 mod vfs;
 
 pub use discover::{
-    DiscoverError, Discovered, Source, cache_dir, config_file_path, discover, log_dir, registry_string,
+    DiscoverError, Discovered, Source, cache_dir, config_file_path, discover, documents_dir, log_dir, registry_string,
 };
 pub use spec::{GameSpec, KnownBuild, RegistryValue};
 pub use validate::Validation;

@@ -79,8 +79,9 @@ has to take the name from the loaded profile **[open]**. Nothing in the profile 
 Two folders are listed, each alias once, sorted without case (`career/sources.rs`) **[ours]**:
 
 1. **This build's folder**: `career` next to the config file (`NFSMW_CAREER_DIR` overrides it). Read and written.
-2. **The original's folder**: `Documents\NFS Most Wanted` under the user's profile folder (`NFSMW_ORIGINAL_SAVES_DIR` overrides it;
-   an empty value turns it off). **Read only.** This is the list the original shows (`NAME`, `mwo` and `stock` on the
+2. **The original's folder**: `NFS Most Wanted` in the documents folder Windows names, which may be on another drive or in
+   OneDrive. When it is not there: `Documents\NFS Most Wanted` under the user's profile folder. `NFSMW_ORIGINAL_SAVES_DIR`
+   overrides both; an empty value turns it off. **Read only.** This is the list the original shows (`NAME`, `mwo` and `stock` on the
    machine the screenshots came from) **[verified]**.
 
 A pick reads this build's copy when it has one, else the original's. Saving always writes to this build's folder, so a profile

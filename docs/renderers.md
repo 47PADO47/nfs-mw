@@ -189,8 +189,11 @@ The Bevy backend keeps its own file for the passes it builds (see "Bevy backend"
 - **Which file:** one per GPU, named `wgpu_pipeline_cache_vulkan_<vendor>_<device>`. The driver checks its own header
   (driver version and UUID) and starts empty on a mismatch or a damaged file, so a stale file costs only the compile
   time it would have saved.
-- **When it is written:** after the 300th frame, and when the renderer is dropped. The data goes to a `.tmp` file that
-  is renamed over the old one. A crash before the 300th frame keeps the previous file.
+- **When it is written:** after the 300th frame (on a thread of its own), and when the renderer is dropped, each time
+  only when something new was compiled. The data goes to a `.tmp` file that is renamed over the old one. A crash before
+  the 300th frame keeps the previous file.
+- **How large it gets:** a driver never drops a pipeline from its cache, so each new build adds its own. A file above
+  128 MiB is not read; that start compiles everything once and its save replaces the file.
 - **Backends:** Vulkan only. Direct3D 12 and OpenGL have no such file (the driver keeps its own cache), so nothing is
   read or written there.
 - **Safe to delete:** it is derived data and is rebuilt on the next start. Never ship it, copy it to another machine or

@@ -12,18 +12,21 @@ use super::Renderer;
 const WARM_UP_FRAMES: u32 = 300;
 
 impl Renderer {
-    /// Save the pipeline cache to its file now. Does nothing without a cache, which needs a
+    /// Save the pipeline cache to its file now, after a save that still runs. Does nothing without a cache, which needs a
     /// `pipeline_cache_dir` in the options and the Vulkan backend. The renderer also saves it after its first
     /// frames and when it is dropped.
-    pub fn save_pipeline_cache(&self) {
+    pub fn save_pipeline_cache(&mut self) {
+        if let Some(saving) = self.pipeline_cache_save.take() {
+            let _ = saving.join();
+        }
         let (Some(cache), Some(path)) = (&self.pipeline_cache, &self.pipeline_cache_path) else {
             return;
         };
         blackbox_gpu_passes::pipeline_cache::save(cache, path);
     }
 
-    /// Count a drawn frame, and save the pipeline cache once the first frames have built their pipelines. The file
-    /// is written off the frame thread.
+    /// Count a drawn frame, and save the pipeline cache once the first frames have built their pipelines, off the
+    /// frame thread.
     pub(super) fn count_frame(&mut self) {
         self.frames = self.frames.saturating_add(1);
         if self.frames != WARM_UP_FRAMES {
@@ -32,7 +35,7 @@ impl Renderer {
         let (Some(cache), Some(path)) = (&self.pipeline_cache, &self.pipeline_cache_path) else {
             return;
         };
-        blackbox_gpu_passes::pipeline_cache::save_in_background(cache, path);
+        self.pipeline_cache_save = blackbox_gpu_passes::pipeline_cache::save_in_background(cache, path);
     }
 }
 
