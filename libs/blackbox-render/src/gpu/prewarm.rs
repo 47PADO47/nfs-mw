@@ -127,11 +127,12 @@ impl Renderer {
     }
 
     /// One whole frame of an empty scene into a throw-away image of the output's format and size, without
-    /// presenting it and without the GPU timing or the temporal history noticing.
+    /// presenting it and without the GPU timing or the temporal history noticing. DLSS itself is not asked for
+    /// anything: its pass only copies.
     fn warm_frame(&mut self, frame: &FrameParams) {
-        // Streamline presents through its own swapchain wrapper, which an image of ours cannot stand in for.
+        // Frame generation may still read the last frame's depth and motion, which this frame would draw over.
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
-        if self.dlss.is_some() {
+        if self.presentation.status.generation_active {
             return;
         }
         let size = self.surface_size();

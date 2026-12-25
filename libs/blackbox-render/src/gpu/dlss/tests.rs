@@ -25,8 +25,13 @@ fn dlss_sdk_evaluates_quality_modes_and_dlaa_on_gpu() {
             ao: AoSettings { method: AoMethod::TemporalXeGtao, quality: AoQuality::Medium, ..Default::default() },
             ..Default::default()
         };
+        renderer.surfaces = None;
+        // SAFETY: the serial GPU lock excludes all other tests using this session.
+        let idle = unsafe { super::native::bb_sl_evaluations() };
         assert!(renderer.apply_graphics(&settings).is_exact());
         assert_eq!(renderer.post_passes()[0], "dlss");
+        assert!(renderer.surfaces.is_some(), "new settings draw a prewarm frame with DLSS too");
+        assert_eq!(unsafe { super::native::bb_sl_evaluations() }, idle, "a prewarm frame must not evaluate DLSS");
         let expected = super::render_size(quality, (640, 360), 0).expect("SDK optimal size");
         assert_eq!(renderer.render_size(), expected);
         if quality == UpscaleQuality::Native {
