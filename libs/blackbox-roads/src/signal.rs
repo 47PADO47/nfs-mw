@@ -12,8 +12,9 @@ use glam::Vec3;
 
 use crate::{Bezier, NodeInd, RoadNetwork, centre_line, travel_profile, zone};
 
-/// Metres before the junction node, measured along the approaching segment, where a stopping car waits.
-pub const STOP_LINE_DISTANCE: f32 = 8.0;
+/// Metres before the junction node, measured along the approaching segment, where a stopping car waits. The node lies at the
+/// near edge of the painted crossing, so the car stands just before it.
+pub const STOP_LINE_DISTANCE: f32 = 3.0;
 /// A junction gets signals when at least this many roads can be entered from it (T and four-way junctions).
 pub const MIN_SIGNAL_APPROACHES: usize = 3;
 /// Seconds a phase shows green.

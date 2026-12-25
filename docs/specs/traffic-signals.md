@@ -41,7 +41,7 @@ a junction and give it back afterwards.
   is added: a car in an outer lane draws again when it would turn left across the lane beside it.
 - **The speed** is an acceleration, decided at the original's think rate. The lowest of these wins: the free speed of the road,
   a stop at the line, the car ahead on the route, and a junction that is not clear.
-- **The stop line** is 8 m before the junction node. The front of the car stops 0.3 to 1.4 m before it.
+- **The stop line** is 3 m before the junction node, which lies at the near edge of the painted crossing. The front of the car stops 0.3 to 1.4 m before it.
 - **Amber.** A driver stops when 3 to 4 m/s² is enough, and decides once. A red light stops everyone who can stop with 7 m/s²;
   a car that appears closer than that drives on.
 - **The car ahead** is found on the route, also round the corner: 1.6 to 3 m behind a standing car, 1.0 to 1.6 s behind a moving

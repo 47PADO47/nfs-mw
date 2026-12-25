@@ -70,7 +70,7 @@ pub use signal::{
     ALL_RED_TIME, AMBER_TIME, Approach, DEFAULT_KERB, GREEN_TIME, Junction, Light, MIN_SIGNAL_APPROACHES,
     OFFSET_PER_JUNCTION, PHASE_ALIGNMENT, PHASES, STOP_LINE_DISTANCE, SignalController, Timing,
 };
-pub use signal_props::{MatchParams, PropPose, match_props};
+pub use signal_props::{MatchParams, PropPose, match_props, nearest_approaches};
 pub use tracker::{RoadObservation, RoadTracker};
 pub use trail::Body;
 pub use trail::{

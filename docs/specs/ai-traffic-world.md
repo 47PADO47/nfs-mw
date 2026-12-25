@@ -225,7 +225,9 @@ approach with no matched prop shows no light (the synthetic posts were removed).
   approaches to 30 placed lights with +X, so the sign is not wrong outright; a comparison with -X was not run.
 - **Matching.** Poses are converted to physics space and given to `blackbox_roads::match_props` when the residency's
   `visual_revision` changes. Each approach gets at most one light; a mast arm may serve several approaches of one
-  direction group. A light is matched once per build, so a light that drives out of range drops its match at the next build.
+  direction group. On a wide junction a head over the far
+  side counts too (Palmont hangs them there, 35 m from the stop line), and every other head with lenses shows the light of the road it
+  faces. A light is matched once per build, so a light that drives out of range drops its match at the next build.
 - **Knocked props.** A knocked-over prop is hidden (`PropWorld::hidden`). While it is hidden, the matched approach draws
   nothing: the head lamp is not drawn. It is drawn again when the prop stands again. Knock-over does
   not change `visual_revision`, so the check runs at draw time. Cars stop obeying a junction when its last head is down

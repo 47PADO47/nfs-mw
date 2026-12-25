@@ -42,7 +42,7 @@ pub(super) fn draw(
             let at = world.transform_point3(lamp.at);
             let to_eye = view.camera - at;
             let (depth, distance) = ((-to_eye).dot(view.forward), to_eye.length());
-            if level <= 0.0 || depth <= 0.3 || !(distance < MAX_DISTANCE) {
+            if level <= 0.0 || depth <= 0.3 || distance >= MAX_DISTANCE {
                 continue;
             }
             let sight = to_eye / distance;

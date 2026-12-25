@@ -91,7 +91,7 @@ original's behaviour back. They are not a reading of the game and nothing in the
 
 - **Junctions and approaches** (`blackbox_roads::SignalController`): the nodes joined by decision segments form
   731 junction groups ([road-network](formats/road-network.md#junctions-intersections-without-records)). Every plain
-  segment that can be driven into a junction node is an approach, with a stop line 8 m before the node along the
+  segment that can be driven into a junction node is an approach, with a stop line 3 m before the node along the
   segment (`STOP_LINE_DISTANCE`) and its heading there. A junction with three or more approaches (T and four-way
   junctions) gets signals: 718 of the 731 junctions, 2,560 approaches. The other 13 are left as they are.
 - **Phases:** the approaches whose heading lies within 45 degrees of the first one's axis (either way, so the two

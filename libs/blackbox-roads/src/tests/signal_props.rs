@@ -2,7 +2,7 @@
 
 use glam::Vec3;
 
-use crate::{Approach, MatchParams, PropPose, STOP_LINE_DISTANCE, match_props, right_of};
+use crate::{Approach, MatchParams, PropPose, STOP_LINE_DISTANCE, match_props, nearest_approaches, right_of};
 
 /// An approach to the junction at the origin, driving along `heading`, stopping on the centre line.
 fn approach(junction: usize, heading: Vec3) -> Approach {
@@ -149,4 +149,25 @@ fn matching_is_deterministic() {
     for _ in 0..10 {
         assert_eq!(match_props(&roads, &posts, &params), first);
     }
+}
+
+/// A four-way junction whose nodes lie `half` metres from its middle.
+fn wide(half: f32) -> [Approach; 4] {
+    four_way().map(|mut road| {
+        road.stop_position -= road.heading * half;
+        road
+    })
+}
+
+#[test]
+fn heads_over_the_far_side_of_a_wide_junction_serve_the_road_they_face() {
+    let roads = wide(17.0);
+    let head =
+        |x: f32, z: f32| PropPose { position: Vec3::new(x, 6.0, z), forward: Vec3::NEG_Z, kind: 0, mast_arm: false };
+    let heads = [head(2.0, 17.0), head(5.0, 17.0), head(9.0, 18.0)];
+    let params = MatchParams::default();
+    assert_eq!(match_props(&roads, &heads, &params), vec![Some(0), None, None, None]);
+    assert_eq!(nearest_approaches(&roads, &heads, &params), vec![Some(0); 3], "all of them show its light");
+    let next_junction = [head(2.0, 32.0)];
+    assert_eq!(nearest_approaches(&roads, &next_junction, &params), vec![None]);
 }
