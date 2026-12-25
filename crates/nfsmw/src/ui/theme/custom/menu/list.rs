@@ -231,7 +231,7 @@ impl Parts<'_, '_> {
         let (s, sizing) = (frame.scale(), frame.sizing());
         let left = frame.row_right(wide) + CARD_GAP * s;
         let room = frame.safe().max_x() - left;
-        let shown = ease_out(self.pace().moved, 0.18);
+        let shown = ease_out(self.told("message", &list.message), 0.18);
         if !wide || room < CARD_LEAST * s {
             let text = wrap(&list.message, frame.safe().w * 0.6, sizing).into_iter().next().unwrap_or_default();
             let line = Label::label(text, DESCRIPTION).colour(keys::TEXT).opacity(0.85 * shown);
@@ -249,7 +249,8 @@ impl Parts<'_, '_> {
         let (ink, accent) = (self.colour(keys::INK, 0.78), self.colour(keys::ACCENT, 1.0));
         let rule = Rect::new(left + 17.0 * s, top, 34.0 * s, 2.5 * s);
         self.shape(Shape::new().upright().slab(card, ink).slab(rule, accent));
-        let title = Label::display(name, 18.0).fitted(room - 2.0 * pad, sizing).opacity(shown);
+        let named = ease_out(self.told("name", &name), 0.18);
+        let title = Label::display(name, 18.0).fitted(room - 2.0 * pad, sizing).opacity(named);
         self.text(title, (left + pad, top + pad + head * 0.4), Align::Left);
         for (i, line) in lines.into_iter().enumerate() {
             let y = top + pad + head + (i as f32 + 0.5) * pitch;

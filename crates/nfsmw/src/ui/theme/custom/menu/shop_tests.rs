@@ -1,8 +1,9 @@
 //! Tests for the garage's pages: the marks, the money, the card about the part, and the filters under the pointer.
 
-use super::super::tests::{ASPECT, built, colour, list, text_at, texts};
+use super::super::look::MenuLook;
+use super::super::tests::{ASPECT, built, built_with, colour, list, text_at, texts, theme};
 use super::*;
-use crate::ui::theme::{ElementId, MenuStyle};
+use crate::ui::theme::{ElementId, MenuListCell, MenuStyle};
 
 fn fact(name: &str, value: &str, short: bool) -> CarFact {
     CarFact { name: name.into(), value: value.into(), short }
@@ -43,6 +44,27 @@ fn a_page_shows_its_rows_the_money_and_the_card() {
     assert!(drawn.contains(&"Larger compressor wheel."));
     assert_eq!(text_at(&nodes, "4,500").colour, colour(keys::DANGER), "more than the cash");
     assert_eq!(text_at(&nodes, "18\"").colour, colour(keys::ACCENT), "the open filter");
+}
+
+#[test]
+fn the_cars_name_stands_still_while_the_selection_moves() {
+    let cell = MenuListCell::new();
+    let (theme, slot) = (theme(&cell), ElementId::Garage);
+    let page = |selected, name: &str| {
+        let entry = |label: &str| {
+            part(label, PartMark::None, false, Some(PartCard { name: name.into(), refusal: None, ..card() }))
+        };
+        let entries = vec![entry("Parts"), entry("Performance")];
+        cell.set(slot.slot(), MenuList { title: "Customize".into(), entries, ..list(MenuStyle::Shop, selected) });
+    };
+    let alpha = |time, name: &str| text_at(&built_with(&theme, slot, MenuLook::default(), time), name).colour[3];
+    page(0, "Lancer");
+    assert!(alpha(10.0, "LANCER") < 20, "it comes in with the page");
+    let steps: Vec<_> = (1..=5).map(|step| alpha(10.0 + step as f32 * 0.1, "LANCER")).collect();
+    page(1, "Lancer");
+    assert_eq!(Some(&alpha(10.6, "LANCER")), steps.last(), "the same car, another row");
+    page(1, "Supra");
+    assert!(alpha(10.7, "SUPRA") < 20, "another car comes in");
 }
 
 #[test]

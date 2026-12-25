@@ -41,6 +41,8 @@ const WALLET_SIZE: f32 = 20.0;
 const WALLET_GAP: f32 = 24.0;
 /// The card: its width, the room inside it, its height above the hints, and the pitch and size of its parts.
 const WIDTH: f32 = 262.0;
+/// How long new words on the card take to come in.
+const CARD_COME: f32 = 0.20;
 const PAD: f32 = 14.0;
 const CARD_UP: f32 = 24.0;
 const HEAD: f32 = 25.0;
@@ -266,7 +268,9 @@ impl Parts<'_, '_> {
     fn part_card(&mut self, card: &PartCard, row: &PartRow, bars: [f32; 3]) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = ease_out(self.pace().moved, 0.18).min(ease_out(self.pace().open - 0.08, 0.24));
+        let come = ease_out(self.told("name", (&card.name, row.mark)), CARD_COME);
+        let lines_come = ease_out(self.told("lines", (&card.refusal, &card.lines)), CARD_COME);
+        let price_come = ease_out(self.told("price", &card.price), CARD_COME);
         let width = WIDTH * s;
         let (pad, gap) = (PAD * s, sizing.units(PART_GAP));
         let inner = width - 2.0 * pad;
@@ -304,7 +308,7 @@ impl Parts<'_, '_> {
         for (text, key) in [(refusal, keys::DANGER), (lines, keys::TEXT)] {
             let count = text.len();
             for (i, line) in text.into_iter().enumerate() {
-                let label = Label::label(line, LINE_SIZE).colour(key).opacity(0.86 * come);
+                let label = Label::label(line, LINE_SIZE).colour(key).opacity(0.86 * lines_come);
                 self.text(label, (inside, y + (i as f32 + 0.5) * pitch), Align::Left);
             }
             y += block(count);
@@ -316,7 +320,7 @@ impl Parts<'_, '_> {
         y += gap + sizing.units(5.0);
         let mut edge = right - pad;
         for fact in card.price.iter().rev() {
-            edge -= self.fact_column(fact, (edge, y), (15.0, PRICE_SIZE), come) + 20.0 * s;
+            edge -= self.fact_column(fact, (edge, y), (15.0, PRICE_SIZE), price_come) + 20.0 * s;
         }
     }
 

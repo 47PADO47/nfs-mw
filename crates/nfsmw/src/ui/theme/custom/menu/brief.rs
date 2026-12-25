@@ -50,7 +50,7 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
         let pace = self.pace();
-        let age = pace.moved.min(pace.open);
+        let age = self.told("race", (&race.kind, &race.track)).min(pace.open);
         let come = ease_out(age, COME_SECS);
         let line = |down: f32| frame.list_top() + sizing.units(down);
         let side = sizing.units(PICTURE);

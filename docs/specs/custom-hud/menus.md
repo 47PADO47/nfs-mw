@@ -22,6 +22,8 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 - **Rows:** a menu of places to go is set large in the display face, a page of settings in the label face on dark
   slats with the values in a column. The selected row is the one solid slab of the accent on the page; the slab glides
   from row to row, leaves an afterglow, and a light crosses it once as it lands. A disabled row is dimmed.
+- **Words come in when they change.** A name, a line or a price fades in when it says something else, not when the
+  selection moves: the car's name stands still while the player goes through what can be done to it (`menu/pace.rs`).
 - **About the selection:** beside a page of settings a card says what the selected setting does
   (`frontend/options_about.rs`, `options-about.ftl`). In a narrow window it is a line at the bottom left.
 - **Pictures:** an entry that has a picture (the icon menus' own textures) shows it before its label in every HUD theme;

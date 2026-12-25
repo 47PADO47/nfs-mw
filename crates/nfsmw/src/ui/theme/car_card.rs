@@ -51,7 +51,7 @@ pub struct CarRival {
 }
 
 /// A short fact about a car.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct CarFact {
     pub name: String,
     pub value: String,

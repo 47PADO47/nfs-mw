@@ -215,7 +215,7 @@ impl Parts<'_, '_> {
     fn said(&mut self, card: &PartCard, foot: f32) {
         let frame = self.frame();
         let (s, sizing, left) = (frame.scale(), frame.sizing(), frame.text_left());
-        let come = ease_out(self.pace().moved.min(self.pace().open - 0.16), 0.20);
+        let come = ease_out(self.told("name", (&card.name, &card.lines)).min(self.pace().open - 0.16), 0.20);
         let slide = 8.0 * s * (1.0 - come);
         let name = Label::display(card.name.to_uppercase(), NAME_SIZE).colour(keys::ACCENT).opacity(come);
         let name = name.fitted(frame.safe().max_x() - left, sizing);

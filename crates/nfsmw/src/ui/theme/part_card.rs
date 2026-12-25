@@ -21,7 +21,7 @@ pub struct PartRow {
 }
 
 /// How a part stands with the car.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum PartMark {
     #[default]
     None,
@@ -93,7 +93,7 @@ pub struct RivalNeed {
 }
 
 /// A small table: what is counted, and one or two figures about it.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Hash)]
 pub struct Table {
     /// The names of the columns, empty when the rows speak for themselves.
     pub columns: [String; 3],
@@ -101,7 +101,7 @@ pub struct Table {
 }
 
 /// A row of a [`Table`]: what it is about, and its figures at the middle and at the end. An empty string is an empty cell.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Hash)]
 pub struct TableRow {
     pub cells: [String; 3],
     /// Whether the row is the player's own.
