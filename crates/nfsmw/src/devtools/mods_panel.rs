@@ -210,6 +210,8 @@ fn one(ui: &mut egui::Ui, state: &mut State, view: &View, asks: &mut Vec<Ask>) {
     kit::heading(ui, "About");
     kit::stat(ui, "Id", &row.id);
     kit::stat(ui, "Version", &row.version);
+    let whose = if row.ordered { "yours" } else { "its own" };
+    kit::stat(ui, "Priority", &format!("{} ({whose})", row.priority));
 }
 
 fn settings(ui: &mut egui::Ui, view: &View, row: &Row, asks: &mut Vec<Ask>) {

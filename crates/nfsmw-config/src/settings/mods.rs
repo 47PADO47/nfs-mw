@@ -2,7 +2,7 @@
 //! `mods_disabled` list of mods the player switched off in the mod manager.
 //!
 //! `mods` is a layer like the others: command line > environment > config file > defaults. The lists are lists, and
-//! [`super::Settings`] and [`super::Partial`] are `Copy`, so the lists are read from the config file here instead.
+//! the game's settings and their layers are `Copy`, so the lists are read from the config file here instead.
 //!
 //! The `mods` key has two shapes (docs/modding/api-config.md):
 //!
@@ -29,8 +29,6 @@ use std::str::FromStr;
 
 use anyhow::{Context, Result};
 use toml::{Table, Value};
-
-use super::{Partial, Settings, env, file};
 
 /// The config key of the allowlist (`mods = allowlist`).
 pub const ALLOWLIST_KEY: &str = "mods_allowlist";
@@ -76,22 +74,6 @@ pub struct ModsSettings {
     pub allowlist: Vec<String>,
     /// The mod ids switched off in the mod manager. They do not load in `all` mode.
     pub disabled: Vec<String>,
-}
-
-impl ModsSettings {
-    /// Resolve the mod settings: `cli` over the environment over the config file over the defaults.
-    pub fn load(cli: Partial) -> Self {
-        let env = env::read(|name| std::env::var(name).ok());
-        let config = Settings::config_path();
-        let file = config.as_deref().map(file::read).unwrap_or_default();
-        // A stock run loads no mod (`parity/stock.rs`).
-        let mode = crate::parity::stock::mods_mode(cli.or(env).or(file).mods.unwrap_or_default());
-        let (allowlist, disabled) = match config.as_deref() {
-            Some(path) => (read_list(path, ALLOWLIST_KEY), read_list(path, DISABLED_KEY)),
-            None => (Vec::new(), Vec::new()),
-        };
-        Self { mode, allowlist, disabled }
-    }
 }
 
 /// The list under `key` in the config file at `path`. A missing or broken file gives an empty list (the file layer
@@ -142,7 +124,6 @@ pub fn read_mode(table: &Table, origin: &str) -> Option<ModsMode> {
 /// The configuration the config file text keeps for mod `id`: the table `[mods.<id>]`, as its own keys. `None` when `mods`
 /// is not a table (the legacy string), the table has no such mod, or the text is not TOML. The id is the exact key, so a
 /// mod id with dots is written quoted: `[mods."my.mod"]`.
-#[cfg(test)]
 pub fn mod_section(text: &str, id: &str) -> Option<Table> {
     let table: Table = text.parse().ok()?;
     section_in(&table, id).cloned()
@@ -154,7 +135,7 @@ pub fn section_in<'a>(table: &'a Table, id: &str) -> Option<&'a Table> {
 }
 
 /// The text of the file after the list `key` is set to `items` (empty text is an empty file). Every other key is left
-/// as it is, as [`super::write`] does. A file that is not valid TOML is an error.
+/// as it is, as the game's settings writer does. A file that is not valid TOML is an error.
 pub fn merge_list(existing: &str, key: &str, items: &[String]) -> Result<String> {
     let mut table: Table = existing.parse().context("the config file is not valid TOML")?;
     let array = items.iter().map(|item| Value::String(item.clone())).collect();
@@ -197,12 +178,6 @@ mod tests {
     fn the_default_mode_loads_every_mod() {
         assert_eq!(ModsMode::default(), ModsMode::All);
         assert_eq!(ModsSettings::default().mode, ModsMode::All);
-    }
-
-    #[test]
-    fn the_command_line_layer_wins_over_the_file() {
-        let cli = Partial { mods: Some(ModsMode::Off), ..Partial::default() };
-        assert_eq!(cli.or(Partial::default()).mods, Some(ModsMode::Off));
     }
 
     #[test]

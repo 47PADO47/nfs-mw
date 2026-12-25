@@ -20,6 +20,11 @@ Which crates the rewrite uses or plans to use, and why. Versions and licenses we
 | clap | 4 | MIT OR Apache-2.0 | Command line |
 | png | 0.18 | MIT OR Apache-2.0 | `--screenshot` |
 | egui | 0.36 | MIT OR Apache-2.0 | Developer UI (metrics overlay, console). Only the context, layout and tessellation are used; `gui/` hands its output to `blackbox-render`'s UI layer. Its bundled fonts (Hack, Ubuntu-Light, Noto Emoji, emoji-icon-font) are OFL-1.1 and Ubuntu Font Licence: `deny.toml` has an exception and `NOTICE` lists them |
+| eframe, rfd | 0.36, 0.18 | MIT OR Apache-2.0; MIT | The [launcher](launcher.md)'s window (OpenGL) and the system's file dialogs |
+| gilrs | 0.11 | Apache-2.0 OR MIT | Controller input in the launcher |
+| image | 0.25 (png, jpeg) | MIT OR Apache-2.0 | Pictures of mods in the launcher |
+| zip | 9 (deflate) | MIT | Mods from archives |
+| ureq | 3 (native-tls) | MIT OR Apache-2.0 | The launcher's update check, through the system's own TLS |
 | thiserror, anyhow, log, env_logger, pollster | — | MIT OR Apache-2.0 | Errors, logging, blocking on wgpu futures |
 | nihav_core, nihav_duck (+ nihav_codec_support) | 0.1.0, git `ruffle-rs/nihav-vp6` @ `12d0bdf` | MIT (repo `COPYING`; no `license` field in the manifests) | VP6 video decoding in [`blackbox-movie`](../libs/blackbox-movie), behind its default `vp6` feature. `deny.toml` allows the git source and clarifies the license |
 | snow | 0.10 (RustCrypto resolver, `risky-raw-split`, no `ring`) | Apache-2.0 OR MIT | Noise `XX`/`XK` handshake in `blackbox-net-core` (feature `netcode`; checked with `cargo deny` 2026-10-22) |

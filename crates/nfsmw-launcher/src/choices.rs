@@ -1,0 +1,121 @@
+//! What the player chooses in the launcher: the few settings of the game that matter before the first start
+//! ([`nfsmw_config::settings::basics`]), the game folders, and the launcher's own choices.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use nfsmw_config::settings::setting::{Choice, Setting};
+use toml::{Table, Value};
+
+use crate::config;
+use crate::updates::Build;
+
+/// Save one of the settings the launcher shows.
+pub fn save(path: &Path, setting: &Setting, choice: &Choice) -> Result<()> {
+    config::edit(path, |table| setting.put(table, choice))
+}
+
+/// Save the folder of the player's game.
+pub fn save_game_dir(path: &Path, dir: &Path) -> Result<()> {
+    config::set(path, "game_dir", Some(Value::String(dir.display().to_string())))
+}
+
+/// Whether Carbon's city joins the map (`docs/specs/carbon-world.md`), and the folder it comes from. The game reads both keys.
+pub fn save_carbon(path: &Path, on: bool, folder: &Path) -> Result<()> {
+    config::edit(path, |table| {
+        let mut city = table.get("carbon").and_then(Value::as_table).cloned().unwrap_or_default();
+        city.insert("enabled".into(), Value::Boolean(on));
+        city.insert("folder".into(), Value::String(folder.display().to_string()));
+        table.insert("carbon".into(), Value::Table(city));
+    })
+}
+
+pub fn carbon_on(table: &Table) -> bool {
+    table.get("carbon").and_then(|city| city.get("enabled")).and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// The launcher's own choices, kept in `launcher.toml`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Own {
+    /// A mods folder besides the one next to the config file.
+    pub mods_dir: Option<PathBuf>,
+    /// Ask the graphics card for ray tracing, so that the game can offer it.
+    pub ray_tracing: bool,
+    /// Look for updates when the launcher opens.
+    pub check_updates: bool,
+    /// `owner/name` on GitHub, when it is not the one of this build.
+    pub repository: Option<String>,
+    /// The branch to follow; `releases` follows the releases.
+    pub follow: Option<String>,
+}
+
+impl Own {
+    /// The player's choices, and where there is none those of the build.
+    pub fn read(table: &Table, build: &Build) -> Self {
+        let text = |key| config::text(table, key).map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
+        let on = |key| table.get(key).and_then(Value::as_bool);
+        Self {
+            mods_dir: text("mods_dir").map(PathBuf::from).or_else(|| build.mods_dir.clone()),
+            ray_tracing: on("ray_tracing").unwrap_or(build.ray_tracing),
+            check_updates: on("check_updates").unwrap_or(false),
+            repository: text("update_repository"),
+            follow: text("update_follow"),
+        }
+    }
+
+    /// Save them. What is the same as the build's own is left out, so that a newer build can bring something else.
+    pub fn save(&self, path: &Path, build: &Build) -> Result<()> {
+        config::edit(path, |table| {
+            let mut put = |key: &str, value: Option<Value>| {
+                match value {
+                    Some(value) => table.insert(key.to_owned(), value),
+                    None => table.remove(key),
+                };
+            };
+            put(
+                "mods_dir",
+                self.mods_dir
+                    .as_ref()
+                    .filter(|_| self.mods_dir != build.mods_dir)
+                    .map(|dir| Value::String(dir.display().to_string())),
+            );
+            put("ray_tracing", (self.ray_tracing != build.ray_tracing).then_some(Value::Boolean(self.ray_tracing)));
+            put("check_updates", Some(Value::Boolean(self.check_updates)));
+            put("update_repository", self.repository.clone().map(Value::String));
+            put("update_follow", self.follow.clone().map(Value::String));
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nfsmw_config::settings::basics::SETTINGS;
+
+    use super::*;
+
+    #[test]
+    fn a_setting_reads_what_it_wrote_and_nothing_means_the_first() {
+        let path = std::env::temp_dir().join(format!("nfsmw-launcher-choices-{}/config.toml", std::process::id()));
+        for setting in &SETTINGS {
+            assert_eq!(setting.chosen(&Table::new()), Some(0), "{}", setting.key);
+            for (index, choice) in setting.choices.iter().enumerate() {
+                save(&path, setting, choice).unwrap();
+                assert_eq!(setting.chosen(&config::read(&path).unwrap()), Some(index), "{}", setting.key);
+            }
+        }
+        let mut own = Own::read(&Table::new(), &Build::default());
+        assert!(!own.check_updates, "nothing goes to the network before the player says so");
+        own.mods_dir = Some("somewhere".into());
+        own.save(&path, &Build::default()).unwrap();
+        assert_eq!(Own::read(&config::read(&path).unwrap(), &Build::default()), own);
+        save_carbon(&path, true, Path::new("there")).unwrap();
+        assert!(carbon_on(&config::read(&path).unwrap()));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_value_the_launcher_does_not_list_is_not_shown_as_another() {
+        let table: Table = "resolution = \"1920x1200\"".parse().unwrap();
+        assert_eq!(SETTINGS[1].chosen(&table), None);
+    }
+}

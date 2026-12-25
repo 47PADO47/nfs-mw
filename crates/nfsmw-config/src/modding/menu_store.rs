@@ -8,10 +8,11 @@
 
 use std::io::ErrorKind;
 use std::path::Path;
+use std::rc::Rc;
 
 use toml::{Table, Value};
 
-use crate::settings::Settings;
+use crate::config_path;
 
 /// The config table that holds every mod's values.
 const TABLE: &str = "mod_values";
@@ -65,6 +66,21 @@ pub trait ValueStore {
     fn save(&self, owner: &str, name: &str, value: Value) -> Result<(), String>;
 }
 
+/// A shared store: the test keeps one handle and the bridge gets the other.
+impl<T: ValueStore + ?Sized> ValueStore for Rc<T> {
+    fn saved(&self, owner: &str, name: &str) -> Option<f32> {
+        (**self).saved(owner, name)
+    }
+
+    fn saved_text(&self, owner: &str, name: &str) -> Option<String> {
+        (**self).saved_text(owner, name)
+    }
+
+    fn save(&self, owner: &str, name: &str, value: toml::Value) -> Result<(), String> {
+        (**self).save(owner, name, value)
+    }
+}
+
 /// The config file (`[mod_values.<id>]`), read and written as the other settings are.
 pub struct ConfigFile;
 
@@ -74,7 +90,7 @@ impl ValueStore for ConfigFile {
     }
 
     fn saved_text(&self, owner: &str, name: &str) -> Option<String> {
-        let path = Settings::config_path()?;
+        let path = config_path()?;
         let text = std::fs::read_to_string(path).ok()?;
         saved_text_in(&text, owner, name)
     }
@@ -86,14 +102,14 @@ impl ValueStore for ConfigFile {
 
 /// The saved value of row `name` of mod `owner`, from the config file. No file, or no value, is `None`.
 fn saved(owner: &str, name: &str) -> Option<f32> {
-    let path = Settings::config_path()?;
+    let path = config_path()?;
     let text = std::fs::read_to_string(path).ok()?;
     saved_in(&text, owner, name)
 }
 
 /// Save row `name` of mod `owner` in the config file, creating the file and its folder if needed.
 fn save(owner: &str, name: &str, value: Value) -> Result<(), String> {
-    let Some(path) = Settings::config_path() else {
+    let Some(path) = config_path() else {
         return Err("there is no config folder, so the value is kept for this run only".into());
     };
     let existing = match std::fs::read_to_string(&path) {
@@ -105,7 +121,7 @@ fn save(owner: &str, name: &str, value: Value) -> Result<(), String> {
     write_file(&path, &text)
 }
 
-fn write_file(path: &Path, text: &str) -> Result<(), String> {
+pub(super) fn write_file(path: &Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
     }

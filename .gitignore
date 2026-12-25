@@ -58,6 +58,8 @@
 !/crates/nfsmw-server/server.toml
 # The game binary's link settings (its main thread's stack).
 !/crates/nfsmw/build.rs
+# Draws the launcher's icon.
+!/crates/nfsmw-launcher/build.rs
 # The rewrite's own translation catalogue (docs/decisions/0012-localization.md). Never game text.
 !/crates/nfsmw/i18n/*/*.ftl
 # Patched copies of crates.io crates (vendor/README.md).
@@ -116,6 +118,10 @@
 # Reviewed, independently licensed Discord mark (CC0 Simple Icons glyph).
 !/assets/discord/discord.png
 !/assets/discord/*.md
+
+# Reviewed picture behind the launcher (generated for this project; assets/launcher/README.md).
+!/assets/launcher/background.jpg
+!/assets/launcher/*.md
 
 # Never, even if a pattern above matches.
 /target/
