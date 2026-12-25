@@ -21,7 +21,8 @@ pub struct StoryMovie {
     cut: bool,
     /// The window was covered last frame, by a movie's picture or by black.
     covered: bool,
-    /// The tutorial bits already set: a tutorial plays once (`story-flow-2.md` F-03). Kept for the run, not the save.
+    /// The tutorial bits already set: a tutorial plays once (`story-flow-2.md` F-03). The career's own flags are what a save
+    /// keeps (`race/intro.rs`).
     tutorials: u32,
 }
 
