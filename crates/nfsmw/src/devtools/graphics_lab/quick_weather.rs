@@ -46,6 +46,7 @@ pub(in crate::devtools) fn quick_weather(
         wear(&NIGHTS[at], &mut value, settings);
     }
     environment::hour(ui, &mut value);
+    environment::mode(ui, &mut value, settings);
     environment::clouds(ui, &mut value);
     environment::rain(ui, settings);
     let help = "Holds the sun where it is. Clouds still drift.";

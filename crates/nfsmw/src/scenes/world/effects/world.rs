@@ -56,7 +56,8 @@ impl WorldScene {
         );
         let options = renderer.render_experiments();
         let night = self.street_night(&options);
-        let weather = self.rain.visible_intensity().max(self.atmosphere.intensity() * 0.5);
+        let rain = self.rain.visible_intensity();
+        let weather = rain.max(self.atmosphere.intensity() * 0.5).max(self.city_weather.fog() * 0.35);
         let flare_view = super::super::car_light_flares::FlareView {
             glare: if options.vehicle_glare { night * (1.0 + 0.45 * weather) } else { 0.0 },
             camera: position,
@@ -119,8 +120,9 @@ impl WorldScene {
             super::searchlight::append(&mut street_glows, &mut lamp_flares, lens, flare_view, weather);
         }
         let rain = self.rain_effects(position, night_optics * glow_strength.min(1.0));
-        let water_light =
+        let mut water_light =
             WaterLight::new(self.fog_colour(), night, &self.street_glows[..self.street_glows.len().min(12)]);
+        water_light.ambient += self.storm.ambient() * 0.7;
         let rider_visibility = self.bike_rider_visibility();
         let mut rings = Vec::new();
         if self.tuning.enhanced_event_rings {
@@ -139,6 +141,7 @@ impl WorldScene {
             self.car_damage_fx.textured(position, forward, &mut layer.textured);
             self.impact_fx.textured(forward, &mut layer.textured);
             self.impact_fx.wall.draw(position, forward, glam::Vec3::ZERO, &mut layer);
+            self.storm.draw(position, &mut layer.streaks);
             if let Some(traffic) = &self.traffic {
                 traffic.car_flares(flare_view, &mut layer.textured);
                 traffic.car_glows(self.tuning.turn_signals, position, forward, &mut layer.glows);
@@ -267,6 +270,7 @@ impl WorldScene {
         self.car_damage_fx.textured(position, forward, &mut layer.textured);
         self.impact_fx.textured(forward, &mut layer.textured);
         self.impact_fx.wall.draw(position, forward, motion, layer);
+        self.storm.draw(position, &mut layer.streaks);
         self.rain_splash.geometry(forward, layer);
         renderer.set_effects(layer);
         self.rain_splash.reclaim(layer);

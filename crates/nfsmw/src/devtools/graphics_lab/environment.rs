@@ -79,16 +79,32 @@ pub(in crate::devtools) fn clock_text(hour: f32) -> String {
     format!("{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
+/// The weather of the whole city. A choice takes back what the rows below held.
+pub(super) fn mode(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) {
+    use crate::settings::WeatherMode;
+    let help = "Original changes from place to place. Continuous is one weather everywhere that slowly goes over into the \
+                next. Or keep one kind. Races and story scenes with weather of their own keep it.";
+    let name = |mode: &WeatherMode| mode.label().to_owned();
+    let mode = &mut settings.enhanced_weather.mode;
+    if !kit::pick_named(ui, "Weather", mode, &WeatherMode::ALL, WeatherMode::Original, name, help) {
+        return;
+    }
+    settings.always_rain = false;
+    settings.rain_amount.0 = 100;
+    value.cloud_override = None;
+    value.road_wetness_override = None;
+}
+
 pub(super) fn clouds(ui: &mut egui::Ui, value: &mut Environment) {
     let covers = [None, Some(0.0), Some(0.5), Some(1.0)];
     let name = |cover: &Option<f32>| match cover {
-        None => "By place".to_owned(),
+        None => "By weather".to_owned(),
         Some(cover) if *cover <= 0.0 => "Clear".to_owned(),
         Some(cover) if *cover >= 1.0 => "Overcast".to_owned(),
         Some(cover) if *cover == 0.5 => "Cloudy".to_owned(),
         Some(cover) => format!("{:.0}%", cover * 100.0),
     };
-    let help = "By place follows the original's weather map of the city.";
+    let help = "By weather follows the choice above; Original has a map of the city for it.";
     if kit::pick_named(ui, "Clouds", &mut value.cloud_override, &covers, Some(None), name, help) {
         value.settle_clouds = true;
     }
@@ -96,6 +112,7 @@ pub(super) fn clouds(ui: &mut egui::Ui, value: &mut Environment) {
 
 fn weather(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) {
     kit::heading(ui, "Weather");
+    mode(ui, value, settings);
     clouds(ui, value);
     if let Some(cover) = value.cloud_override.as_mut() {
         kit::slider(ui, "Cloud cover", cover, 0.0..=1.0, None, Fmt::NUMBER, "");
@@ -118,7 +135,7 @@ fn weather(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) 
     let wet = value.road_wetness;
     kit::note(ui, &format!("Now: clouds {clouds:.2} (going to {target:.2}), rain {rain:.2}, wet {wet:.2}"));
     if !value.authored_clouds {
-        kit::warn(ui, "The city's weather map is not loaded: By place stays clear.");
+        kit::warn(ui, "The city's weather map is not loaded: Original stays clear.");
     }
 }
 
@@ -126,7 +143,7 @@ pub(super) fn rain(ui: &mut egui::Ui, settings: &mut Settings) {
     let mut rain = settings.always_rain.then_some(settings.rain_amount.0);
     let amounts = [None, Some(0), Some(50), Some(100)];
     let name = |rain: &Option<u8>| match rain {
-        None => "By place".to_owned(),
+        None => "By weather".to_owned(),
         Some(0) => "Dry".to_owned(),
         Some(50) => "Light".to_owned(),
         Some(100) => "Heavy".to_owned(),
@@ -139,7 +156,7 @@ pub(super) fn rain(ui: &mut egui::Ui, settings: &mut Settings) {
         &amounts,
         Some(None),
         name,
-        "By place rains where and when the original does.",
+        "By weather follows the choice above; Original rains where and when the game did.",
     ) {
         settings.always_rain = rain.is_some();
         settings.rain_amount.0 = rain.unwrap_or(100);
@@ -175,6 +192,7 @@ pub(super) fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Setti
             kit::slider(ui, "Sunset warmth", value, 0.0..=2.0, d.sky_sunset_warmth, times, help);
         });
     });
+    storms(ui, settings);
     kit::heading(ui, "Night");
     let mut cycle = lab.options.full_day_night;
     let help = "Real nights with a moon, and lamps that come on by themselves. Without it, dusk is as dark as it gets.";
@@ -206,6 +224,18 @@ pub(super) fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Setti
     kit::heading(ui, "Rain on the lens");
     let value = &mut settings.rain_droplet_scale;
     kit::slider(ui, "Droplet size", value, 0.0..=2.0, 0.5, Fmt::TIMES, "0 hides them, 1 is the original's size.");
+}
+
+fn storms(ui: &mut egui::Ui, settings: &mut Settings) {
+    let d = profiles::defaults(settings).enhanced_weather;
+    let weather = &mut settings.enhanced_weather;
+    kit::heading(ui, "Storms");
+    let help = "Heavy rain brings lightning, and thunder follows by distance. Off: the original's thunder alone.";
+    kit::toggle(ui, "Lightning", &mut weather.lightning, d.lightning, help);
+    kit::needs(ui, weather.lightning, "Turn on Lightning.", |ui| {
+        let help = "One soft swell of light per strike, without flicker.";
+        kit::toggle(ui, "Reduced flashes", &mut weather.reduced_flashes, d.reduced_flashes, help);
+    });
 }
 
 /// The night that ignores the clock, with the lamps that light it.

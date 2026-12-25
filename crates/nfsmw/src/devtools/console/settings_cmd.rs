@@ -75,7 +75,10 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
         "speed_trail_style" => settings.speed_trail_style.to_string(),
         "exhaust_flames" => on_off(settings.exhaust_flames).to_owned(),
         "enhanced_exhaust" => on_off(settings.enhanced_exhaust).to_owned(),
+        "weather" => settings.enhanced_weather.mode.to_string(),
         "car_rain" => on_off(settings.enhanced_weather.car_rain).to_owned(),
+        "lightning" => on_off(settings.enhanced_weather.lightning).to_owned(),
+        "reduced_flashes" => on_off(settings.enhanced_weather.reduced_flashes).to_owned(),
         "enhanced_event_rings" => on_off(settings.enhanced_event_rings).to_owned(),
         "moving_spill_shadows" => on_off(settings.appearance.lighting.moving_spill_shadows).to_owned(),
         "turn_signals" => on_off(settings.turn_signals).to_owned(),
@@ -222,7 +225,14 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
         "speed_trail_style" => settings.speed_trail_style = value.parse()?,
         "exhaust_flames" => settings.exhaust_flames = parse_bool(value)?,
         "enhanced_exhaust" => settings.enhanced_exhaust = parse_bool(value)?,
+        "weather" => {
+            settings.enhanced_weather.mode = value.parse()?;
+            settings.always_rain = false;
+            settings.rain_amount.0 = 100;
+        }
         "car_rain" => settings.enhanced_weather.car_rain = parse_bool(value)?,
+        "lightning" => settings.enhanced_weather.lightning = parse_bool(value)?,
+        "reduced_flashes" => settings.enhanced_weather.reduced_flashes = parse_bool(value)?,
         "enhanced_event_rings" => settings.enhanced_event_rings = parse_bool(value)?,
         "moving_spill_shadows" => settings.appearance.lighting.moving_spill_shadows = parse_bool(value)?,
         "turn_signals" => settings.turn_signals = parse_bool(value)?,
@@ -317,6 +327,8 @@ fn switch<'a>(settings: &'a mut Settings, key: &str) -> Option<&'a mut bool> {
         "exhaust_flames" => Some(&mut settings.exhaust_flames),
         "enhanced_exhaust" => Some(&mut settings.enhanced_exhaust),
         "car_rain" => Some(&mut settings.enhanced_weather.car_rain),
+        "lightning" => Some(&mut settings.enhanced_weather.lightning),
+        "reduced_flashes" => Some(&mut settings.enhanced_weather.reduced_flashes),
         "enhanced_event_rings" => Some(&mut settings.enhanced_event_rings),
         "moving_spill_shadows" => Some(&mut settings.appearance.lighting.moving_spill_shadows),
         "turn_signals" => Some(&mut settings.turn_signals),
@@ -368,6 +380,7 @@ fn syntax(key: &str) -> Option<&'static str> {
         "graphics_preset" => "<custom|low|medium|high|ultra>",
         "car_shading" => "<simple|glossy|original|original-unshadowed>",
         "smoke_quality" => "<standard|high>",
+        "weather" => "<original|continuous|clear|cloudy|overcast|light_rain|heavy_rain|storm|fog>",
         "smoke_color_mode" => "<off|solid|rainbow|speed|slip>",
         "smoke_color" => "<red|orange|yellow|green|cyan|blue|purple|pink|#rrggbb>",
         "spark_style" => "<original-pc|restored-experimental|enhanced>",

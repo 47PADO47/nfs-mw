@@ -31,7 +31,7 @@ mod spatial;
 mod speedbreaker;
 mod view;
 mod wet;
-pub use view::AudioView;
+pub use view::{AudioView, Thunderclap};
 pub mod cell_call;
 pub mod commands;
 mod coverage;

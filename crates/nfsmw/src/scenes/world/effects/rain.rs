@@ -27,6 +27,7 @@ impl WorldScene {
         let textures = &self.residency.shared.materials;
         // Use the nearest powered bulbs, even when their surface shadow slots are occupied.
         let lamps = &self.street_glows[..self.street_glows.len().min(12)];
+        let flash = self.storm.ambient();
         let falling = textures
             .get(&bstring_hash("RAINDROP"))
             .map(|&(texture, _)| {
@@ -39,7 +40,7 @@ impl WorldScene {
                         EffectLayer::particle_quad_uv(
                             &mut vertices,
                             quad,
-                            drop_light((quad[0] + quad[2]) * 0.5, lamps, night),
+                            drop_light((quad[0] + quad[2]) * 0.5, lamps, night, flash),
                             [0.0; 2],
                             [[u, 0.0], [u + 0.1, 1.0]],
                         );
@@ -65,11 +66,11 @@ impl WorldScene {
     }
 }
 
-fn drop_light(at: Vec3, lamps: &[super::super::local_lights::StreetGlow], night: f32) -> [u8; 4] {
-    if night <= 0.0 || lamps.is_empty() {
+fn drop_light(at: Vec3, lamps: &[super::super::local_lights::StreetGlow], night: f32, flash: Vec3) -> [u8; 4] {
+    if flash == Vec3::ZERO && (night <= 0.0 || lamps.is_empty()) {
         return [128; 4];
     }
-    let lit = (lamp_light(at, lamps) * night).min(Vec3::ONE);
+    let lit = (lamp_light(at, lamps) * night + flash).min(Vec3::ONE);
     (Vec3::splat(128.0) + lit * 126.0).extend(128.0 + lit.max_element() * 56.0).to_array().map(|x| x as u8)
 }
 
@@ -129,11 +130,11 @@ mod tests {
             glass: false,
             lens: None,
         }];
-        let lit = drop_light(Vec3::ZERO, &lamps, 1.0);
+        let lit = drop_light(Vec3::ZERO, &lamps, 1.0, Vec3::ZERO);
         assert!(lit[0] > lit[2] && lit[3] > 128);
-        assert_eq!(drop_light(Vec3::ZERO, &lamps, 0.0), [128; 4]);
-        assert_eq!(drop_light(Vec3::Z * 7.0, &lamps, 1.0), [128; 4]);
-        assert_eq!(drop_light(Vec3::X * 30.0, &lamps, 1.0), [128; 4]);
+        assert_eq!(drop_light(Vec3::ZERO, &lamps, 0.0, Vec3::ZERO), [128; 4]);
+        assert_eq!(drop_light(Vec3::Z * 7.0, &lamps, 1.0, Vec3::ZERO), [128; 4]);
+        assert_eq!(drop_light(Vec3::X * 30.0, &lamps, 1.0, Vec3::ZERO), [128; 4]);
     }
 
     #[test]

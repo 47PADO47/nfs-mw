@@ -56,6 +56,15 @@ fn atmosphere(delta: vec3<f32>) -> Atmosphere {
         /max(sum,vec3(1e-9))*globals.surface_diffuse.w,vec3(0.0),vec3(1.0));
     return out;
 }
+// Weather fog, as in `world_surface.wgsl`.
+fn fogged(rgb: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
+    let fog = globals.scatter_rayleigh.w-1.0;
+    if fog <= 0.0 { return rgb; }
+    let sum = globals.scatter_rayleigh.rgb+globals.scatter_mie.rgb;
+    let left = exp(-sum*distance(world,globals.camera_pos.xyz)*globals.to_sun.w);
+    let grey = globals.fog_color.rgb*mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
+    return mix(rgb,grey,fog*(vec3(1.0)-left));
+}
 @vertex
 fn vs_main(v: Input, placed: InstanceIn) -> Output {
     let model = instance_model(placed);
@@ -76,7 +85,8 @@ fn vs_main(v: Input, placed: InstanceIn) -> Output {
     out.normal = normal;
     out.uv = v.uv;
     out.reflection_uv = 0.5*v.uv+vec2(0.5*dot(normal,globals.camera_right.xyz),0.0);
-    out.ambient = clamp(ambient*v.color_bgra.zyx*fog.extinction,vec3(0.0),vec3(1.0));
+    let extinction = mix(vec3(1.0),fog.extinction,clamp(2.0-globals.scatter_rayleigh.w,0.0,1.0));
+    out.ambient = clamp(ambient*v.color_bgra.zyx*extinction,vec3(0.0),vec3(1.0));
     out.diffuse = clamp(diffuse*clamp(dot_light,0.0,1.0),vec3(0.0),vec3(1.0));
     out.highlight = pow(h,10.0);
     out.scatter = fog.scatter;
@@ -166,7 +176,7 @@ fn shade(v: Output) -> vec4<f32> {
         let reflection = textureSampleBias(reflection_texture,material_sampler,v.reflection_uv,globals.fog_range.z);
         reflected = tex.a * reflection.rgb * mix(1.0, 0.45, night);
     }
-    let scatter = v.scatter * mix(1.0, 0.035, night);
+    let scatter = v.scatter * clamp(2.0-globals.scatter_rayleigh.w,0.0,1.0) * mix(1.0, 0.035, night);
     var rgb = 2.0*(base_weight*tex.rgb*(v.ambient+v.diffuse*q)+2.0*tex.a*highlight*q)+reflected+scatter;
     if shadow_data.local_options.w > 0.0 {
         rgb *= mix(vec3(1.0), vec3(0.30, 0.35, 0.45), shadow_data.local_options.w);
@@ -180,7 +190,7 @@ fn shade(v: Output) -> vec4<f32> {
         let glow = (0.30*sqrt(luminance) + 1.5*luminance) * tex.a;
         rgb += select(vec3(0.0), fade * glow * lamp * base_weight, seed > 0.42);
     }
-    return extended_output(vec4(rgb,tex.a));
+    return extended_output(vec4(fogged(rgb,v.world),tex.a));
 }
 @fragment fn fs_opaque(v: Output) -> @location(0) vec4<f32> { return shade(v); }
 @fragment fn fs_alpha_test(v: Output) -> @location(0) vec4<f32> {

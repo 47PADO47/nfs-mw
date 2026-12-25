@@ -37,6 +37,7 @@ pub(super) struct CaptureStamp {
     enhanced_sky: bool,
     experimental_night: bool,
     cycle_key: [i32; 4],
+    lightning: bool,
     sky_tuning: [f32; 6],
     distance: ReflectionDistance,
     lod: ReflectionLod,
@@ -80,6 +81,7 @@ impl WorldScene {
                 && options.local_street_strength > 0.0
                 && cycle.is_some_and(|c| c.night > 0.0));
         let cycle_key = super::full_cycle::reflection_key(cycle, lamps_on);
+        let lightning = self.storm.striking();
         let origin = drive.pose().position + Vec3::Z * 0.95;
         let size = graphics.reflection_resolution.cube_face(quality.size(), renderer.surface_size()[1], PLANAR_MAX);
         let scenery = self.residency.visual_revision();
@@ -98,6 +100,7 @@ impl WorldScene {
                 || last.enhanced_sky != options.enhanced_sky
                 || last.experimental_night != options.experimental_night
                 || last.cycle_key != cycle_key
+                || last.lightning != lightning
                 || last.sky_tuning != sky_tuning
         });
         let inputs = slices::Inputs {
@@ -218,6 +221,7 @@ impl WorldScene {
             enhanced_sky: options.enhanced_sky,
             experimental_night: options.experimental_night,
             cycle_key,
+            lightning,
             sky_tuning,
             distance,
             lod,

@@ -93,6 +93,11 @@ fn fs_particle_srgb(in: VsOut) -> @location(0) vec4<f32> {
 fn streak_color(in: VsOut) -> vec4<f32> {
     let along = clamp(in.uv.y, 0.0, 1.0);
     let across = in.uv.x * 2.0 - 1.0;
+    if in.shadowed < -0.5 {
+        // A white-hot line in its own glow, bright enough to come through rain and haze.
+        let line = exp(-90.0 * across * across) + 0.045 * exp(-5.0 * across * across) * (1.0 - across * across);
+        return vec4<f32>(in.color.rgb * in.brightness, in.color.a * line);
+    }
     // Narrow luminous core with a dim continuous tail; mean energy stays near one tenth.
     let mask = exp(-8.0 * across * across - 3.0 * along) * (1.0 - smoothstep(0.85, 1.0, along));
     let distance = length(in.world - globals.camera_pos.xyz);

@@ -1,8 +1,19 @@
 //! Actual listener/camera context for the dynamic mixer and contact voices.
 use glam::Vec3;
 
+/// Thunder of a strike that was seen. A new number is a new thunder.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Thunderclap {
+    pub number: u32,
+    pub close: bool,
+    /// Loudness against the recording's own, by distance.
+    pub gain: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AudioView {
+    /// Set while visible lightning decides when it thunders; `None` leaves that to the original's timer.
+    pub lightning: Option<Thunderclap>,
     pub rain_intensity: f32,
     pub weather_streaming: bool,
     /// The player body whose contacts this frame carries.
@@ -22,6 +33,7 @@ pub struct AudioView {
 impl Default for AudioView {
     fn default() -> Self {
         Self {
+            lightning: None,
             rain_intensity: 0.0,
             weather_streaming: false,
             car_identity: None,
