@@ -71,6 +71,10 @@ fn wet(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings, d: &Se
             let help = "Traced reflections also show what is outside the picture. Off uses what is on screen.";
             kit::toggle(ui, "RT road reflections", &mut o.ray_road_reflections, light.ray_road_reflections, help);
         });
+        let help =
+            "Drops splash on the car, run back over it with speed and leave it as spray. Off: beads that sit still.";
+        let cars = &mut settings.enhanced_weather.car_rain;
+        kit::toggle(ui, "Rain on cars", cars, d.enhanced_weather.car_rain, help);
         let help = "Pools in wheel tracks and along the kerb that drain slowly after rain.";
         kit::toggle(ui, "Road drainage", &mut o.road_drainage, light.road_drainage, help);
         let help = "Gloss outside the puddles: 0 is matte, 1 is nearly standing water.";

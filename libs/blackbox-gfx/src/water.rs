@@ -6,6 +6,8 @@ pub struct SurfaceWater {
     /// Simulation seconds; independent of camera movement and time-of-day scrubbing.
     pub time: f32,
     pub rain: f32,
+    /// Rain that lands on the cars near the camera: none under cover.
+    pub car_rain: f32,
 }
 
 impl SurfaceWater {
@@ -18,6 +20,7 @@ impl SurfaceWater {
             dampness: unit(self.dampness),
             pooling: unit(self.pooling),
             rain: unit(self.rain),
+            car_rain: unit(self.car_rain),
             time: match self.time.is_finite() {
                 true => self.time.max(0.0),
                 false => 0.0,

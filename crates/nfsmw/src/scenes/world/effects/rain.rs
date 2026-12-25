@@ -69,6 +69,12 @@ fn drop_light(at: Vec3, lamps: &[super::super::local_lights::StreetGlow], night:
     if night <= 0.0 || lamps.is_empty() {
         return [128; 4];
     }
+    let lit = (lamp_light(at, lamps) * night).min(Vec3::ONE);
+    (Vec3::splat(128.0) + lit * 126.0).extend(128.0 + lit.max_element() * 56.0).to_array().map(|x| x as u8)
+}
+
+/// What the street lamps above `at` give to water in the air.
+pub(super) fn lamp_light(at: Vec3, lamps: &[super::super::local_lights::StreetGlow]) -> Vec3 {
     let mut light = Vec3::ZERO;
     for lamp in lamps {
         let delta = lamp.at - at;
@@ -84,8 +90,7 @@ fn drop_light(at: Vec3, lamps: &[super::super::local_lights::StreetGlow], night:
         };
         light += tint * (lamp.intensity * cone * cone * edge * edge);
     }
-    let lit = (light * night).min(Vec3::ONE);
-    (Vec3::splat(128.0) + lit * 126.0).extend(128.0 + lit.max_element() * 56.0).to_array().map(|x| x as u8)
+    light
 }
 
 fn lens_region(d: &crate::weather::lens::Droplet, scale: f32) -> DistortionRegion {

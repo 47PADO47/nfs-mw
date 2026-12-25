@@ -25,8 +25,10 @@ pub mod detail;
 mod discord_tests;
 pub mod eatrax;
 mod effective;
+mod enhanced_weather;
 mod exhaust_style;
 mod street_flame;
+pub use enhanced_weather::EnhancedWeather;
 pub use exhaust_style::{ExhaustStyle, FlameKind};
 pub use street_flame::StreetFlame;
 mod backfire_style;
@@ -271,6 +273,7 @@ pub struct Settings {
     /// Enhanced lamp surfaces and marker glow in custom car shading.
     pub enhanced_lamps: bool,
     pub exhaust_style: ExhaustStyle,
+    pub enhanced_weather: EnhancedWeather,
     pub backfire_style: BackfireStyle,
     pub spark_tuning: SparkTuning,
     pub tail_trail_style: TailTrailStyle,

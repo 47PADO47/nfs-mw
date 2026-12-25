@@ -97,6 +97,7 @@ impl WetRoad {
             pooling: self.override_amount.unwrap_or((self.pooling * self.look().pooling).clamp(0.0, 1.0)),
             time: self.time,
             rain: self.rain,
+            car_rain: 0.0,
         }
     }
     pub fn eligible(&self) -> bool {

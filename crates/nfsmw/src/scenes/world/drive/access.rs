@@ -93,3 +93,13 @@ impl Drive {
         self.sim.as_mut()
     }
 }
+
+impl Drive {
+    pub(in crate::scenes::world) fn step_body_rain(
+        &mut self,
+        on: crate::scenes::world::vehicle_effects::body_rain::RainOnCar,
+        dt: f32,
+    ) {
+        self.vehicle_effects.body_rain.step(self.rig.model(), self.rig.scale(), on, dt);
+    }
+}

@@ -194,6 +194,7 @@ pub fn partial_of(s: &Settings) -> Partial {
         enhanced_event_rings: Some(s.enhanced_event_rings),
         enhanced_lamps: Some(s.enhanced_lamps),
         exhaust_style: Some(s.exhaust_style),
+        enhanced_weather: Some(s.enhanced_weather),
         backfire_style: Some(s.backfire_style),
         spark_tuning: Some(s.spark_tuning),
         tail_trail_style: Some(s.tail_trail_style),

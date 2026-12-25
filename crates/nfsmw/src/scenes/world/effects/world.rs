@@ -3,6 +3,7 @@
 use blackbox_gfx::{EffectLayer, RenderBackend};
 
 use super::super::{View, WorldScene};
+use super::body_rain::WaterLight;
 use super::{entry_marks, entry_rings};
 
 fn fog_shelters(zones: &blackbox_roads::TrackZones, camera: glam::Vec3, range: f32) -> Vec<blackbox_gfx::FogShelter> {
@@ -118,6 +119,8 @@ impl WorldScene {
             super::searchlight::append(&mut street_glows, &mut lamp_flares, lens, flare_view, weather);
         }
         let rain = self.rain_effects(position, night_optics * glow_strength.min(1.0));
+        let water_light =
+            WaterLight::new(self.fog_colour(), night, &self.street_glows[..self.street_glows.len().min(12)]);
         let rider_visibility = self.bike_rider_visibility();
         let mut rings = Vec::new();
         if self.tuning.enhanced_event_rings {
@@ -179,12 +182,12 @@ impl WorldScene {
         let (pose, bounds) = drive.spark_body();
         drive.vehicle_effects.set_body(pose, bounds);
         let (lamps, flares, lamp_frame, lamp_state) = drive.lamp_source();
-        let trails_visible = drive.tail_trails.preview_active()
-            || self.view == View::Chase
-                && crate::viewer::camera::original::renders_car(
-                    self.camera_mode,
-                    drive.camera_looking_back(self.camera_mode),
-                );
+        let car_visible = self.view == View::Chase
+            && crate::viewer::camera::original::renders_car(
+                self.camera_mode,
+                drive.camera_looking_back(self.camera_mode),
+            );
+        let trails_visible = drive.tail_trails.preview_active() || car_visible;
         if !trails_visible {
             drive.tail_trails.clear();
         }
@@ -192,6 +195,7 @@ impl WorldScene {
             View::Chase => rendered_pose.x_axis.truncate().normalize_or_zero() * drive.speed(),
             _ => glam::Vec3::ZERO,
         };
+        let braking = drive.visible_brake() > 0.1;
         let layer = drive.effects.build(position, forward);
         layer.light_fog = [fog_strength, weather];
         layer.night_optics = night_optics;
@@ -206,6 +210,10 @@ impl WorldScene {
         let show_trails = self.view == View::Chase && (!cutscene || self.tuning.xenon_effects.nis_contrails);
         drive.vehicle_effects.geometry(position, forward, show_trails, &mut layer.streaks);
         drive.vehicle_effects.spray(position, forward, &mut layer.particles);
+        if car_visible {
+            let rain = &drive.vehicle_effects.body_rain;
+            water_light.draw(rain, rendered_pose, braking, position, &mut layer.particles);
+        }
         drive.vehicle_effects.glows(position, forward, &mut layer.glows);
         flares.draw(&lamps, lamp_frame, lamp_state, flare_view, &mut layer.textured);
         let style = self.tuning.tail_trail_style;

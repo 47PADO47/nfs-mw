@@ -21,6 +21,7 @@ pub struct WorldTuning {
     /// Glowing activity marker rings; only on the blackbox renderer, which draws them.
     pub enhanced_event_rings: bool,
     pub exhaust_style: ExhaustStyle,
+    pub weather: EnhancedWeather,
     pub backfire_style: BackfireStyle,
     pub spark_tuning: SparkTuning,
     pub tail_trail_style: TailTrailStyle,
@@ -57,6 +58,7 @@ impl Default for WorldTuning {
             enhanced_exhaust: false,
             enhanced_event_rings: false,
             exhaust_style: ExhaustStyle::default(),
+            weather: EnhancedWeather::default(),
             backfire_style: BackfireStyle::default(),
             spark_tuning: SparkTuning::default(),
             tail_trail_style: TailTrailStyle::default(),
@@ -89,6 +91,7 @@ impl From<&Settings> for WorldTuning {
             enhanced_exhaust: s.enhanced_exhaust,
             enhanced_event_rings: s.enhanced_event_rings && s.renderer == RendererKind::Blackbox,
             exhaust_style: s.exhaust_style,
+            weather: s.enhanced_weather,
             backfire_style: s.backfire_style,
             spark_tuning: s.spark_tuning,
             tail_trail_style: s.tail_trail_style,

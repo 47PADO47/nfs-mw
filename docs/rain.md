@@ -46,6 +46,21 @@ Original PC uses the authored wet-road reflection capture. The native Enhanced
 renderer adds [wet materials](specs/enhanced-wet-surfaces.md) and optional
 [puddle contours and rain rings](puddle-ripples.md).
 
+### Rain on cars
+
+With the enhanced wet surfaces, rain also lands on cars. This is an addition: the original has none of it. Turn it off
+with F8 > Rain and puddles > **Rain on cars**, or `set car_rain off`; the beads on paint and glass then stay as before.
+
+- Paint and glass of every car show rings where drops land and thin streams that run back with speed (`car_rain.wgsl`).
+- On the player's car, drops break up on the panels that face the rain. A height map of the assembled car gives the
+  places, so body kits, scoops and spoilers count. At speed the bonnet and the windscreen take more, the rear window less.
+- Above about 30 km/h the air tears water off the rear edge of the roof and of the body.
+- The water takes the light around it: the sky by day, street lamps and the car's own rear lamps at night.
+- Splashes and spray stop where the falling rain stops, below the authored tunnel and overpass zones. The car crosses
+  such an edge front first.
+
+The setting is kept in the `[enhanced_weather]` table of `config.toml`.
+
 ### F8 adjustments
 
 Environment > Lens droplet size defaults to 0.5x, matching the smaller

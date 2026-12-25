@@ -67,6 +67,7 @@ fn fs_surface_srgb(in: VsOut) -> @location(0) vec4<f32> {
 }
 
 fn particle_color(in: VsOut) -> vec4<f32> {
+    if in.shadowed <= -BODY_RAIN_SEED { return body_rain(in.uv, in.age, -in.shadowed, in.color); }
     if in.shadowed < 0.0 {
         let spray = liquid_wake(in.uv, in.age, -in.shadowed, in.world, in.color.a);
         return vec4<f32>(spray.rgb, spray.a);

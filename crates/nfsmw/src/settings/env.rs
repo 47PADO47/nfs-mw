@@ -181,6 +181,7 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         enhanced_event_rings: value(&get, "NFSMW_ENHANCED_EVENT_RINGS", parse_bool),
         enhanced_lamps: None,
         exhaust_style: None,
+        enhanced_weather: None,
         backfire_style: None,
         spark_tuning: None,
         tail_trail_style: None,
