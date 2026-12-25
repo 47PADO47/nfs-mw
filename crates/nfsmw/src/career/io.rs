@@ -20,6 +20,8 @@ const DIR_ENV: &str = "NFSMW_CAREER_DIR";
 const DIR_NAME: &str = "career";
 /// The folder of a profile's mod data, next to its profile file (`docs/specs/mod-save-data.md`, section 2).
 pub(super) const MOD_DATA_DIR: &str = "mods";
+/// The folder of a profile's older copies, next to its profile file ([`super::backups`]).
+pub(super) const BACKUP_DIR: &str = "backups";
 
 /// The profile folder of this build.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,7 +89,10 @@ impl ProfileDir {
         let bytes = fs::read(&file).with_context(|| format!("cannot read profile {}", file.display()))?;
         match check_load(&bytes, stored_stable_hash(&bytes)) {
             Ok(_) => Ok(bytes),
-            Err(report) => bail!("profile {alias} refused: {report}"),
+            Err(report) => match self.newest_backup(alias) {
+                Some(backup) => bail!("profile {alias} refused: {report}; an older copy is in {}", backup.display()),
+                None => bail!("profile {alias} refused: {report}"),
+            },
         }
     }
 
@@ -113,8 +118,8 @@ impl ProfileDir {
         Ok(dir.join(MOD_DATA_DIR))
     }
 
-    /// Deletes the profile of `alias`, its mod data, its settings and its folder. The folder goes only when nothing else is left in
-    /// it. A missing profile is an error.
+    /// Deletes the profile of `alias`, its mod data, its settings, its backups and its folder. The folder goes only
+    /// when nothing else is left in it. A missing profile is an error.
     pub fn remove(&self, alias: &str) -> Result<()> {
         let file = self.file_of(alias)?;
         fs::remove_file(&file).with_context(|| format!("cannot delete {}", file.display()))?;
@@ -126,6 +131,10 @@ impl ProfileDir {
         let options = dir.join(super::player_options::FILE_NAME);
         if options.exists() {
             fs::remove_file(&options).with_context(|| format!("cannot delete {}", options.display()))?;
+        }
+        let backups = dir.join(BACKUP_DIR);
+        if backups.exists() {
+            fs::remove_dir_all(&backups).with_context(|| format!("cannot delete {}", backups.display()))?;
         }
         // Fails, and is ignored, when the folder still holds other files.
         let _ = fs::remove_dir(dir);

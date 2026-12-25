@@ -35,6 +35,7 @@ mod notice;
 mod out_of_memory;
 mod palmont;
 mod parity;
+mod player_file;
 mod preset_store;
 mod save_format;
 mod saves;

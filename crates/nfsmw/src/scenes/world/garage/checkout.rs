@@ -14,6 +14,9 @@ impl WorldScene {
     ) -> Result<()> {
         let session = self.career.garage.as_ref().cloned().context("No garage session is open")?;
         let quote = self.garage_quote(&selection)?;
+        if session.handle.is_some() && selection.gear != session.baseline.gear {
+            crate::garage::rider_gear::check_file()?;
+        }
         // Complete all fallible assembly before charging or touching the native record.
         self.preview_garage_session(renderer, selection.clone())?;
         self.dress_driven_car(renderer)?;

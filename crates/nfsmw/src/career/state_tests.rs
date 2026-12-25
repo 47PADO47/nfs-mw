@@ -333,3 +333,29 @@ fn speed_camera_photo_statistic_survives_legacy_and_keyed_save_layouts() {
     assert_eq!(node.best, Some(185.18));
     assert_eq!(restored.milestones.stat(speed).best, node.best);
 }
+
+#[test]
+fn a_failed_autosave_is_told_and_the_next_one_saves_with_the_option_still_on() {
+    use crate::career::autosave::{AutosaveInputs, autosave};
+    use nfsmw_career::{safehouse::FrontEndContext, savefile::Trigger};
+
+    let root = autosave_test_folder();
+    std::fs::write(&root, b"in the way of the folder").unwrap();
+    let profiles = crate::career::ProfileDir::new(&root);
+    let mut career = Career::new("RETRY", data(), &NewCareer::default()).unwrap();
+    let facts = AutosaveInputs {
+        context: FrontEndContext::CAREER,
+        node_id: None,
+        boss_race: false,
+        gameplay_idle: true,
+        profile_loaded: true,
+    };
+    assert!(autosave(&mut career, &profiles, Trigger::RoamingStart, facts.clone()).is_err());
+    assert!(career.autosave_failed && career.autosave.option_on);
+    let manual_save = ProfileSave::parse(&career.profile_bytes()).unwrap();
+    assert!(manual_save.autosave_enabled(), "no other save stores an off the player did not choose");
+    std::fs::remove_file(&root).unwrap();
+    assert!(autosave(&mut career, &profiles, Trigger::RoamingStart, facts).unwrap());
+    assert!(ProfileSave::parse(&profiles.read("RETRY").unwrap()).unwrap().autosave_enabled());
+    std::fs::remove_dir_all(root).unwrap();
+}

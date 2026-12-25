@@ -7,7 +7,10 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use anyhow::{Context, Result};
+
 use super::board::{Board, Entry};
+use crate::player_file::{Shared, Stored};
 
 const FILE: &str = "challenge_series.toml";
 
@@ -37,20 +40,26 @@ impl Progress {
         entry.open_at_start
             || board.entries.iter().any(|other| self.is_won(&other.event) && other.unlocks.contains(&entry.key))
     }
+}
 
+impl Stored for Progress {
     /// The text of the file: `won = ["19.8.1", ...]`.
-    fn to_toml(&self) -> String {
+    fn text(&self) -> String {
         let mut table = toml::Table::new();
         let won = self.won.iter().cloned().map(toml::Value::String).collect();
         table.insert("won".into(), toml::Value::Array(won));
         toml::to_string(&table).unwrap_or_default()
     }
 
-    /// The progress a file's text holds; text that does not parse holds none.
-    fn from_toml(text: &str) -> Self {
-        let Ok(table) = text.parse::<toml::Table>() else { return Self::default() };
-        let Some(list) = table.get("won").and_then(toml::Value::as_array) else { return Self::default() };
-        Self::from_events(list.iter().filter_map(|v| v.as_str().map(str::to_owned)))
+    fn parse(text: &str) -> Result<Self> {
+        let table: toml::Table = text.parse()?;
+        let Some(won) = table.get("won") else { return Ok(Self::default()) };
+        let list = won.as_array().context("`won` is not a list")?;
+        Ok(Self::from_events(list.iter().filter_map(|v| v.as_str().map(str::to_owned))))
+    }
+
+    fn merge(&mut self, file: Self) {
+        self.won.extend(file.won);
     }
 }
 
@@ -60,20 +69,11 @@ fn path() -> Option<PathBuf> {
 }
 
 /// The session's progress, read from the file on first use.
-static SHARED: Mutex<Option<Progress>> = Mutex::new(None);
-
-fn with_shared<T>(f: impl FnOnce(&mut Progress) -> T) -> T {
-    let mut guard = SHARED.lock().unwrap_or_else(|e| e.into_inner());
-    let progress = guard.get_or_insert_with(|| {
-        let text = path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        Progress::from_toml(&text)
-    });
-    f(progress)
-}
+static SHARED: Mutex<Shared<Progress>> = Mutex::new(Shared::new(Progress { won: BTreeSet::new() }));
 
 /// A copy of the session's progress.
 pub fn current() -> Progress {
-    with_shared(|p| p.clone())
+    SHARED.lock().unwrap_or_else(|e| e.into_inner()).view(path).clone()
 }
 
 /// Notes a won event of the series and writes the file. Events outside the series (not `19.*`) are ignored.
@@ -81,18 +81,7 @@ pub fn record_win(event: &str) {
     if !event.starts_with("19.") {
         return;
     }
-    let text = with_shared(|p| p.record(event).then(|| p.to_toml()));
-    let Some(text) = text else { return };
-    let Some(path) = path() else { return };
-    if let Some(folder) = path.parent()
-        && let Err(e) = std::fs::create_dir_all(folder)
-    {
-        log::warn!("challenge series: cannot make {}: {e}", folder.display());
-        return;
-    }
-    if let Err(e) = save_store::replace_file(&path, text.as_bytes()) {
-        log::warn!("challenge series: cannot write {}: {e}", path.display());
-    }
+    SHARED.lock().unwrap_or_else(|e| e.into_inner()).change(path, |progress| progress.record(event));
 }
 
 pub(crate) fn record_profile_reward(
@@ -167,10 +156,11 @@ mod tests {
     }
 
     #[test]
-    fn the_file_text_round_trips_and_bad_text_holds_nothing() {
+    fn the_file_text_round_trips_and_bad_text_is_an_error() {
         let progress = Progress::from_events(["19.8.2".to_owned(), "19.8.1".to_owned()]);
-        assert_eq!(Progress::from_toml(&progress.to_toml()), progress);
-        assert_eq!(Progress::from_toml("not toml ["), Progress::default());
-        assert_eq!(Progress::from_toml("won = 5"), Progress::default());
+        assert_eq!(Progress::parse(&progress.text()).unwrap(), progress);
+        assert_eq!(Progress::parse("").unwrap(), Progress::default());
+        assert!(Progress::parse("not toml [").is_err());
+        assert!(Progress::parse("won = 5").is_err());
     }
 }

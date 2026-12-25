@@ -40,10 +40,7 @@ pub fn save(path: &Path, name: &str, payload: &str) -> Result<()> {
     let text = updated(path, name, payload)?;
     let parent = path.parent().context("Missing preset folder")?;
     std::fs::create_dir_all(parent).context("Creating preset folder")?;
-    // Stage the complete document before replacing the previous version.
-    let temporary = path.with_extension("toml.tmp");
-    std::fs::write(&temporary, text).context("Writing preset staging file")?;
-    std::fs::rename(&temporary, path).context("Replacing presets")
+    save_store::replace_file(path, text.as_bytes()).context("Replacing presets")
 }
 
 /// Build the replacement without publishing it; paired native saves own their commit.
@@ -84,7 +81,5 @@ pub fn delete(path: &Path, name: &str) -> Result<()> {
     replace(path, &table)
 }
 fn replace(path: &Path, table: &toml::Table) -> Result<()> {
-    let temporary = path.with_extension("toml.tmp");
-    std::fs::write(&temporary, toml::to_string(table)?)?;
-    std::fs::rename(temporary, path).context("Replacing presets")
+    save_store::replace_file(path, toml::to_string(table)?.as_bytes()).context("Replacing presets")
 }

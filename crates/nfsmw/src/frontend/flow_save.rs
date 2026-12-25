@@ -101,6 +101,9 @@ impl Frontend {
             Err(e) => return self.load_failed(alias, &e, host, env),
         };
         log::info!("career: loaded {alias}");
+        if let Some(profiles) = &self.profiles {
+            profiles.back_up(alias);
+        }
         self.parked_career_clock = None;
         self.career.load(career);
         // The screen that asked may have been left while the tables were read: only that one closes.
