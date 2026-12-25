@@ -78,7 +78,8 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
         // while allowing skylight through gaps in that cluster.
         // The extra skylight and transmission fall away at dusk. Local
         // lamps below still illuminate leaves with their full intensity.
-        let amount = saturate(shadow_data.world.w)*mix(1.0,0.25,shadow_data.local_options.w);
+        // Under an overcast they fall away as well, or trees glow above ground that has lost the sun.
+        let amount = saturate(shadow_data.world.w)*mix(1.0,0.25,shadow_data.local_options.w)*(1.0-shadow_data.cloud.z);
         let sky = globals.surface_ambient.xyz * globals.fog_color.w;
         let fill = max(0.78*sky-ambient,vec3(0.0));
         ambient += amount*(0.62*fill+0.18*ambient);

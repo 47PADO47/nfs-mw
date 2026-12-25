@@ -9,6 +9,9 @@ use crate::weather::front::{Air, Front};
 const SIGHT: f32 = 240.0;
 /// Seconds in which fog makes room for a race or a scene with weather of its own.
 const ASIDE: f32 = 4.0;
+/// The share of the extra light in leaves that a full overcast takes away, so that trees dim along with the ground. All
+/// of it would leave crowns without shape.
+const LEAF_SHADE: f32 = 0.75;
 
 /// The fog's own colour: a light grey by day, dimmer and warmer with the sun at the horizon. The renderer darkens it at
 /// night, as it does all air.
@@ -24,12 +27,14 @@ pub(super) struct CityWeather {
     /// `None` until the scene has run: a mode from the settings file is there from the start, a later choice comes in.
     mode: Option<WeatherMode>,
     fog: f32,
+    /// How much this weather, not the original's by place, decides: 0 to 1.
+    share: f32,
 }
 
 impl Default for CityWeather {
     fn default() -> Self {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        Self { front: Front::new(now.map_or(1, |now| now.subsec_nanos())), mode: None, fog: 0.0 }
+        Self { front: Front::new(now.map_or(1, |now| now.subsec_nanos())), mode: None, fog: 0.0, share: 0.0 }
     }
 }
 
@@ -37,6 +42,11 @@ impl CityWeather {
     /// From 0 to 1.
     pub fn fog(&self) -> f32 {
         self.fog
+    }
+
+    /// How much of the extra light in leaves an overcast takes away. The original's weather keeps all of it.
+    pub fn leaf_shade(&self, overcast: f32) -> f32 {
+        LEAF_SHADE * self.share * overcast.clamp(0.0, 1.0)
     }
 
     /// `clear`, the original's air, with grey fog in it: as bright from every side, and sight ends where it says.
@@ -114,6 +124,8 @@ impl WorldScene {
         let fog = air.filter(|_| !scripted).map_or(0.0, |air| air.fog);
         let step = (dt / ASIDE).max(0.0);
         self.city_weather.fog += (fog - self.city_weather.fog).clamp(-step, step);
+        let share = if air.is_some() && !scripted { 1.0 } else { 0.0 };
+        self.city_weather.share += (share - self.city_weather.share).clamp(-step, step);
     }
 }
 
@@ -145,5 +157,14 @@ mod tests {
         assert!(weather.colour([0.0; 3], 0.0)[1] < 0.5, "dimmer at sunset");
         let still = weather.scattering(Scattering { distance_scale: 0.0, ..clear }, 0.5);
         assert!(still.mie[0].is_finite());
+    }
+
+    #[test]
+    fn leaves_lose_their_extra_light_under_a_chosen_overcast_but_not_in_the_originals_weather() {
+        let mut weather = CityWeather::default();
+        assert_eq!(weather.leaf_shade(1.0), 0.0, "the original's own overcast");
+        weather.share = 1.0;
+        assert_eq!(weather.leaf_shade(0.0), 0.0, "clear");
+        assert!(weather.leaf_shade(1.0) > weather.leaf_shade(0.5) && weather.leaf_shade(0.5) > 0.0);
     }
 }

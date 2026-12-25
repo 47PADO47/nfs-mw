@@ -219,7 +219,7 @@ impl Renderer {
         params.cloud = [
             super::sky::cloud_shadow::anchor(frame.camera_position.x),
             super::sky::cloud_shadow::anchor(frame.camera_position.y),
-            0.0,
+            self.sky.as_ref().map_or(0.0, |sky| sky.lighting_state().leaf_shade),
             u8::from(cloud_on) as f32,
         ];
         params.environment = [
