@@ -1,6 +1,6 @@
 //! The Custom radio card (Custom HUD 2026, PR 11b): the song on the air on a Custom card at the bottom left of the
-//! content box (`docs/specs/custom-hud/layout.md`, the bottom-left zone), above the corner minimap and the condition
-//! chip while they are up. A few bars dance in its tab; the title is in the display face, the artist and album under it
+//! content box (`docs/specs/custom-hud/layout.md`, the bottom-left zone), above the corner minimap while it
+//! is up. A few bars dance in its tab; the title is in the display face, the artist and album under it
 //! in the secondary colour, and the time played at the right in the numeric face.
 //!
 //! - **State.** The song and how long ago it was announced come from the radio feed (`radio_feed.rs`), as before; the
@@ -16,7 +16,6 @@
 
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
-use super::condition;
 use super::feed::{CustomFeed, CustomFeedCell};
 use super::map::place;
 use super::parts::{Card, Drawn, Parts, edges, left, right};
@@ -57,8 +56,7 @@ impl Component for RadioCard {
     /// The card does not use `bounds`: its place comes from the HUD layout, not from the slot it is drawn in.
     fn layout(&mut self, cx: &LayoutCx<'_>, _bounds: Rect) {
         let feed = self.feed.get();
-        let raise = condition::taken(self.feed.memory().frame(&feed).condition);
-        self.drawn = parts(&self.radio.snapshot(), &feed, raise, cx);
+        self.drawn = parts(&self.radio.snapshot(), &feed, cx);
     }
 
     fn build(&self, out: &mut DrawList) {
@@ -67,7 +65,7 @@ impl Component for RadioCard {
 }
 
 /// The card's parts for one frame, back to front: nothing when there is no card or it is not showing.
-fn parts(radio: &RadioFeed, feed: &CustomFeed, raise: f32, cx: &LayoutCx<'_>) -> Drawn {
+fn parts(radio: &RadioFeed, feed: &CustomFeed, cx: &LayoutCx<'_>) -> Drawn {
     let Some(card) = radio.card.as_ref() else { return Drawn::default() };
     let settings = &feed.settings;
     let motion = Motion::for_settings(settings);
@@ -79,7 +77,7 @@ fn parts(radio: &RadioFeed, feed: &CustomFeed, raise: f32, cx: &LayoutCx<'_>) ->
     let mut parts = Parts::new(cx, frame, settings);
     parts.fade(opacity);
     let slide = -(1.0 - ease_out(radio.age, 2.0 * motion.slide)) * 3.0 * motion.slide_distance;
-    let rect = radio_placement::card_rect(&frame, settings.text_size, slide, raise);
+    let rect = radio_placement::card_rect(&frame, settings.text_size, slide);
     let faces = parts.card(rect, Card { tab: radio_placement::TAB, key: keys::TEXT, solid: false, z: CARD_Z });
     equaliser(&mut parts, faces.tab, faces.icon, radio.age, motion.pulse_moves);
     let split = faces.text.min_y() + radio_placement::TITLE_SHARE * faces.text.h;

@@ -105,7 +105,7 @@ pub fn about(setting: Setting) -> String {
 /// The HUD page's rows. The preset has no line of its own: the page says what it comes to.
 fn about_hud(setting: HudSetting) -> String {
     match setting {
-        HudSetting::Preset => String::new(),
+        HudSetting::Preset => t!("options-about-hud-preset"),
         HudSetting::Scale => t!("options-about-hud-scale"),
         HudSetting::Opacity => t!("options-about-hud-opacity"),
         HudSetting::TextSize => t!("options-about-hud-text-size"),
@@ -119,6 +119,7 @@ fn about_hud(setting: HudSetting) -> String {
         HudSetting::PursuitInfo => t!("options-about-hud-pursuit-info"),
         HudSetting::FreeRoamExtras => t!("options-about-hud-free-roam-extras"),
         HudSetting::Notifications => t!("options-about-hud-notifications"),
+        HudSetting::Sounds => t!("options-about-hud-sounds"),
         HudSetting::HighContrast => t!("options-about-hud-high-contrast"),
         HudSetting::Palette => t!("options-about-hud-palette"),
         HudSetting::MotionReduction => t!("options-about-hud-motion-reduction"),

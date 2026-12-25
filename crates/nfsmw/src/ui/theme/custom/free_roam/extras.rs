@@ -91,7 +91,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     parts.fade(fade);
     let size = (WIDTH, EXTRAS_HEIGHT * feed.settings.text_size);
-    let rect = parts.place(Anchor::TopLeft, (0.0, cue::taken(&feed.hud)), size);
+    let rect = parts.place(Anchor::TopLeft, (0.0, cue::taken(feed)), size);
     let cash = line.cash.map(|cash| Label::stencil(t!("hud-extras-cash", cash = grouped(cash)), CASH_SIZE));
     let bounty = line.bounty.map(|bounty| t!("hud-extras-bounty", bounty = grouped(bounty)).to_uppercase());
     let bounty = bounty.map(|text| Label::heading(text, size::NOTIFICATION_LINE));

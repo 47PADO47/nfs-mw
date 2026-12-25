@@ -2,13 +2,14 @@
 //! information shows, notifications, accessibility, the camera's shake and speed widening, haptics and the HUD's volume.
 //! The map's orientation is not here: it is the `minimap` setting ([`MinimapMode`](super::MinimapMode)).
 //!
-//! Config: the `[custom_hud]` table (the HUD's on/off switch stays the top-level `hud` key). Console:
+//! Config: the `[custom_hud]` table, and `[hud_extras]` for what the HUD adds to the original's (the HUD's on/off switch
+//! stays the top-level `hud` key). By default nothing is added. Console:
 //! `set custom_hud.<key> <value>`. A number outside its range is clamped; a value of the wrong kind is reported and only
 //! that key is ignored.
 //!
 //! - `kinds`: the preset, map mode, notification level and palette choices.
 //! - `preset`: the layer each preset puts under the player's own values.
-//! - `config`: reading and writing the `[custom_hud]` table.
+//! - `config`: reading and writing the two tables.
 //! - `console`: the `custom_hud.<key>` keys of `get` and `set`.
 
 mod config;
@@ -50,10 +51,11 @@ pub const DEFAULT_HUD_VOLUME: f32 = 0.8;
 pub const UNIT_RANGE: (f32, f32) = (0.0, 1.0);
 
 pub const DEFAULT_ADVANCED_TELEMETRY: bool = false;
-pub const DEFAULT_WORLD_MARKERS: bool = true;
+pub const DEFAULT_WORLD_MARKERS: bool = false;
 pub const DEFAULT_RACE_INFO: bool = true;
 pub const DEFAULT_PURSUIT_INFO: bool = true;
 pub const DEFAULT_FREE_ROAM_EXTRAS: bool = false;
+pub const DEFAULT_SOUNDS: bool = false;
 pub const DEFAULT_HIGH_CONTRAST: bool = false;
 pub const DEFAULT_MOTION_REDUCTION: bool = false;
 pub const DEFAULT_HAPTICS: bool = false;
@@ -87,6 +89,8 @@ pub struct HudSettings {
     pub free_roam_extras: bool,
     /// Which notifications show (`notifications`).
     pub notifications: NotificationLevel,
+    /// The HUD's own sounds for what it tells (`sounds`). The original's sounds are not these and always play.
+    pub sounds: bool,
     /// Stronger plates and outlines (`high_contrast`).
     pub high_contrast: bool,
     /// The colour palette (`palette`).
@@ -128,6 +132,7 @@ impl HudSettings {
             pursuit_info: l.pursuit_info.unwrap_or(DEFAULT_PURSUIT_INFO),
             free_roam_extras: l.free_roam_extras.unwrap_or(DEFAULT_FREE_ROAM_EXTRAS),
             notifications: l.notifications.unwrap_or_default(),
+            sounds: l.sounds.unwrap_or(DEFAULT_SOUNDS),
             high_contrast: l.high_contrast.unwrap_or(DEFAULT_HIGH_CONTRAST),
             palette: l.palette.unwrap_or_default(),
             motion_reduction: l.motion_reduction.unwrap_or(DEFAULT_MOTION_REDUCTION),
@@ -166,6 +171,7 @@ pub struct HudLayer {
     pub pursuit_info: Option<bool>,
     pub free_roam_extras: Option<bool>,
     pub notifications: Option<NotificationLevel>,
+    pub sounds: Option<bool>,
     pub high_contrast: Option<bool>,
     pub palette: Option<HudPalette>,
     pub motion_reduction: Option<bool>,
@@ -192,6 +198,7 @@ impl HudLayer {
             pursuit_info: self.pursuit_info.or(lower.pursuit_info),
             free_roam_extras: self.free_roam_extras.or(lower.free_roam_extras),
             notifications: self.notifications.or(lower.notifications),
+            sounds: self.sounds.or(lower.sounds),
             high_contrast: self.high_contrast.or(lower.high_contrast),
             palette: self.palette.or(lower.palette),
             motion_reduction: self.motion_reduction.or(lower.motion_reduction),
@@ -220,6 +227,7 @@ impl From<HudSettings> for HudLayer {
             pursuit_info: Some(s.pursuit_info),
             free_roam_extras: Some(s.free_roam_extras),
             notifications: Some(s.notifications),
+            sounds: Some(s.sounds),
             high_contrast: Some(s.high_contrast),
             palette: Some(s.palette),
             motion_reduction: Some(s.motion_reduction),

@@ -1,5 +1,4 @@
-//! What the contextual layouts remember from frame to frame: the mode clock, the discovery chips, the condition chip's
-//! last warning, and the moments a value of the race or the chase changed (a place, a heat level, a countdown step, a
+//! What the contextual layouts remember from frame to frame: the mode clock, the discovery chips, and the moments a value of the race or the chase changed (a place, a heat level, a countdown step, a
 //! banner line), for one-shot pulses and fades.
 //!
 //! The components are rebuilt every frame (`hud_component`), so the memory lives in a cell the feed cell carries
@@ -9,7 +8,6 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::condition::{ChipState, ConditionMemory};
 use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
 use super::mode::{HudMode, ModeClock, resolve};
@@ -84,7 +82,6 @@ pub struct Frame {
     pub clock: ModeClock,
     /// The discovery chips up, staying or leaving.
     pub chips: Vec<Chip>,
-    pub condition: ChipState,
     pub marks: Marks,
 }
 
@@ -111,8 +108,6 @@ pub struct Memory {
     stamp: Option<f32>,
     clock: ModeClock,
     discovery: Discovery,
-    condition: ConditionMemory,
-    chip: ChipState,
     marks: Marks,
 }
 
@@ -138,18 +133,11 @@ impl Memory {
         let reached = hud.context.entry.is_some();
         let fade_out = Motion::for_settings(&feed.settings).fade_out;
         self.discovery.update(markers, hud.context.player, reached, now, fade_out);
-        self.chip = self.condition.update(hud.condition.as_ref(), now);
     }
 
     /// What the layouts read on the frame it last advanced to, `now`.
     pub fn frame(&self, now: f32) -> Frame {
-        Frame {
-            now,
-            clock: self.clock,
-            chips: self.discovery.chips().to_vec(),
-            condition: self.chip,
-            marks: self.marks,
-        }
+        Frame { now, clock: self.clock, chips: self.discovery.chips().to_vec(), marks: self.marks }
     }
 }
 

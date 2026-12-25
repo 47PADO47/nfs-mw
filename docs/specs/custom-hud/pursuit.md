@@ -53,9 +53,13 @@ off only the status and the cooldown remain: the minimum needed to play). A poli
 it; its halves breathe in turn while a cop has the player in sight and rest when contact is lost.
 
 ```
-  ▰▰▰▰ red ▰▰▰▰▰▰▰ blue ▰▰▰▰
- ▟ PURSUIT           ▛▟HEAT▛
- ▟ 02:14  +12,500    ▛▟  3 ▛
+  ▰▰▰▰▰ red ▰▰▰▰▰▰ blue ▰▰▰▰▰
+ ▟ PURSUIT              02:14 ▛
+ ▟  4        2        1       ▛
+ ▟ TO EVADE  DAMAGED  WRECKED ▛
+ ▟ BOUNTY             +12,500 ▛
+ ▟ BACKUP IN             0:24 ▛
+ ▟ o o o o              3/10  ▛
 ```
 
 Which way the chase is going is not in the panel but at the bottom centre, under the road the player watches
@@ -66,15 +70,18 @@ close it is.
 
 | Field | Source | Shown |
 |---|---|---|
-| heat | the vehicle's heat (`HudState::vehicle_heat`): the integer level on a tile, red while a cop has the player in sight and white in the search | every running phase |
-| duration | `PursuitHud::secs`, `mm:ss` | Balanced and Advanced |
-| status | the phase: `ACTIVE`, `SEARCH`, `COOLDOWN` | every running phase |
-| bounty earned in this chase | the bounty row (`BountyRow` slot), from the career (PR 3b) | career only, Balanced and Advanced |
+| heat | the vehicle's heat (`HudState::vehicle_heat`): on the ring round the minimap, which it fills; without the minimap, the level on a tile beside the panel | every running phase |
+| duration | `PursuitHud::secs`, `mm:ss` | every running phase |
+| status | the phase: `PURSUIT`, `SEARCHING`, `COOLDOWN` | every running phase |
+| cops: still to evade in this wave, damaged, wrecked | `HudState::cops_engaged`, `cops_damaged`, `PursuitHud::cops_destroyed` | every running phase |
+| bounty earned in this chase | `HudContext::chase_bounty` | career only |
+| backup | `PursuitHud::backup_eta`, in `danger` for its last 10 s | while it is on its way, not in the cooldown |
+| milestones | `HudState::milestone_board`: the bin's icons, done ones dimmed, and the progress of one open milestone after the other, 3 s each (`pursuit/goals.rs`) | career chases outside a race |
 | cooldown progress | `PursuitHud::evade`, the meter's right side | `Cooldown` only |
 | hiding | `PursuitHud::hiding`: `HIDING` and its latch progress on the meter's right side | while `Some` |
 | bust | the positive part of `PursuitHud::busted`, the meter's left side | while above zero |
 | cost to state | the police's `cost_to_state()` | for a moment when it rises; all the time in Advanced |
-| units involved / disabled | `HudState::cops_engaged`, `PursuitHud::cops_destroyed` | Advanced |
+| last sighting | how long ago the police saw the player | Advanced, in the search |
 
 Heat levels above 5 (possible with tuning or mods) fill the bar and show their number.
 
@@ -88,8 +95,8 @@ Heat levels above 5 (possible with tuning or mods) fill the bar and show their n
 - **Cooldown:** the status reads `COOLDOWN` in `nav`, and the cooldown bar appears and fills. It appears only when the
   meter is actually shown, never earlier.
 - **Escaped:** the panel leaves; the `Banner` slot shows an escape card for 3 s: `ESCAPED`, the duration, the bounty
-  earned (career), in `success`. Then the mode returns to free roam.
-- **Busted:** the panel leaves; the busted overlay (slot 11, unchanged) and the existing bust flow take over. The
+  earned and the new total (career), in `success`. The rewards and the statistics follow ([menus.md](menus.md)). Then the mode returns to free roam.
+- **Busted:** the panel leaves; the busted overlay (slot 11, unchanged) and the existing bust flow take over; its ticket has the look of the results pages. The
   Custom `Banner` shows a short `BUSTED` card where the flow leaves room for it.
 
 The egui end-of-pursuit card (`hud/pursuit_end.rs`) is routed through the banner when the style is Custom (PR 8).

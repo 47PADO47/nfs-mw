@@ -1,12 +1,12 @@
 //! The map's drawing on the overlay: the game's own map tiles, redrawn in the look (`hud/map_ink`), turned and scaled with
 //! the view.
 //!
-//! - **On the panel** every tile in view is one quad, cut to the panel's shape by the presenter (`UiNode::clip`), so the
-//!   map ends sharp on the panel's edge at every angle.
+//! - **In the corner** every tile in view is one quad, cut to the circle by the presenter (`UiNode::clip`), so the map ends
+//!   sharp on its round edge at every angle.
 //! - **On the screen** the map fades towards its edge. A tile is drawn as [`BLOCKS`] by [`BLOCKS`] blocks, each tinted at
 //!   its four corners by the fade there, so the edge is smooth.
 
-use blackbox_ui::{Clip, Component, DrawList, Leaning, NodeKind, UiNode};
+use blackbox_ui::{Clip, Component, DrawList, NodeKind, UiNode};
 use glam::{Mat4, Vec2, Vec3, Vec4};
 
 use super::draw::Stage;
@@ -35,17 +35,17 @@ impl Component for Quads {
 /// off it.
 pub fn picture_part(picture: &MapPicture, stage: &Stage<'_>, (tint, z): ([u8; 4], f32)) -> Option<Box<dyn Component>> {
     let quads = match stage.clip {
-        Clip::Leaning(shape) => on_panel(picture, stage, shape, (tint, z)),
+        Clip::Circle { .. } => in_corner(picture, stage, (tint, z)),
         _ => on_screen(picture, stage, (tint, z)),
     };
     (!quads.is_empty()).then(|| Box::new(Quads(quads)) as Box<dyn Component>)
 }
 
-/// The tiles in view, cut to `shape`.
-fn on_panel(picture: &MapPicture, stage: &Stage<'_>, shape: Leaning, (tint, z): ([u8; 4], f32)) -> Vec<UiNode> {
+/// The tiles in view, cut to the stage's shape.
+fn in_corner(picture: &MapPicture, stage: &Stage<'_>, (tint, z): ([u8; 4], f32)) -> Vec<UiNode> {
     let grid = Grid::new(picture, stage, 1);
     let quad = |(c, r)| Some(grid.quad(c, r, picture.tile(c, r)?, z));
-    grid.in_view().filter_map(quad).map(|node| UiNode { clip: Some(shape), ..tinted(node, [tint; 4]) }).collect()
+    grid.in_view().filter_map(quad).map(|node| UiNode { clip: Some(stage.clip), ..tinted(node, [tint; 4]) }).collect()
 }
 
 /// The blocks in view, each fading with the stage's edge.
@@ -171,12 +171,12 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_takes_whole_tiles_cut_to_its_shape() {
+    fn the_corner_takes_whole_tiles_cut_to_its_circle() {
         let view = MapView::new([400.0, 400.0], [0.0, 1.0], true, 0.5, Vec2::ZERO);
-        let shape = Leaning::new(Rect::new(0.0, 0.0, 80.0, 60.0), 0.2);
-        let quads = on_panel(&picture(), &stage(&view, Clip::Leaning(shape)), shape, ([255; 4], 3.0));
+        let circle = Clip::Circle { centre: Vec2::ZERO, radius: 50.0 };
+        let quads = in_corner(&picture(), &stage(&view, circle), ([255; 4], 3.0));
         assert_eq!(quads.len(), 16, "120 m each way from the car: four tiles a side");
-        assert!(quads.iter().all(|quad| quad.clip == Some(shape) && quad.z == 3.0));
+        assert!(quads.iter().all(|quad| quad.clip == Some(circle) && quad.z == 3.0));
     }
 
     #[test]

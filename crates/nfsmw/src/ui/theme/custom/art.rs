@@ -22,6 +22,9 @@ pub const LINE: u32 = 0xE0C0_0015;
 /// A solid arrowhead pointing up, notched at the back.
 pub const CHEVRON: u32 = 0xE0C0_0016;
 
+/// A dial's shade: even over the dial's face, then fading smoothly to nothing at the edge (`dial.rs`).
+pub const SHADE: u32 = 0xE0C0_0017;
+
 /// The ring's thickness as a share of its radius.
 pub const RING_WIDTH: f32 = 0.11;
 /// The share of [`LINE`]'s height that reads as the stroke's width: its edges are half clear there.
@@ -37,6 +40,7 @@ pub fn image(key: u32) -> Option<Image> {
         RING => Some(paint(256, 256, |u, v| ring(radius(u, v)))),
         LINE => Some(paint(4, 32, |_, v| smooth(((1.0 - (2.0 * v - 1.0).abs()) * 2.0).min(1.0)))),
         CHEVRON => Some(paint(128, 128, chevron)),
+        SHADE => Some(paint(256, 256, |u, v| shade(radius(u, v)))),
         _ => None,
     }
 }
@@ -62,6 +66,12 @@ fn radius(u: f32, v: f32) -> f32 {
 fn glow(r: f32) -> f32 {
     let t = (1.0 - r).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t) * t
+}
+
+/// Full to over half way out, then down to nothing with no visible edge.
+fn shade(r: f32) -> f32 {
+    let out = ((r - 0.50) / 0.50).clamp(0.0, 1.0);
+    (1.0 - smooth(out)).powf(1.25)
 }
 
 fn ring(r: f32) -> f32 {
@@ -144,7 +154,7 @@ mod tests {
 
     #[test]
     fn every_key_paints_a_picture_and_no_other_key_does() {
-        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON] {
+        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, SHADE] {
             let image = image(key).expect("one of the look's textures");
             assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
             assert!(image.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0), "{key:#x} shows something");
@@ -154,7 +164,7 @@ mod tests {
 
     #[test]
     fn the_light_and_the_disc_are_full_in_the_middle_and_gone_at_the_corner() {
-        for key in [GLOW, DISC] {
+        for key in [GLOW, DISC, SHADE] {
             let image = image(key).expect("a texture");
             assert!(alpha(&image, 0.5, 0.5) > 220 && alpha(&image, 0.01, 0.01) == 0);
         }

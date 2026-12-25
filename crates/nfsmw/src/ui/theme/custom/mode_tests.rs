@@ -105,8 +105,7 @@ fn an_element_shared_by_both_modes_does_not_fade() {
 #[test]
 fn the_detail_follows_the_preset() {
     let of = |preset| Detail::of(&HudSettings { preset, ..HudSettings::default() });
-    assert_eq!(of(HudPreset::Minimal), Detail::Minimal);
-    assert_eq!(of(HudPreset::Balanced), Detail::Balanced);
+    assert_eq!(of(HudPreset::Original), Detail::Original);
     assert_eq!(of(HudPreset::Advanced), Detail::Advanced);
-    assert!(Detail::Minimal < Detail::Balanced && Detail::Balanced < Detail::Advanced);
+    assert!(Detail::Original < Detail::Advanced);
 }

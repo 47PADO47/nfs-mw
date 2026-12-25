@@ -11,7 +11,7 @@ use egui::{Align2, Color32, RichText};
 use super::HudScenario;
 use super::common::VIEWPORT;
 use crate::hud::{HudState, MapPosition};
-use crate::settings::hud::HudSettings;
+use crate::settings::hud::{HudSettings, NotificationLevel};
 use crate::settings::{MinimapMode, Settings, SpeedUnits};
 
 /// The scenario of a `--hud-scenario` run. Inserted at startup only when the flag is given; its presence is what turns
@@ -28,8 +28,11 @@ impl HudScenario {
         if let Some(mode) = self.map_mode() {
             hud_options.map_mode = mode;
         }
-        // The free-roam picture shows the optional cash and bounty line too.
+        // The free-roam picture shows the optional cash and bounty line too, and the notices' picture the notices.
         hud_options.free_roam_extras = self == HudScenario::FreeRoam;
+        if self == HudScenario::NotifyPreempt {
+            hud_options.notifications = NotificationLevel::All;
+        }
         Settings { hud: true, speed_units: SpeedUnits::Metric, minimap: MinimapMode::Fixed, hud_options, ..settings }
     }
 }

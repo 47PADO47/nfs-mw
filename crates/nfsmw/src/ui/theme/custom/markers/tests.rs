@@ -180,11 +180,11 @@ fn drawn(hud: HudState, settings: HudSettings, high_contrast: bool) -> usize {
 #[test]
 fn the_markers_draw_the_next_gate_and_respect_the_setting_and_a_hidden_hud() {
     let race = race_to([120.0, 0.0, 0.0]);
-    let shown = drawn(race.clone(), HudSettings::default(), false);
+    let on = HudSettings { world_markers: true, ..HudSettings::default() };
+    let shown = drawn(race.clone(), on, false);
     assert!(shown > 0, "the gate and its label draw");
-    let off = HudSettings { world_markers: false, ..HudSettings::default() };
-    assert_eq!(drawn(race.clone(), off, false), 0, "world_markers off draws nothing");
-    assert_eq!(drawn(HudState { visible: false, ..race.clone() }, HudSettings::default(), false), 0);
-    assert!(drawn(race, HudSettings::default(), true) > shown, "high contrast adds the outlines");
-    assert_eq!(drawn(car_at_origin(), HudSettings::default(), false), 0, "nothing to mark, nothing drawn");
+    assert_eq!(drawn(race.clone(), HudSettings::default(), false), 0, "world_markers off draws nothing");
+    assert_eq!(drawn(HudState { visible: false, ..race.clone() }, on, false), 0);
+    assert!(drawn(race, on, true) > shown, "high contrast adds the outlines");
+    assert_eq!(drawn(car_at_origin(), on, false), 0, "nothing to mark, nothing drawn");
 }

@@ -9,7 +9,7 @@ brief gives are marked *(brief)*; the rest are starting points to be checked on 
 
 ## 1. Design rules
 
-The look itself is in [the design system](../../HUD_DESIGN_SYSTEM.md): the leaning panel, the tile, the slash, the two
+The look itself is in [the design system](../../HUD_DESIGN_SYSTEM.md): the leaning panel, the round pair, the tile, the slash, the two
 faces and what each colour means. Rules every component follows:
 
 1. **The road stays visible.** No element sits in the central road view except the translucent map, the world markers and

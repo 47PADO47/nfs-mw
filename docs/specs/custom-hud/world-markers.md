@@ -3,7 +3,7 @@
 Markers that belong to a place in the world (checkpoints, event entrances, pursuit breakers, sighted threats) are
 projected through the gameplay camera and drawn in the `WorldMarkers` slot (18), with edge arrows for targets outside
 the view. Screen-space information stays in the HUD zones. Built in PR 9
-(`crates/nfsmw/src/ui/theme/custom/markers/{project,rules,draw}.rs`). Off with `[custom_hud] world_markers = false`.
+(`crates/nfsmw/src/ui/theme/custom/markers/{project,rules,draw}.rs`). An extra: on with `[hud_extras] world_markers = true` or the Advanced preset.
 Index: [README.md](README.md).
 
 This is a different thing from the ground circles at shops, safe houses and race starts

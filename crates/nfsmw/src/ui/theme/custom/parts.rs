@@ -29,8 +29,6 @@ const GRIT_SPAN: f32 = 260.0;
 /// The slash that closes a panel at its outer side, at scale 1: its width, and the gap between the two.
 const SLASH: f32 = 4.2;
 const SLASH_GAP: f32 = 5.0;
-/// The room a slash takes beside its panel, at scale 1.
-pub const SLASH_ROOM: f32 = SLASH + SLASH_GAP;
 /// How solid a card's ground is at its icon and at its other end, and the room beside its text at scale 1.
 const CARD: (f32, f32) = (0.94, 0.62);
 const CARD_PAD: f32 = 7.0;
@@ -107,11 +105,6 @@ impl<'a> Parts<'a> {
         self.opacity = whole * share;
         draw(self);
         self.opacity = whole;
-    }
-
-    /// Draws the parts that follow at least at `floor`, whatever the HUD's opacity (a safety warning).
-    pub fn at_least(&mut self, floor: f32) {
-        self.opacity = self.opacity.max(floor);
     }
 
     pub fn scale(&self) -> f32 {

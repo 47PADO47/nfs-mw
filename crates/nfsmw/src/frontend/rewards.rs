@@ -7,12 +7,19 @@
 //! which plays the total's flourish. The sounds are the package's own events (`audio/menu.rs`). Continue leaves through
 //! the package's own script; its end opens the chase's statistics page when the report has one, else goes back to the
 //! game (`docs/specs/pursuit-escape-results.md` section 2).
+//!
+//! A look that draws the results itself (`Cx::screen_list_look`) shows every row at once under the total; the package then
+//! plays nothing of its rows, and only its leave script runs.
 
 use blackbox_feng::fe_hash_upper;
 
 use super::ids;
-use super::logic::{Command, Cx, ScreenLogic};
-use crate::i18n::{self, fmt::grouped};
+use super::logic::{Command, Cx, Footer, ListScreen, ScreenLogic};
+use super::post_race::lap_time;
+use super::pursuit_pages::{self, Line, Mark};
+use crate::i18n::{self, fmt::grouped, t};
+use crate::ui::UiAssets;
+use crate::ui::theme::{Headline, MenuList};
 use crate::viewer::RewardsReport;
 
 /// The milestone's line and its bounty line, and the total at the foot, by name hash.
@@ -71,11 +78,38 @@ pub struct RewardsLogic {
     total: u32,
     /// Seconds since the row came up; `None` once its icon has gone to its slot (or the rows have run out).
     row_age: Option<f32>,
+    /// Whether the package's entrance is over, and whether the look in use draws the rows itself.
+    entered: bool,
+    listed: bool,
 }
 
 impl RewardsLogic {
     pub fn new(report: RewardsReport) -> Self {
-        Self { report, shown: 0, total: 0, row_age: None }
+        Self { report, shown: 0, total: 0, row_age: None, entered: false, listed: false }
+    }
+
+    /// The first row, once the entrance is over and unless the look draws the rows itself.
+    fn begin(&mut self, cx: &mut Cx) {
+        let untouched = self.row_age.is_none() && self.shown == 0 && self.total == 0;
+        if self.entered && !self.listed && untouched {
+            self.fill(cx);
+        }
+    }
+
+    /// The total of the rows, how long the chase took and what it cost.
+    fn headline(&self) -> Headline {
+        let total = self.report.lines.iter().fold(0u32, |sum, line| sum.saturating_add(line.bounty));
+        let chase = self.report.pursuit.as_ref();
+        let facts = chase.map(|chase| {
+            let cost = grouped(i64::from(chase.cost_to_state));
+            vec![(t!("results-chase-time"), lap_time(chase.secs)), (t!("results-chase-cost"), cost)]
+        });
+        Headline {
+            figure: grouped(i64::from(total)),
+            won: true,
+            facts: facts.unwrap_or_default(),
+            ..Headline::default()
+        }
     }
 
     fn fill(&mut self, cx: &mut Cx) {
@@ -135,9 +169,35 @@ impl RewardsLogic {
 
 impl ScreenLogic for RewardsLogic {
     // The first row waits for the package's entrance: `INIT_COMPLETE`, below.
-    fn start(&mut self, _cx: &mut Cx) {}
+    fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Results);
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn footer(&self) -> Footer {
+        match self.listed {
+            true => Footer::Continue,
+            false => Footer::Standard,
+        }
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        if !self.listed {
+            return None;
+        }
+        let bounty = |paid: u32| (paid > 0).then(|| grouped(i64::from(paid)));
+        let lines = self.report.lines.iter();
+        let lines = lines.map(|line| Line { label: line.text.clone(), value: bounty(line.bounty), mark: Mark::None });
+        let entries = lines.map(|line| line.entry(false));
+        Some(pursuit_pages::list_of(t!("results-bounty-earned"), self.headline(), entries))
+    }
 
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
+        self.listed = cx.screen_list_look(ListScreen::Results);
+        self.begin(cx);
         let Some(age) = self.row_age.as_mut() else { return };
         *age += dt;
         let waited = match self.report.lines.get(self.shown).and_then(|line| slot_of(line.icon)) {
@@ -151,7 +211,10 @@ impl ScreenLogic for RewardsLogic {
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
-            ids::INIT_COMPLETE if self.row_age.is_none() && self.shown == 0 => self.fill(cx),
+            ids::INIT_COMPLETE => {
+                self.entered = true;
+                self.begin(cx);
+            }
             ROW_DONE => self.next(cx),
             // The package's own leave animation runs on accept; its end is the way out.
             ids::EXIT_COMPLETE => match self.report.pursuit {
@@ -175,6 +238,15 @@ mod tests {
         assert_eq!(slot_of("Milestone_Main"), None);
         assert_eq!(PANEL_SLIDE, fe_hash_upper("POS2"));
         assert_eq!(HIDE, fe_hash_upper("HIDE"));
+    }
+
+    #[test]
+    fn a_look_that_draws_the_rows_itself_gets_them_all_under_their_total() {
+        let mut logic = RewardsLogic::new(RewardsReport::sample());
+        let headline = logic.headline();
+        assert_eq!((headline.figure.as_str(), headline.facts.len()), ("9,000", 2), "with the time and the cost");
+        logic.report.pursuit = None;
+        assert!(logic.headline().facts.is_empty(), "a race's chase has no page of its own");
     }
 
     #[test]

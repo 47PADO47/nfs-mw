@@ -1,5 +1,5 @@
 ### options-hud
-### The HUD options page (`frontend/hud_options.rs`): one row per `[custom_hud]` key, its values, and the line under
+### The HUD options page (`frontend/hud_options.rs`): one row per `[custom_hud]` and `[hud_extras]` key, its values, and the line under
 ### the page. On and Off are the original's own labels. Speed units are the Gameplay page's row (`options.ftl`).
 
 ## Rows
@@ -17,19 +17,19 @@ options-hud-world-markers = World markers
 options-hud-race-info = Race information
 options-hud-pursuit-info = Pursuit information
 options-hud-free-roam-extras = Free-roam extras
-options-hud-notifications = Notifications
+options-hud-notifications = Extra messages
+options-hud-sounds = Extra sounds
 options-hud-high-contrast = High contrast
 options-hud-palette = Colour palette
 options-hud-motion-reduction = Reduce motion
 options-hud-camera-shake = Camera shake
 options-hud-fov-intensity = Speed FOV intensity
 options-hud-haptics = Controller vibration
-options-hud-volume = HUD volume
+options-hud-volume = Extra sounds volume
 
 ## Values
 
-options-hud-preset-minimal = Minimal
-options-hud-preset-balanced = Balanced
+options-hud-preset-original = Like the original
 options-hud-preset-advanced = Advanced
 # In the bottom left corner, or large at the top centre.
 options-hud-map-compact = Minimap
@@ -51,8 +51,7 @@ options-hud-preview-no-map = No map
 options-hud-preview-compact-map = Minimap
 options-hud-preview-centered-map = On-screen map
 options-hud-preview-expanded-map = Large on-screen map
-options-hud-preview-minimal = minimal information
-options-hud-preview-balanced = balanced information
+options-hud-preview-original = information like the original
 options-hud-preview-advanced = advanced information
 # The six options a preset covers were changed by hand.
 options-hud-preview-custom = custom information

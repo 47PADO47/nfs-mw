@@ -96,3 +96,23 @@ fn the_arrows_beside_the_name_go_to_the_racer_before_and_after() {
     assert!(hits.is_sorted(), "the one before is on the left");
     assert!(hit(&standings()).is_empty(), "the standings are about nobody to change");
 }
+
+#[test]
+fn a_ticket_ends_in_its_two_payments_side_by_side_and_a_click_finds_them() {
+    let pay = |label: &str, text: &str, enabled| MenuEntry {
+        value: MenuValue::Choice { text: text.into(), arrows: false },
+        ..MenuEntry::plain(label, enabled)
+    };
+    let fine = ResultLine { value: "750".into(), ..Default::default() };
+    let entries =
+        vec![line("Speeding", fine), pay("Pay with marker", "2 left", true), pay("Pay with cash", "750", true)];
+    let ticket = MenuList { selected: 3, ..page(entries, "") };
+    let nodes = built(ElementId::RaceResults, ticket.clone());
+    let at = |text: &str| text_at(&nodes, text).world.w_axis;
+    let (marker, cash, offence) = (at("PAY WITH MARKER"), at("PAY WITH CASH"), at("Speeding"));
+    assert!(marker.y == cash.y && marker.x < cash.x && marker.y > offence.y, "under the lines, the marker at the left");
+    let hit = |x: f32, y: f32| row_at(glam::Vec2::new(x, y), &ticket, ASPECT, 1.0);
+    assert_eq!(hit(marker.x + 4.0, marker.y), Some(2), "its entry's index");
+    assert_eq!(hit(cash.x + 4.0, cash.y), Some(3));
+    assert_eq!(hit(offence.x + 4.0, offence.y), None, "a line takes no click");
+}

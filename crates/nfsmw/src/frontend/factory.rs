@@ -118,6 +118,9 @@ pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
     if is(screen::MILESTONE_REWARDS) {
         return Box::new(super::rewards::RewardsLogic::new(crate::viewer::RewardsReport::sample()));
     }
+    if is(screen::INFRACTIONS) {
+        return Box::new(super::infractions::InfractionsLogic::new(super::infractions::Ticket::sample()));
+    }
     if is(screen::CREDITS) {
         return Box::new(CreditsLogic::default());
     }
@@ -181,7 +184,9 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     if is(screen::CREDITS) {
         return Some(ElementId::Credits);
     }
-    if is(screen::POST_RACE_RESULTS) || is(screen::POST_RACE_PURSUIT) {
+    let results =
+        [screen::POST_RACE_RESULTS, screen::POST_RACE_PURSUIT, screen::MILESTONE_REWARDS, screen::INFRACTIONS];
+    if results.into_iter().any(is) {
         return Some(ElementId::RaceResults);
     }
     if is(screen::LOADING) || is(screen::LOADING_TIPS) {

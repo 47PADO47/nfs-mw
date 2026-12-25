@@ -132,6 +132,16 @@ The design was refined after the owner had played with it ([the design system](.
 - **The horizontal cluster is a dial** ([specs/custom-hud-cluster.md](../specs/custom-hud-cluster.md)).
 - **One new slot, `RaceResults` (33)**: the results of a race and of a pursuit, which Custom draws as lists.
 
+## Amended 2026-12-25
+
+After the owner had driven with it:
+
+- **The minimap and the gauge are round and upright**, one size, with one ring, on a soft shade instead of a panel.
+- **The default HUD shows what the original's shows.** The three presets became two, `original` and `advanced`; the
+  notifications, the world markers and the HUD's own sounds are off by default and stand in `[hud_extras]`
+  ([hud-settings.md](../hud-settings.md)). The vehicle condition is not shown.
+- **The end of a chase is in the look**: the rewards, the statistics and the ticket after a bust.
+
 ## Consequences
 
 - **ABI.** Slots 13 to 19 become mod ABI. A `bb.ui` mod can override them; a slot outside the catalogue is still refused.

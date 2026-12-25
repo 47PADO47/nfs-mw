@@ -172,8 +172,8 @@ fn the_rev_bands_start_at_the_shift_point_and_turn_red_past_the_red_line() {
     assert_eq!(band(5990.0, 6000.0, 7000.0), Band::Normal, "just below the shift point");
     assert_eq!(band(6500.0, 6000.0, 7000.0), Band::Hot, "past it");
     assert_eq!(band(7100.0, 6000.0, 7000.0), Band::Red, "past the red line");
-    // The ticks are 250 rpm each: the 25th is the first to reach past the shift point, the 29th past the red line.
-    assert_eq!([0, 23, 24, 27, 28, SEGMENTS - 1].map(|index| segment_band(index, &hud)), {
+    // The ticks are 167 rpm each: the 37th is the first to reach past the shift point, the 43rd past the red line.
+    assert_eq!([0, 35, 36, 41, 42, SEGMENTS - 1].map(|index| segment_band(index, &hud)), {
         [Band::Normal, Band::Normal, Band::Hot, Band::Hot, Band::Red, Band::Red]
     });
 }
@@ -182,8 +182,8 @@ fn the_rev_bands_start_at_the_shift_point_and_turn_red_past_the_red_line() {
 fn without_a_shift_point_the_tall_band_starts_short_of_the_red_line() {
     let hud = revving(0.0, None);
     assert_eq!(hot_start(&hud), HOT_OF_RED_LINE * 7000.0);
-    assert!(Band::Hot.height() > Band::Normal.height(), "the bands read by shape too");
-    assert_eq!(Band::Red.height(), Band::Hot.height());
+    assert!(Band::Hot.length() > Band::Normal.length(), "the bands read by shape too");
+    assert_eq!(Band::Red.length(), Band::Hot.length());
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn the_two_charges_differ_by_more_than_their_colour() {
     let hud = HudState { has_nos: true, nos: 1.0, speedbreaker: 0.5, ..HudState::default() };
     let presented = Memory::default().step(&frame(&hud, 0.0, HudSettings::default()), false);
     let (ice, time) = (nitrous(&hud, &presented).expect("a bar"), speedbreaker(&hud, &presented));
-    assert_ne!(ice.beats, time.beats);
+    assert_ne!((ice.side, ice.sign), (time.side, time.sign));
     assert_ne!(ice.key, time.key);
 }
 

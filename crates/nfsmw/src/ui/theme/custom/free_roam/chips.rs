@@ -1,5 +1,6 @@
 //! What free roam and the places add in the `Banner` slot: the discovery chips of the places near the car, and the entry
-//! prompt of the place it stands in.
+//! prompt of the place it stands in. The chips and the mode's caption are free-roam extras (`free_roam_extras`); the
+//! prompt always shows, as the original's does.
 //!
 //! - **Discovery chips**, in the top-left column: the kind (a race's type, or `Nearby`) with the distance, and the name (a
 //!   race's track, or the kind of place), nearest first ([`discovery`](super::discovery)). Only in free roam.
@@ -14,7 +15,7 @@ use super::super::feed::CustomFeed;
 use super::super::layout::Anchor;
 use super::super::map::cue;
 use super::super::memory::Frame;
-use super::super::mode::{Detail, HudMode};
+use super::super::mode::HudMode;
 use super::super::notify::icon::icon;
 use super::super::parts::{Card, Parts, centred, edges, left};
 use super::super::shape::{ease_out, leaned};
@@ -50,7 +51,10 @@ const CAPTION_GO_SECS: f32 = 1.5;
 
 /// Draws the discovery chips for the frame, in free roam, under the route's line and the extras.
 pub fn draw(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Motion) {
-    let mut top = cue::taken(&feed.hud) + extras::taken(feed);
+    if !feed.settings.free_roam_extras {
+        return;
+    }
+    let mut top = cue::taken(feed) + extras::taken(feed);
     let roaming = frame.opacity(|mode| mode == HudMode::FreeRoam, motion);
     for chip in &frame.chips {
         let fade = roaming * chip.opacity(frame.now, motion);
@@ -65,9 +69,9 @@ pub fn draw(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Mo
     }
 }
 
-/// The mode's name at the bottom centre for a moment as free roam begins. It gives way to an entry prompt, and the Minimal preset leaves it out.
+/// The mode's name at the bottom centre for a moment as free roam begins. It gives way to an entry prompt.
 pub fn caption(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Motion) {
-    if feed.hud.context.entry.is_some() || Detail::of(&feed.settings) == Detail::Minimal {
+    if feed.hud.context.entry.is_some() || !feed.settings.free_roam_extras {
         return;
     }
     let roaming = frame.opacity(|mode| mode == HudMode::FreeRoam, motion);

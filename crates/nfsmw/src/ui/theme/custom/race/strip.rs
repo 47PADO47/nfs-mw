@@ -2,11 +2,14 @@
 //! the place, very large on a tile of the accent, and on panels beside and under it only what the race computes.
 //!
 //! ```text
-//! ▟███▛ ▟ LAP   TO GO  ▛
-//! ▟2/6▛ ▟ 2/3   4.2 KM ▛
+//! ▟███▛ ▟ LAP   TIME   TO GO  ▛
+//! ▟2/6▛ ▟ 2/3   01:24  4.2 KM ▛
 //! ▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱
 //! ▟ ^ 1.42 s AHEAD  VALDEZ ▛
 //! ```
+//!
+//! By default it says what the original's race board does: the place, the lap (or how much of the race is done), the race's
+//! clock and the figure a race ranks by. The way left, the bar, the checkpoint and the rival are the Advanced preset's.
 //!
 //! [`StripModel`] picks the fields from the frame (each present only where the race computes it); [`RaceStrip`] lays
 //! them out. It arrives with a slide at `Racing`, stamps the place once when it changes, and leaves
@@ -36,8 +39,10 @@ use crate::settings::SpeedUnits;
 pub enum Progress {
     /// A lapped race: the lap and the laps; `last` on the final lap of a race of more than one.
     Lap { now: u32, of: u32, last: bool },
-    /// A sprint or checkpoint race: the gate driven to and the gates in all.
+    /// A sprint or checkpoint race: the gate driven to and the gates in all; Advanced.
     Gate { now: u32, of: u32 },
+    /// Any other race without laps: how much of it is done, percent.
+    Done { percent: u32 },
 }
 
 /// The figure a race ranks by, where it is not the place.
@@ -55,11 +60,13 @@ pub struct StripModel {
     pub place: u32,
     pub racers: u32,
     pub progress: Option<Progress>,
-    /// How much of the race is done, 0 to 1; Balanced and Advanced.
+    /// The race's clock, seconds; not where the figure is a clock.
+    pub time: Option<f32>,
+    /// How much of the race is done, 0 to 1; Advanced.
     pub bar: Option<f32>,
-    /// Metres of the route left; Balanced and Advanced.
+    /// Metres of the route left; Advanced, and in a drag race always.
     pub remaining_m: Option<f32>,
-    /// The nearest rival and the gap; Balanced and Advanced, never in a race whose standing is not about time.
+    /// The nearest rival and the gap; Advanced, never in a race whose standing is not about time.
     pub rival: Option<RivalGap>,
     pub figure: Option<Figure>,
 }
@@ -72,24 +79,29 @@ impl StripModel {
         let kind = info.map(|info| info.kind);
         // A drag race shows the place and the distance only: the shift cue is its instrument.
         let drag = hud.drag || kind == Some(RaceType::Drag);
-        let more = detail >= Detail::Balanced;
+        let more = detail == Detail::Advanced;
+        let figure = figure_of(hud, kind);
         let timed = kind.is_none_or(shows_rival_gap);
         Some(Self {
             place: race.place,
             racers: race.racers,
-            progress: progress_of(&race, info).filter(|_| !drag),
+            progress: progress_of(&race, info, more).filter(|_| !drag),
+            time: (!matches!(figure, Some(Figure::TimeLeft(_)))).then_some(race.clock),
             bar: (more && !drag).then_some(race.progress.clamp(0.0, 1.0)),
             remaining_m: info.and_then(|info| info.remaining_m).filter(|_| more || drag),
             rival: info.and_then(|info| info.rival_gap.clone()).filter(|_| more && !drag && timed),
-            figure: figure_of(hud, kind),
+            figure,
         })
     }
 }
 
-/// The lap of a lapped race, else the gate of the route; `None` once the player is done.
-fn progress_of(race: &RaceHud, info: Option<&RaceInfo>) -> Option<Progress> {
+/// The lap of a lapped race, else the gate of the route with `gates` (`None` once the player is done), else the share done.
+fn progress_of(race: &RaceHud, info: Option<&RaceInfo>, gates: bool) -> Option<Progress> {
     if let Some((now, of)) = race.lap {
         return Some(Progress::Lap { now, of, last: of > 1 && now == of });
+    }
+    if !gates {
+        return Some(Progress::Done { percent: (100.0 * race.progress.clamp(0.0, 1.0)) as u32 });
     }
     let info = info?;
     let now = info.gate?;
@@ -172,7 +184,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         true => 1.0 - ease_out(frame.clock.age(frame.now), 2.0 * motion.slide),
         false => 0.0,
     };
-    let offset = (-3.0 * motion.slide_distance * arriving, cue::taken(&feed.hud));
+    let offset = (-3.0 * motion.slide_distance * arriving, cue::taken(feed));
     let row = parts.place(Anchor::TopLeft, offset, (WIDTH, ROW * t));
     let tile = place_tile(&mut parts, row, &model, frame, &motion);
     let end = cells_panel(&mut parts, tile, &cells(&model, feed.units));
@@ -253,19 +265,22 @@ fn cells_panel(parts: &mut Parts<'_>, tile: Rect, cells: &[(String, String)]) ->
     panel.max_x()
 }
 
-/// The headed values beside the place: the lap or checkpoint, the way left, and the figure a race ranks by.
+/// The headed values beside the place: the lap, checkpoint or share done, the clock, the way left, and the figure a race
+/// ranks by.
 fn cells(model: &StripModel, units: SpeedUnits) -> Vec<(String, String)> {
     let progress = model.progress.map(|progress| match progress {
         Progress::Lap { now, of, last: true } => (t!("hud-strip-final-lap"), format!("{now}/{of}")),
         Progress::Lap { now, of, last: false } => (t!("hud-strip-lap"), format!("{now}/{of}")),
         Progress::Gate { now, of } => (t!("hud-strip-checkpoint"), format!("{now}/{of}")),
+        Progress::Done { percent } => (t!("hud-strip-complete"), format!("{percent}%")),
     });
+    let time = model.time.map(|secs| (t!("hud-strip-clock"), clock(secs)));
     let remaining = model.remaining_m.map(|metres| (t!("hud-strip-remaining"), distance_long(metres, units)));
     let figure = model.figure.map(|figure| match figure {
         Figure::Points(points) => (t!("hud-strip-points"), format!("{points:.0}")),
         Figure::TimeLeft(secs) => (t!("hud-strip-time"), clock(secs)),
     });
-    [progress, remaining, figure].into_iter().flatten().collect()
+    [progress, time, remaining, figure].into_iter().flatten().collect()
 }
 
 /// The rival on a panel at the head of `row`: the side's chevron, the gap in words and the name.

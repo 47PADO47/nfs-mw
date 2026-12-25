@@ -109,12 +109,14 @@ fn each_switch_hides_its_own_part() {
 }
 
 #[test]
-fn the_custom_strip_with_the_gap_makes_the_line_needless() {
+fn the_advanced_strip_with_the_gap_makes_the_line_needless() {
     let mut state = racing(11.5, [26.0, 25.0]);
     let mut settings = Settings { ui_style: UiStyle::Custom, ..Settings::from(Partial::default()) };
     assert!(!gap_is_on_strip(&settings, &state), "no rival is close enough for a gap");
     state.race_info.as_mut().unwrap().rival_gap =
         Some(crate::hud::RivalGap { name: "Valdez".into(), ahead: true, seconds: 1.4 });
+    assert!(!gap_is_on_strip(&settings, &state), "the strip keeps to what the original shows");
+    settings.hud_options.preset = crate::settings::hud::HudPreset::Advanced;
     assert!(gap_is_on_strip(&settings, &state));
     settings.player_rows.race_information = false;
     assert!(!gap_is_on_strip(&settings, &state), "the player hid the strip");

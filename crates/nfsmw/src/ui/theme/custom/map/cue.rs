@@ -1,5 +1,6 @@
 //! The route's line at the top left, while a GPS route is set: a small leaning tab with an arrow for the next turn, the
-//! distance to it, and under it how far the route's end is. It shows with every map mode, Off included.
+//! distance to it, and under it how far the route's end is. It is one of the free-roam extras (`free_roam_extras`): the
+//! original draws the route on the map only. It shows with every map mode, Off included.
 //!
 //! The distance to the turn follows `speed_units`: rounded to 10 m in metric; in imperial to 50 ft below 1000 ft and to
 //! 0.1 mi above.
@@ -8,7 +9,7 @@ use blackbox_ui::{DEFAULT_Z, LayoutCx, LineCap, LineJoin, Polyline};
 use glam::Vec2;
 
 use super::route::{length, split_route};
-use crate::hud::{HudState, MapPosition, NavRoute, TurnDirection};
+use crate::hud::{MapPosition, NavRoute, TurnDirection};
 use crate::i18n::t;
 use crate::settings::SpeedUnits;
 use crate::ui::theme::custom::feed::CustomFeed;
@@ -44,9 +45,14 @@ const U_TURN: Glyph = (
     &[[-1.0, 0.1], [-0.5, 0.6], [0.0, 0.1]],
 );
 
+/// Whether the line shows: with a route set and the free-roam extras on.
+pub fn shown(feed: &CustomFeed) -> bool {
+    feed.settings.free_roam_extras && feed.hud.route.is_some()
+}
+
 /// How much of the top-left column the line takes on this frame, at scale 1.
-pub fn taken(hud: &HudState) -> f32 {
-    match hud.route.is_some() {
+pub fn taken(feed: &CustomFeed) -> f32 {
+    match shown(feed) {
         true => TAKEN,
         false => 0.0,
     }

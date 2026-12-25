@@ -1,13 +1,13 @@
-//! What the panel says in figures: the speed in stencilled digits with the unit at their foot, and the gear on a tile
-//! beside them.
+//! What the dial says in figures: the speed in stencilled digits in its middle with the unit under them, and the gear in
+//! the gap at the foot. They stand on the shade and carry a thin shadow, so they read on snow, wet asphalt and at night.
 //!
 //! The digits are the raw speed floored, exactly as `HudState::display_speed` gives it, so they never lag. The unit
 //! follows the player's `speed_units` setting.
 //!
-//! **Shift cue.** The gear's tile is white with a dark number; while it is time to change up it turns to the danger
-//! colour, grows a little and throws a light. The gear is dimmed to [`SHIFTING_ALPHA`] while a shift is in progress.
+//! **Shift cue.** While it is time to change up the gear turns to the danger colour, grows a little and throws a light. It
+//! is dimmed to [`SHIFTING_ALPHA`] while a shift is in progress.
 
-use super::super::parts::{Parts, centred, left, on, right};
+use super::super::parts::{Parts, centred};
 use super::super::shape::Shape;
 use super::super::text::{Label, size};
 use super::super::tokens::keys;
@@ -18,15 +18,16 @@ use crate::settings::SpeedUnits;
 
 /// The gear's alpha while a shift is in progress.
 pub const SHIFTING_ALPHA: f32 = 0.45;
-/// The digits' and the unit's cells on the panel, in its units, and the unit's size.
-const DIGITS: ((f32, f32), (f32, f32)) = ((6.0, 24.0), (98.0, 67.0));
-const UNIT: ((f32, f32), (f32, f32)) = ((101.0, 49.0), (129.0, 62.0));
-const UNIT_SIZE: f32 = 9.5;
-/// The gear's tile: its middle, its size, how much it grows for the cue, and the number's size.
-const TILE_AT: (f32, f32) = (143.0, 45.5);
-const TILE: (f32, f32) = (28.0, 32.0);
-const TILE_GROWS: f32 = 0.12;
-const GEAR_SIZE: f32 = 28.0;
+/// The digits', the unit's and the gear's places on the dial (from its middle) and their cells, in dial units.
+const DIGITS: ((f32, f32), (f32, f32)) = ((0.0, -5.0), (84.0, 44.0));
+const UNIT: ((f32, f32), (f32, f32)) = ((0.0, 15.5), (60.0, 12.0));
+const UNIT_SIZE: f32 = 9.0;
+const GEAR: ((f32, f32), (f32, f32)) = ((0.0, 38.0), (40.0, 32.0));
+const GEAR_SIZE: f32 = 27.0;
+/// How much the gear grows as the cue starts and while it is up, and how far its light reaches.
+const CUE_GROWS: f32 = 0.35;
+const CUE_STANDS: f32 = 0.14;
+const CUE_LIGHT: f32 = 25.0;
 
 /// The digits the cluster shows for `hud`: whole units, floored, as `display_speed` gives them.
 pub fn digits(hud: &HudState) -> String {
@@ -52,29 +53,27 @@ pub fn gear_text(gear: i32) -> String {
 
 /// Adds the digits and the unit.
 pub fn draw(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState, units: SpeedUnits) {
-    let speed = Label::stencil(digits(hud), size::SPEED).justify(right());
-    parts.text(speed, frame.cell(DIGITS.0, DIGITS.1));
-    let unit = Label::heading(unit(units), UNIT_SIZE).justify(left());
-    parts.text(unit, frame.cell(UNIT.0, UNIT.1));
+    parts.bare(Label::stencil(digits(hud), size::SPEED).justify(centred()), frame.cell(DIGITS.0, DIGITS.1));
+    let unit = Label::heading(unit(units), UNIT_SIZE).colour(keys::TEXT).justify(centred());
+    parts.dim(0.85, |parts| parts.bare(unit, frame.cell(UNIT.0, UNIT.1)));
 }
 
-/// Adds the gear on its tile; `cue` is the shift cue's start pulse (0 to 1) while the cue is up.
+/// Adds the gear; `cue` is the shift cue's start pulse (0 to 1) while the cue is up.
 pub fn gear(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState, cue: Option<f32>) {
-    let pulse = cue.unwrap_or(0.0);
-    let key = match cue {
-        Some(_) => keys::DANGER,
-        None => keys::TEXT,
+    let cell = frame.cell(GEAR.0, GEAR.1);
+    let (key, grown) = match cue {
+        Some(pulse) => (keys::DANGER, 1.0 + CUE_STANDS + CUE_GROWS * pulse),
+        None => (keys::TEXT, 1.0),
     };
-    let grown = 1.0 + TILE_GROWS * pulse;
-    let half = (TILE.0 / 2.0 * grown, TILE.1 / 2.0 * grown);
-    let tile = frame.cell((TILE_AT.0 - half.0, TILE_AT.1 - half.1), (TILE_AT.0 + half.0, TILE_AT.1 + half.1));
-    let light = parts.colour(keys::DANGER, 0.9 * pulse);
-    parts.shape(Shape::new().light((tile.x, tile.y), (1.5 * tile.w, 1.5 * tile.h), light));
-    parts.tile(tile, key);
+    if let Some(pulse) = cue {
+        let reach = CUE_LIGHT * frame.unit() * (1.0 + 0.5 * pulse);
+        let light = parts.colour(keys::DANGER, 0.55 + 0.45 * pulse);
+        parts.shape(Shape::new().light((cell.x, cell.y), (reach, reach), light));
+    }
     let dim = match hud.shifting {
         true => SHIFTING_ALPHA,
         false => 1.0,
     };
-    let number = Label::stencil(gear_text(hud.gear), GEAR_SIZE).colour(on(key)).justify(centred());
-    parts.dim(dim, |parts| parts.text(number, tile));
+    let number = Label::stencil(gear_text(hud.gear), GEAR_SIZE * grown).colour(key).justify(centred());
+    parts.dim(dim, |parts| parts.bare(number, cell));
 }

@@ -50,9 +50,9 @@ pub(super) fn anchor(screen: Screen, layout: HudLayout) -> Anchor {
 }
 
 /// The Custom card's rectangle in `frame` at `text_size`: at the content box's bottom-left anchor, moved `slide` units
-/// right and `raise` units up (at scale 1).
-pub(super) fn card_rect(frame: &HudBox, text_size: f32, slide: f32, raise: f32) -> Rect {
-    frame.place(layout::Anchor::BottomLeft, (slide, -raise), (CARD.0, CARD.1 * text_size))
+/// right (at scale 1).
+pub(super) fn card_rect(frame: &HudBox, text_size: f32, slide: f32) -> Rect {
+    frame.place(layout::Anchor::BottomLeft, (slide, 0.0), (CARD.0, CARD.1 * text_size))
 }
 
 #[cfg(test)]
@@ -112,15 +112,13 @@ mod tests {
     fn the_custom_card_sits_in_the_bottom_left_corner_of_the_safe_area() {
         for screen in [screen(1920.0, 1080.0), screen(3440.0, 1440.0), screen(1024.0, 768.0)] {
             let frame = HudBox::new(screen, 1.0);
-            let card = card_rect(&frame, 1.0, 0.0, 0.0);
+            let card = card_rect(&frame, 1.0, 0.0);
             let safe = frame.safe();
             assert!((card.min_x() - safe.min_x()).abs() < 1e-3 && (card.max_y() - safe.max_y()).abs() < 1e-3);
-            let raised = card_rect(&frame, 1.0, 0.0, 30.0);
-            assert!((card.max_y() - raised.max_y() - 30.0 * frame.scale()).abs() < 1e-3, "over what is under it");
         }
         let wide = HudBox::new(screen(3440.0, 1440.0), 1.0);
         assert!(
-            card_rect(&wide, 1.0, 0.0, 0.0).min_x() > -240.0 * 3440.0 / 1440.0,
+            card_rect(&wide, 1.0, 0.0).min_x() > -240.0 * 3440.0 / 1440.0,
             "the box, not the ultrawide window's edge"
         );
     }
@@ -128,10 +126,10 @@ mod tests {
     #[test]
     fn the_custom_card_grows_with_the_scale_and_the_text_size_and_slides_from_the_left() {
         let frame = HudBox::new(screen(1920.0, 1080.0), 1.0);
-        let base = card_rect(&frame, 1.0, 0.0, 0.0);
-        let larger = card_rect(&HudBox::new(screen(1920.0, 1080.0), 1.5), 1.0, 0.0, 0.0);
+        let base = card_rect(&frame, 1.0, 0.0);
+        let larger = card_rect(&HudBox::new(screen(1920.0, 1080.0), 1.5), 1.0, 0.0);
         assert!((larger.w - base.w * 1.5).abs() < 1e-3 && larger.min_x() == base.min_x(), "grows about its anchor");
-        assert!(card_rect(&frame, 1.4, 0.0, 0.0).h > base.h, "larger text, a taller card");
-        assert!((card_rect(&frame, 1.0, -12.0, 0.0).min_x() - (base.min_x() - 12.0)).abs() < 1e-3);
+        assert!(card_rect(&frame, 1.4, 0.0).h > base.h, "larger text, a taller card");
+        assert!((card_rect(&frame, 1.0, -12.0).min_x() - (base.min_x() - 12.0)).abs() < 1e-3);
     }
 }

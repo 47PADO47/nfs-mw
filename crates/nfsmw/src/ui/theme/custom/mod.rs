@@ -19,8 +19,8 @@
 //!   empty), and its turn-cue chip.
 //! - [`mode`] and [`memory`]: the contextual mode (free roam, race, pursuit) with its crossfade, and what the layouts
 //!   remember across frames.
-//! - [`free_roam`], [`race`], [`pursuit`], [`banner`], [`condition`]: the discovery chips and extras, the race strip and
-//!   leaderboard, the pursuit panel and end cards, the transient banner and the vehicle condition chip.
+//! - [`free_roam`], [`race`], [`pursuit`], [`banner`]: the discovery chips and extras, the race strip and leaderboard, the
+//!   pursuit panel and end cards, and the transient banner.
 //! - [`markers`]: the world-space markers and the police threat indicators (`WorldMarkers`).
 //! - [`notify`]: the notification stack and the feedback lane (`Notifications`).
 //! - [`radio_card`], [`radio_placement`]: the radio card and its place; [`radio_feed`] the song it reads, which the
@@ -39,7 +39,7 @@
 pub mod art;
 mod banner;
 mod cluster;
-mod condition;
+mod dial;
 mod drive_feed;
 pub mod feed;
 mod free_roam;
@@ -202,7 +202,8 @@ pub fn hud_component(
         ElementId::BountyRow => Some(Box::new(free_roam::Extras::new(feed.clone()))),
         // The map and the edge arrows show what the player can know of the police.
         ElementId::PoliceRadar => Some(Box::new(Empty)),
-        ElementId::VehicleCondition => Some(Box::new(condition::ConditionChip::new(feed.clone()))),
+        // The original tells nothing about the car's damage, and neither does this look: the car shows it itself.
+        ElementId::VehicleCondition => Some(Box::new(Empty)),
         ElementId::Minimap => {
             let map = map::CustomMap::new(feed.clone());
             Some(Box::new(match frame {

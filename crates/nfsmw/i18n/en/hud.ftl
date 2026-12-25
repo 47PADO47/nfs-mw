@@ -131,6 +131,8 @@ hud-strip-checkpoint = CP
 hud-strip-remaining = To go
 hud-strip-points = Speed
 hud-strip-time = Time left
+hud-strip-clock = Time
+hud-strip-complete = Complete
 # The race intro card.
 hud-intro-laps = { $laps ->
     [one] { $laps } lap
@@ -147,25 +149,19 @@ hud-pursuit-status-cooldown = Cooldown
 hud-pursuit-heat = Heat
 # The bounty the chase has earned so far; $bounty is a whole number with digit grouping.
 hud-pursuit-bounty-earned = +{ $bounty } bounty
+hud-pursuit-bounty-total = Total { $bounty }
 # Where the police last saw the player, $secs whole seconds ago.
 hud-pursuit-last-seen = Last seen { $secs } s ago
 # $cost is a whole number with digit grouping.
 hud-pursuit-cost = Cost { $cost }
-# The cop cars that joined the chase and those wrecked.
-hud-pursuit-units = Units { $engaged } / { $wrecked } wrecked
+# The heading of the panel's count of the cops still to evade in this wave, as the original counts them; Damaged and Wrecked stand beside it.
+hud-pursuit-to-evade = To evade
+hud-pursuit-bounty-label = Bounty
+# The heading of the seconds until the backup the police called is there.
+hud-pursuit-backup-label = Backup in
 hud-pursuit-hiding = Hiding
 hud-pursuit-escaped-card = Escaped
 hud-pursuit-busted-card = Busted
-# The vehicle condition chip.
-hud-condition-damaged = Damaged
-hud-condition-disabled = Vehicle disabled
-hud-condition-tire-blown = Tyre blown
-hud-condition-tire-punctured = Tyre punctured
-hud-condition-heavy-damage = Heavy damage
-hud-wheel-front-left = Front left
-hud-wheel-front-right = Front right
-hud-wheel-rear-left = Rear left
-hud-wheel-rear-right = Rear right
 # The count badge of a notice or a chip that repeats: $count is how many times it came.
 hud-notify-count = ×{ $count }
 # The feedback lane's bounty chip: $amount is the bounty gained, already written with the language's digit grouping.

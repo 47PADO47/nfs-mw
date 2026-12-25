@@ -22,7 +22,7 @@ PR 8 (slots `RaceStatus` 13, `Leaderboard` 14, `Banner` 16); data from PR 3a. In
 
 ## 2. Intro and countdown
 
-- **Intro card** (`Banner` slot, top-left anchor so the start and the road stay clear): the event name, the race type,
+- **Intro card** (Advanced; the original has none. `Banner` slot, top-left anchor so the start and the road stay clear): the event name, the race type,
   the laps for a circuit or knockout, the number of opponents and their names where the race has them. A field the race
   data lacks (a location name, for instance) is not shown. It slides in at `RaceIntro` and leaves when the countdown
   starts. **[ours]**
@@ -45,10 +45,12 @@ one large figure; the rest is small beside and under it:
 | Field | Shown | Format |
 |---|---|---|
 | position | always | the place, large, on a tile of the accent, with the number of racers |
-| lap or checkpoint | lap races: `LAP 2/3`; sprint and checkpoint races: `CP 4/12` | from `RaceHud::lap` or gate n/m |
-| progress bar | Balanced and Advanced | a leaning bar from `RaceHud::progress` |
-| remaining distance | when `Some` | `4.2 km` / `2.6 mi`, one decimal |
-| nearest rival | when the gap is shown (section 5) | the rival's name and the gap |
+| lap | lap races: `LAP 2/3` | from `RaceHud::lap` |
+| share done | the other races: `DONE 45%`; in Advanced the gate, `CP 4/12` | from `RaceHud::progress` or gate n/m |
+| clock | always, unless the race's figure is a clock | `RaceHud::clock` |
+| progress bar | Advanced | a leaning bar from `RaceHud::progress` |
+| remaining distance | Advanced, and in a drag race | `4.2 km` / `2.6 mi`, one decimal |
+| nearest rival | Advanced, when the gap is shown (section 5) | the rival's name and the gap |
 | race figure | speed trap: points total; tollbooth: the clock's time left | only where the race computes it |
 
 The strip arrives with a `slide` at `Racing`. A change of place flashes the tile and stamps the place once. The last lap shows the
@@ -59,9 +61,8 @@ instrument.
 
 ## 4. Leaderboard
 
-Slot `Leaderboard` (14), top-right. Hidden in Minimal. In Balanced, three rows: the racer ahead, the player, the racer
-behind (two rows when the player leads or is last). In Advanced, up to eight rows. Each row: place, name, and for the
-rows next to the player the gap where it is shown. Knocked-out and busted racers keep the labels the Original
+Slot `Leaderboard` (14), top-right. Every racer, as the original's board: place, name, and how far it is from the player
+(its speed in a speed-trap race). In Advanced the rival's row has the gap in seconds instead. Knocked-out and busted racers keep the labels the Original
 leaderboard uses (`hud/leaders.rs`). **[ours]**
 
 ## 5. The rival gap

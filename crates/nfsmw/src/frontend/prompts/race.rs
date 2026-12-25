@@ -38,6 +38,8 @@ pub(super) fn hints(footer: Footer, bindings: &Bindings, device: InputDevice) ->
         }
         Footer::Loading { waits: true } => {}
         Footer::Loading { waits: false } => hints.clear(),
+        Footer::Continue => {}
+        Footer::Ticket => hints[0] = hint(Action::MenuAccept, L::Accept),
         Footer::PursuitResults { page } => hints.push(hint(Action::MenuButton2, L::Game(page))),
         _ => return None,
     }

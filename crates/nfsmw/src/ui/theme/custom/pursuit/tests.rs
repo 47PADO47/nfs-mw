@@ -7,9 +7,9 @@ use blackbox_pursuit::EndReason;
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::PursuitPanel;
-use super::end_card::{CARD_SECS, EndKind, card_opacity, end_kind, escape_line};
+use super::end_card::{Bounty, CARD_SECS, EndKind, card_opacity, end_kind, escape_line};
 use super::meter::lit;
-use super::model::{PanelModel, Status};
+use super::model::{Cops, PanelModel, Status};
 use crate::hud::{HudContext, HudState, LastKnown, PoliceIntel, PursuitEndCard, PursuitHud, PursuitPhase};
 use crate::settings::hud::HudSettings;
 use crate::ui::theme::custom::feed::{CustomFeed, CustomFeedCell};
@@ -49,32 +49,43 @@ fn each_running_phase_names_its_status() {
 
 #[test]
 fn the_cooldown_bar_shows_only_in_cooldown() {
-    let cooldown = PanelModel::of(&chase(PursuitPhase::Cooldown), Detail::Balanced, true).expect("a chase");
+    let cooldown = PanelModel::of(&chase(PursuitPhase::Cooldown), Detail::Original, true).expect("a chase");
     assert_eq!(cooldown.cooldown, Some(0.4));
     for phase in [PursuitPhase::Active, PursuitPhase::Search] {
-        let model = PanelModel::of(&chase(phase), Detail::Balanced, true).expect("a chase");
+        let model = PanelModel::of(&chase(phase), Detail::Original, true).expect("a chase");
         assert_eq!(model.cooldown, None, "{phase:?}: the meter is not up");
     }
 }
 
 #[test]
-fn search_says_when_the_police_last_saw_the_player() {
-    let search = PanelModel::of(&chase(PursuitPhase::Search), Detail::Balanced, true).expect("a chase");
-    assert_eq!(search.last_seen, Some(8.6));
-    let active = PanelModel::of(&chase(PursuitPhase::Active), Detail::Balanced, true).expect("a chase");
-    assert_eq!(active.last_seen, None, "tracking, not last known");
+fn advanced_says_when_the_police_last_saw_the_player() {
+    let seen = |phase, detail| PanelModel::of(&chase(phase), detail, true).expect("a chase").last_seen;
+    assert_eq!(seen(PursuitPhase::Search, Detail::Advanced), Some(8.6));
+    assert_eq!(seen(PursuitPhase::Search, Detail::Original), None, "the original's board does not say it");
+    assert_eq!(seen(PursuitPhase::Active, Detail::Advanced), None, "tracking, not last known");
 }
 
 #[test]
-fn the_detail_level_adds_fields() {
-    let minimal = PanelModel::of(&chase(PursuitPhase::Active), Detail::Minimal, true).expect("a chase");
-    assert_eq!(minimal.heat, Some(3));
-    assert_eq!((minimal.duration, minimal.bounty, minimal.cost_to_state), (None, None, None));
-    let balanced = PanelModel::of(&chase(PursuitPhase::Active), Detail::Balanced, true).expect("a chase");
-    assert_eq!((balanced.duration, balanced.bounty), (Some(134.0), Some(12500)));
-    assert_eq!(balanced.units, None);
-    let advanced = PanelModel::of(&chase(PursuitPhase::Active), Detail::Advanced, true).expect("a chase");
-    assert_eq!((advanced.cost_to_state, advanced.units), (Some(25000), Some((4, 2))));
+fn the_panel_says_what_the_originals_board_says() {
+    let mut hud = chase(PursuitPhase::Active);
+    hud.cops_damaged = 3;
+    let original = PanelModel::of(&hud, Detail::Original, true).expect("a chase");
+    assert_eq!((original.heat, original.duration, original.bounty), (Some(3), Some(134.0), Some(12500)));
+    assert_eq!(original.cops, Some(Cops { engaged: 4, damaged: 3, wrecked: 2 }));
+    assert_eq!((original.backup, original.cost_to_state), (None, None), "no backup on its way");
+    let advanced = PanelModel::of(&hud, Detail::Advanced, true).expect("a chase");
+    assert_eq!(advanced.cost_to_state, Some(25000));
+}
+
+#[test]
+fn the_backup_shows_while_it_is_on_its_way_and_not_in_cooldown() {
+    let backup = |phase| {
+        let mut hud = chase(phase);
+        hud.pursuit = hud.pursuit.map(|chase| PursuitHud { backup_eta: 24.0, ..chase });
+        PanelModel::of(&hud, Detail::Original, true).expect("a chase").backup
+    };
+    assert_eq!(backup(PursuitPhase::Active), Some(24.0));
+    assert_eq!(backup(PursuitPhase::Cooldown), None);
 }
 
 #[test]
@@ -89,8 +100,8 @@ fn pursuit_info_off_keeps_the_status_and_the_cooldown_bar() {
 fn a_high_heat_escalates() {
     let mut hot = chase(PursuitPhase::Active);
     hot.vehicle_heat = 4.2;
-    assert!(PanelModel::of(&hot, Detail::Balanced, true).expect("a chase").high_heat());
-    assert!(!PanelModel::of(&chase(PursuitPhase::Active), Detail::Balanced, true).expect("a chase").high_heat());
+    assert!(PanelModel::of(&hot, Detail::Original, true).expect("a chase").high_heat());
+    assert!(!PanelModel::of(&chase(PursuitPhase::Active), Detail::Original, true).expect("a chase").high_heat());
 }
 
 fn end(reason: EndReason, since_end: f32) -> PursuitEndCard {
@@ -144,8 +155,8 @@ fn the_panel_draws_in_a_chase_and_nothing_without_one() {
 
 #[test]
 fn the_panel_shows_the_chases_own_bounty_not_the_banked_total() {
-    let balanced = PanelModel::of(&chase(PursuitPhase::Active), Detail::Balanced, true).expect("a chase");
-    assert_eq!(balanced.bounty, Some(12500), "the chase's points, not the 40,000 of the bounty row");
+    let original = PanelModel::of(&chase(PursuitPhase::Active), Detail::Original, true).expect("a chase");
+    assert_eq!(original.bounty, Some(12500), "the chase's points, not the 40,000 of the bounty row");
     let mut outside = chase(PursuitPhase::Active);
     outside.context.chase_bounty = None;
     assert_eq!(PanelModel::of(&outside, Detail::Advanced, true).expect("a chase").bounty, None, "outside career mode");
@@ -154,8 +165,13 @@ fn the_panel_shows_the_chases_own_bounty_not_the_banked_total() {
 #[test]
 fn the_escape_card_says_the_bounty_earned_in_career_mode() {
     let escaped = end(EndReason::Evaded, 1.0);
-    assert_eq!(escape_line(&escaped, Some(12500)), "01:15   Cops wrecked: 2   +12,500 bounty");
-    assert_eq!(escape_line(&escaped, None), "01:15   Cops wrecked: 2", "no bounty outside career mode");
+    let earned = Bounty { earned: Some(12500), total: Some(52500) };
+    assert_eq!(escape_line(&escaped, earned), "01:15   Cops wrecked: 2   +12,500 bounty   Total 52,500");
+    assert_eq!(
+        escape_line(&escaped, Bounty { earned: None, total: None }),
+        "01:15   Cops wrecked: 2",
+        "no bounty outside career mode"
+    );
 }
 
 #[test]

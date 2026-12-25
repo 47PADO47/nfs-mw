@@ -3,6 +3,9 @@
 //! [`Ticket`] (`Screens::open_with`). A payment sends `Command::PayBust`; the bust takes it and the game goes back to
 //! free roam. In career mode the ticket also shows the car's infractions from earlier chases, the cash and the stock of Get
 //! Out of Jail Free markers. The career's first ticket gives four markers and explains the two payments.
+//!
+//! A look that draws the results itself (`Cx::screen_list_look`) shows the ticket as a page of its own: the total, a line
+//! for each offence with its fine, and the two payments. The package keeps the focus and the presses in both.
 
 use blackbox_feng::ids::{PAD_LEFT, PAD_RIGHT};
 use blackbox_pursuit::Infraction;
@@ -13,10 +16,12 @@ use nfsmw_career::economy::markers::MarkerKind;
 
 use super::confirm::{Alert, Look};
 use super::ids::INIT_COMPLETE;
-use super::logic::{Command, Cx, ScreenLogic};
+use super::logic::{Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
+use super::pursuit_pages::{self, Line, Mark};
 use crate::career::Career;
-use crate::i18n::{self, fmt::grouped};
-use crate::ui::Text;
+use crate::i18n::{self, fmt::grouped, t};
+use crate::ui::theme::{Headline, MenuEntry, MenuList, MenuValue};
+use crate::ui::{Text, UiAssets};
 
 /// Objects of `Infractions.fng` by name hash (its dump, `nfsmw dump-screen`). The ticket's values: this chase's infraction
 /// count and fines, the unserved count and fines (0 outside career mode), and the total due.
@@ -67,6 +72,22 @@ pub struct Ticket {
 }
 
 impl Ticket {
+    /// A ticket for `nfsmw view-screen`: a career's, with three offences and fines from earlier chases.
+    pub fn sample() -> Ticket {
+        Ticket {
+            lines: vec![
+                (Infraction::Speeding, 150),
+                (Infraction::RecklessDriving, 500),
+                (Infraction::ResistingArrest, 750),
+            ],
+            markers: 2,
+            unserved_count: 4,
+            unserved_fines: 1_850,
+            cash: Some(24_500),
+            first: false,
+        }
+    }
+
     /// Opens the ticket of a bust in career mode (`docs/specs/career-economy-flows.md` 6.1): the first one of a career
     /// gives four markers to a player who holds none. The chase is on the car's record already, so its lines come off the
     /// record's infractions. A car with no career record owes nothing for earlier chases.
@@ -145,11 +166,59 @@ fn amount(value: u32) -> String {
 /// Shows a [`Ticket`] and answers the payment buttons.
 pub struct InfractionsLogic {
     ticket: Ticket,
+    /// Whether the marker has the focus, else the cash.
+    marker: bool,
+    /// Whether the look in use draws the ticket itself.
+    listed: bool,
 }
 
 impl InfractionsLogic {
     pub fn new(ticket: Ticket) -> Self {
-        Self { ticket }
+        Self { ticket, marker: false, listed: false }
+    }
+
+    /// Makes the button of a payment the current one.
+    fn choose(&mut self, cx: &mut Cx, marker: bool) {
+        self.marker = marker;
+        let holder = match marker {
+            true => MARKER_HOLDER,
+            false => CASH_HOLDER,
+        };
+        focus(cx, holder);
+    }
+
+    /// The ticket's lines: each offence with its fine, and the fines of earlier chases as one.
+    fn lines(&self) -> Vec<Line> {
+        let line = |label: String, fine: u32| Line { label, value: Some(amount(fine)), mark: Mark::None };
+        let offences =
+            self.ticket.lines.iter().map(|(offence, fine)| line(i18n::game_or_error(label(*offence)), *fine));
+        let unserved = (self.ticket.unserved_count > 0)
+            .then(|| line(t!("results-ticket-unserved", n = self.ticket.unserved_count), self.ticket.unserved_fines));
+        offences.chain(unserved).collect()
+    }
+
+    /// The two payments, in the package's order: the marker at the left, the cash at the right.
+    fn payments(&self) -> [MenuEntry; 2] {
+        let entry = |label: String, text: String, enabled: bool| MenuEntry {
+            value: MenuValue::Choice { text, arrows: false },
+            ..MenuEntry::plain(label, enabled)
+        };
+        let stock = self.ticket.markers;
+        [
+            entry(t!("results-ticket-pay-marker"), t!("results-ticket-markers", n = stock), stock > 0),
+            entry(t!("results-ticket-pay-cash"), amount(self.ticket.total_due()), true),
+        ]
+    }
+
+    /// What is due, large, with this chase's part of it and the cash in hand.
+    fn headline(&self) -> Headline {
+        let chase = (t!("results-ticket-chase"), amount(self.ticket.fines()));
+        let cash = self.ticket.cash.map(|cash| (t!("results-ticket-cash"), amount(cash)));
+        Headline {
+            figure: amount(self.ticket.total_due()),
+            facts: std::iter::once(chase).chain(cash).collect(),
+            ..Headline::default()
+        }
     }
 
     fn fill(&self, cx: &mut Cx) {
@@ -176,18 +245,18 @@ impl InfractionsLogic {
     /// The screen's entrance is over: the focus goes to Cash, or on a career's first ticket to Marker under the help.
     fn entered(&mut self, cx: &mut Cx) {
         if !std::mem::take(&mut self.ticket.first) {
-            return focus(cx, CASH_HOLDER);
+            return self.choose(cx, false);
         }
-        focus(cx, MARKER_HOLDER);
+        self.choose(cx, true);
         cx.send(Command::Alert(Alert::looking(Look::Attention, Text::Game(FIRST_VISIT_HELP)).answered_ok()));
     }
 
     /// Moves the focus to Marker, when the player has one.
-    fn focus_marker(&self, cx: &mut Cx) {
+    fn focus_marker(&mut self, cx: &mut Cx) {
         if self.ticket.markers == 0 {
             return;
         }
-        focus(cx, MARKER_HOLDER);
+        self.choose(cx, true);
     }
 
     /// A payment with the pressed button. A marker with none in stock does nothing.
@@ -220,15 +289,49 @@ fn grey(cx: &mut Cx, name: u32) {
 
 impl ScreenLogic for InfractionsLogic {
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Results);
         self.fill(cx);
-        focus(cx, CASH_HOLDER);
+        self.choose(cx, false);
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn footer(&self) -> Footer {
+        match self.listed {
+            true => Footer::Ticket,
+            false => Footer::Standard,
+        }
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        if !self.listed {
+            return None;
+        }
+        let entries = self.lines().into_iter().map(|line| line.entry(false)).chain(self.payments());
+        let mut list = pursuit_pages::list_of(t!("results-ticket-title"), self.headline(), entries);
+        list.selected = list.entries.len() - if self.marker { 2 } else { 1 };
+        Some(list)
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        // The headline comes before the lines, and the marker's payment after them.
+        let marker = row == self.lines().len() + 1;
+        match marker {
+            true => self.focus_marker(cx),
+            false => self.choose(cx, false),
+        }
+        if matches!(pick, Pick::Press(..)) {
+            self.pay(cx, marker);
+        }
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
             INIT_COMPLETE => self.entered(cx),
             PAD_LEFT => self.focus_marker(cx),
-            PAD_RIGHT => focus(cx, CASH_HOLDER),
+            PAD_RIGHT => self.choose(cx, false),
             _ => {}
         }
     }
@@ -242,6 +345,7 @@ impl ScreenLogic for InfractionsLogic {
     }
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
+        self.listed = cx.screen_list_look(ListScreen::Results);
         if self.ticket.markers > 0 {
             return;
         }
@@ -283,6 +387,19 @@ mod tests {
         assert_eq!(both.total_due(), 1_400, "and this chase's");
         let plain = Ticket { lines: lines.to_vec(), ..Ticket::default() };
         assert_eq!(plain.total_due(), 150, "outside career mode the bill is the chase's fines");
+    }
+
+    #[test]
+    fn a_look_that_draws_the_ticket_gets_every_figure_and_both_payments() {
+        let mut logic = InfractionsLogic::new(Ticket::sample());
+        assert_eq!(logic.lines().len(), 4, "three offences and the unserved ones");
+        let headline = logic.headline();
+        assert_eq!((headline.figure.as_str(), headline.facts.len()), ("3,250", 2));
+        let [marker, cash] = logic.payments();
+        assert!(marker.enabled && cash.enabled);
+        assert_eq!(cash.value, MenuValue::Choice { text: "3,250".into(), arrows: false });
+        logic.ticket.markers = 0;
+        assert!(!logic.payments()[0].enabled, "no marker to pay with");
     }
 
     #[test]

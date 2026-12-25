@@ -86,6 +86,7 @@ options-about-invert-camera = Up looks down and down looks up.
 
 ## The HUD page
 
+options-about-hud-preset = What the original shows, or every extra as well: telemetry, markers, messages and fuller boards.
 options-about-hud-scale = The size of everything on the HUD.
 options-about-hud-opacity = How solid the HUD is over the world.
 options-about-hud-text-size = Larger words and numbers in the menus and on the HUD.
@@ -93,16 +94,17 @@ options-about-hud-map-mode = A small round map in the corner, or a large faded o
 options-about-hud-map-opacity = How clearly the roads stand out.
 options-about-hud-map-zoom = How much of the city the map shows around you.
 options-about-hud-map-orientation = Whether the map turns with the car or keeps north at the top.
-options-about-hud-telemetry = Boost, tyres and the forces on the car, under the speed.
+options-about-hud-telemetry = Boost, tyres and the forces on the car, over the speed.
 options-about-hud-world-markers = Races, shops and your destination, marked in the world.
-options-about-hud-race-info = Your place, the laps and the gap to the next car.
+options-about-hud-race-info = Your place, the laps and the race clock.
 options-about-hud-pursuit-info = Heat, bounty and how close the police are to getting you.
-options-about-hud-free-roam-extras = Your cash and bounty while you roam.
-options-about-hud-notifications = Which messages come up while you drive.
+options-about-hud-free-roam-extras = Your cash and bounty while you roam, places nearby and the next turn of your route.
+options-about-hud-notifications = Messages the original does not have, such as near misses and police steps.
+options-about-hud-sounds = Short sounds with what the HUD tells you. The original has none.
 options-about-hud-high-contrast = Solid grounds behind every word and number.
 options-about-hud-palette = Colours that stay apart with the most common kinds of colour blindness.
 options-about-hud-motion-reduction = Fades instead of slides, pulses and flashes.
 options-about-hud-camera-shake = How much the camera shakes with speed and impacts.
 options-about-hud-fov-intensity = How much the view widens as you go faster.
 options-about-hud-haptics = Your controller shakes with the road, the engine and the hits.
-options-about-hud-volume = The sounds of the HUD itself.
+options-about-hud-volume = How loud the extra sounds are.

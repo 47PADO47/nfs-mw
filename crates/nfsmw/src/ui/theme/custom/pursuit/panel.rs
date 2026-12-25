@@ -1,15 +1,22 @@
 //! The pursuit panel (`docs/specs/custom-hud/pursuit.md` section 2), slot `PursuitMeter`, top-right:
 //!
 //! ```text
-//!  ▰▰▰▰ red ▰▰▰▰▰▰▰▰ blue ▰▰▰▰
-//! ▟ PURSUIT            ▛▟HEAT▛
-//! ▟ 02:14  +12,500     ▛▟  3 ▛
+//!  ▰▰▰▰▰ red ▰▰▰▰▰▰ blue ▰▰▰▰▰
+//! ▟ PURSUIT              02:14 ▛
+//! ▟  4        2        1       ▛
+//! ▟ TO EVADE  DAMAGED  WRECKED ▛
+//! ▟ BOUNTY             +12,500 ▛
+//! ▟ BACKUP IN             0:24 ▛
 //! ```
 //!
+//! It says what the original's board says: the clock, the three counts of cops, the chase's bounty and the backup on its
+//! way, whose clock turns to the danger colour for the last [`BACKUP_CLOSE`] seconds. A milestone the chase counts for is
+//! a line under it (`goals.rs`). The heat is on the ring round the corner map; without that map it has a tile here.
+//!
 //! A police light bar runs over it, its two halves breathing in turn while a cop has the player in sight; they rest
-//! when contact is lost, and never flash. The status is a word in white; the light bar and
-//! the heat's tile, red while a cop has the player in sight, carry the colours; Search adds when the police last saw the player, and Cooldown is in `nav`. A heat level up stamps the
-//! number once. The cost to the state comes up under the panel for a moment when it rises (Advanced keeps it there). The way the chase is going, busted or away, is the meter at the bottom centre (`meter.rs`).
+//! when contact is lost, and never flash. The cost to the state comes up under the panel for a moment when it rises (with
+//! the Advanced preset it stands there, with when the police last saw the car). The way the chase is going, busted or
+//! away, is the meter at the bottom centre (`meter.rs`).
 //!
 //! In a race the race layout keeps the screen, and the chase is a compact strip (the status row only) stacked under the
 //! leaderboard. At Escaped and Busted the panel leaves; the banner shows the end card (`end_card.rs`).
@@ -18,6 +25,7 @@ use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::super::feed::{CustomFeed, CustomFeedCell};
 use super::super::layout::Anchor;
+use super::super::map::shows_heat;
 use super::super::memory::Frame;
 use super::super::mode::{Detail, HudMode};
 use super::super::parts::{Drawn, Parts, centred, edges, left, on, right};
@@ -26,8 +34,8 @@ use super::super::shape::{Shape, leaned};
 use super::super::text::{Label, size};
 use super::super::tokens::{Motion, keys, ramp};
 use super::super::words::{clock, grouped};
-use super::meter;
-use super::model::{PanelModel, Status};
+use super::model::{Cops, PanelModel, Status};
+use super::{goals, meter};
 use crate::i18n::t;
 
 /// The panel at scale 1: its width, the light bar and the room under it, the height of its body (in a race too), and a
@@ -35,14 +43,22 @@ use crate::i18n::t;
 const WIDTH: f32 = 160.0;
 const LIGHTS: f32 = 4.0;
 const LIGHTS_GAP: f32 = 1.5;
-const BODY: f32 = 42.0;
+const STATUS_ROW: f32 = 23.0;
+const COPS_ROW: f32 = 27.0;
+const BOUNTY_ROW: f32 = 16.0;
 const BODY_COMPACT: f32 = 20.0;
 const LINE: f32 = 12.0;
 const LINES_PAD: f32 = 2.0;
 /// The room beside the text, and the sizes of the status, the clock and the bounty.
 const PAD: f32 = 10.0;
 const STATUS_SIZE: f32 = 17.0;
-const CLOCK_SIZE: f32 = 14.0;
+const CLOCK_SIZE: f32 = 15.0;
+/// A count of cops and its heading, and the bounty.
+const COUNT_SIZE: f32 = 16.0;
+const COUNT_HEADING: f32 = 7.5;
+const BOUNTY_SIZE: f32 = 13.0;
+/// The backup's clock is urgent from here, seconds.
+const BACKUP_CLOSE: f32 = 10.0;
 /// The heat's tile: its width, and its number's and its heading's sizes (in a race the number alone).
 const HEAT_WIDTH: f32 = 40.0;
 const HEAT_SIZE: f32 = 29.0;
@@ -92,7 +108,10 @@ fn shows(mode: HudMode) -> bool {
 fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let motion = Motion::for_settings(&feed.settings);
     let detail = Detail::of(&feed.settings);
-    let Some(model) = PanelModel::of(&feed.hud, detail, feed.settings.pursuit_info) else { return Drawn::default() };
+    let Some(mut model) = PanelModel::of(&feed.hud, detail, feed.settings.pursuit_info) else {
+        return Drawn::default();
+    };
+    model.heat = model.heat.filter(|_| !shows_heat(feed));
     let fade = frame.opacity(shows, &motion);
     if fade <= 0.0 {
         return Drawn::default();
@@ -112,10 +131,14 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let (s, t) = (parts.scale(), feed.settings.text_size);
     let body = match in_race {
         true => BODY_COMPACT,
-        false => BODY,
+        false => body_height(&model),
     };
     let height = LIGHTS + LIGHTS_GAP + body * t;
-    let rect = parts.place(Anchor::TopRight, (0.0, below), (WIDTH, height));
+    let width = match model.heat {
+        Some(_) if !in_race => WIDTH + HEAT_WIDTH * t + 2.0,
+        _ => WIDTH,
+    };
+    let rect = parts.place(Anchor::TopRight, (0.0, below), (width, height));
     let body = edges(rect.min_x(), rect.max_y() - body * t * s, rect.max_x(), rect.max_y());
     let bar = Rect::new(rect.x, rect.min_y() + LIGHTS * s / 2.0, rect.w, LIGHTS * s);
     lights(&mut parts, leaned(bar, body.y), &model, frame, &motion);
@@ -128,17 +151,15 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         None => body,
     };
     parts.panel(words);
-    let line = |from: f32, to: f32| {
-        let top = words.min_y();
-        let cell = edges(words.min_x() + PAD * s, top + from * words.h, words.max_x() - 4.0 * s, top + to * words.h);
+    // Each row's cell, `height` units tall from `top` units down the panel.
+    let line = |top: f32, height: f32| {
+        let top = words.min_y() + top * t * s;
+        let cell = edges(words.min_x() + PAD * s, top, words.max_x() - PAD * s, top + height * t * s);
         leaned(cell, words.y)
     };
     match in_race {
-        true => status_word(&mut parts, line(0.0, 1.0), model.status),
-        false => {
-            status_word(&mut parts, line(0.10, 0.54), model.status);
-            clock_line(&mut parts, line(0.52, 0.94), &model);
-        }
+        true => status_word(&mut parts, line(0.0, BODY_COMPACT), model.status),
+        false => board(&mut parts, line, &model),
     }
     let mut foot = body.max_y();
     if !rows.is_empty() {
@@ -146,12 +167,17 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         foot = top + (LINE * rows.len() as f32 + 2.0 * LINES_PAD) * t * s;
         let lines = leaned(edges(body.min_x(), top, body.max_x(), foot), body.y);
         parts.panel(lines);
-        for (i, (left_text, right_text)) in rows.into_iter().enumerate() {
+        for (i, text) in rows.into_iter().enumerate() {
             let y = lines.min_y() + (LINES_PAD + LINE * (i as f32 + 0.5)) * t * s;
             let line = Rect::new(lines.x, y, lines.w - 2.0 * PAD * s, LINE * t * s);
-            let words = |text| Label::label(text, size::NOTIFICATION_LINE).colour(keys::TEXT_SECONDARY);
-            parts.text(words(left_text).justify(left()), line);
-            parts.text(words(right_text).justify(right()), line);
+            let words = Label::label(text, size::NOTIFICATION_LINE).colour(keys::TEXT_SECONDARY);
+            parts.text(words.justify(left()), line);
+        }
+    }
+    if let Some(goals) = feed.hud.milestone_board.as_ref().filter(|_| !in_race && feed.settings.pursuit_info) {
+        let row = edges(body.min_x(), foot + 2.5 * s, body.max_x(), foot + 2.5 * s + goals::HEIGHT * t * s);
+        if goals::draw(&mut parts, leaned(row, body.y), goals, frame.now) {
+            foot = row.max_y();
         }
     }
     if !in_race {
@@ -194,19 +220,79 @@ fn status_word(parts: &mut Parts<'_>, rect: Rect, status: Status) {
     parts.text(label, rect);
 }
 
-/// The chase's clock and the bounty it has earned.
-fn clock_line(parts: &mut Parts<'_>, rect: Rect, model: &PanelModel) {
-    let mut x = rect.min_x();
-    if let Some(secs) = model.duration {
-        let label = Label::stencil(clock(secs), CLOCK_SIZE).justify(left());
-        let width = parts.width(&label);
-        parts.text(label, edges(x, rect.min_y(), x + width, rect.max_y()));
-        x += width + 8.0 * parts.scale();
+/// The panel's height outside a race, for the rows `model` has.
+fn body_height(model: &PanelModel) -> f32 {
+    let row = |shown: bool, height: f32| match shown {
+        true => height,
+        false => 0.0,
+    };
+    let bounty = row(model.bounty.is_some(), BOUNTY_ROW);
+    STATUS_ROW + row(model.cops.is_some(), COPS_ROW) + bounty + row(model.backup.is_some(), BOUNTY_ROW)
+}
+
+/// The board's rows, one under the other: the status with the chase's clock, the counts of cops, the bounty and the backup.
+/// `line` gives a row's cell from how far down it is and its height.
+fn board(parts: &mut Parts<'_>, line: impl Fn(f32, f32) -> Rect, model: &PanelModel) {
+    let head = line(1.0, STATUS_ROW);
+    let clock = model.duration.map(|secs| Label::stencil(clock(secs), CLOCK_SIZE).justify(right()));
+    let taken = clock.as_ref().map_or(0.0, |label| parts.width(label) + 6.0 * parts.scale());
+    status_word(parts, edges(head.min_x(), head.min_y(), head.max_x() - taken, head.max_y()), model.status);
+    if let Some(clock) = clock {
+        parts.text(clock, head);
+    }
+    let mut top = STATUS_ROW;
+    if let Some(cops) = model.cops {
+        cops_row(parts, line(top, COPS_ROW), cops);
+        top += COPS_ROW;
     }
     if let Some(bounty) = model.bounty {
-        let label = Label::numeric(format!("+{}", grouped(bounty)), size::NOTIFICATION_LINE);
-        let label = parts.fitted(label.colour(keys::TEXT_SECONDARY).justify(left()), rect.max_x() - x);
-        parts.text(label, edges(x, rect.min_y(), rect.max_x(), rect.max_y()));
+        headed(
+            parts,
+            line(top, BOUNTY_ROW),
+            t!("hud-pursuit-bounty-label"),
+            format!("+{}", grouped(bounty)),
+            keys::TEXT,
+        );
+        top += BOUNTY_ROW;
+    }
+    if let Some(eta) = model.backup {
+        let key = match eta <= BACKUP_CLOSE {
+            true => keys::DANGER,
+            false => keys::TEXT,
+        };
+        headed(parts, line(top, BOUNTY_ROW), t!("hud-pursuit-backup-label"), clock_up(eta), key);
+    }
+}
+
+/// `m:ss` of the seconds left, counted up to the whole second as a countdown reads.
+fn clock_up(secs: f32) -> String {
+    clock(secs.ceil())
+}
+
+/// A heading at the left of `row` and its value at the right, in the colour `key`.
+fn headed(parts: &mut Parts<'_>, row: Rect, heading: String, value: String, key: &'static str) {
+    let heading = Label::heading(heading.to_uppercase(), HEAT_HEADING).colour(keys::TEXT_SECONDARY).justify(left());
+    parts.text(heading, row);
+    parts.text(Label::stencil(value, BOUNTY_SIZE).colour(key).justify(right()), row);
+}
+
+/// The three counts of cops side by side in `row`, each over its heading.
+fn cops_row(parts: &mut Parts<'_>, row: Rect, cops: Cops) {
+    let counts = [
+        (cops.engaged, t!("hud-pursuit-to-evade")),
+        (cops.damaged, t!("hud-pursuit-damaged")),
+        (cops.wrecked, t!("hud-pursuit-wrecked")),
+    ];
+    let width = row.w / counts.len() as f32;
+    for (i, (count, heading)) in counts.into_iter().enumerate() {
+        let from = row.min_x() + i as f32 * width;
+        let cell =
+            |a: f32, b: f32| leaned(edges(from, row.min_y() + a * row.h, from + width, row.min_y() + b * row.h), row.y);
+        parts.text(Label::stencil(count.to_string(), COUNT_SIZE).justify(left()), cell(0.0, 0.64));
+        let heading =
+            Label::heading(heading.to_uppercase(), COUNT_HEADING).colour(keys::TEXT_SECONDARY).justify(left());
+        let heading = parts.fitted(heading, width - 3.0 * parts.scale());
+        parts.text(heading, cell(0.60, 0.98));
     }
 }
 
@@ -269,16 +355,9 @@ fn heat_tile(
     }
 }
 
-/// The text rows under the clock: the last sighting in Search, and in Advanced the cost to the state and the units. Each
-/// row is a left and a right text; a row with nothing to say is left out.
-fn detail_rows(model: &PanelModel) -> Vec<(String, String)> {
-    let mut rows = Vec::new();
-    if let Some(age) = model.last_seen {
-        rows.push((t!("hud-pursuit-last-seen", secs = age.round() as u32), String::new()));
-    }
-    if let Some(cost) = model.cost_to_state {
-        let units = model.units.map(|(engaged, wrecked)| t!("hud-pursuit-units", engaged = engaged, wrecked = wrecked));
-        rows.push((t!("hud-pursuit-cost", cost = grouped(cost)), units.unwrap_or_default()));
-    }
-    rows
+/// The Advanced preset's text rows under the panel: the last sighting in Search, and the cost to the state.
+fn detail_rows(model: &PanelModel) -> Vec<String> {
+    let seen = model.last_seen.map(|age| t!("hud-pursuit-last-seen", secs = age.round() as u32));
+    let cost = model.cost_to_state.map(|cost| t!("hud-pursuit-cost", cost = grouped(cost)));
+    seen.into_iter().chain(cost).collect()
 }
