@@ -46,7 +46,9 @@ fade shows **[ours]**. A cop that is there at the start starts it at once, as in
 
 The game posts `EPlayerAirborne` on the step a player-driven car's wheels-on-ground count drops from some to none,
 that is at the takeoff **[decomp]**. The jump camera then predicts the flight from the car's position and velocity for
-up to 3 s against the ground's height and gets three numbers: the mean height of the path over the ground, the peak
+up to 3 s against the ground's height. For the downforce use the length of the velocity, including the
+lateral and vertical components, so that a sideways takeoff gets the same prediction at the same speed
+**[verified]**. The prediction yields three numbers: the mean height of the path over the ground, the peak
 height and the time to land **[decomp]**. It plays when the car is faster than 10 m/s, the mean height is between 1 and
 20.1 m, the peak is under 20.1 m and the landing within 3.1 s, and the flight is big enough: a peak above 2.5 m and
 more than 25 m of ground covered (airtime times speed), or above 1.8 m and more than 15 m when the car takes off inside
@@ -63,19 +65,30 @@ original's "nearest cop in a roadblock" of the pursuit.
 
 ## 2.4 Slow motion
 
-Both car shots play the world at a fifth of real time **[decomp]**: the car camera writes the camera's simulation time
-multiplier, 0.2, every frame. The pursuit shot's half second before the cut ramps the world down to a quarter of real
-time within an eighth of a second, and the cop camera keeps that speed **[decomp, the keeping inferred]**. Whenever a
-shot's clock runs out, the gameplay camera comes back at a quarter of real time and recovers to full speed over two
-seconds (normal once above 90 %) **[decomp]**. The reader of the multiplier was not located; the rewrite slows the world
-by it, as it does for the breaker cut's track speed **[inferred]**. The shots' clocks run on real time **[decomp]**. The
-return also pulses the visual treatment and zooms the gameplay camera **[decomp]**; the rewrite leaves both out.
+Both car shots play at one fifth speed. The pursuit starts with half a second on the driving camera,
+slowing to a quarter within an eighth of a second. During the cop shot the camera retains that multiplier
+but the world clock and the cars stop. The camera and soundtrack still advance in real time **[verified]**.
+The driving camera resumes at a quarter and recovers over two seconds (normal above 90 percent).
+Its follow distance and field of view use the slow-motion blend. At full blend the angle is 60 percent
+of normal and the lag is divided by 0.6. Ease out through the follow camera's existing smoothing **[verified, inferred]**.
+The separate visual pulse is still missing.
+
+Only one optional shot owns the camera at a time, including the pursuit lead-in **[ours]**. Recheck the
+cop at the cut. If none qualifies, return without showing a stale view. A scripted takeover, arrest or photo
+discards the pending request and any residual slow motion. A normal pause holds the shot. Cancel before
+freezing simulation for a scripted scene so the old lens cannot cover the scene. Drop the breaker's temporary
+driver and busted hold on interruption. The camera switches apply to pending shots too.
+Prepare all three recordings with the drive to avoid blocking on a first decode **[ours]**. For the music
+and vehicle mix, see [stream levels](stream-levels.md).
 
 ## 3. The car-tracking camera
 
 The jump and crash shots look at the player's car from a fixed eye **[decomp]**. The framing depends on the shot: a
 roadblock crash (lead 1.0 s, 3.5 m up, looking 1.2 m ahead of the car and 1 m up), a chase (1.3 s, 3 m, looking 4 m
 behind the car's centre, 0.2 m down), or any other shot (0.5 s, 0.1 m, 1.2 m ahead, 0.2 m down) **[decomp]**.
+
+Use the live body for placement at takeoff and impact so the position, orientation and velocity
+come from one physics step. Follow the presented car when drawing the shot **[ours]**.
 
 The eye is chosen once, from four candidates **[decomp]**:
 
@@ -89,8 +102,8 @@ the side points a tenth of theirs. The side with the higher total wins; on it th
 scores more. With no usable eye the shot looks from 2 m above the gameplay camera, or from the camera itself when that is
 hidden. The eye is raised 0.5 m and never moves **[decomp]**.
 
-The lens keeps 6.6 m of the car in frame: `2 * atan(3.3 / d)` with `d` the eye's distance to the car, between 4.4 and 72
-degrees **[decomp]**. The camera looks with the world's up. In the shot's last second it ends early when the car goes out
+The lens keeps 6.6 m of the car in frame: `2 * atan(3.3 / d)` with `d` the distance from the eye to the offset look
+point, between 4.4 and 72 degrees **[verified]**. The camera looks with the world's up. In the shot's last second it ends early when the car goes out
 of the eye's sight **[decomp]**. A random focus pull and a depth of field of 7.5 belong to the shot **[decomp]**; the
 rewrite has no depth of field there.
 
@@ -115,10 +128,8 @@ pursuit breaker's cut and any scripted scene, no shot starts; a scripted scene s
 
 ## 6. Not verified
 
-- No live comparison with the original; the rules are read from `speed.exe`.
-- The jump and crash shots have unit tests only. The pursuit shot is checked in the installed city: a chase started
-  beside two cops slows the world, looks at the cop for two seconds and recovers (`installed_breaker.rs`).
-- The slow motion's reader (above) and the cop camera keeping the slowed speed.
+- The controlled PC captures cover playback. Natural roadblock detection, the complete set of breaker
+  locations and differences between individual vehicles remain to be checked.
 
 ## Drag wreck
 

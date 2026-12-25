@@ -22,7 +22,26 @@
     clamped by `0x6EA150`).
 - **Implementation:** 2026-11-06, from the spec: `settings/game_moments.rs`, the Gameplay rows, `scenes/world/moment_cams*`.
 - **Checked:** unit tests of the rules, the jump prediction, both cameras and the director; an installed test plays the
-  pursuit shot beside the gas station's cops. Not compared with a running original.
+  pursuit shot beside the gas station's cops.
+
+## Playback follow-up
+
+PC 1.3, controlled single-player runs. Recorded the world ticks, car pose, camera samples, action timers
+and sound events at takeoff and through the return. For the roadblock, supplied the hit flag on a moving
+car. For the police shot, supplied a pursuit request and a visible target. The two seconds of camera movement
+held the car and world clock still after the first tick. Checked the cop mover's lifetime flag (0x475350,
+0x4750F0, 0x6EF150) separately from the lens multiplier. The roadblock and jump advanced at one fifth.
+Their lens angles matched the distance to the look point to within two angle units at sampled frames.
+All three returns began around 8516 units against a normal 14196. Reviewed the drive transition (0x484D02,
+0x472B6E). Using the existing follow filter for the recovery is an approximation.
+In a controlled takeoff after repositioning the player, the rewrite used the previous render pose
+with the new body's velocity. Sampling the live pose avoids placing the camera at the old location.
+World integration review also found that the NIS freeze bypasses the normal simulation update, including
+the check for an interrupted lens. At an oblique takeoff the original predicted
+a vertical acceleration of about -27.2 m/s² at 37.7 m/s, consistent with the velocity magnitude. In a
+similar launch the rewrite fed around 21 m/s of longitudinal speed and predicted about -19.5 m/s².
+After correction the installed takeoff lasted 189 frames at 60 Hz against 193–194 in the controlled PC runs.
+The takeover check before the freeze is a rewrite integration decision.
 
 ## Drag wreck follow-up
 

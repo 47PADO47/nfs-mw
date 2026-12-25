@@ -51,8 +51,9 @@ impl WorldScene {
         if !time_scale {
             self.speedbreaker_clock.reset();
         }
+        let moment = self.moment_shots.cams.kind().is_some();
         for drive in self.players.drives_mut() {
-            drive.bar_speedbreaker(!time_scale);
+            drive.bar_speedbreaker(!time_scale || moment);
         }
         if let Some(drive) = self.players.lead_mut() {
             drive.hold_for_arrest(arrested);
@@ -101,7 +102,7 @@ impl WorldScene {
             }
             false => 0.0,
         };
-        let deltas: Vec<_> = match loaded {
+        let deltas: Vec<_> = match loaded && simulation_scale > 0.0 {
             false => Vec::new(),
             true => self
                 .physics_clock
@@ -142,7 +143,9 @@ impl WorldScene {
             self.race_tick_with_delta(tick_delta);
         }
         self.step_moment(sim_dt);
-        self.step_moment_cams(real_dt);
+        if loaded {
+            self.step_moment_cams(real_dt);
+        }
         // A loading pause holds the last displayed phase instead of jumping ahead and rewinding.
         let alpha = match batch || dt == 0.0 {
             true => 1.0,

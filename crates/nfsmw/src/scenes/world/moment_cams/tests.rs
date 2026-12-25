@@ -133,3 +133,51 @@ fn the_wreck_has_one_two_second_cut_and_no_extra_crash_sound() {
     cams.end_totalled();
     assert!(!cams.playing());
 }
+
+#[test]
+fn the_police_zoom_freezes_the_world_and_releases_on_the_exact_deadline() {
+    let cops = [Vec3::X * 50.0];
+    let facts = facts(&cops);
+    let mut cams = MomentCams::default();
+    cams.start(Start::Pursuit, &facts);
+    for _ in 0..3 {
+        cams.update(0.25, &facts);
+    }
+    assert!(cams.hides_hud());
+    assert_eq!(cams.sim_speed(), 0.0);
+    let first = cams.view(&facts.car);
+    cams.update(0.25, &facts);
+    assert_ne!(first, cams.view(&facts.car));
+    assert_eq!(cams.sim_speed(), 0.0);
+    for _ in 0..6 {
+        cams.update(0.25, &facts);
+    }
+    assert!(!cams.playing());
+    assert!(!cams.hides_hud());
+    assert!(cams.sim_speed() > 0.25);
+    assert!(cams.drive_zoom() > 0.8);
+    run(&mut cams, 2.0, &facts);
+    assert_eq!(cams.sim_speed(), 1.0);
+    assert_eq!(cams.drive_zoom(), 0.0);
+}
+
+#[test]
+fn the_lead_in_owns_its_sound_and_a_lost_target_does_not_flash_the_hud() {
+    let mut cams = MomentCams::default();
+    let cops = [Vec3::X * 20.0];
+    let seen = facts(&cops);
+    cams.start(Start::Pursuit, &seen);
+    cams.start(Start::Jump(3.0), &seen);
+    cams.start(Start::Crash { roadblock: true }, &seen);
+    assert_eq!(cams.take_sounds(), [SOUND_PURSUIT]);
+    assert_eq!(run(&mut cams, 1.0, &facts(&[])), 0.0);
+    assert!(!cams.take_cut());
+    assert!(!cams.wants_camera());
+    cams.start(Start::Pursuit, &seen);
+    cams.update(0.1, &seen);
+    cams.stop();
+    assert!(cams.take_sounds().is_empty());
+    assert_eq!(cams.sim_speed(), 1.0);
+    assert!(!cams.wants_camera());
+    assert_eq!(run(&mut cams, 3.0, &seen), 0.0);
+}

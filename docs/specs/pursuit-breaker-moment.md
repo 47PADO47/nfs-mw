@@ -105,9 +105,14 @@ keys"; the rules the cut uses:
 | Camera noise (shake), depth of field, letterbox | the key fields exist; all moments have them zero or off [verified] | Not applied |
 | Sound of the scene | none: the stream is queued by the load path that a Moment skips [decomp] | None |
 
-## 6. Not verified
+At the end of the track the driving view resumes at quarter speed and full camera zoom.
+It follows the same two-second recovery as a jump or police shot **[verified]**.
+The breaker takes exclusive control, including when a pursuit lead-in or another return was in progress.
+The sound camera switches to ICE during the cut. The scene uses the explosion triggered by the scenery.
 
-- No live comparison with the original; the camera positions are the data read through the rules above. The installed
+## 6. Remaining limits
+
+- The gas station was compared in motion under controlled conditions. The installed
   test places the gas station's cut on its nearest marker: the look point is 0.4 to 1.7 m from the station's roof for
   the whole cut and the eye stands 12 to 18 m away, which confirms the rotation sense and the quarter-turn offset **[verified]**.
 - The touch rule (section 2.2) is a rewrite approximation of the trigger event's "last touched by".
