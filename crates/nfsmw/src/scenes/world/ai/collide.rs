@@ -139,7 +139,7 @@ impl TrafficWorld {
                 let closing = (player.body().linear_velocity - part.sim.body().linear_velocity).length();
                 let owner = part.owner;
                 let collided = near(player, part.sim)
-                    && player.collide_with_each(part.sim, |hit, _, target| {
+                    && player.collide_player_with_each(part.sim, |hit, _, target| {
                         hits.push(Hit {
                             owner,
                             impulse: hit.impulse,
@@ -230,7 +230,7 @@ impl TrafficWorld {
             self.note_pair_hit(hit.owner, hit.by_player, hit.striker, &hit.contact);
             let player_caused = hit.by_player && hit.contact.first_caused();
             if hit.by_player {
-                self.cars[hit.owner].note_player_contact(hit.damage.closing_speed, player_caused);
+                self.note_cop_contact(hit.owner, hit.damage.closing_speed, player_caused);
             }
             let meant = player_caused && hit.contact.closing > HIT_AND_RUN_CLOSING;
             let first_damage = self.cars[hit.owner].on_hit(
@@ -257,6 +257,22 @@ impl TrafficWorld {
             }
         }
         self.passes = passes;
+    }
+
+    /// A pursuit receives only the first damage mark, and only if it exists at the instant of contact.
+    pub(super) fn note_cop_contact(&mut self, owner: usize, closing: f32, player_caused: bool) {
+        let car = &mut self.cars[owner];
+        if !car.note_player_contact(closing, player_caused) {
+            return;
+        }
+        if !(car.is_cop() || car.is_roadblock()) || !self.police.stats_accumulate() {
+            return;
+        }
+        let Some(pursuit) = &mut self.pursuit else { return };
+        pursuit.damaged.insert(car.audio_emitter().id);
+        if let Some(group) = car.roadblock_group() {
+            self.roadblocks.note_damaged_car(group);
+        }
     }
 
     /// Observe completed contacts and wheel state once, after body response and articulation.

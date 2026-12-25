@@ -25,3 +25,17 @@ contact, refreshed B geometry and retained A geometry, inactive primitives, call
 order/material identity and rotated physical hit locations across installed cop
 families. Native dispatch-order and contact-math oracles are independent evidence;
 installed tests do not imply matched original driving trajectories.
+
+## Which car supplies the outer shapes
+
+The original sweep visits bodies in ascending order of the lower endpoint on
+the selected horizontal axis. Each endpoint is the body position on that axis
+minus the maximum of local centre length plus half-extents length over the
+body's primitive list. For player versus police contacts, if the police body
+starts strictly earlier on **both** axes it must be the outer body regardless
+of sweep choice. Keep player-first reporting for damage, radio and attribution
+by swapping the reported sides and reversing the signed normal projections.
+
+The host retains player-first traversal when the endpoints tie or disagree
+**[ours]**. Resolving those cases exactly requires the full scene's endpoint
+history. This change does not reorder different pairs in the world.

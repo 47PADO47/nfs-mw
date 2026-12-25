@@ -165,6 +165,10 @@ simulation seconds. Indirect causality through other objects remains approximate
 The pursuit's damaged-car count uses a separate flag. A direct contact with
 the player's car at more than 4 m/s normal closing speed marks a unit once,
 regardless of which vehicle drove into the other or whether health changed.
+The first mark consumes the opportunity even on an unattached patrol **[verified]**.
+Count it at contact only when the cop belongs to an active pursuit with statistics
+enabled. Starting a pursuit or joining it later does not recover an earlier mark.
+The same notification records a hit on a member of the standing roadblock.
 A wall, another cop or a breaker alone does not set that flag. Keep the actual
 health loss for the visible effects and lamps.
 

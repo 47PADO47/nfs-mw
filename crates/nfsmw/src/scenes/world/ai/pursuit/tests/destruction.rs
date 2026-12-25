@@ -318,10 +318,9 @@ fn rollover_credit_follows_the_initiator_but_the_damage_count_follows_closing_sp
         world.add_cop_model(cop_model(&mut renderer, "copx", player()));
         spawn(&mut world, "copx");
         let car = &mut world.cars[0];
-        car.note_player_contact(4.0, true);
-        assert!(!car.is_damaged_cop());
-        car.note_player_contact(20.0, caused);
-        assert!(car.is_damaged_cop());
+        assert!(!car.note_player_contact(4.0, true));
+        assert!(car.note_player_contact(20.0, caused));
+        assert!(!car.note_player_contact(20.0, caused));
         assert_eq!(car.cop_damage(), 0.0);
         car.sims_mut().0.body_mut().set_orientation(Quat::from_rotation_z(std::f32::consts::PI));
         for _ in 0..10 {
@@ -332,5 +331,14 @@ fn rollover_credit_follows_the_initiator_but_the_damage_count_follows_closing_sp
             car.wreck_step(1.0 / 60.0, false);
         }
         assert_eq!(car.is_wrecked(), caused);
+        if !caused {
+            // The first sample above consumed ten updates. The timed branch requires more than six seconds.
+            for _ in 10..369 {
+                car.wreck_step(1.0 / 60.0, false);
+            }
+            assert!(!car.is_wrecked());
+            car.wreck_step(1.0 / 60.0, false);
+            assert!(car.is_wrecked());
+        }
     }
 }

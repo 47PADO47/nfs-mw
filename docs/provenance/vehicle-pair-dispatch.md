@@ -20,3 +20,19 @@ uses a different refresh policy; this evidence does not certify that adapter or
 complete global broadphase ordering. No new contact strength or damage constants
 are introduced. The CC0 reference RigidBody agrees on nested dispatch and is used
 for understanding; no original code is copied into the implementation.
+
+## Grounded player and police pairs
+
+Read the CC0 reference's RigidBody update, primitive construction and SAP grid
+pruning. The sweep's earlier lower endpoint supplies the outer body. Checked the
+original PC 1.3 grid on a staged side impact. The civic's radius was 3.48413 m,
+the heavy SUV's 3.31865 m and the M3 GTR's 2.85150 m. The civic and SUV came
+first on both axes and both were the first solver body. A sports unit with
+radius 2.83890 m followed the player on the selected axis.
+
+Compared the same pre-contact body states at the object callback (0x698650).
+A 50 m/s approach to the civic produced one intersection in the original.
+The rewrite matched the impulse and then pushed the car about another 14 cm
+by processing a second overlap with the player's cached shape. Ordering the
+two bodies matters even when no second impulse is emitted. A second placement
+nearer the wall and a slower strike reproduced the extra separation.
