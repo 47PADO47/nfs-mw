@@ -159,8 +159,11 @@ impl Normal {
         (format, culled, redrawn): (wgpu::TextureFormat, bool, bool),
         frame: &FrameParams,
         cache: Option<&wgpu::PipelineCache>,
-        water: (blackbox_gfx::SurfaceWater, blackbox_gfx::RenderExperiments),
-        looks: &[blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS],
+        water: (
+            blackbox_gfx::SurfaceWater,
+            blackbox_gfx::RenderExperiments,
+            &[blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS],
+        ),
     ) {
         let (store, shader, layout, clip) = (self.store, &self.shader, &self.layout, self.clip);
         pipeline::fill_faces(self.pipelines.entry((format, clip)).or_default(), culled, &BLEND_ORDER, |mode, face| {
@@ -216,7 +219,7 @@ impl Normal {
             road[1],
             road[2],
         ];
-        let lighting = with_looks(fixed, looks);
+        let lighting = with_looks(fixed, water.2);
         if self.written_lighting == Some(lighting) {
             return;
         }
@@ -340,8 +343,7 @@ impl Renderer {
             (format, culled, redrawn),
             frame,
             self.pipeline_cache.as_ref(),
-            (self.surface_water, self.experiments),
-            &self.road_looks,
+            (self.surface_water, self.experiments, &self.road_looks),
         );
     }
 

@@ -141,7 +141,7 @@ fn a_set_for_one_city_replaces_no_texture_of_the_game() {
     let set = |entries: &str| {
         let text =
             format!("format = 1\n[set]\nalways = true\ncity = \"west\"\n[files]\ngeometry = \"A.BIN\"\n{entries}");
-        parse_replace_set("one", &text)
+        parse("one", &text)
     };
     let model = "[[model]]\ntarget = \"XT_A\"\nmodel = \"B\"\n[[texture]]\nname = \"NEW\"\nfile = \"NEW.dds\"\n";
     assert_eq!(set(model).unwrap().city.as_deref(), Some("west"));
