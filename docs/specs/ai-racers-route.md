@@ -105,6 +105,10 @@ engine side of those two calls is not read.
 
 - The scene's own placement applies, as the intro plays it: a type 0, 2 or 3 scene stands at the start marker facing its
   heading, a type 1 or 4 scene (`IntroNis10`) where it was authored ([nis-player.md](nis-player.md) section 5).
+- **[ours]** For a marker-relative camera and scene, keep the marker's heading and horizontal coordinates.
+  Use the grid's road-height correction and take the first drivable hit from 2 m above that reference down
+  100 m. Keep the marker height if collision is unavailable. The shorter 10 m camera check missed the road
+  in twelve installed starts, including the tunnel in `1.7.3` ([survey](../provenance/race-play-path-parity.md)).
 - The end gives the ground position and the heading; the height is the start marker's, as for the planned slots, and the
   racer is stood on the road under it. A clip's height is not the road's: `IntroNis10` ends `car2` 3 m below the other
   three **[verified]**, and the NIS player stands its cars on the ground under them ([nis-player.md](nis-player.md)).

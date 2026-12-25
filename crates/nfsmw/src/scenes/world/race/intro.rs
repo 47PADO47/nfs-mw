@@ -13,10 +13,10 @@ use nfsmw_career::story::{
 use nfsmw_data::gameplay::{RaceStory, RaceType};
 
 use super::{RaceSession, Stage};
+use crate::scenes::world::WorldScene;
 use crate::scenes::world::moment::heading_angle;
 use crate::scenes::world::road::Spawn;
 use crate::scenes::world::scene_space::Anchor;
-use crate::scenes::world::{WorldScene, space};
 
 /// Seconds the message card stays up: until the last of `SixDaysLater.fng`'s own scripts ends (`hud/message_card.rs`),
 /// 4700 ticks at the FEng runtime's 960 a second.
@@ -393,9 +393,8 @@ impl WorldScene {
     /// The anchor of the race's start: the start placement, stood on the ground and facing the way the car faces.
     fn race_start_anchor(&mut self, spawn: Spawn) -> Anchor {
         let at = spawn.position;
-        let (collision, _) = self.residency.world_parts();
         let ground =
-            space::ground_below(collision, at.x, at.y, at.z + space::CAR_GROUND_ABOVE, at.z - 10.0).unwrap_or(at.z);
+            super::grid::intro_ground(self.traffic.as_ref(), self.residency.collision(), spawn).unwrap_or(at.z);
         let forward = Vec3::new(spawn.heading.cos(), spawn.heading.sin(), 0.0);
         Anchor::facing(Vec3::new(at.x, at.y, ground), heading_angle(forward))
     }
