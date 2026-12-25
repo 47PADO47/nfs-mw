@@ -461,6 +461,11 @@ impl NisPlayer {
         self.play.is_some() || self.loading.is_some()
     }
 
+    /// Whether the scene is still being read: it plays, but has no camera and no cars yet.
+    pub fn is_loading(&self) -> bool {
+        self.loading.is_some()
+    }
+
     /// One line for the console.
     pub fn status(&self) -> String {
         let now = match &self.play {

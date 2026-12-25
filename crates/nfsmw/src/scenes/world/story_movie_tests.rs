@@ -61,3 +61,15 @@ fn a_story_movie_skipped_at_two_seconds_leaves_no_sound() {
     assert!(audio.active_streams().is_empty(), "left playing: {:?}", audio.active_streams());
     assert!(peak < 0.01, "the movie is still heard after the skip: {peak}");
 }
+
+#[test]
+fn black_covers_the_window_until_the_scene_after_a_movie_is_ready() {
+    let is_black =
+        |movie: &mut StoryMovie, loads| movie.picture(loads).is_some_and(|p| p.rgba == Some(vec![0, 0, 0, 255]));
+    let mut movie = StoryMovie { cut: true, ..StoryMovie::default() };
+    assert!(is_black(&mut movie, false) && movie.covered, "the frame the movie ended in");
+    movie.update(false, 1.0 / 60.0);
+    assert!(is_black(&mut movie, true), "the scene is being read");
+    movie.update(false, 1.0 / 60.0);
+    assert!(movie.picture(false).is_none() && !movie.covered, "the scene draws");
+}
