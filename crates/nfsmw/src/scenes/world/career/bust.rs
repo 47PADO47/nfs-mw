@@ -67,8 +67,8 @@ pub(super) fn pursuit_mask(infractions: &[Infraction]) -> InfractionMask {
     InfractionMask::of(&kinds)
 }
 
-/// Settles one bust payment on the car's record, the cash and the markers. Opening the screen grants the first-visit
-/// markers (`markers_to_grant`, 4 when the player holds no Get Out of Jail Free marker). Cash pays every unserved
+/// Settles one bust payment on the car's record, the cash and the markers. The ticket has granted the first-visit markers
+/// (`Ticket::open_in_career`); a bust settled without one (co-op) gets them here. Cash pays every unserved
 /// infraction and may impound the car; a marker takes one Get Out of Jail Free marker from the inventory and only this
 /// pursuit's infractions off the unserved set. Returns the cash outcome, `None` for a marker.
 pub(super) fn settle_payment(

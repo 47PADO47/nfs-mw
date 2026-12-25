@@ -66,6 +66,11 @@ fn installed_garage_vinyl_remaps_keep_native_identity_and_commit_all_channels_at
     let cart = h.ui.0.lock().unwrap().cart.clone();
     assert!(cart.parts.parts[Part::Vinyl as usize].is_some());
     assert_eq!(cart.parts.vinyl_color_parts, [Some(1001), None, None]);
+    assert_eq!(h.top(), "Paint.fng", "the colors stay open after Add to Cart");
+    h.press(pad::RIGHT);
+    h.press(pad::BACK);
+    assert_eq!(h.top(), "CustomizeParts.fng");
+    assert_eq!(h.model.draft.parts.vinyl_color_parts, [Some(1001), None, None], "Back keeps what is in the cart");
     assert!(h.saved.is_empty());
 }
 
@@ -200,13 +205,25 @@ fn installed_garage_tuning_help_and_discard_use_native_packages_and_do_not_save(
 #[test]
 #[ignore = "requires installed original garage packages"]
 fn installed_garage_footer_shows_rebound_keycaps_and_explicit_cart_shortcut() {
+    use crate::input::{Bindings, InputDevice, Source};
+    use bevy_input::keyboard::KeyCode;
     let h = Harness::open(Page::Choices { row: Row::Part(Part::Body), backroom: false }, model());
-    let pages = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Keyboard);
-    let nodes = &pages.last().unwrap().tree.nodes;
-    assert!(
-        nodes.iter().any(|node| node.visible && node.text.as_deref() == Some("4")),
-        "View Cart has a visible keyboard keycap"
-    );
+    // The key's picture in the package's own bar, or its name in the hint row.
+    let shows = |bindings: &Bindings, key: &str| {
+        let picture = fe_hash_upper(&format!("PC_KEY_{key}"));
+        let pages = h.screens.presented(bindings, InputDevice::Keyboard);
+        let nodes = &pages.last().unwrap().tree.nodes;
+        nodes.iter().any(|node| {
+            let drawn = matches!(node.kind, blackbox_feng::NodeKind::Image { texture, .. } if texture == picture);
+            node.visible && (drawn || node.text.as_deref() == Some(key))
+        })
+    };
+    let mut bindings = Bindings::default();
+    assert!(shows(&bindings, "4") && shows(&bindings, "3"), "View Cart and Showcase name their keys");
+    for binding in bindings.0.iter_mut().filter(|binding| binding.source == Source::Key(KeyCode::Digit3)) {
+        binding.source = Source::Key(KeyCode::Digit7);
+    }
+    assert!(shows(&bindings, "4") && shows(&bindings, "7") && !shows(&bindings, "3"), "a moved Showcase key");
 }
 
 #[test]
@@ -345,4 +362,24 @@ fn installed_garage_tuning_fills_bind_native_images_and_keep_signed_center_ancho
             "the original PC package has no numeric data widget"
         );
     }
+}
+
+#[test]
+#[ignore = "requires installed original garage packages"]
+fn installed_garage_cart_button_reads_add_on_a_row_that_is_switched_off() {
+    let mut h = Harness::open(Page::Main, model());
+    h.ui.preview(Row::Part(Part::Body), 1);
+    h.ui.add_to_cart();
+    h.flush();
+    h.ui.show_cart();
+    h.flush();
+    h.run(0, 90);
+    let shows = |h: &Harness, caption: &str| {
+        let pages = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Keyboard);
+        let nodes = &pages.last().unwrap().tree.nodes;
+        nodes.iter().any(|n| n.visible && n.text.as_deref() == Some(caption))
+    };
+    assert!(shows(&h, "Remove") && !shows(&h, "Add"));
+    h.press(pad::BUTTON0 << 4);
+    assert!(shows(&h, "Add") && !shows(&h, "Remove"));
 }

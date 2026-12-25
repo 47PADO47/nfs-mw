@@ -15,6 +15,13 @@ use crate::stable::{CareerRecord, ImpoundState, Stable};
 /// wins.
 pub const FIRST_VISIT_MARKERS: u8 = 4;
 
+/// Marks the infractions screen as seen and says whether this was the first time.
+pub fn first_visit(settings: &mut CareerSettings) -> bool {
+    let first = !settings.flags.contains(Flags::INFRACTIONS_SEEN);
+    settings.flags.insert(Flags::INFRACTIONS_SEEN);
+    first
+}
+
 /// The outcome of paying the fines with cash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PayOutcome {
@@ -50,9 +57,10 @@ impl InfractionsScreen {
         pursuit: InfractionMask,
         holds_jail_marker: bool,
     ) -> InfractionsScreen {
-        let first_visit = !settings.flags.contains(Flags::INFRACTIONS_SEEN);
-        settings.flags.insert(Flags::INFRACTIONS_SEEN);
-        let markers_to_grant = if first_visit && !holds_jail_marker { FIRST_VISIT_MARKERS } else { 0 };
+        let markers_to_grant = match first_visit(settings) && !holds_jail_marker {
+            true => FIRST_VISIT_MARKERS,
+            false => 0,
+        };
         InfractionsScreen {
             cash_at_open: settings.cash,
             this_pursuit_fine: pursuit.fine(),

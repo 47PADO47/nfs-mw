@@ -26,8 +26,8 @@ pub fn offer() -> Confirm {
 pub fn required() -> Alert {
     Alert {
         title: Text::key("dialogs-race-lost-title"),
-        message: Text::key("dialogs-race-lost-required"),
         on_close: Some(Box::new(Command::RaceAnswer(RaceAnswer::Restart))),
+        ..Alert::new(Text::key("dialogs-race-lost-required"))
     }
 }
 

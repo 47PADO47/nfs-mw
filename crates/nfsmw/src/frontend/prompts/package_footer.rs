@@ -19,6 +19,8 @@ use crate::input::{Action, Bindings, InputDevice};
 use crate::ui::input_icons::ATLAS;
 use crate::ui::prompts::{self, Prompt};
 
+mod garage;
+
 /// The object flag of the keyboard's copy of a hint (the runtime also starts these hidden).
 pub const KEYBOARD: u32 = 1 << 3;
 /// The object flag of the pad's copy of a hint.
@@ -101,8 +103,8 @@ fn buttons(name: &str, footer: Footer) -> Option<&'static [Button]> {
 }
 
 /// Whether the screen draws its package's own footer.
-pub fn owns(name: &str, footer: Footer) -> bool {
-    buttons(name, footer).is_some()
+pub fn owns(name: &str, footer: Footer, bindings: &Bindings, device: InputDevice) -> bool {
+    buttons(name, footer).is_some() || (device == InputDevice::Keyboard && garage::owns(name, footer, bindings))
 }
 
 /// Shows the copy of the footer for `device`, hides what the screen's state rules out, and returns the buttons a click
@@ -115,8 +117,13 @@ pub fn apply(
     bindings: &Bindings,
     device: InputDevice,
 ) -> Vec<HintArea> {
-    let Some(buttons) = buttons(name, footer) else { return Vec::new() };
+    let garage = garage::buttons(name, footer);
+    let Some(buttons) = garage.or_else(|| buttons(name, footer)) else { return Vec::new() };
     let pad = device != InputDevice::Keyboard;
+    if garage.is_some() {
+        garage::hide(tree, footer);
+        return areas(tree, buttons, pad);
+    }
     let flags: Vec<u32> = tree.nodes.iter().map(&flags).collect();
     let other: Vec<usize> = match pad {
         false => (0..tree.nodes.len()).filter(|&i| flags[i] & PAD != 0).collect(),
@@ -145,6 +152,11 @@ pub fn apply(
             set_pad_icons(tree, b.pad, prompts::for_action(bindings, b.action, device));
         }
     }
+    areas(tree, buttons, pad)
+}
+
+/// The drawn buttons, for the clicks.
+fn areas(tree: &UiTree, buttons: &[Button], pad: bool) -> Vec<HintArea> {
     buttons
         .iter()
         .filter_map(|b| {
@@ -224,6 +236,7 @@ const PACKAGES: [&str; 5] =
 /// them from the start (read live with the keyboard on the photo, the results and the car lot), and the presented tree
 /// drops the copy of the device not in use (`apply`).
 pub fn reveal_keys(rt: &mut Runtime, package: PackageId, name: &str) {
+    garage::reveal(rt, package, name);
     if !PACKAGES.iter().any(|file| name.eq_ignore_ascii_case(file)) {
         return;
     }

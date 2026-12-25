@@ -8,6 +8,7 @@ use nfsmw_data::car::physics::PerformanceCategory as Hardware;
 
 mod availability;
 pub(super) mod decal;
+pub(super) mod marks;
 mod slots;
 mod visual;
 use visual::visual;
@@ -33,6 +34,11 @@ pub(super) struct Item {
 impl Item {
     fn page(label: &str, texture: u32, next: Page, enabled: bool) -> Self {
         Self { label: label.into(), texture, next: Some(next), option: None, row: None, enabled, blocked: None }
+    }
+
+    /// The first entry of the rim brands and vinyl groups: the stock part itself, chosen without another list.
+    fn stock(texture: u32) -> Self {
+        Self { label: "Stock".into(), texture, enabled: true, next: None, option: Some(0), row: None, blocked: None }
     }
 }
 
@@ -276,7 +282,7 @@ fn rim_brands(model: &Model, backroom: bool) -> Vec<Item> {
     let mut brands: Vec<_> = catalog.rim_metadata.values().map(|(brand, _)| *brand).collect();
     brands.sort_unstable();
     brands.dedup();
-    result.push(Item::page("Stock", 0x0f39_90b6, Page::Rims { brand: 0, radius: 0, backroom }, true));
+    result.push(Item::stock(0x0f39_90b6));
     for (label, brand, texture) in RIM_BRANDS {
         if brand == 0 || !brands.contains(&brand) {
             continue;
@@ -363,15 +369,7 @@ const VINYLS: [(&str, u32); 8] = [
 ];
 
 fn vinyl_groups(model: &Model, backroom: bool) -> Vec<Item> {
-    let mut result = vec![Item {
-        label: "Stock".into(),
-        texture: 0x21f3_d114,
-        enabled: true,
-        next: None,
-        option: Some(0),
-        row: None,
-        blocked: None,
-    }];
+    let mut result = vec![Item::stock(0x21f3_d114)];
     let Some(catalog) = model.selected().and_then(|car| car.parts.as_ref()) else { return result };
     let mut groups: Vec<u8> = catalog.choices[Part::Vinyl as usize]
         .iter()

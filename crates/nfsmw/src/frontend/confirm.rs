@@ -341,18 +341,30 @@ pub const SAVE_LOAD_TITLE: u32 = 0x774e_4f02;
 pub struct Alert {
     pub title: Text,
     pub message: Text,
+    /// The label of the one answer.
+    pub answer: Text,
     pub on_close: Option<Box<Command>>,
 }
 
 impl Alert {
     /// A notice titled "save/load" that does nothing when it is closed.
     pub fn new(message: Text) -> Self {
-        Self { title: Text::Game(SAVE_LOAD_TITLE), message, on_close: None }
+        Self { title: Text::Game(SAVE_LOAD_TITLE), message, answer: Text::Game(CONTINUE), on_close: None }
+    }
+
+    /// A notice with an empty title, as the original's one-button dialogs are.
+    pub fn untitled(message: Text) -> Self {
+        Self { title: Text::Literal(String::new()), ..Self::new(message) }
     }
 
     /// A notice that runs `then` when it is closed.
     pub fn then(message: Text, then: Command) -> Self {
-        Self { title: Text::Game(SAVE_LOAD_TITLE), message, on_close: Some(Box::new(then)) }
+        Self { on_close: Some(Box::new(then)), ..Self::new(message) }
+    }
+
+    /// The same notice answered with "OK" instead of "Continue".
+    pub fn answered_ok(self) -> Self {
+        Self { answer: Text::Game(OK), ..self }
     }
 }
 
@@ -415,6 +427,7 @@ impl ScreenLogic for AlertLogic {
     fn start(&mut self, cx: &mut Cx) {
         self.vertical = cx.list_look();
         prepare_notice(cx);
+        set_text(cx, YES_BUTTON, &self.alert.answer);
         set_text(cx, MESSAGE, &self.alert.message);
         set_text(cx, ids::HEADER_TEXT, &self.alert.title);
     }
@@ -448,7 +461,7 @@ impl ScreenLogic for AlertLogic {
         Some(MenuList {
             title: resolve(&self.alert.title),
             message: resolve(&self.alert.message),
-            entries: vec![MenuEntry::plain(resolve(&Text::Game(CONTINUE)), true)],
+            entries: vec![MenuEntry::plain(resolve(&self.alert.answer), true)],
             selected: 0,
             first: 0,
             hints: Vec::new(),
