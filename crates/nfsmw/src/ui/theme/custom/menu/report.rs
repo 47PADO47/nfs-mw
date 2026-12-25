@@ -1,15 +1,17 @@
 //! The results of a race or a pursuit (`RaceResults`, `MenuStyle::Report`): the title, the place or the time set large
 //! with a few facts beside it, and under them the lines of the page. The player's own line stands on a tick of the
 //! accent; a racer's gap to the player has a column of its own. When the page can be about another racer, the name is
-//! at the right of the title between two arrows that take a click ([`row_at`]).
+//! at the right of the title between two arrows that take a click ([`row_at`]). A page that ends in a choice (the ticket
+//! after a bust) has its answers side by side under the lines, the one in focus on the accent.
 
 use blackbox_ui::Rect;
 use glam::Vec2;
 
 use super::layout::MenuFrame;
+use super::list::row_colour;
 use super::{Align, Parts};
 use crate::ui::theme::custom::shape::{Shape, clear, ease_out};
-use crate::ui::theme::custom::text::{Label, size};
+use crate::ui::theme::custom::text::{Label, Sizing, size};
 use crate::ui::theme::custom::tokens::{fade, keys};
 use crate::ui::theme::{Headline, MenuEntry, MenuList, MenuValue, ResultLine, ResultMark};
 
@@ -24,7 +26,7 @@ const PITCH: f32 = 23.0;
 const GAP: f32 = 2.0;
 const FOOTER_GAP: f32 = 20.0;
 /// The text sizes: the figure, what follows it, a fact, a line and its number.
-const FIGURE: f32 = 84.0;
+const FIGURE: f32 = 70.0;
 const OF: f32 = 30.0;
 const FACT: f32 = 22.0;
 const LINE: f32 = 15.5;
@@ -47,6 +49,12 @@ const ARROW: f32 = 9.0;
 const ARROW_STROKE: f32 = 2.2;
 const ARROW_GAP: f32 = 15.0;
 const ARROW_REACH: f32 = 13.0;
+/// The answers: their height, their distance from the lines and from each other, and the text's size and inset.
+const ANSWER: f32 = 32.0;
+const ANSWER_TOP: f32 = 12.0;
+const ANSWER_GAP: f32 = 10.0;
+const ANSWER_TEXT: f32 = 17.0;
+const ANSWER_PAD: f32 = 16.0;
 
 /// Where the parts of a results page are, in one menu frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,11 +67,15 @@ struct Page {
 }
 
 impl Page {
-    fn of(frame: &MenuFrame, lines: usize) -> Self {
+    fn of(frame: &MenuFrame, lines: usize, answers: usize) -> Self {
         let (s, sizing) = (frame.scale(), frame.sizing());
         let left = frame.plate_left();
         let top = frame.list_top() + sizing.units(LINES_Y);
-        let room = (frame.footer_y() - FOOTER_GAP * s - top) / lines.max(1) as f32;
+        let below = match answers {
+            0 => 0.0,
+            _ => sizing.units(ANSWER_TOP + ANSWER),
+        };
+        let room = (frame.footer_y() - FOOTER_GAP * s - below - top) / lines.max(1) as f32;
         let right = (left + WIDTH * s).min(frame.safe().max_x());
         Self { left, right, top, pitch: sizing.units(PITCH).min(room), scale: s }
     }
@@ -71,6 +83,15 @@ impl Page {
     fn line(&self, i: usize) -> Rect {
         let y = self.top + self.pitch * (i as f32 + 0.5);
         Rect::new((self.left + self.right) / 2.0, y, self.right - self.left, self.pitch - GAP * self.scale)
+    }
+
+    /// The `i`th of `count` answers under `lines` lines.
+    fn answer(&self, lines: usize, (i, count): (usize, usize), sizing: Sizing) -> Rect {
+        let gap = ANSWER_GAP * self.scale;
+        let width = (self.right - self.left - gap * (count.max(1) - 1) as f32) / count.max(1) as f32;
+        let y = self.top + self.pitch * lines as f32 + sizing.units(ANSWER_TOP + ANSWER / 2.0);
+        let x = self.left + i as f32 * (width + gap) + width / 2.0;
+        Rect::new(x, y, width, sizing.units(ANSWER))
     }
 }
 
@@ -82,17 +103,21 @@ fn name_label(name: &str) -> Label {
 /// The middles of the two arrows beside the racer's name, which ends at the right of the page.
 fn arrows(name: &str, frame: &MenuFrame) -> [Vec2; 2] {
     let (s, y) = (frame.scale(), frame.title_y());
-    let last = Page::of(frame, 1).right - ARROW * s / 2.0;
+    let last = Page::of(frame, 1, 0).right - ARROW * s / 2.0;
     let first = last - 2.0 * ARROW_GAP * s - name_label(name).width(frame.sizing());
     [Vec2::new(first, y), Vec2::new(last, y)]
 }
 
-/// The arrow of a results page under a point: 0 goes to the racer before, 1 to the one after.
+/// What takes a click on a results page: an answer, as its entry's index; or an arrow beside the racer's name, 0 to the
+/// racer before and 1 to the one after.
 pub fn row_at(point: Vec2, list: &MenuList, aspect: f32, text_size: f32) -> Option<usize> {
-    if list.message.is_empty() {
-        return None;
-    }
     let frame = MenuFrame::new(aspect, text_size);
+    if list.message.is_empty() {
+        let (lines, answers) = (lines(list).len(), answers(list));
+        let page = Page::of(&frame, lines, answers.len());
+        let on = |i: usize| page.answer(lines, (i, answers.len()), frame.sizing()).contains(point.x, point.y);
+        return (0..answers.len()).find(|&i| on(i)).map(|i| answers[i].0);
+    }
     let reach = ARROW_REACH * frame.scale();
     arrows(&list.message, &frame).iter().position(|at| (point - *at).abs().max_element() <= reach)
 }
@@ -101,6 +126,11 @@ pub fn row_at(point: Vec2, list: &MenuList, aspect: f32, text_size: f32) -> Opti
 fn lines(list: &MenuList) -> Vec<(&MenuEntry, &ResultLine)> {
     let line = |entry| match_line(entry).map(|line| (entry, line));
     list.entries.iter().filter(|entry| entry.flags.highlightable).filter_map(line).collect()
+}
+
+/// The answers a page ends in, with their entries' indices.
+fn answers(list: &MenuList) -> Vec<(usize, &MenuEntry)> {
+    list.entries.iter().enumerate().filter(|(_, entry)| matches!(entry.value, MenuValue::Choice { .. })).collect()
 }
 
 fn match_line(entry: &MenuEntry) -> Option<&ResultLine> {
@@ -128,7 +158,8 @@ impl Parts<'_, '_> {
     pub(super) fn report(&mut self, list: &MenuList) {
         let frame = self.frame();
         let lines = lines(list);
-        let page = Page::of(&frame, lines.len());
+        let answers = answers(list);
+        let page = Page::of(&frame, lines.len(), answers.len());
         self.backdrop(list.style, page.right, true);
         self.title(&list.title);
         self.racer(&list.message);
@@ -145,10 +176,39 @@ impl Parts<'_, '_> {
         if let Some((entry, names)) = names.and_then(|entry| match_line(entry).map(|line| (entry, line))) {
             self.column_names(&entry.label, names, columns, &page);
         }
+        let count = lines.len();
         for (i, (entry, line)) in lines.into_iter().enumerate() {
             self.result(&entry.label, line, columns, (i, page.line(i)));
         }
+        for (i, (index, entry)) in answers.iter().enumerate() {
+            let rect = page.answer(count, (i, answers.len()), frame.sizing());
+            self.payment(entry, *index == list.selected, rect, count + 4);
+        }
         self.footer(&list.hints);
+    }
+
+    /// One answer over `rect`: what it does at its left, what it takes at its right. It comes in as the `place`th line.
+    fn payment(&mut self, entry: &MenuEntry, selected: bool, rect: Rect, place: usize) {
+        let (s, sizing) = (self.frame().scale(), self.frame().sizing());
+        let come = self.arrived(place);
+        let (colour, alpha) = row_colour(entry, selected);
+        match selected {
+            true => self.selection(rect),
+            false => {
+                let ink = self.colour(keys::INK, 0.62 * come);
+                self.shape(Shape::new().shaded(rect, [ink, fade(ink, 0.8)]));
+            }
+        }
+        let pad = ANSWER_PAD * s;
+        let value = match &entry.value {
+            MenuValue::Choice { text, .. } => text.clone(),
+            _ => String::new(),
+        };
+        let value = Label::numeric(value, LINE).colour(colour).opacity(alpha * come);
+        let room = (rect.w - 2.5 * pad - value.width(sizing)).max(0.0);
+        let label = Label::display(entry.label.to_uppercase(), ANSWER_TEXT).fitted(room, sizing);
+        self.text(label.colour(colour).opacity(alpha * come), (rect.min_x() + pad, rect.y), Align::Left);
+        self.text(value, (rect.max_x() - pad, rect.y), Align::Right);
     }
 
     /// The right edge of the column of numbers that fits those of `lines`, from the line's left.

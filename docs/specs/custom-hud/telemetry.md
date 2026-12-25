@@ -36,7 +36,7 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 
 ## 4. Revs and gear
 
-- **Revs:** a row of ticks from 0 to `max_rpm`. A tick past the shift point (`shift_up_rpm`, or 0.85 of `red_line` without
+- **Revs:** a round of ticks from 0 to `max_rpm`. A tick past the shift point (`shift_up_rpm`, or 0.85 of `red_line` without
   one) is taller and in the accent; past `red_line` it is `danger` as well. So the bands read by shape, not by colour alone.
 - **Gear:** `R`, `N` or the number. While `shifting` the digit is dimmed.
 - **Shift cue:** shown when the gearbox wants the next gear (`shift_light`), or the player drives a manual box
@@ -45,7 +45,7 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 
 ## 5. Nitrous
 
-- A bar in `nitrous`, hidden entirely when the car has none (`!has_nos`).
+- An arc in `nitrous` up the left side of the ring, hidden entirely when the car has none (`!has_nos`).
 - Charge changes animate with the `speed_spring` spring, so refills and burns glide.
 - **Activation:** one `pulse` on the rising edge of `nos_burning`. While the burn continues the bar shows depletion
   only; the pulse does not repeat until `nos_burning` has been false. With motion reduction the pulse is a static
@@ -53,12 +53,12 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 
 ## 6. Speedbreaker
 
-Five beats in `speedbreaker` beside the nitrous. In free roam they dim 3 s after it is full and not active, and are back
-as soon as it is used; in races and pursuits they stay bright. **[ours]**
+An arc in `speedbreaker` up the right side of the ring, across from the nitrous. In free roam it dims 3 s after it is full
+and not active, and is back as soon as it is used; in races and pursuits it stays bright. **[ours]**
 
 ## 7. Boost
 
-A number in the advanced row, only with `has_turbo`.
+A fine arc over the digits, filled at 20 psi, and a number in the advanced row; only with `has_turbo`.
 
 ## 8. Advanced row
 

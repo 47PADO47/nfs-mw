@@ -1,8 +1,8 @@
-# Custom HUD: contextual modes, free roam and vehicle condition
+# Custom HUD: contextual modes, free roam and what each preset shows
 
 The Custom HUD changes with what the player is doing. A pure resolver picks the mode; each mode shows a small, distinct
-set of elements on top of the always-present cluster. This page covers the resolver, free roam and the vehicle
-condition chip; the race and pursuit layouts have their own pages ([race.md](race.md), [pursuit.md](pursuit.md)).
+set of elements on top of the always-present cluster. This page covers the resolver, free roam and the
+presets; the race and pursuit layouts have their own pages ([race.md](race.md), [pursuit.md](pursuit.md)).
 Built in PR 8 (`crates/nfsmw/src/ui/theme/custom/mode.rs` and the layout components). Index: [README.md](README.md).
 
 ## 1. The mode resolver
@@ -37,12 +37,12 @@ each frame, so a restart cannot duplicate a panel.
 
 The smallest amount of persistent information, as the brief asks.
 
-**Always:** the telemetry cluster ([telemetry.md](telemetry.md)), the map in its mode ([map.md](map.md)), the condition
-chip when there is something to say (section 4), notifications ([notifications.md](notifications.md)).
+**Always:** the telemetry cluster ([telemetry.md](telemetry.md)), the map in its mode ([map.md](map.md)),
+notifications ([notifications.md](notifications.md)).
 
 **Contextual:**
 
-- **Discovery chip** (top-left): when the car comes within 300 m of an event start or a discoverable place that the
+- **Discovery chip** (top-left, with `free_roam_extras`): when the car comes within 300 m of an event start or a discoverable place that the
   player has not discovered yet, a chip shows its name and distance, then the interaction prompt with the live binding
   (`ui/prompts.rs`) once the car is inside the entry zone ([world-markers.md](../world-markers.md) section 4). It fades
   when the car moves away or the place is entered. A discovered place is never announced again.
@@ -59,56 +59,33 @@ The egui cards that today draw in free roam (`hud/interact_prompt.rs`, `hud/mess
 discovery chip and the notification queue when the style is Custom (`scenes/world/scene_hud.rs`, PR 8). Original and
 Remastered keep the egui cards.
 
-## 3. Minimal, Balanced and Advanced in each mode
+## 3. What each preset shows
 
-| Element | Minimal | Balanced | Advanced |
-|---|---|---|---|
-| cluster | speed, gear, nitrous | + speed scale, rev strip, speedbreaker, boost | + advanced row |
-| map | Compact | Compact | Centered |
-| race strip | position and lap or checkpoint | + progress bar and distance | + rival gap source checkpoint |
-| leaderboard | hidden | three rows (ahead, you, behind) | up to eight rows |
-| pursuit panel | heat and status | + duration and bounty | + cost to state, units involved |
-| world markers | as set (default on) | as set (default on) | as set (default on) |
-| free-roam extras | off | off | on |
-| notifications | important | all | all |
+The default is what the original's HUD shows. `advanced` adds the rest.
 
-The preset fills only the fields the player has not set ([settings.md](settings.md)). The rows above are what each
-preset's field values produce, not separate rules.
+| Element | Original (default) | Advanced |
+|---|---|---|
+| gauge | speed, gear, revs, boost, nitrous, speedbreaker | + advanced row |
+| map | as set (the minimap by default) | as set, with the turn cue of a GPS route |
+| race strip | position, lap or share done, clock, points | + checkpoint, progress bar, distance and rival gap |
+| leaderboard | every racer with the distance | + the rival's gap |
+| pursuit panel | status, clock, cops to evade, damaged and wrecked, bounty, backup, milestones | + last sighting and cost to state |
+| world markers | off | on |
+| free-roam extras (cash, bounty, discovery, mode captions) | off | on |
+| notifications | the offences of a chase | all |
+| the HUD's own sounds | off | off: its own switch |
+
+The preset fills only the fields the player has not set ([settings.md](settings.md)).
 
 ## 4. Vehicle condition
 
-Slot `VehicleCondition` (19), bottom-left. A small chip that expands when a real warning needs attention; it is not a
-health bar.
-
-**Data** (PR 3a): a `VehicleCondition` summary built from what the simulation has:
-
-| Category | Source | Shown as |
-|---|---|---|
-| Tyres | per-wheel `TireState` (`blackbox-vehicle`): `None`, `Punctured(seconds left)`, `Blown` | which wheel, punctured or blown; a punctured tyre shows the seconds to blow-out |
-| Body | the impact zones of `blackbox_damage::Damage` | `Body damage` with a level: light, heavy |
-| Disabled | engine blown or car destroyed (`Vehicle::disabled`, `blackbox-vehicle`), or its input disabled (`InputContext::disabled`) | `Vehicle disabled` |
-
-Engine damage, cooling, suspension and steering damage are not simulated as separate systems, so the chip has no
-category for them ([not-shown.md](not-shown.md)). The body level thresholds are set in PR 3a from the zone values and
-written here. **[unconfirmed]**
-
-**States:**
-
-- **Hidden** while the car is sound.
-- **Compact:** an icon (a car outline) and one word (`Damaged`) once any category has something to report.
-- **Expanded** for a real warning (a tyre punctured or blown, heavy body damage, disabled): the icon, the label of the
-  worst warning and, for tyres, the wheel. It stays expanded while the warning holds and collapses 4 s after it clears.
-- Each warning also raises a notification once (High priority, [notifications.md](notifications.md)); the chip is the
-  persistent view, the notification the announcement.
-
-The chip never uses colour alone: the icon and the label carry the state, `caution` and `critical` reinforce it. It
-never covers the map or the pursuit panel (it lives in its own zone).
+Not shown. The original says nothing about the car's damage while driving, and the owner found the chip of the first
+version a distraction (2026-12-25). The slot `VehicleCondition` (19) stays claimed and empty. With every notification on, a
+blown tyre and a disabled car are still announced ([notifications.md](notifications.md)); the advanced row shows the tyres.
 
 ## 5. Tests (PR 8)
 
 - Every mode transition from the table, including `Racing` with a pursuit and `Hidden` over everything.
 - Returning to free roam resets the race and pursuit elements; a race restart gives one strip.
 - Pursuit elements absent when the phase is `None`.
-- The condition chip: hidden when sound, compact, expanded per warning, collapse delay; nothing shown for data the
-  simulation lacks (`None` fields).
 - The discovery chip never shows for a discovered place.

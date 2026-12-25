@@ -1,5 +1,5 @@
 //! The Custom map (`docs/specs/custom-hud-map-impl.md`): the game's own map redrawn in the look, with the route in the
-//! accent, on a panel in the bottom-left corner or faded over the upper middle of the view. It fills the `Minimap` slot; the `Blips` slot is left empty, since the map draws its own
+//! accent, round in the bottom-left corner or faded over the upper middle of the view. It fills the `Minimap` slot; the `Blips` slot is left empty, since the map draws its own
 //! marks, with the game's own icons.
 //!
 //! `layout` does the frame's work: it reads the feed (`CustomFeedCell`), moves the mode change and the zoom spring on,
@@ -7,7 +7,7 @@
 //! to the map's edge. `build` emits what `layout` made. Until the redrawn map is there the roads of the loaded network
 //! stand in as lines.
 //!
-//! - [`backdrop`]: what the map lies on.
+//! - [`backdrop`]: what the map lies on, and the ring round the minimap with the heat and a cop ahead.
 //! - [`modes`]: the four modes, the change from one to the next, and the map's keys.
 //! - [`memory`]: what the map keeps between frames (the local set, the zoom spring, the mode change).
 //! - [`place`]: where the map sits, its shape, and the corner the minimap takes.
@@ -142,7 +142,7 @@ pub fn compose(
     let to = Overlay::of(memory.mode.current(), settings.map_opacity);
     let overlay = transition(from, to, progress, settings.motion_reduction);
     let frame = feed.frame();
-    if let Some(route) = &hud.route {
+    if let Some(route) = hud.route.as_ref().filter(|_| cue::shown(feed)) {
         parts.push(Box::new(cue::cue(route, hud.map_car.or(hud.minimap), feed, frame, cx)));
     }
     if overlay.shown <= 0.0 {
@@ -208,6 +208,16 @@ pub fn compose(
     let tones = [token_keys::PRIMARY, token_keys::OVERLAY].map(|key| fade(colour(cx, key), marks_alpha));
     let head = arrow(area.car, view.direction(car.heading), size * stage.scale, (tones[0], tones[1]), (ARROW_Z, cx));
     parts.extend(head.map(|image| Box::new(image) as Box<dyn Component>));
+    if overlay.spot == Spot::Corner {
+        backdrop::rim(&area, alpha, hud, (frame, settings), cx, parts);
+    }
+}
+
+/// Whether the ring round the corner map shows the car's heat, so nothing else has to.
+pub fn shows_heat(feed: &CustomFeed) -> bool {
+    let hud = &feed.hud;
+    let corner = Overlay::of(feed.settings.map_mode, feed.settings.map_opacity).spot == Spot::Corner;
+    corner && hud.map_car.or(hud.minimap).is_some() && backdrop::heat(hud).is_some()
 }
 
 /// The road colours for `opacity` (the roads' opacity times the overlay's fade) and `detail` (the Expanded map's

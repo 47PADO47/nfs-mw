@@ -111,6 +111,8 @@ and a value **[exe]**:
 - `frontend/rewards.rs` plays the rows, adds up the total, and on its exit opens the page (`Command::ShowPursuitResults`);
   `frontend/pursuit_results.rs` fills the page and turns it, `frontend/pursuit_pages.rs` draws the lines of section
   3.1, and the hint bar's key 2 reads the package's button (`frontend/prompts.rs`).
+- The Custom style draws the rewards and the statistics itself (`ui/theme/custom/menu/report.rs`): the rewards stand at
+  once under their total instead of playing one by one.
 - `scenes/world/hud.rs` drops the end card of an escape in a career's free roam.
 
 ## 5. Open

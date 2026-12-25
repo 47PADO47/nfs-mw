@@ -86,16 +86,16 @@ and draw a plain crossing. The turning ones are dropped.
 | Mode | Draws |
 |---|---|
 | Off | nothing |
-| Compact | the minimap: a leaning panel of 15.2% by 10.2% of the box height (half sizes) in the bottom-left corner for 470 m, 0.6 more opaque than `map_opacity` |
+| Compact | the minimap: a circle with a radius of 11.1% of the box height in the bottom-left corner for 330 m, 0.6 more opaque than `map_opacity` |
 | Centered | the on-screen map: a soft field of 44% by 23.5% of the box height (half sizes) for 860 m, at `map_opacity` |
 | Expanded | 60% by 30% for 1700 m, at `max(map_opacity, min(map_opacity + 0.25, 0.85))`, plus paths and the stretch of the route already driven (at half the route's alpha) |
 
 **Placement** (`map/place.rs`). An `Area` holds the centre, the half sizes, the car's place, the clip (a rectangle on the
-screen, `Clip::Leaning` in the corner), the clip of the strokes' middles, which keeps their width inside, and the soft
+screen, `Clip::Circle` in the corner), the clip of the strokes' middles, which keeps their width inside, and the soft
 edges of the roads and of the route. The on-screen map hangs from the safe
 area's top; its half width is held back by `SIDE_RESERVE` (178 units at scale 1) for the top columns, down to 90 units.
 `cleared(frame, settings)` returns the frame with the bottom-left corner moved up by the minimap's height
-(`HudBox::with_corner_clearance`), which the vehicle condition stacks on. The settings name `centered` is kept.
+(`HudBox::with_corner_clearance`), which the radio card stacks on. The settings name `centered` is kept.
 
 - The view radius is the base over `map_zoom`; it is what the map's half width shows. The mark that must stay in view is
   held 10% inside the edge.

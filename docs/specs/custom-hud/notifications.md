@@ -17,6 +17,9 @@ started, escaped, busted, checkpoint passed, missed checkpoint or wrong way, lap
 `TrafficEvent::NearMiss`, throttled), speed trap, bounty milestone, tyre punctured, heavy damage, vehicle disabled,
 nitrous on, event discovered, part unlocked.
 
+**Off by default.** With `notifications = "off"` only the offences of a chase are named, as the original does. The cues play
+only with `sounds = true` ([settings.md](settings.md)).
+
 ## 2. A notification's fields
 
 Each catalogue entry defines:

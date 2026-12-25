@@ -2,7 +2,7 @@
 //! HUD is made of (`parts.rs`), placed from the content box's anchors (`layout.rs`) at `[custom_hud] scale`, `text_size`
 //! and `opacity`.
 //!
-//! - **Feed.** The chat and the session notices on a panel at the bottom left, above the vehicle condition,
+//! - **Feed.** The chat and the session notices on a panel at the bottom left, clear of the corner,
 //!   the newest line lowest, each led by a small bar in its kind's colour. Each line keeps the fade the LAN front end
 //!   gives it; a notice is in the secondary colour.
 //! - **Countdown and vote.** The countdown in the upper third, centred; a vote on a band of its own under it.
@@ -25,7 +25,7 @@ use crate::settings::hud::HudSettings;
 use crate::ui::present::{FENG_HEIGHT, Screen};
 use crate::ui::theme::{LanCell, LanHud, LanLineKind, LanSpectator};
 
-/// The feed's width, its offset up from the bottom-left anchor (clear of the vehicle condition), the bar that leads a
+/// The feed's width, its offset up from the bottom-left anchor (clear of the corner), the bar that leads a
 /// line with the gap after it, and the lines' size and distance, at scale 1.
 const FEED_WIDTH: f32 = 340.0;
 const FEED_RAISE: f32 = 44.0;

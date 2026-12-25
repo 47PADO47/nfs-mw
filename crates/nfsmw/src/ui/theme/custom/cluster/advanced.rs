@@ -2,7 +2,7 @@
 //! `[custom_hud] advanced_telemetry` (which the Advanced preset turns on): the rpm, the boost in psi, the engine load,
 //! the lateral acceleration and the tyres.
 //!
-//! The row has a panel of its own over the cluster's. Each field is drawn only when the game has its value, and the fields
+//! The row stands over the dial with no panel. Each field is drawn only when the game has its value, and the fields
 //! that are drawn close up to the cluster's right edge, so a missing metric leaves no gap and no placeholder:
 //!
 //! | Field | Shown when |
@@ -32,8 +32,6 @@ use crate::i18n::t;
 pub const RPM_STEP: f32 = 10.0;
 /// The gap between two fields at scale 1.
 const FIELD_GAP: f32 = 8.0;
-/// The room at both ends of the row's panel at scale 1.
-const PAD: f32 = 8.0;
 /// The text fields' widths at text size 1.
 const RPM_WIDTH: f32 = 54.0;
 const PSI_WIDTH: f32 = 48.0;
@@ -94,10 +92,7 @@ pub fn load_percent(throttle: f32) -> u32 {
 /// Adds the advanced row's fields, closed up to the cluster's right edge.
 pub fn draw(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState) {
     let fields = fields(hud);
-    let length = fields.iter().map(|field| field.width(frame.text_size) + FIELD_GAP).sum::<f32>() - FIELD_GAP;
-    let whole = length + 2.0 * PAD;
-    parts.panel(frame.advanced(ADVANCED_WIDTH - whole, whole));
-    let mut right_edge = ADVANCED_WIDTH - PAD;
+    let mut right_edge = ADVANCED_WIDTH;
     for field in fields.iter().rev() {
         let width = field.width(frame.text_size);
         let x = right_edge - width;
@@ -105,7 +100,7 @@ pub fn draw(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState) {
         match field {
             Field::Text(text, _) => {
                 let label = Label::numeric(text.clone(), ADVANCED_TEXT).justify(right());
-                parts.text(label, frame.advanced(x, width));
+                parts.bare(label, frame.advanced(x, width));
             }
             Field::Tyres(tyres) => tyre_marks(parts, frame.advanced(x, width), tyres),
         }

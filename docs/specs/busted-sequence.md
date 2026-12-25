@@ -343,7 +343,8 @@ What the rewrite has, what is built but not wired, and what is missing. The orig
 
 ### 10.2 Wired (free roam)
 
-The bust sequence runs in the world from the bust to the payment. It is not checked in the running game (no window
+The bust sequence runs in the world from the bust to the payment. The Custom style draws the ticket
+itself (`ui/theme/custom/menu/report.rs`), with the same lines and the same two payments. It is not checked in the running game (no window
 runs were allowed in this pass); its parts have unit tests.
 
 - **The bust sequence** (`scenes/world/ai/police/busted/flow.rs`). A state machine: the arrest shot (3 s), the busted

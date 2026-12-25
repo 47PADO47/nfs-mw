@@ -1,8 +1,8 @@
-//! The compact leaderboard (`docs/specs/custom-hud/race.md` section 4), slot `Leaderboard`, top-right. Hidden in
-//! Minimal, where the strip's position is enough. In Balanced three rows: the racer ahead, the player, the racer behind
-//! (two when the player leads or is last). In Advanced every row the race's board has (`hud/leaders.rs` keeps the four
-//! best placed, the player's own place always among them). Each row: the place, the name, and a state word for a racer
-//! out of the race, or the gap on the rival's row where the strip shows one.
+//! The compact leaderboard (`docs/specs/custom-hud/race.md` section 4), slot `Leaderboard`, top-right: every row the race's
+//! board has (`hud/leaders.rs` keeps the four best placed, the player's own place always among them). Each row: the
+//! place, the name, and what the original's board swaps the name for every few seconds: how far ahead or behind the
+//! racer is, a speed-trap race's points, or a state word for a racer out of the race. With the Advanced preset the
+//! rival's row has the gap in seconds.
 
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
@@ -16,7 +16,10 @@ use super::super::text::{Label, size};
 use super::super::tokens::{Motion, keys};
 use super::gap::gap_size;
 use super::strip::StripModel;
-use crate::hud::{HudState, LABEL_BUSTED, LABEL_KNOCKED_OUT, Leaders, RivalGap, game_word};
+use crate::hud::{
+    HudState, LABEL_BUSTED, LABEL_FEET, LABEL_KMH, LABEL_KNOCKED_OUT, LABEL_METRES, LABEL_MPH, LeaderWords, Leaders,
+    RivalGap, game_word,
+};
 
 /// The board at scale 1: its width, a row's height and the distance between two, the cells of a row, and its text sizes.
 const WIDTH: f32 = 148.0;
@@ -46,31 +49,22 @@ pub struct BoardRow {
     pub place: u32,
     pub name: String,
     pub player: bool,
-    /// `K.O.` or `BUSTED` for a racer out of the race, else the gap's size on the rival's row (the row is over or under
-    /// the player's, which says the side; the strip has it in words); `None` for the others.
+    /// The original's words for the row (`Leaders::status`), or the gap's size in seconds on the rival's; `None` for the
+    /// player's own.
     pub status: Option<String>,
 }
 
-/// The rows the board shows for `leaders`, the player in `place`, at `detail`. `gap` is the strip's rival gap, put on
-/// the rival's row.
-pub fn board_rows(leaders: &Leaders, place: u32, detail: Detail, gap: Option<&RivalGap>) -> Vec<BoardRow> {
-    let shown = leaders.shown_rows();
-    let window = match detail {
-        Detail::Minimal => 0..0,
-        Detail::Advanced => 0..shown,
-        // The racer ahead, the player and the racer behind; the first three when the board has no row for the player.
-        Detail::Balanced => match leaders.player {
-            Some(at) => at.saturating_sub(1)..(at + 2).min(shown),
-            None => 0..shown.min(3),
-        },
-    };
+/// The rows the board shows for `leaders`, the player in `place`, with the distances in metres or feet. `gap` is the
+/// strip's rival gap, put on the rival's row.
+pub fn board_rows(leaders: &Leaders, place: u32, metric: bool, gap: Option<&RivalGap>) -> Vec<BoardRow> {
+    let words = words();
     let row = |i: usize| {
         let racer = &leaders.rows[i];
         let player = leaders.player == Some(i);
-        let status = match (racer.busted, racer.out) {
-            (true, _) => Some(game_word(LABEL_BUSTED, "BUSTED")),
-            (false, true) => Some(game_word(LABEL_KNOCKED_OUT, "K.O.")),
-            (false, false) => gap.filter(|gap| !player && gap.name == racer.name).map(gap_size),
+        let rival = gap.filter(|gap| !racer.busted && !racer.out && gap.name == racer.name);
+        let status = match player && !leaders.speed_trap {
+            true => None,
+            false => Some(rival.map_or_else(|| leaders.status(i, metric, &words), gap_size)),
         };
         // The rows are the best placed in order; only the player's can be from further down.
         let at = match player {
@@ -79,7 +73,20 @@ pub fn board_rows(leaders: &Leaders, place: u32, detail: Detail, gap: Option<&Ri
         };
         BoardRow { place: at, name: racer.name.clone(), player, status }
     };
-    window.filter(|&i| i < leaders.rows.len()).map(row).collect()
+    (0..leaders.shown_rows()).map(row).collect()
+}
+
+/// The units and state words in the game's language.
+fn words() -> LeaderWords {
+    let english = LeaderWords::default();
+    LeaderWords {
+        feet: game_word(LABEL_FEET, &english.feet),
+        metres: game_word(LABEL_METRES, &english.metres),
+        kmh: game_word(LABEL_KMH, &english.kmh),
+        mph: game_word(LABEL_MPH, &english.mph),
+        busted: game_word(LABEL_BUSTED, &english.busted),
+        knocked_out: game_word(LABEL_KNOCKED_OUT, &english.knocked_out),
+    }
 }
 
 /// The board's rows of the frame `hud` (none outside a race or with `race_info` off).
@@ -89,7 +96,7 @@ pub fn rows_of(hud: &HudState, detail: Detail, race_info: bool) -> Vec<BoardRow>
         return Vec::new();
     }
     let gap = StripModel::of(hud, detail).and_then(|strip| strip.rival);
-    board_rows(leaders, race.place, detail, gap.as_ref())
+    board_rows(leaders, race.place, !hud.use_mph, gap.as_ref())
 }
 
 /// The Custom `Leaderboard` component.

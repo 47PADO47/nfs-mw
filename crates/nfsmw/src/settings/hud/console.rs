@@ -10,7 +10,7 @@ use super::{
 use crate::settings::parse_bool;
 
 /// The console keys, in the order `get` lists them.
-pub const KEYS: [&str; 20] = [
+pub const KEYS: [&str; 21] = [
     "custom_hud.preset",
     "custom_hud.scale",
     "custom_hud.opacity",
@@ -24,6 +24,7 @@ pub const KEYS: [&str; 20] = [
     "custom_hud.pursuit_info",
     "custom_hud.free_roam_extras",
     "custom_hud.notifications",
+    "custom_hud.sounds",
     "custom_hud.high_contrast",
     "custom_hud.palette",
     "custom_hud.motion_reduction",
@@ -46,6 +47,7 @@ pub fn flag<'a>(s: &'a mut HudSettings, key: &str) -> Option<&'a mut bool> {
         "custom_hud.race_info" => Some(&mut s.race_info),
         "custom_hud.pursuit_info" => Some(&mut s.pursuit_info),
         "custom_hud.free_roam_extras" => Some(&mut s.free_roam_extras),
+        "custom_hud.sounds" => Some(&mut s.sounds),
         "custom_hud.high_contrast" => Some(&mut s.high_contrast),
         "custom_hud.motion_reduction" => Some(&mut s.motion_reduction),
         "custom_hud.haptics" => Some(&mut s.haptics),
@@ -114,7 +116,7 @@ pub fn set(s: &mut HudSettings, key: &str, value: &str) -> Result<(), String> {
 /// What an option accepts, for the usage line of a `set` with no value. Switches have none: they flip.
 pub fn syntax(key: &str) -> Option<&'static str> {
     Some(match key {
-        "custom_hud.preset" => "<minimal|balanced|advanced>",
+        "custom_hud.preset" => "<original|advanced>",
         "custom_hud.scale" => "<0.75-1.5>",
         "custom_hud.opacity" => "<0.2-1>",
         "custom_hud.text_size" => "<0.8-1.5>",

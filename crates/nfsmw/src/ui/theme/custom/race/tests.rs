@@ -56,7 +56,7 @@ fn the_gap_is_a_size_and_a_side_never_a_sign() {
 
 #[test]
 fn a_sprint_strip_has_the_checkpoint_the_bar_the_distance_and_the_gap() {
-    let strip = StripModel::of(&racing(RaceType::Sprint, None), Detail::Balanced).expect("a race");
+    let strip = StripModel::of(&racing(RaceType::Sprint, None), Detail::Advanced).expect("a race");
     assert_eq!((strip.place, strip.racers), (2, 6));
     assert_eq!(strip.progress, Some(Progress::Gate { now: 4, of: 12 }));
     assert_eq!(strip.bar, Some(0.5));
@@ -67,17 +67,22 @@ fn a_sprint_strip_has_the_checkpoint_the_bar_the_distance_and_the_gap() {
 
 #[test]
 fn a_lapped_race_says_the_lap_and_the_final_lap() {
-    let strip = StripModel::of(&racing(RaceType::Circuit, Some((2, 3))), Detail::Balanced).expect("a race");
+    let strip = StripModel::of(&racing(RaceType::Circuit, Some((2, 3))), Detail::Advanced).expect("a race");
     assert_eq!(strip.progress, Some(Progress::Lap { now: 2, of: 3, last: false }));
-    let last = StripModel::of(&racing(RaceType::Circuit, Some((3, 3))), Detail::Balanced).expect("a race");
+    let last = StripModel::of(&racing(RaceType::Circuit, Some((3, 3))), Detail::Advanced).expect("a race");
     assert_eq!(last.progress, Some(Progress::Lap { now: 3, of: 3, last: true }));
 }
 
 #[test]
-fn minimal_keeps_the_place_and_the_lap_only() {
-    let strip = StripModel::of(&racing(RaceType::Circuit, Some((1, 3))), Detail::Minimal).expect("a race");
-    assert!(strip.progress.is_some());
+fn like_the_original_the_strip_has_the_place_the_lap_and_the_clock() {
+    let strip = StripModel::of(&racing(RaceType::Circuit, Some((1, 3))), Detail::Original).expect("a race");
+    assert_eq!(strip.progress, Some(Progress::Lap { now: 1, of: 3, last: false }));
+    assert_eq!(strip.time, Some(42.0));
     assert_eq!((strip.bar, strip.remaining_m, strip.rival), (None, None, None));
+    let sprint = StripModel::of(&racing(RaceType::Sprint, None), Detail::Original).expect("a race");
+    assert_eq!(sprint.progress, Some(Progress::Done { percent: 50 }), "how much of the route is done, not the gate");
+    let toll = StripModel::of(&racing(RaceType::Tollbooth, None), Detail::Original).expect("a race");
+    assert_eq!((toll.time, toll.figure), (None, Some(Figure::TimeLeft(42.0))), "one clock");
 }
 
 #[test]
@@ -89,9 +94,9 @@ fn the_races_not_ranked_by_time_show_no_gap() {
     let drag = StripModel::of(&racing(RaceType::Drag, None), Detail::Advanced).expect("a race");
     assert_eq!((drag.progress, drag.bar), (None, None), "a drag strip is the place and the distance");
     assert_eq!(drag.remaining_m, Some(4200.0));
-    let trap = StripModel::of(&racing(RaceType::SpeedTrap, None), Detail::Balanced).expect("a race");
+    let trap = StripModel::of(&racing(RaceType::SpeedTrap, None), Detail::Advanced).expect("a race");
     assert_eq!(trap.figure, Some(Figure::Points(812.4)));
-    let toll = StripModel::of(&racing(RaceType::Tollbooth, None), Detail::Balanced).expect("a race");
+    let toll = StripModel::of(&racing(RaceType::Tollbooth, None), Detail::Advanced).expect("a race");
     assert_eq!(toll.figure, Some(Figure::TimeLeft(42.0)));
 }
 
@@ -119,26 +124,24 @@ fn leaders(names: &[&str], player: usize) -> Leaders {
 }
 
 #[test]
-fn the_board_shows_the_rows_around_the_player_and_the_gap_on_the_rival() {
+fn the_board_shows_every_racer_with_how_far_each_is_and_the_gap_on_the_rival() {
     let board = leaders(&["A", "Valdez", "Me", "D"], 2);
-    let rival = gap(0.85, false);
-    let rows = board_rows(&board, 3, Detail::Balanced, Some(&rival));
+    let rows = board_rows(&board, 3, true, None);
     let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
-    assert_eq!(names, ["Valdez", "Me", "D"], "ahead, the player, behind");
-    assert_eq!(rows[0].status.as_deref(), Some("0.85 s"), "the row over the player's says the side");
-    assert!(rows[1].player && rows[1].place == 3);
-    assert_eq!(board_rows(&board, 3, Detail::Advanced, None).len(), 4, "every row in Advanced");
-    assert!(board_rows(&board, 3, Detail::Minimal, None).is_empty(), "hidden in Minimal");
-    let leading = board_rows(&leaders(&["Me", "B", "C"], 0), 1, Detail::Balanced, None);
-    assert_eq!(leading.len(), 2, "the leader and the racer behind");
+    assert_eq!(names, ["A", "Valdez", "Me", "D"]);
+    assert!(rows[2].player && rows[2].place == 3 && rows[2].status.is_none());
+    assert!(rows[0].status.as_deref().is_some_and(|status| !status.is_empty()), "the distance to the player");
+    let rival = gap(0.85, false);
+    let rows = board_rows(&board, 3, true, Some(&rival));
+    assert_eq!(rows[1].status.as_deref(), Some("0.85 s"), "the row over the player's says the side");
 }
 
 #[test]
 fn a_racer_out_of_the_race_keeps_its_state_word() {
     let mut board = leaders(&["A", "Me"], 1);
     board.rows[0].out = true;
-    let rows = board_rows(&board, 2, Detail::Advanced, None);
-    assert_eq!(rows[0].status.as_deref(), Some("K.O."));
+    let rows = board_rows(&board, 2, true, None);
+    assert_eq!(rows[0].status.as_deref(), Some(crate::hud::LeaderWords::default().knocked_out.as_str()));
 }
 
 #[test]

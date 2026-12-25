@@ -1,6 +1,6 @@
 # Custom HUD: the map
 
-The game's own map, redrawn in the theme's colours: on a leaning panel in the bottom-left corner, or as a faded overlay
+The game's own map, redrawn in the theme's colours: in a round face in the bottom-left corner, or as a faded overlay
 over the upper middle of the view, with the route in the guide colour. A mod's map and the joined map of two cities show
 as they are, since the picture is what the other HUDs show too. The marks are the game's own icons. Code: `crates/nfsmw/src/ui/theme/custom/map/`, notes in
 [../custom-hud-map-impl.md](../custom-hud-map-impl.md). Index: [README.md](README.md).
@@ -13,11 +13,11 @@ as they are, since the picture is what the other HUDs show too. The marks are th
 | Mode | In the options | What is drawn |
 |---|---|---|
 | `off` | Off | No map. Event feedback (notifications, world markers) still shows. |
-| `compact` | Minimap | A map on a solid panel in the bottom-left corner, much more opaque than `map_opacity`: it is read at a glance, by day and by night. |
+| `compact` | Minimap | A round map in the bottom-left corner, much more opaque than `map_opacity`: it is read at a glance, by day and by night. |
 | `centered` | On-screen map | The map over the road ahead at `map_opacity`, fading out at the edge. The name is kept so that existing configs and the console keep working. |
 | `expanded` | Large map | The same, wider and brighter, with the paths and the stretch of the route already driven. Opened on demand. |
 
-**Turn cue** (top left, `map/cue.rs`): with a GPS route, the next turn's arrow and its distance, in every mode. The
+**Turn cue** (top left, `map/cue.rs`; an extra, `free_roam_extras`): with a GPS route, the next turn's arrow and its distance, in every mode. The
 distance is rounded to 10 m (metric) or 50 ft below 1000 ft and 0.1 mi above (imperial), following `speed_units`.
 
 **Expanded** is the on-demand view. The `MapExpand` action toggles it and returns to the previous mode; `MapMode`
@@ -29,14 +29,14 @@ it; the way back is then `centered` ([settings.md](settings.md)). Its road opaci
 
 | Mode | Half width × half height, of the box's height | Metres its half width shows at zoom 1 |
 |---|---|---|
-| `compact` | 0.152 × 0.102 | 470 |
+| `compact` | 0.111 × 0.111 | 330 |
 | `centered` | 0.44 × 0.235 | 860 |
 | `expanded` | 0.60 × 0.30 | 1700 |
 
 - **Placement.** The on-screen map starts at the safe area's top, centred across. The minimap sits in the bottom-left
-  corner of the safe area, and the vehicle condition stacks over it. `map/place.rs` **[ours]**.
+  corner of the safe area, with the ring of the gauge in the other corner round it. `map/place.rs` **[ours]**.
 - **The edge** is soft on the screen, over 42% of the smaller half size, where the route keeps its strength closer to the
-  edge than the roads do. The panel's edge is sharp: the picture, the lines and the marks are cut along its lean.
+  edge than the roads do. The minimap's edge is sharp: the picture, the lines and the marks are cut along the circle.
 - **Beside it.** The on-screen map's width is held back so that it clears the top-left and top-right columns (178 units
   each at scale 1), down to a half width of 90 units.
 - **The car** is in the middle with north up. With the heading up it sits low, so most of the map is what lies ahead.
@@ -79,7 +79,7 @@ Back to front, all fading out at the map's edge:
   (`hud/map_ink`): the roads' strength becomes the alpha of a light grey texture and the blurred land behind them is held
   back, so the theme's tints give the colours. The race's own tiles are not used: they show less of the city, and the
   route is drawn separately. At the soft edge of the on-screen map the picture is cut into cells tinted by the fade at
-  their middle; on the panel the presenter cuts it along the edge.
+  their middle; in the round face the presenter cuts it along the circle.
 - **The icons.** The marks use the textures of the HUD package's own objects, found in the frame's HUD tree by name:
   `MMICON_CHECKPOINT` (the checkpoints and the route's end, in the route's colour), `MMICON_AIRACER_<n>` (a racer, turned
   to its heading), `MMICON_<TYPE>_0` (a discovered race start, by its type), `SHOP_0` and `CAR_LOT_0` (the theme's accent
@@ -92,7 +92,9 @@ Line widths are in HUD units, so they are the same apparent thickness at every r
 
 ### 4b. The ground
 
-The minimap lies on the HUD's own panel, with a slash at its outer side and a fine outline over its edge. On the screen the
+The minimap lies on a soft shade that fades out past its ring, as the gauge does (`custom/dial.rs`). The ring is the
+heat's: the car's heat fills it, and while cops are near its edge takes their light, red and blue in turn, as the original's
+minimap does (steady with motion reduction). On the screen the
 map has no ground, apart from a soft light of the theme's `scrim` with high contrast. The countdown and the escape card stand
 over the on-screen map, which steps back to a fifth of itself for them. The full-screen map (section 11) has a much
 stronger backdrop; the two must not be mistaken for each other.

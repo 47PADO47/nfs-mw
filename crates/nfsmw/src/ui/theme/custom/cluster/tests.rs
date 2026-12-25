@@ -8,7 +8,7 @@ use blackbox_ui::{BuildCx, DrawList, LayoutCx, NodeKind, Rect, Skin, Theme, UiNo
 
 use super::super::tokens::{Colours, CustomLook, skin};
 use super::super::{CustomFeed, CustomFeedCell, CustomTheme, RadioFeedCell};
-use super::revs::SEGMENTS;
+use super::revs::{SEGMENTS, TICK};
 use crate::hud::{HudState, HudTelemetry, TireCondition, VehicleCondition};
 use crate::settings::hud::{HudPalette, HudSettings};
 use crate::settings::{SpeedUnits, Transmission};
@@ -67,14 +67,16 @@ fn text<'a>(nodes: &'a [UiNode], text: &str) -> &'a UiNode {
     nodes.iter().rev().find(|node| node.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("no {text:?} drawn"))
 }
 
-/// The ticks of the rev row in order: the only narrow quads with no texture and one colour (their soft sides fade).
+/// The ticks of the rev row in order: the only pieces the row's own width across (their soft sides are pieces of their own).
 fn segments(nodes: &[UiNode]) -> Vec<&UiNode> {
-    let narrow = |node: &&UiNode| (1.8..4.0).contains(&node.world.x_axis.truncate().length());
-    let plain = |node: &&UiNode| {
-        let even = node.corner_colours.is_none_or(|corners| corners.iter().all(|corner| *corner == corners[0]));
-        even && matches!(node.kind, NodeKind::Image { texture: 0, .. })
+    let core = TICK - 1.2..TICK + 0.01;
+    let across = |node: &UiNode| {
+        let [x, y] = [node.world.x_axis, node.world.y_axis].map(|axis| axis.truncate().length());
+        x.min(y)
     };
-    nodes.iter().filter(plain).filter(narrow).collect()
+    let even = |node: &UiNode| node.corner_colours.is_none_or(|corners| corners.iter().all(|c| *c == corners[0]));
+    let plain = |node: &UiNode| even(node) && matches!(node.kind, NodeKind::Image { texture: 0, .. });
+    nodes.iter().filter(|node| plain(node) && core.contains(&across(node))).collect()
 }
 
 fn cruising() -> HudState {

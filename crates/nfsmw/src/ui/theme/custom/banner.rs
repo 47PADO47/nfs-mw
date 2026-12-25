@@ -1,7 +1,7 @@
 //! The `Banner` slot of the Custom HUD (`docs/specs/custom-hud/layout.md` section 3): the transient cards, each where
 //! its zone is.
 //!
-//! - **Top-left column**: the race's intro card during the intro; otherwise the discovery chips (`free_roam/chips.rs`).
+//! - **Top-left column**: the race's intro card during the intro (with the Advanced preset; the original has none); otherwise the discovery chips (`free_roam/chips.rs`).
 //! - **Bottom centre**: the entry prompt of the place the car stands in.
 //! - **Upper third, top-centre**: the countdown (`race/intro.rs`), or the escape and busted cards (`pursuit/end_card.rs`).
 //! - **Top centre**: the calls: the race's banner line (a checkpoint, a lap, the race-over line) and a mod's line
@@ -17,7 +17,7 @@ use super::free_roam::chips;
 use super::layout::Anchor;
 use super::map::cue;
 use super::memory::Frame;
-use super::mode::HudMode;
+use super::mode::{Detail, HudMode};
 use super::parts::{Drawn, Parts, centred, edges};
 use super::pursuit::end_card;
 use super::race::intro::{countdown, intro_card};
@@ -74,11 +74,13 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let hud = &feed.hud;
     let count = hud.race.and_then(|race| race.count);
     // The top-left column: the intro card until the countdown starts, else the discovery chips.
-    let intro = hud.context.race_intro.as_ref().filter(|_| frame.mode() == HudMode::RaceIntro && count.is_none());
+    let introduced = frame.mode() == HudMode::RaceIntro && count.is_none();
+    let intro =
+        hud.context.race_intro.as_ref().filter(|_| introduced && Detail::of(&feed.settings) == Detail::Advanced);
     match intro {
         Some(intro) => {
             parts.fade(frame.opacity(|mode| mode == HudMode::RaceIntro, &motion));
-            intro_card(&mut parts, intro, cue::taken(hud), frame.clock.age(frame.now), &motion);
+            intro_card(&mut parts, intro, cue::taken(feed), frame.clock.age(frame.now), &motion);
         }
         None => chips::draw(&mut parts, feed, frame, &motion),
     }
@@ -93,7 +95,9 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let end = hud.context.pursuit_end.as_ref().filter(|_| count.is_none());
     if let Some((end, kind)) = end.and_then(|end| end_card::end_kind(end, hud.busted_overlay).map(|kind| (end, kind))) {
         parts.fade(end_card::card_opacity(end.since_end, &motion));
-        end_card::draw(&mut parts, end, kind, frame.marks.chase_bounty, &motion);
+        let bounty =
+            end_card::Bounty { earned: frame.marks.chase_bounty, total: hud.total_bounty.or(hud.career_bounty) };
+        end_card::draw(&mut parts, end, kind, bounty, &motion);
     }
     // The calls at the top: the race's, then a mod's.
     let mut down = CALL_DOWN;

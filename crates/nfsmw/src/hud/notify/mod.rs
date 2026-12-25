@@ -38,13 +38,14 @@ use signals::Signals;
 use super::{HudEvent, HudState, PursuitPhase};
 use crate::settings::hud::NotificationLevel;
 
-/// Whether the player's `[custom_hud] notifications` level shows a notice of `priority`: `all` shows everything,
-/// `important` the Critical, High and Medium ones, and `off` the Critical ones only, which are never filtered out.
-fn admits(level: NotificationLevel, priority: Priority) -> bool {
+/// Whether the player's `[hud_extras] notifications` level shows `event`'s notice of `priority`: `all` shows everything,
+/// `important` the Critical, High and Medium ones, and `off` (the default) only the traffic offences, which the original
+/// tells too.
+fn admits(level: NotificationLevel, event: &HudEvent, priority: Priority) -> bool {
     match level {
         NotificationLevel::All => true,
         NotificationLevel::Important => priority <= Priority::Medium,
-        NotificationLevel::Off => priority == Priority::Critical,
+        NotificationLevel::Off => matches!(event, HudEvent::Infraction(_)),
     }
 }
 
@@ -89,7 +90,7 @@ impl HudNotifications {
                 self.signals.raise(&entry, self.queue.clock());
                 continue;
             }
-            if !admits(level, entry.priority) {
+            if !admits(level, event, entry.priority) {
                 continue;
             }
             self.queue.push(entry.notice(*event));

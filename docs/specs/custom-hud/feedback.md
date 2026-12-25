@@ -41,7 +41,7 @@ is **[unconfirmed]**.
 
 | Cue | Event | Trigger (PR 10) |
 |---|---|---|
-| gear change | manual shift accepted (optional; off by default in Balanced) | to be chosen |
+| gear change | manual shift accepted (optional; off by default) | to be chosen |
 | nitrous on | rising edge of `nos_burning` | to be chosen |
 | checkpoint confirmed | checkpoint passed | to be chosen |
 | missed checkpoint | missed checkpoint event | to be chosen |
@@ -50,6 +50,8 @@ is **[unconfirmed]**.
 | contact lost | phase `Active` to `Search` | to be chosen |
 | cooldown | phase to `Cooldown` | to be chosen |
 | escaped | phase to `Escaped` | to be chosen |
+
+The cues are an extra: they play only with `[hud_extras] sounds = true`.
 
 Rules: one play per event (the event is an edge, so a held state plays nothing more); a cue does not replay within
 0.5 s of itself; a cue that comes with a notification plays when the notification is shown, not when it is deferred.

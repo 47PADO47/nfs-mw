@@ -1,10 +1,11 @@
-//! The rows of the HUD options page (`docs/specs/custom-hud/menus.md` section 4): one per `[custom_hud]` key, with the
+//! The rows of the HUD options page (`docs/specs/custom-hud/menus.md` section 4): one per `[custom_hud]`
+//! and `[hud_extras]` key, with the
 //! map's orientation (`minimap`) among them, in the spec's order. The page shows in every style: the camera, vibration
 //! and volume rows apply to every look, the rest to the Custom style (the page's note says so under another style).
 //!
 //! Each row changes `Settings::hud_options` at once, so the HUD and the menus follow on the next frame, and records the
-//! key in the changes the front end writes to the `[custom_hud]` table. Numbers step in fixed amounts and stop at their
-//! range's ends; choices cycle; switches flip. Picking a preset applies its six options at once
+//! key in the changes the front end writes to the two tables. Numbers step in fixed amounts and stop at their
+//! range's ends; choices cycle; switches flip. Picking a preset applies the options it covers at once
 //! (`HudSettings::apply_preset`), and records them with it, so the file reads back as the page shows.
 
 use crate::frontend::ids::LABEL_OFF;
@@ -37,6 +38,7 @@ pub enum HudSetting {
     PursuitInfo,
     FreeRoamExtras,
     Notifications,
+    Sounds,
     HighContrast,
     Palette,
     MotionReduction,
@@ -53,7 +55,7 @@ struct Steps {
     range: (f32, f32),
 }
 
-const PRESETS: [HudPreset; 3] = [HudPreset::Minimal, HudPreset::Balanced, HudPreset::Advanced];
+const PRESETS: [HudPreset; 2] = [HudPreset::Original, HudPreset::Advanced];
 /// The map modes the row cycles through. Expanded is the `MapExpand` action's view, not a choice of the page; a file
 /// that says `expanded` reads as Centered here.
 const MAP_MODES: [MapMode; 3] = [MapMode::Off, MapMode::Compact, MapMode::Centered];
@@ -64,7 +66,7 @@ const ORIENTATIONS: [MinimapMode; 2] = [MinimapMode::Fixed, MinimapMode::Rotatin
 
 impl HudSetting {
     /// Every row, in the page's order (speed units sit after the map's orientation, `options_rows.rs`).
-    pub const ALL: [HudSetting; 21] = [
+    pub const ALL: [HudSetting; 22] = [
         Self::Preset,
         Self::Scale,
         Self::Opacity,
@@ -79,13 +81,14 @@ impl HudSetting {
         Self::PursuitInfo,
         Self::FreeRoamExtras,
         Self::Notifications,
+        Self::Sounds,
+        Self::HudVolume,
         Self::HighContrast,
         Self::Palette,
         Self::MotionReduction,
         Self::CameraShake,
         Self::FovIntensity,
         Self::Haptics,
-        Self::HudVolume,
     ];
 
     pub fn title(self) -> Title {
@@ -104,6 +107,7 @@ impl HudSetting {
             Self::PursuitInfo => "options-hud-pursuit-info",
             Self::FreeRoamExtras => "options-hud-free-roam-extras",
             Self::Notifications => "options-hud-notifications",
+            Self::Sounds => "options-hud-sounds",
             Self::HighContrast => "options-hud-high-contrast",
             Self::Palette => "options-hud-palette",
             Self::MotionReduction => "options-hud-motion-reduction",
@@ -153,6 +157,7 @@ impl HudSetting {
             Self::RaceInfo => h.race_info,
             Self::PursuitInfo => h.pursuit_info,
             Self::FreeRoamExtras => h.free_roam_extras,
+            Self::Sounds => h.sounds,
             Self::HighContrast => h.high_contrast,
             Self::MotionReduction => h.motion_reduction,
             Self::Haptics => h.haptics,
@@ -169,10 +174,12 @@ impl HudSetting {
         }
     }
 
-    /// Whether the row can be changed now: the map's opacity and zoom are dimmed while the map is off.
+    /// Whether the row can be changed now: the map's opacity and zoom are dimmed while the map is off, and the volume of
+    /// the HUD's sounds while those are.
     pub fn enabled(self, s: &Settings) -> bool {
         match self {
             Self::MapOpacity | Self::MapZoom => s.hud_options.map_mode != MapMode::Off,
+            Self::HudVolume => s.hud_options.sounds,
             _ => true,
         }
     }
@@ -188,8 +195,7 @@ impl HudSetting {
         }
         match self {
             Self::Preset => message(match h.preset {
-                HudPreset::Minimal => "options-hud-preset-minimal",
-                HudPreset::Balanced => "options-hud-preset-balanced",
+                HudPreset::Original => "options-hud-preset-original",
                 HudPreset::Advanced => "options-hud-preset-advanced",
             }),
             Self::MapMode => match h.map_mode {
@@ -256,6 +262,7 @@ impl HudSetting {
             Self::RaceInfo => (&mut h.race_info, &mut layer.race_info),
             Self::PursuitInfo => (&mut h.pursuit_info, &mut layer.pursuit_info),
             Self::FreeRoamExtras => (&mut h.free_roam_extras, &mut layer.free_roam_extras),
+            Self::Sounds => (&mut h.sounds, &mut layer.sounds),
             Self::HighContrast => (&mut h.high_contrast, &mut layer.high_contrast),
             Self::MotionReduction => (&mut h.motion_reduction, &mut layer.motion_reduction),
             Self::Haptics => (&mut h.haptics, &mut layer.haptics),
@@ -265,7 +272,7 @@ impl HudSetting {
         *recorded = Some(on);
     }
 
-    /// Cycles a choice row. A preset applies its six options and records them with it.
+    /// Cycles a choice row. A preset applies the options it covers and records them with it.
     fn step_choice(self, s: &mut Settings, changed: &mut Partial, forward: bool) {
         let h = &mut s.hud_options;
         let layer = &mut changed.hud_options;
@@ -305,7 +312,7 @@ impl HudSetting {
 
 /// The line the HUD page's list carries (the Custom menus' card about the row, the Remastered page's line beside its
 /// title). Under the Custom style it is what the row does (`about`), and where that says nothing the options in words, as
-/// the rows change ("On-screen map, balanced information, high contrast"); under another style it says that most rows are for
+/// the rows change ("On-screen map, information like the original, high contrast"); under another style it says that most rows are for
 /// the Custom style.
 pub fn note(s: &Settings, about: String) -> String {
     if s.ui_style != UiStyle::Custom {
@@ -317,7 +324,7 @@ pub fn note(s: &Settings, about: String) -> String {
     about
 }
 
-/// The options in words: the map, how much information (the preset whose six options they match, else custom), and
+/// The options in words: the map, how much information (the preset whose options they match, else custom), and
 /// high contrast and reduced motion when they are on.
 pub fn preview(h: &HudSettings) -> String {
     let map = match h.map_mode {
@@ -327,8 +334,7 @@ pub fn preview(h: &HudSettings) -> String {
         MapMode::Expanded => "options-hud-preview-expanded-map",
     };
     let information = match matching_preset(h) {
-        Some(HudPreset::Minimal) => "options-hud-preview-minimal",
-        Some(HudPreset::Balanced) => "options-hud-preview-balanced",
+        Some(HudPreset::Original) => "options-hud-preview-original",
         Some(HudPreset::Advanced) => "options-hud-preview-advanced",
         None => "options-hud-preview-custom",
     };
@@ -342,21 +348,16 @@ pub fn preview(h: &HudSettings) -> String {
     parts.join(", ")
 }
 
-/// The preset whose six options the settings hold now, if any. The expanded map counts as the centred one it grows
-/// from.
+/// The preset whose options the settings hold now, if any.
 fn matching_preset(h: &HudSettings) -> Option<HudPreset> {
-    let map_mode = match h.map_mode {
-        MapMode::Expanded => MapMode::Centered,
-        mode => mode,
-    };
     PRESETS.into_iter().find(|preset| {
         let layer = preset.layer();
         layer.advanced_telemetry == Some(h.advanced_telemetry)
             && layer.free_roam_extras == Some(h.free_roam_extras)
+            && layer.world_markers == Some(h.world_markers)
             && layer.race_info == Some(h.race_info)
             && layer.pursuit_info == Some(h.pursuit_info)
             && layer.notifications == Some(h.notifications)
-            && layer.map_mode == Some(map_mode)
     })
 }
 

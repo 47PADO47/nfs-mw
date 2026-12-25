@@ -20,14 +20,14 @@ Read in this order:
 | [layout.md](layout.md) | The 16:9 content box on ultrawide windows, the safe area, the anchors and zones, the cluster bottom-right, the new slots 13 to 19, the feed |
 | [telemetry.md](telemetry.md) | The horizontal cluster: speed, speed scale and its spring, revs and gear, the shift cue, nitrous, speedbreaker, boost, the advanced row |
 | [map.md](map.md) | Map modes Off, Compact (default), Centered and Expanded, orientation from `minimap`, layers, road simplification and caching, the `Polyline` component, input actions and default keys |
-| [modes.md](modes.md) | The mode resolver, free roam, the presets per mode, the vehicle condition chip |
+| [modes.md](modes.md) | The mode resolver, free roam, what each preset shows, the vehicle condition (not shown) |
 | [race.md](race.md) | Intro, countdown, the status strip, the leaderboard, the rival gap and its sign convention, results |
 | [pursuit.md](pursuit.md) | `PursuitPhase` and its transitions, the pursuit panel per phase, police awareness, directional threats |
 | [fair-knowledge.md](fair-knowledge.md) | What the HUD may reveal: sightings, radio reports, last-known positions, roadblocks; timings it may claim |
 | [notifications.md](notifications.md) | Event sources, a notification's fields, the five priorities, the queue (capacity 3, preemption, deferral, dedupe that refreshes), the catalogue |
 | [world-markers.md](world-markers.md) | Projection before shake, marker kinds, edge arrows, styling, the cap, occlusion |
 | [feedback.md](feedback.md) | Near-miss, speed-trap and bounty feedback, the `hud_volume` group, police dispatch as `speech_volume`, cues, `GamepadRumbleRequest` |
-| [settings.md](settings.md) | The `[custom_hud]` table: every key, type, range and default; the Minimal, Balanced and Advanced presets; the user-facing table is [hud-settings.md](../../hud-settings.md) |
+| [settings.md](settings.md) | The `[custom_hud]` and `[hud_extras]` tables: every key, type, range and default; the Original and Advanced presets; the user-facing table is [hud-settings.md](../../hud-settings.md) |
 | [menus.md](menus.md) | The Custom menus, the list-look predicate, the screens, the HUD options page |
 | [safehouse-board.md](safehouse-board.md) | The safe house's camera on the Blacklist board, and the board drawn from the career |
 | [car-select.md](car-select.md) | The car selects: career, car lot, custom race, Add Car |

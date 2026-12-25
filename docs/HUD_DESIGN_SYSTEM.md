@@ -10,12 +10,14 @@ user-facing options in [hud-settings.md](hud-settings.md).
 Most Wanted's own mood (a grey city, paint on concrete, a police light at the edge of the picture) with the calm and
 the speed of a modern racing game:
 
-- **The road has the screen.** Everything sits in the corners or along the edges, small, on solid leaning panels cut from
-  the same sheet as the menus. Nothing hides the road, apart from a page the player opened.
+- **The road has the screen.** Everything sits in the corners or along the edges, small: two
+  round instruments in the bottom corners and leaning panels cut from the same sheet as the menus. Nothing hides the road, apart from a page the player opened.
 - **One look for one glance.** What is read while driving is large, short and always in the same place. What is read
   standing still is set in the reading face.
 - **The situation decides what is loud.** Free roam is nearly empty, a race adds the place, a pursuit adds the police.
   A meter that has nothing to say is not drawn.
+- **Nothing the original does not say.** The default HUD shows what the original's shows, when it shows it. Everything
+  else is an option that is off.
 - **Quick.** Things arrive in 0.12 to 0.3 s, land with a little weight and stand still.
 
 It reads the game's real data only ([specs/custom-hud/not-shown.md](specs/custom-hud/not-shown.md)).
@@ -57,8 +59,10 @@ it is drawn, so it is sharp at any resolution. Sizes are named by the height of 
 
 ## 4. Shape
 
-- **The lean.** Ticks, slabs and gauges lean by 0.18 of their height, the way the original's lettering does. It is the
+- **The lean.** Slabs, plates and list rows lean by 0.18 of their height, the way the original's lettering does. It is the
   only slant in the interface.
+- **The round.** The minimap and the gauge are upright circles of one size, with one ring round them (`custom/dial.rs`).
+  Nothing on them leans. They stand on a soft shade that fades out, not on a plate.
 - **The panel.** What is read stands on a solid, near black, leaning panel with a little dust in it (`Parts::panel`). It
   has a clean edge and no frame.
 - **The tile.** The one thing to see first (the place, the gear, the heat, a card's icon) stands on a solid tile of its
@@ -71,12 +75,11 @@ it is drawn, so it is sharp at any resolution. Sizes are named by the height of 
 
 ## 5. The driving HUD
 
-- **The cluster** (bottom right): one panel with the revs as a row of ticks that swells towards the red line, the speed
-  large under it, the gear on a tile, and along the foot what there is to spend: a bar of nitrous and five beats of
-  speedbreaker. The shift point turns the gear's tile red. Details:
+- **The gauge** (bottom right): the revs as a round of ticks that swells towards the red line, the speed large in the
+  middle with the gear under it, and on the ring what there is to spend: nitrous up the left side, speedbreaker up the
+  right. The shift point turns the gear red. Details:
   [specs/custom-hud-cluster.md](specs/custom-hud-cluster.md).
-- **The map**: the game's own map, redrawn in the theme's colours, on a leaning panel at the bottom left with a slash at
-  its side, or as a faded overlay at the top centre.
+- **The map**: the game's own map, redrawn in the theme's colours, in a round face at the bottom left, or as a faded overlay at the top centre.
 - **The race**: the place on a tile of the accent with the lap and the distance on a panel beside it and the progress
   under them; the leaderboard, where the player's row is the tile.
 - **The pursuit**: a police light bar over the state, the time and the bounty, with the heat on a tile; the cost while it

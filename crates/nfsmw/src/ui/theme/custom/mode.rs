@@ -117,17 +117,17 @@ impl ModeClock {
 /// How much each layout shows (`docs/specs/custom-hud/modes.md` section 3), from the preset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Detail {
-    Minimal,
-    Balanced,
+    /// What the original's boards show.
+    Original,
+    /// The fuller boards.
     Advanced,
 }
 
 impl Detail {
-    /// The level the `[custom_hud]` preset chose.
+    /// The level the preset chose.
     pub fn of(settings: &HudSettings) -> Self {
         match settings.preset {
-            HudPreset::Minimal => Detail::Minimal,
-            HudPreset::Balanced => Detail::Balanced,
+            HudPreset::Original => Detail::Original,
             HudPreset::Advanced => Detail::Advanced,
         }
     }

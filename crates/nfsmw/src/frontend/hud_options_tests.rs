@@ -54,30 +54,34 @@ fn a_switch_flips_either_way_and_records_it() {
     assert_eq!(c.hud_options.high_contrast, Some(true));
     assert_eq!(HudSetting::HighContrast.data(&s), shown("On"));
     HudSetting::WorldMarkers.step(&mut s, &mut c, false);
-    assert_eq!((s.hud_options.world_markers, c.hud_options.world_markers), (false, Some(false)));
+    assert_eq!((s.hud_options.world_markers, c.hud_options.world_markers), (true, Some(true)));
 }
 
 #[test]
-fn picking_a_preset_applies_its_six_options_and_records_them() {
+fn picking_a_preset_applies_its_options_and_records_them() {
     let (mut s, mut c) = defaults();
-    s.hud_options.world_markers = false;
-    assert_eq!(HudSetting::Preset.data(&s), shown("Balanced"));
+    s.hud_options.sounds = true;
+    assert_eq!(HudSetting::Preset.data(&s), shown("Like the original"));
     assert!(HudSetting::Preset.step(&mut s, &mut c, true));
     let h = s.hud_options;
     assert_eq!(h.preset, HudPreset::Advanced);
-    assert!(h.advanced_telemetry && h.free_roam_extras);
-    assert_eq!(h.map_mode, MapMode::Centered);
-    assert!(!h.world_markers, "an option the preset does not cover stays");
+    assert!(h.advanced_telemetry && h.free_roam_extras && h.world_markers);
+    assert!(h.sounds, "an option the preset does not cover stays");
     assert_eq!(c.hud_options.preset, Some(HudPreset::Advanced));
     assert_eq!(c.hud_options.advanced_telemetry, Some(true));
-    assert_eq!(c.hud_options.world_markers, None, "and is not recorded");
+    assert_eq!((c.hud_options.sounds, c.hud_options.map_mode), (None, None), "and is not recorded");
     assert!(Settings::from(c).hud_options.advanced_telemetry, "the file reads back as the page shows");
-    HudSetting::Preset.step(&mut s, &mut c, false);
-    HudSetting::Preset.step(&mut s, &mut c, false);
-    assert_eq!(s.hud_options.preset, HudPreset::Minimal);
-    assert_eq!(s.hud_options.notifications, NotificationLevel::Important);
-    assert_eq!(s.hud_options.map_mode, MapMode::Compact);
-    assert_eq!(c.hud_options.map_mode, Some(MapMode::Compact));
+    HudSetting::Preset.step(&mut s, &mut c, true);
+    assert_eq!((s.hud_options.preset, s.hud_options.notifications), (HudPreset::Original, NotificationLevel::Off));
+}
+
+#[test]
+fn the_extra_sounds_have_a_volume_only_while_they_are_on() {
+    let (mut s, mut c) = defaults();
+    assert!(!HudSetting::HudVolume.enabled(&s), "no volume for sounds that are off");
+    HudSetting::Sounds.step(&mut s, &mut c, true);
+    assert!(HudSetting::HudVolume.enabled(&s));
+    assert_eq!(c.hud_options.sounds, Some(true));
 }
 
 #[test]
@@ -94,8 +98,8 @@ fn the_choices_cycle_and_wrap() {
     assert_eq!(HudSetting::MapMode.data(&s), shown("On screen"), "the expanded view reads as On screen");
     HudSetting::MapMode.step(&mut s, &mut c, false);
     assert_eq!(s.hud_options.map_mode, MapMode::Compact, "and steps on from there");
-    HudSetting::Notifications.step(&mut s, &mut c, false);
-    assert_eq!(s.hud_options.notifications, NotificationLevel::Off);
+    HudSetting::Notifications.step(&mut s, &mut c, true);
+    assert_ne!(s.hud_options.notifications, NotificationLevel::Off);
     HudSetting::Palette.step(&mut s, &mut c, true);
     assert_eq!(
         (s.hud_options.palette, c.hud_options.palette),
@@ -132,11 +136,11 @@ fn every_row_has_a_title_and_a_value() {
 fn the_preview_reads_the_result_in_words() {
     let (mut s, mut c) = defaults();
     s.ui_style = UiStyle::Custom;
-    assert_eq!(note(&s, String::new()), "Minimap, balanced information");
+    assert_eq!(note(&s, String::new()), "Minimap, information like the original");
     HudSetting::HighContrast.step(&mut s, &mut c, true);
-    assert_eq!(note(&s, String::new()), "Minimap, balanced information, high contrast");
+    assert_eq!(note(&s, String::new()), "Minimap, information like the original, high contrast");
     HudSetting::Preset.step(&mut s, &mut c, false);
-    assert!(note(&s, String::new()).starts_with("Minimap, minimal information"));
+    assert!(note(&s, String::new()).starts_with("Minimap, advanced information"));
     HudSetting::FreeRoamExtras.step(&mut s, &mut c, true);
     assert!(note(&s, String::new()).contains("custom information"), "a preset option changed by hand");
     s.ui_style = UiStyle::Original;
@@ -151,5 +155,5 @@ fn the_hud_page_lists_every_key_with_the_speed_units_after_the_orientation() {
     assert_eq!(at(super::super::Setting::CustomHud(HudSetting::Preset)), 0, "the preset comes first");
     let orientation = at(super::super::Setting::CustomHud(HudSetting::MapOrientation));
     assert_eq!(at(super::super::Setting::SpeedUnits), orientation + 1);
-    assert_eq!(rows.last().map(|row| row.setting), Some(super::super::Setting::CustomHud(HudSetting::HudVolume)));
+    assert_eq!(rows.last().map(|row| row.setting), Some(super::super::Setting::CustomHud(HudSetting::Haptics)));
 }

@@ -1,6 +1,6 @@
 # Custom HUD: the `[custom_hud]` settings table
 
-The player options of the Custom HUD: the table, the three presets, and how they are read, merged and applied. Built
+The player options of the Custom HUD: the two tables, the presets, and how they are read, merged and applied. Built
 in PR 2 (`crates/nfsmw/src/settings/hud/`: `mod.rs` holds `HudSettings`, `HudLayer` and the ranges, `kinds.rs` the
 choices, `preset.rs` the presets, `config.rs` the table, `console.rs` the console keys). The resolved options are
 `Settings.hud_options`. The user-facing reference, with every key, its values and default, is
@@ -11,7 +11,6 @@ choices, `preset.rs` the presets, `config.rs` the table, `console.rs` the consol
 
 ```toml
 [custom_hud]
-preset = "balanced"
 scale = 1.0
 opacity = 0.9
 text_size = 1.0
@@ -19,11 +18,9 @@ map_mode = "compact"
 map_opacity = 0.35
 map_zoom = 1.0
 advanced_telemetry = false
-world_markers = true
 race_info = true
 pursuit_info = true
 free_roam_extras = false
-notifications = "all"
 high_contrast = false
 palette = "default"
 motion_reduction = false
@@ -31,25 +28,32 @@ camera_shake = 1.0
 fov_intensity = 1.0
 haptics = false
 hud_volume = 0.8
+
+[hud_extras]
+preset = "original"
+world_markers = false
+notifications = "off"
+sounds = false
 ```
 
 Ranges and defaults, from the constants of `settings/hud/mod.rs`:
 
 | Key | Type | Range or values | Default | Preset covers it | Applies to |
 |---|---|---|---|---|---|
-| `preset` | choice | `minimal`, `balanced`, `advanced` | `balanced` | | Custom |
+| `preset` | choice | `original`, `advanced` | `original` | | Custom |
 | `scale` | number | 0.75 to 1.5 | 1.0 | | Custom HUD |
 | `opacity` | number | 0.2 to 1.0 | 0.9 | | Custom HUD |
 | `text_size` | number | 0.8 to 1.5 | 1.0 | | Custom HUD and menus |
-| `map_mode` | choice | `off`, `compact`, `centered`, `expanded` | `compact` | yes | Custom |
+| `map_mode` | choice | `off`, `compact`, `centered`, `expanded` | `compact` | | Custom |
 | `map_opacity` | number | 0.1 to 0.9 | 0.35 | | Custom |
 | `map_zoom` | number | 0.5 to 2.0 | 1.0 | | Custom |
 | `advanced_telemetry` | bool | | `false` | yes | Custom |
-| `world_markers` | bool | | `true` | | Custom |
+| `world_markers` | bool | | `false` | yes | Custom |
 | `race_info` | bool | | `true` | yes | Custom |
 | `pursuit_info` | bool | | `true` | yes | Custom |
 | `free_roam_extras` | bool | | `false` | yes | Custom (cash, bounty, event distance) |
-| `notifications` | choice | `all`, `important`, `off` | `all` | yes | Custom |
+| `notifications` | choice | `all`, `important`, `off` | `off` | yes | Custom |
+| `sounds` | bool | | `false` | | Custom (the HUD's own cues) |
 | `high_contrast` | bool | | `false` | | Custom HUD and menus |
 | `palette` | choice | `default`, `deuteranopia`, `tritanopia` | `default` | | Custom HUD and menus |
 | `motion_reduction` | bool | | `false` | | Custom HUD and menus |
@@ -78,20 +82,23 @@ Ranges and defaults, from the constants of `settings/hud/mod.rs`:
 A preset's layer sits under the player's own values (`HudSettings::from_layer`), so it fills only what the player has
 not set, and an explicit value always wins. Every preset covers the same six options (`settings/hud/preset.rs`):
 
-| Option | `minimal` | `balanced` (default) | `advanced` |
-|---|---|---|---|
-| `advanced_telemetry` | `false` | `false` | `true` |
-| `free_roam_extras` | `false` | `false` | `true` |
-| `race_info` | `true` | `true` | `true` |
-| `pursuit_info` | `true` | `true` | `true` |
-| `notifications` | `important` | `all` | `all` |
-| `map_mode` | `compact` | `compact` | `centered` |
+| Option | `original` (default) | `advanced` |
+|---|---|---|
+| `advanced_telemetry` | `false` | `true` |
+| `free_roam_extras` | `false` | `true` |
+| `world_markers` | `false` | `true` |
+| `race_info` | `true` | `true` |
+| `pursuit_info` | `true` | `true` |
+| `notifications` | `off` | `all` |
 
-Balanced equals the defaults. Picking a preset at run time (`HudSettings::apply_preset`, the console's
-`set custom_hud.preset`) sets those six options to the preset's values at once and leaves every other option as it
-is. Minimal still shows speed, gear, nitrous, race position, the pursuit status and every critical and high warning:
-the essential driving and safety information. World markers are not a preset option; they stay as the player set
-them.
+Original equals the defaults: what the original's HUD shows, when it shows it (the owner's decision, 2026-12-25). Picking a
+preset at run time (`HudSettings::apply_preset`, the console's `set custom_hud.preset`) sets those six options at once and
+leaves every other option as it is. The map and the sounds are not preset options.
+
+**The two tables.** `preset`, `world_markers`, `notifications` and `sounds` are read from `[hud_extras]`. The first three
+stood in `[custom_hud]` before, with the extras on by default, and the settings menu wrote every key on each save; so a
+value there does not say what the player chose, and it is left in the file unread. Only `preset = "advanced"` there still
+counts, since it was never a default. The console's names stay `custom_hud.<key>` for all of them.
 
 ## 3. Reading, writing and applying
 
@@ -118,6 +125,6 @@ them.
 ## 4. Tests (PR 2)
 
 `settings/hud/tests.rs`, `config_tests.rs` and `console_tests.rs`: parsing at and beyond the limits, wrong kinds ignored
-key by key, the defaults equal to Balanced, each preset filling only unset options, an explicit value beating the
+key by key, the defaults equal to Original, a file of an older build,  each preset filling only unset options, an explicit value beating the
 preset, `apply_preset`, the round trip through the merge, and the console's `get` and `set`; the camera multipliers in
 the shake, noise and FOV tests.

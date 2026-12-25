@@ -22,11 +22,19 @@ use crate::i18n::t;
 pub const CARD_SECS: f32 = 3.0;
 /// The card at scale 1: its size, the title's share of the height, and the text sizes; and how much larger the title
 /// starts before it stamps down.
-const CARD: (f32, f32) = (330.0, 58.0);
+const CARD: (f32, f32) = (390.0, 58.0);
 const TITLE_SHARE: f32 = 0.7;
 const TITLE_SIZE: f32 = 42.0;
 const LINE_SIZE: f32 = 12.0;
 const TITLE_GROWTH: f32 = 0.5;
+
+/// The bounty the escape card says, in career mode: what the chase earned, and the career's whole bounty with it, which the
+/// original flashes as its `TOTAL BOUNTY`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Bounty {
+    pub earned: Option<u32>,
+    pub total: Option<u32>,
+}
 
 /// How the chase ended, as the card says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +65,7 @@ pub fn card_opacity(since_end: f32, motion: &Motion) -> f32 {
 
 /// Draws the card for `end` in the upper third, where the countdown would be: the word stamped on a panel, and the
 /// chase in one line under it.
-pub fn draw(parts: &mut Parts<'_>, end: &PursuitEndCard, kind: EndKind, bounty: Option<u32>, motion: &Motion) {
+pub fn draw(parts: &mut Parts<'_>, end: &PursuitEndCard, kind: EndKind, bounty: Bounty, motion: &Motion) {
     let (key, title) = match kind {
         EndKind::Escaped => (keys::SUCCESS, t!("hud-pursuit-escaped-card")),
         EndKind::Busted => (keys::DANGER, t!("hud-pursuit-busted-card")),
@@ -82,12 +90,14 @@ pub fn draw(parts: &mut Parts<'_>, end: &PursuitEndCard, kind: EndKind, bounty: 
         return;
     }
     let line = Label::label(escape_line(end, bounty), LINE_SIZE).justify(centred());
+    let line = parts.fitted(line, 0.92 * whole.w);
     parts.text(line, edges(band.min_x(), split - 2.0 * parts.scale(), band.max_x(), band.max_y()));
 }
 
-/// The escape card's second line: the chase's length, the cops wrecked and, in career mode, the bounty earned.
-pub fn escape_line(end: &PursuitEndCard, bounty: Option<u32>) -> String {
+/// The escape card's second line: the chase's length, the cops wrecked and, in career mode, the bounty.
+pub fn escape_line(end: &PursuitEndCard, bounty: Bounty) -> String {
     let mut parts = vec![clock(end.secs), t!("hud-pursuit-cops-wrecked", n = end.cops_destroyed)];
-    parts.extend(bounty.map(|bounty| t!("hud-pursuit-bounty-earned", bounty = grouped(bounty))));
+    parts.extend(bounty.earned.map(|bounty| t!("hud-pursuit-bounty-earned", bounty = grouped(bounty))));
+    parts.extend(bounty.total.map(|bounty| t!("hud-pursuit-bounty-total", bounty = grouped(bounty))));
     parts.join("   ")
 }

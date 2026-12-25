@@ -116,7 +116,11 @@ fn the_turn_is_told_only_with_a_route() {
     for mode in [MapMode::Compact, MapMode::Centered] {
         let bare = built(&CustomFeedCell::new(), feed(on_map(None), mode));
         assert!(!bare.is_empty() && texts(&bare).is_empty(), "no route, no words: only the map and the arrow");
-        let told = texts(&built(&CustomFeedCell::new(), feed(hud.clone(), mode)));
+        let quiet = texts(&built(&CustomFeedCell::new(), feed(hud.clone(), mode)));
+        assert!(quiet.is_empty(), "the original tells no turn: {quiet:?}");
+        let mut asked = feed(hud.clone(), mode);
+        asked.settings.free_roam_extras = true;
+        let told = texts(&built(&CustomFeedCell::new(), asked));
         assert!(told.iter().any(|text| text.eq_ignore_ascii_case("350 m")), "{mode:?}: {told:?}");
     }
 }

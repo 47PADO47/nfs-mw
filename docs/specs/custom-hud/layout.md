@@ -40,9 +40,9 @@ the safe area.
 | Top-centre | the on-screen map (Centered and Expanded); the banner (countdown, escape and busted cards) and the calls | the map is a faded overlay without a ground, so nothing makes room for it ([map.md](map.md)) |
 | Top-right | pursuit panel and bounty row; the race leaderboard | in a race with a pursuit the pursuit panel stacks under the leaderboard |
 | Left-middle | the notification stack (up to 3), growing downwards from 36% of the box height | left of the road, clear of the cluster |
-| Bottom-left | the minimap (Compact); the vehicle condition stacks over it | |
+| Bottom-left | the minimap (Compact) | |
 | Bottom-centre | the busted or away meter, only while a chase moves one way | the car occupies it in the chase views |
-| Bottom-right | the telemetry cluster, with the feedback lane just above it | inspired by Remastered's cluster corner |
+| Bottom-right | the gauge, with the feedback lane just above it | as large as the minimap |
 
 Zone rules:
 
@@ -71,7 +71,7 @@ seven HUD slots in the free block between `PoliceRadar` (12) and `MainMenu` (20)
 | `Banner` | 16 | empty (new-only) | intro, countdown, escape and busted cards (8) |
 | `Notifications` | 17 | empty (new-only) | the notification stack (4, drawn in 8) |
 | `WorldMarkers` | 18 | empty (new-only) | world markers and edge arrows (9) |
-| `VehicleCondition` | 19 | empty (new-only) | the condition chip (8) |
+| `VehicleCondition` | 19 | empty (new-only) | `Empty`: the condition is not shown ([modes.md](modes.md) section 4) |
 
 Moving the race, leaderboard and bounty objects from "unclaimed" into slots must not change what Original draws: the
 nodes are the same and keep their package order. `compose_tests` is extended in PR 5 to check, for Original and

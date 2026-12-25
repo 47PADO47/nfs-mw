@@ -300,8 +300,12 @@ fn the_hud_keys_set_and_read_back() {
     assert_eq!(set(&mut s, "custom_hud.camera_shake", "3").unwrap(), "custom_hud.camera_shake = 1", "clamped");
     assert_eq!(set(&mut s, "custom_hud.palette", "tritanopia").unwrap(), "custom_hud.palette = tritanopia");
     assert_eq!(set(&mut s, "custom_hud.haptics", "").unwrap(), "custom_hud.haptics = on", "a switch flips");
-    assert_eq!(set(&mut s, "custom_hud.preset", "minimal").unwrap(), "custom_hud.preset = minimal");
-    assert_eq!(get(&s, "custom_hud.map_mode").unwrap(), "custom_hud.map_mode = compact", "the preset applies at once");
+    assert_eq!(set(&mut s, "custom_hud.preset", "advanced").unwrap(), "custom_hud.preset = advanced");
+    assert_eq!(
+        get(&s, "custom_hud.world_markers").unwrap(),
+        "custom_hud.world_markers = on",
+        "the preset applies at once"
+    );
     assert!(s.hud, "the old hud switch is a separate key");
     let before = s;
     assert!(set(&mut s, "custom_hud.map_mode", "huge").is_err());

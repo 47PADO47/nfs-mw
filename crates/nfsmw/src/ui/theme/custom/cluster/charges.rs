@@ -1,47 +1,43 @@
-//! What the player spends, along the panel's foot: the nitrous as one solid bar and the speedbreaker as [`BEATS`] beats, so
-//! they differ by more than colour.
+//! What the player spends, on the dial's ring: the nitrous up its left side and the Speedbreaker up its right, each filling
+//! from its sign at the foot to the top.
 //!
-//! - **At rest** a bar stands in its colour, filled to its charge. **In use** it burns white-hot, thicker, and throws a
+//! - **At rest** an arc stands in its colour, filled to its charge. **In use** it burns white-hot, thicker, and throws a
 //!   light; the start of a burn flares once (a static highlight with motion reduction). **Refilling** it is dimmed behind a
 //!   bright end.
-//! - A car without nitrous has no bar for it, and the beats take the whole foot. In free roam the speedbreaker dims once it
-//!   has rested full and unused for `memory::SPEEDBREAKER_HIDE_S`, and is back as soon as it is used or drains; in races and
-//!   pursuits it stays bright.
+//! - A car without nitrous has no arc for it. In free roam the Speedbreaker dims once it has rested full and unused for
+//!   `memory::SPEEDBREAKER_HIDE_S`, and is back as soon as it is used or drains; in races and pursuits it stays bright.
 
-use blackbox_ui::Rect;
+use blackbox_ui::DEFAULT_Z;
 
+use super::super::dial::{RING, RING_AT, TRACK, arc};
+use super::super::notify::icon::icon;
 use super::super::parts::Parts;
 use super::super::shape::{Shape, mix};
 use super::super::tokens::keys;
-use super::frame::{Frame, PANEL};
+use super::frame::Frame;
 use super::memory::Presented;
 use crate::hud::HudState;
 
-/// The beats of the speedbreaker, and the space between two, in panel units.
-pub const BEATS: usize = 5;
-const BEAT_GAP: f32 = 2.0;
-/// The foot: the room at both its ends, how far down its middle is, where the nitrous ends and the beats begin.
-const INSET: f32 = 8.0;
-const MIDDLE: f32 = 75.5;
-const NITROUS_END: f32 = 100.0;
-const BEATS_START: f32 = 106.0;
-/// A bar's height, and how much thicker one in use is.
-const THICK: f32 = 6.0;
-const IN_USE: f32 = 1.4;
-/// A bar's empty part, what is left of its colour while it refills, and while it rests unused.
-const TRACK: f32 = 0.16;
+/// Where an arc starts at the foot and ends near the top, degrees from the top on its own side.
+const FOOT: f32 = 146.0;
+const TOP: f32 = 7.0;
+/// Where the sign under an arc stands and its size, in dial units.
+const SIGN_AT: f32 = 157.0;
+const SIGN: f32 = 9.0;
+/// How much thicker an arc in use is.
+const IN_USE: f32 = 1.55;
+/// What is left of an arc's colour while it refills, and while it rests unused.
 const REFILL: f32 = 0.55;
-const RESTING: f32 = 0.5;
-/// How long the bright end of a refilling bar is.
-const END: f32 = 4.0;
+const RESTING: f32 = 0.55;
+/// How long the bright end of a refilling arc is, degrees.
+const END: f32 = 5.0;
 
-/// One bar to draw.
+/// One arc to draw.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Charge {
-    /// Where it starts and ends along the foot, in panel units, and in how many pieces.
-    from: f32,
-    to: f32,
-    pub beats: usize,
+    /// The side it is on: -1 the left, 1 the right.
+    pub side: f32,
+    pub sign: &'static str,
     /// How full it is, 0 to 1.
     pub fill: f32,
     pub key: &'static str,
@@ -52,7 +48,7 @@ pub struct Charge {
     pub resting: bool,
 }
 
-/// The nitrous bar, or `None` for a car without nitrous.
+/// The nitrous arc, or `None` for a car without nitrous.
 pub fn nitrous(hud: &HudState, presented: &Presented) -> Option<Charge> {
     if !hud.has_nos {
         return None;
@@ -62,9 +58,8 @@ pub fn nitrous(hud: &HudState, presented: &Presented) -> Option<Charge> {
         false => 0.0,
     };
     Some(Charge {
-        from: INSET,
-        to: NITROUS_END,
-        beats: 1,
+        side: -1.0,
+        sign: "nitrous",
         fill: presented.nos,
         key: keys::NITROUS,
         heat,
@@ -73,20 +68,15 @@ pub fn nitrous(hud: &HudState, presented: &Presented) -> Option<Charge> {
     })
 }
 
-/// The speedbreaker's beats.
+/// The Speedbreaker's arc.
 pub fn speedbreaker(hud: &HudState, presented: &Presented) -> Charge {
     let heat = match hud.speedbreaker_active {
         true => 0.6,
         false => 0.0,
     };
-    let from = match hud.has_nos {
-        true => BEATS_START,
-        false => INSET,
-    };
     Charge {
-        from,
-        to: PANEL.0 - INSET,
-        beats: BEATS,
+        side: 1.0,
+        sign: "timer",
         fill: hud.speedbreaker.clamp(0.0, 1.0),
         key: keys::SPEEDBREAKER,
         heat,
@@ -96,45 +86,49 @@ pub fn speedbreaker(hud: &HudState, presented: &Presented) -> Charge {
 }
 
 impl Charge {
-    /// The two ends of every piece.
-    fn pieces(&self) -> impl Iterator<Item = (f32, f32)> + use<> {
-        let (from, count) = (self.from, self.beats);
-        let long = (self.to - self.from - BEAT_GAP * (count - 1) as f32) / count as f32;
-        (0..count).map(move |i| {
-            let start = from + i as f32 * (long + BEAT_GAP);
-            (start, start + long)
-        })
+    /// The angle the arc has reached at `fill`, degrees clockwise from the top.
+    fn angle(&self, fill: f32) -> f32 {
+        self.side * (FOOT + (TOP - FOOT) * fill.clamp(0.0, 1.0))
     }
-}
-
-/// The part of the foot from `from` to `to`, `thick` high.
-fn bar(frame: &Frame, (from, to): (f32, f32), thick: f32) -> Rect {
-    frame.cell((from, MIDDLE - thick / 2.0), (to.max(from), MIDDLE + thick / 2.0))
 }
 
 /// Adds `charge`.
 pub fn draw(parts: &mut Parts<'_>, frame: &Frame, charge: &Charge) {
-    let colour = parts.colour(charge.key, 1.0);
-    let hot = mix(colour, parts.colour(keys::TEXT, 1.0), 0.75 * charge.heat);
-    let thick = THICK * (1.0 + (IN_USE - 1.0) * (2.0 * charge.heat).min(1.0));
-    let end = charge.from + (charge.to - charge.from) * charge.fill;
+    let (centre, u) = (frame.centre(), frame.unit());
+    let (colour, white) = (parts.colour(charge.key, 1.0), parts.colour(keys::TEXT, 1.0));
     let still = charge.heat == 0.0;
     let body = match (still && charge.refilling, still && charge.resting) {
         (true, _) => parts.colour(charge.key, REFILL),
         (_, true) => parts.colour(charge.key, RESTING),
-        _ => hot,
+        _ => mix(colour, white, 0.75 * charge.heat),
     };
-    let track = parts.colour(keys::TEXT, TRACK);
-    let lit = bar(frame, (charge.from, end), thick);
-    let glow = parts.colour(charge.key, 0.6 * charge.heat);
-    let mut shape = Shape::new().light((lit.x, lit.y), (0.62 * lit.w, 2.6 * lit.h), glow);
-    for (from, to) in charge.pieces() {
-        shape = shape
-            .slab(bar(frame, (from.max(end.min(to)), to), THICK), track)
-            .slab(bar(frame, (from, to.min(end)), thick), body);
-    }
+    let thick = RING * u * (1.0 + (IN_USE - 1.0) * (2.0 * charge.heat).min(1.0));
+    let (foot, end, top) = (charge.angle(0.0), charge.angle(charge.fill), charge.angle(1.0));
+    let mut add = |ends, width, colour| {
+        if let Some(line) = arc(centre, RING_AT * u, ends, width, (colour, DEFAULT_Z)) {
+            parts.push(line);
+        }
+    };
+    add((foot, top), RING * u, [white[0], white[1], white[2], (f32::from(white[3]) * TRACK).round() as u8]);
+    // In use the arc glows: the same arc once more, wide and faint, under it.
+    let glow = |share: f32| [colour[0], colour[1], colour[2], (f32::from(colour[3]) * share * charge.heat) as u8];
+    add((foot, end), 3.6 * thick, glow(0.22));
+    add((foot, end), 2.2 * thick, glow(0.30));
+    add((foot, end), thick, body);
     if charge.refilling && still {
-        shape = shape.slab(bar(frame, ((end - END).max(charge.from), end), THICK), colour);
+        let back = (end + charge.side * END).abs().min(FOOT) * charge.side;
+        add((back, end), thick, colour);
     }
-    parts.shape(shape);
+    if !still {
+        let (head, reach) = (frame.at(end, RING_AT), 9.0 * u);
+        let flare = parts.colour(charge.key, charge.heat);
+        parts.shape(Shape::new().light(head.into(), (reach, reach), flare));
+    }
+    let at = frame.at(charge.side * SIGN_AT, RING_AT - 1.0);
+    let sign = blackbox_ui::Rect::new(at.x, at.y, SIGN * u, SIGN * u);
+    let ink = match charge.fill > 0.0 || charge.refilling {
+        true => mix(body, white, 0.15),
+        false => parts.colour(keys::TEXT, 0.45),
+    };
+    parts.push(icon(charge.sign, sign, ink, DEFAULT_Z));
 }

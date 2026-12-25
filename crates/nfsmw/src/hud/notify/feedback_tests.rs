@@ -7,7 +7,7 @@ use super::feedback::{COUNT_UP, MIN_UP, NEAR_MISS_HOLD, NITROUS_PULSE};
 use super::output::{TAP, THUMP, plays_cues, rumble, rumble_pad, trigger};
 use super::*;
 use crate::settings::hud::HudSettings;
-use crate::settings::{SpeedUnits, UiStyle};
+use crate::settings::{Partial, Settings, SpeedUnits, UiStyle};
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -165,11 +165,17 @@ fn the_lane_is_quiet_with_notifications_off() {
 #[test]
 fn the_cues_are_the_custom_hud_s_while_it_shows() {
     let shown = HudState { visible: true, ..HudState::default() };
-    assert!(plays_cues(UiStyle::Custom, true, &shown));
-    assert!(!plays_cues(UiStyle::Original, true, &shown), "not the original HUD's");
-    assert!(!plays_cues(UiStyle::Remastered, true, &shown));
-    assert!(!plays_cues(UiStyle::Custom, false, &shown), "not with the HUD off");
-    assert!(!plays_cues(UiStyle::Custom, true, &HudState { visible: false, ..shown }), "not while it is hidden");
+    let settings = |sounds, ui_style, hud| {
+        let hud_options = HudSettings { sounds, ..HudSettings::default() };
+        Settings { hud_options, ui_style, hud, ..Settings::from(Partial::default()) }
+    };
+    assert!(plays_cues(&settings(true, UiStyle::Custom, true), &shown));
+    assert!(!plays_cues(&settings(false, UiStyle::Custom, true), &shown), "only for a player who asks for them");
+    assert!(!plays_cues(&settings(true, UiStyle::Original, true), &shown), "not the original HUD's");
+    assert!(!plays_cues(&settings(true, UiStyle::Remastered, true), &shown));
+    assert!(!plays_cues(&settings(true, UiStyle::Custom, false), &shown), "not with the HUD off");
+    let hidden = HudState { visible: false, ..shown };
+    assert!(!plays_cues(&settings(true, UiStyle::Custom, true), &hidden), "not while it is hidden");
 }
 
 #[test]

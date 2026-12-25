@@ -274,7 +274,7 @@ fn sync(
     apply_map_mode(&mut state, &settings);
 }
 
-/// Feeds the frame's HUD events to the notifications at the player's `[custom_hud] notifications` level, ages them, and
+/// Feeds the frame's HUD events to the notifications at the player's `[hud_extras] notifications` level, ages them, and
 /// takes the dismiss action.
 fn notify(
     state: Res<HudState>,

@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use blackbox_feng::{NodeKind, UiNode, UiTree, font::TextStyle};
 use blackbox_gfx::{UiLayer, UiMesh, UiTextureComposition, UiTextureId, UiVertex};
-use blackbox_ui::Leaning;
+use blackbox_ui::Clip;
 use glam::{Vec2, Vec3, Vec4};
 
 use self::mirror::{MIRROR_BEZEL, faded_alpha, mirror_picture};
@@ -139,15 +139,8 @@ impl MeshBuilder {
     }
 
     /// The part of a quad inside `shape`, as a fan.
-    fn cut_quad(
-        &mut self,
-        texture: UiTextureId,
-        corners: [cut::Corner; 4],
-        shape: &Leaning,
-        scale: f32,
-        origin: [f32; 2],
-    ) {
-        let left = cut::cut(corners, shape);
+    fn cut_quad(&mut self, texture: UiTextureId, corners: [cut::Corner; 4], clip: &Clip, scale: f32, origin: [f32; 2]) {
+        let left = cut::cut(corners, clip);
         if left.len() < 3 {
             return;
         }

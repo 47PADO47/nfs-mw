@@ -1,16 +1,15 @@
 //! Tests for the map's placement (`place.rs`): the on-screen map at the top centre, clear of the top columns on the four
 //! window shapes, the minimap in the bottom-left corner, and the corner's stack over it.
 
-use blackbox_ui::{Clip, Leaning, Rect};
+use blackbox_ui::Clip;
 use glam::Vec2;
 
 use super::modes::{CENTERED_DROP, CENTERED_HALF, COMPACT_HALF, EXPANDED_HALF, Overlay};
 use super::place::{Area, CORNER_GAP, MIN_HALF_WIDTH, SIDE_RESERVE, cleared};
 use crate::settings::hud::{HudSettings, MapMode};
 use crate::ui::present::Screen;
+use crate::ui::theme::custom::dial::RADIUS;
 use crate::ui::theme::custom::layout::{Anchor, HudBox};
-use crate::ui::theme::custom::parts::SLASH_ROOM;
-use crate::ui::theme::custom::shape::LEAN;
 
 const FOUR_THREE: Screen = Screen { width: 1024.0, height: 768.0, pixels_per_point: 1.0 };
 const SIXTEEN_NINE: Screen = Screen { width: 1920.0, height: 1080.0, pixels_per_point: 1.0 };
@@ -51,12 +50,11 @@ fn the_minimap_sits_in_the_bottom_left_corner_and_grows_with_the_hud() {
             let frame = HudBox::new(shape, scale);
             let area = area(MapMode::Compact, &frame);
             let (x, y) = frame.point(Anchor::BottomLeft);
-            // The slash and the lean of the panel's foot stand between the safe area's edge and the panel.
-            let left = x + SLASH_ROOM * frame.scale() + LEAN * area.half.y;
-            assert!(near(area.centre.x - area.half.x, left) && near(area.centre.y + area.half.y, y), "{shape:?}");
+            let radius = RADIUS * frame.scale();
+            assert!(area.centre.x - radius >= x - 1e-3 && area.centre.y + radius <= y + 1e-3, "{shape:?}: {area:?}");
+            assert!(near(area.half.x, area.half.y), "a round face");
             assert!(near(area.half.x, COMPACT_HALF[0] * frame.content().h * frame.scale()));
-            let panel = Rect::new(area.centre.x, area.centre.y, 2.0 * area.half.x, 2.0 * area.half.y);
-            assert_eq!(area.clip, Clip::Leaning(Leaning::new(panel, LEAN)));
+            assert_eq!(area.clip, Clip::Circle { centre: area.centre, radius: area.half.x });
         }
     }
 }
@@ -104,7 +102,7 @@ fn only_the_minimap_lifts_the_corners_stack() {
     }
     let lifted = at(MapMode::Compact, Anchor::BottomLeft);
     let map = area(MapMode::Compact, &plain);
-    assert!(near(lifted.max_y(), map.centre.y - map.half.y - CORNER_GAP), "{lifted:?}");
+    assert!(near(lifted.max_y(), map.centre.y - RADIUS - CORNER_GAP), "{lifted:?}");
     for anchor in [Anchor::TopLeft, Anchor::TopRight, Anchor::BottomRight, Anchor::TopCentre] {
         assert_eq!(at(MapMode::Compact, anchor), plain.place(anchor, (0.0, 0.0), size), "{anchor:?}");
     }

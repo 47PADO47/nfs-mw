@@ -126,7 +126,8 @@ pub use cop_blip::{Bar as CopBar, bar as cop_bar, colour as cop_colour, step_at 
 pub use infractions::name as infraction_name;
 pub use interact_prompt::{InteractPopup, Prompt, show as show_interact_prompt};
 pub use leaders::{
-    Entry as LeaderEntry, LABEL_BUSTED, LABEL_KMH, LABEL_KNOCKED_OUT, LABEL_MPH, LeaderRow, Leaders, game_word,
+    Entry as LeaderEntry, LABEL_BUSTED, LABEL_FEET, LABEL_KMH, LABEL_KNOCKED_OUT, LABEL_METRES, LABEL_MPH, LeaderRow,
+    Leaders, Words as LeaderWords, game_word,
 };
 pub use map_picture::MapPicture;
 #[cfg(test)]
@@ -140,7 +141,9 @@ pub use message::{
     line as mod_message_line, set as set_mod_message, show as show_mod_message,
 };
 pub use message_card::{CARD_TEXT, CARD_TICKS, message_card_drawn};
-pub use milestone_board::{BoardSlot, Display as MilestoneDisplay, MilestoneBoard, SLOTS as MILESTONE_SLOTS};
+pub use milestone_board::{
+    BoardSlot, Display as MilestoneDisplay, MilestoneBoard, SLOTS as MILESTONE_SLOTS, progress as milestone_progress,
+};
 pub use notify::{Category as NoticeCategory, ChipKind, NoticeId};
 pub use plugin::HudPlugin;
 pub use pursuit::PursuitHud;
