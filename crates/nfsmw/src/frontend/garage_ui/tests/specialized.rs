@@ -160,8 +160,13 @@ fn installed_garage_numbers_edit_and_remove_both_door_pairs_as_one_cart_item() {
     h.press(pad::UP);
     h.press(pad::RIGHT);
     h.press(pad::UP);
+    let wrong_sounds = || crate::audio::menu::take().iter().filter(|cue| **cue == 7).count();
+    wrong_sounds();
     h.press(pad::ACCEPT);
     assert_eq!(h.top(), "Numbers.fng", "Add stays in Numbers");
+    assert_eq!(wrong_sounds(), 0);
+    h.press(pad::ACCEPT);
+    assert_eq!(wrong_sounds(), 1, "a number that is in the cart already is refused");
     for zone in [2, 3] {
         assert_eq!(h.model.draft.parts.decals[zone][6..8], [Some(2000), Some(2101)]);
     }
