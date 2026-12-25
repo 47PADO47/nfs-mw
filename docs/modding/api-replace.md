@@ -31,6 +31,7 @@ fit = "stand"                     # default fit of the models: height | row | st
 always = false                    # true: no option, applies whenever the mod is loaded (a mod's own fixes, never another game's content)
 when = "style = Slim"             # optional; applies only while this holds for a setting the mod declares (docs/specs/mod-requirements.md)
 source_game = "nfsmw"             # optional; a set made for a game this host has no reader for is refused
+city = "palmont"                  # optional: rockport | palmont; the models are replaced in that city only (One city, below)
 
 [files]                           # paths under the mod's files/, ending .BIN (the install's formats)
 geometry = "REPLACE/LAMPS/GEOMETRY.BIN"   # the new solids (as a car's GEOMETRY.BIN); write them with blackbox_solid::write_geometry_pack
@@ -83,6 +84,14 @@ earlier mod already provides is refused. A target is replaced once per set.
 
 A model that cannot be fitted within the limits is **not used**: the solid keeps the game's own (a rule, not an error; nothing is
 logged). In a world-space copy every fit is cut into stretches like `row`/`height`.
+
+### One city
+
+Palmont (Need for Speed Carbon's city, joined to Rockport) uses many models by the same name as Rockport. A set with `city = "palmont"`
+replaces them in Palmont only, `city = "rockport"` in Rockport only: what stands there, and the pieces it breaks into. In its city it goes
+before a set that holds everywhere, whatever the priorities; between two sets for the same city the priority decides. Such a set can add
+textures and models, but not replace a texture of the game, because a texture is one picture for the whole world: give the new model a
+texture of its own. A mod that is only for Palmont also says `[requires] features = ["palmont"]`.
 
 ### Clearance
 

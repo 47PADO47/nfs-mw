@@ -215,8 +215,11 @@ impl WorldScene {
         let exposed = !(environment.tunnel || environment.overpass || environment.garage || environment.dynamic);
         // Scene weather eases while the gameplay simulation is held.
         let weather_dt = nis_weather_dt.unwrap_or(sim_dt);
+        self.step_city_weather(weather_dt);
         let rain_dt = self.settled_weather_seconds(weather_dt, camera_dt);
         self.rain.update_view(rain_dt, lens.position, lens.forward, exposed);
+        self.step_lightning(lens.forward, rain_dt);
+        self.wet_road.sheltered = !exposed;
         self.wet_road.drainage = options.road_drainage && options.enhanced_wet_surfaces;
         self.wet_road.step_rain(rain_dt, self.rain.intensity());
         let splash_rain = if exposed { self.rain.visible_intensity() } else { 0.0 };
@@ -227,6 +230,7 @@ impl WorldScene {
             splash_centre,
             super::effects::rain_splash::ground_query(self.residency.collision()),
         );
+        self.step_body_rain(options.enhanced_wet_surfaces, sim_dt);
         if let Some(traffic) = &mut self.traffic {
             traffic.step_rain(
                 self.physics.database(),
@@ -298,6 +302,9 @@ impl WorldScene {
             drive.flames.advance_visual(sim_dt, pose);
             let style = self.tuning.tail_trail_style;
             drive.tail_trails.advance_visual(sim_dt, pose, style.enabled && style.enhanced);
+        }
+        if let Some(traffic) = self.traffic.as_mut() {
+            traffic.advance_flames(sim_dt);
         }
         self.update_local_lights(renderer);
         self.upload_effects(renderer);

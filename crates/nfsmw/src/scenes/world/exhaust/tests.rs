@@ -46,6 +46,7 @@ fn car(gear: i32) -> CarState {
         throttle: 1.0,
         exhaust_load: 1.0,
         nitrous: false,
+        bottle: 1.0,
     }
 }
 

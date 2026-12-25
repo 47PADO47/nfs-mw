@@ -208,9 +208,9 @@ fn anti_lock(level: u32, st: &mut AidState, inp: &AidIn, b: &mut [f64; 4]) {
             st.abs_rel[i] = inp.loaded[i] && inp.kappa[i] < -KAPPA_ABS[level as usize - 1];
         }
     }
-    for i in 0..4 {
-        let release = if st.abs_rel[i] { A_ABS[level as usize - 1] } else { 0.0 };
-        b[i] *= 1.0 - release;
+    for (brake, released) in b.iter_mut().zip(st.abs_rel) {
+        let release = if released { A_ABS[level as usize - 1] } else { 0.0 };
+        *brake *= 1.0 - release;
     }
 }
 

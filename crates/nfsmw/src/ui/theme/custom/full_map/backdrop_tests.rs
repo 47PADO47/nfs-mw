@@ -1,11 +1,10 @@
 //! Tests for the full-screen map's backdrop: the scrim over the whole scene and the plate under the picture come from the
-//! theme's tokens, fade in with the motion table, and are clearly stronger than the HUD map's own light plate.
+//! theme's tokens and fade in with the motion table.
 
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect, Roles, Skin, Tokens, UiNode};
 
 use super::{FullMap, FullMapCell, FullMapSnapshot};
 use crate::frontend::world_map::{Chrome, WorldMapFrame};
-use crate::ui::theme::custom::map::backdrop::plate_colour;
 use crate::ui::theme::custom::menu::MenuLook;
 use crate::ui::theme::custom::tokens::{CustomLook, Motion, skin};
 use crate::ui::theme::default_skin;
@@ -118,17 +117,7 @@ fn closing_the_map_starts_the_next_opening_from_nothing() {
 }
 
 #[test]
-fn the_full_maps_backdrop_is_clearly_stronger_than_the_hud_maps_plate() {
-    let skin = themed_skin(&tokens(SCRIM, OVERLAY), MenuLook::default());
-    let cx = LayoutCx::new(&skin, 0.0);
-    let hud = plate_colour(&cx, 1.0)[3];
-    assert!(hud > 0, "the HUD map has a plate");
-    assert!(u16::from(SCRIM[3]) >= 2 * u16::from(hud), "the scrim alone is at least twice the HUD plate: {hud}");
-    assert!(u16::from(OVERLAY[3]) > 2 * u16::from(hud), "and the plate under the picture is stronger still");
-    // With the built-in palette, whose values are the product's.
-    let bevy = crate::ui::theme::custom::palette::bevy();
-    let built_in = themed_skin(&bevy, MenuLook::default());
-    let hud = plate_colour(&LayoutCx::new(&built_in, 0.0), 1.0)[3];
-    let roles = bevy.resolved_roles();
-    assert!(roles.scrim[3] > 2 * hud && roles.overlay[3] > roles.scrim[3], "{hud} {:?}", roles.scrim);
+fn the_built_in_plate_under_the_picture_is_stronger_than_the_scrim_over_the_scene() {
+    let roles = crate::ui::theme::custom::palette::bevy().resolved_roles();
+    assert!(roles.scrim[3] > 0 && roles.overlay[3] > roles.scrim[3], "{:?} {:?}", roles.scrim, roles.overlay);
 }

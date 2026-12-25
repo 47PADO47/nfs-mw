@@ -32,6 +32,11 @@ impl EnvironmentMap {
         Ok(Self { reverb, speech, zones })
     }
 
+    /// The same map with `zones` for the enclosures.
+    pub fn with_zones(self, zones: Option<TrackZones>) -> Self {
+        Self { zones, ..self }
+    }
+
     /// The raw id of the speech map's set at `position` (physics space): [`NO_SPEECH_PLACE`] outside every named place
     /// or without the map.
     pub fn speech_place(&self, position: Vec3) -> i32 {
@@ -121,6 +126,14 @@ mod tests {
         assert!(high.overpass && !high.tunnel && !high.garage);
         assert_eq!(high.zone, Some(9));
         assert!(!env.at(Vec3::new(3.0, 0.0, 0.0)).overpass);
+    }
+
+    #[test]
+    fn the_garages_of_a_joined_city_give_shelter_too() {
+        let rockport = map(vec![]);
+        assert!(!rockport.at(Vec3::ZERO).garage);
+        let joined = rockport.with_zones(Some(TrackZones { zones: vec![zone(7, 4.0, 0)] }));
+        assert!(joined.at(Vec3::ZERO).garage);
     }
 
     #[test]

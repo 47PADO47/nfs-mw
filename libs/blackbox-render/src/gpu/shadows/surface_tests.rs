@@ -38,6 +38,7 @@ fn receiver(r: &mut Renderer, family: usize, alpha: u8) -> Instance {
                 reflection: Some(reflection),
                 uv_offset: [0.0; 2],
                 surface: Default::default(),
+                road: Default::default(),
             })
             .unwrap(),
         ),

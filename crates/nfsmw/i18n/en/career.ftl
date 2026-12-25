@@ -14,6 +14,9 @@ career-car-not-in-safehouse = That car is not in your safe house.
 # The save question when the language table has none, or there is no alias to name.
 career-save-question = Save your career progress?
 career-delete-question = Delete the career named { $alias }? It cannot be undone.
+# A line on the profile list: what a pick does.
+career-load-hint = Pick a career to continue.
+career-delete-hint = Pick the career to delete. You are asked once more first.
 career-no-saves = There are no careers saved yet.
 
 ## The marker selection list (Remastered look).

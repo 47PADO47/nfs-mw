@@ -16,13 +16,15 @@ impl Setting {
     /// What the data string shows for a toggle.
     pub fn data(self, s: &Settings) -> Data {
         match self {
-            Setting::AdvancedGraphics => message("options-open-f8"),
+            Setting::AdvancedGraphics => message("options-open"),
             Setting::Autosave => autosave::data(),
             Setting::Custom(row) => super::super::custom_race::options::data(row),
             Setting::TrafficPreset => Data::Text(s.traffic_preset().menu_label()),
+            Setting::Player(row) => row.data(s),
             Setting::Input(setting) => setting.data(s),
             Setting::Post(setting) => setting.data(s),
             Setting::Graphics(setting) => setting.data(s),
+            Setting::Page(setting) => setting.data(s),
             Setting::Renderer(setting) => setting.data(s),
             Setting::UpscaleSharpness => steps::sharpening(s.upscale_sharpness),
             Setting::Hd(setting) => setting.data(s),

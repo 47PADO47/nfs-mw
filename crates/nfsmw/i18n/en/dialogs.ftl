@@ -11,6 +11,7 @@ dialogs-no-alias-to-save = There is no alias to save.
 dialogs-no-alias-to-save-first = There is no alias to save. Create or load one first.
 dialogs-alias-saved = { $alias } saved.
 dialogs-save-failed = The career could not be saved.
+dialogs-autosave-failed = Autosave failed: your latest progress is not saved yet. The game tries again at the next save point.
 dialogs-alias-deleted = { $alias } deleted.
 dialogs-delete-failed = The career could not be deleted.
 dialogs-load-failed = The career { $alias } could not be loaded.

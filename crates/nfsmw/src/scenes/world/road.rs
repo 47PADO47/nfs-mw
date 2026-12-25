@@ -9,6 +9,8 @@ use super::space;
 const ROAD_SURFACES: [u32; 2] = [0x19DB_2F1E, 0x6CA2_6F9B];
 /// Steeper than this (the normal's vertical part) is not a road.
 const FLAT: f32 = 0.97;
+/// The same for a road that climbs: up to about 1 in 2. The canyon road between the cities climbs 1 in 4.
+const CLIMBS: f32 = 0.9;
 /// Ring spacing and point spacing of the search, metres.
 const SEARCH_STEP: f32 = 6.0;
 const SEARCH_RADIUS: f32 = 400.0;
@@ -41,6 +43,17 @@ pub fn probe(collision: &CollisionWorld, x: f32, y: f32, top_z: f32) -> Option<S
     let [px, _, pz] = space::to_physics(Vec3::new(x, y, 0.0));
     let hit = collision.ground(px, pz, top_z, top_z - 160.0)?;
     Some(Surface { height: hit.point[1], road: ROAD_SURFACES.contains(&hit.surface_hash) && hit.normal[1] > FLAT })
+}
+
+/// The height of the road below `top_z` at (x, y), however much it climbs. [`probe`] takes only flat ones, where a car may start.
+pub fn height_below(collision: &CollisionWorld, x: f32, y: f32, top_z: f32) -> Option<f32> {
+    let [px, _, pz] = space::to_physics(Vec3::new(x, y, 0.0));
+    let hit = collision.ground(px, pz, top_z, top_z - 160.0)?;
+    is_road_that_climbs(hit.surface_hash, hit.normal[1]).then_some(hit.point[1])
+}
+
+fn is_road_that_climbs(surface: u32, upright: f32) -> bool {
+    ROAD_SURFACES.contains(&surface) && upright > CLIMBS
 }
 
 /// A road shorter than this (a parking lot, a driveway) is only used when nothing longer is near.
@@ -154,6 +167,15 @@ mod tests {
         // With no street in reach the car park will do.
         let lot_only = |x: f32, y: f32| Some(Surface { height: 0.0, road: x.abs() <= 10.0 && y.abs() <= 10.0 });
         assert!(find([0.0, 0.0], lot_only).is_some());
+    }
+
+    #[test]
+    fn a_road_that_climbs_one_in_four_is_a_road() {
+        let upright = |slope: f32| 1.0 / slope.hypot(1.0);
+        assert!(upright(0.26) < FLAT, "too steep to start on");
+        assert!(is_road_that_climbs(ROAD_SURFACES[0], upright(0.26)));
+        assert!(!is_road_that_climbs(ROAD_SURFACES[0], upright(1.0)), "a bank");
+        assert!(!is_road_that_climbs(1, 1.0), "grass");
     }
 
     #[test]

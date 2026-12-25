@@ -1,6 +1,6 @@
 //! Screen geometry in FEng units: a 640 x 480 screen whose origin is its centre.
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 
 /// An axis-aligned rectangle. `x` and `y` are the centre; `w` and `h` are the full size.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,10 +56,41 @@ impl Rect {
     }
 }
 
+/// A rectangle whose sides lean: its top lies right of its bottom by `lean` of its height, turned about its middle. Its top
+/// and bottom stay level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leaning {
+    pub rect: Rect,
+    pub lean: f32,
+}
+
+impl Leaning {
+    pub const fn new(rect: Rect, lean: f32) -> Self {
+        Self { rect, lean }
+    }
+
+    /// The place `p` takes when the shape is pushed upright into [`Leaning::rect`]: moved along its row.
+    pub fn upright(&self, p: Vec2) -> Vec2 {
+        Vec2::new(p.x - self.lean * (self.rect.y - p.y), p.y)
+    }
+
+    /// How far `p` is inside each side, positive inside: left, right, top, bottom.
+    pub fn depths(&self, p: Vec2) -> [f32; 4] {
+        let at = self.upright(p);
+        let square = (1.0 + self.lean * self.lean).sqrt().recip();
+        [
+            (at.x - self.rect.min_x()) * square,
+            (self.rect.max_x() - at.x) * square,
+            at.y - self.rect.min_y(),
+            self.rect.max_y() - at.y,
+        ]
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Rect;
-    use glam::Vec3;
+    use super::{Leaning, Rect};
+    use glam::{Vec2, Vec3};
 
     #[test]
     fn world_scales_the_unit_quad_to_the_rect_and_centres_it() {
@@ -73,6 +104,15 @@ mod tests {
         let s = Rect::SCREEN;
         assert_eq!((s.min_x(), s.max_x()), (-320.0, 320.0));
         assert_eq!((s.min_y(), s.max_y()), (-240.0, 240.0));
+    }
+
+    #[test]
+    fn a_leaning_rectangle_holds_its_shifted_top_and_bottom() {
+        let shape = Leaning::new(Rect::new(0.0, 0.0, 100.0, 40.0), 0.5);
+        let inside = |x: f32, y: f32| shape.depths(Vec2::new(x, y)).iter().all(|depth| *depth >= 0.0);
+        assert!(inside(59.0, -20.0) && !inside(59.0, 20.0), "the top reaches further right");
+        assert!(inside(-59.0, 20.0) && !inside(-59.0, -20.0), "and the bottom further left");
+        assert_eq!(shape.upright(Vec2::new(10.0, -20.0)), Vec2::new(0.0, -20.0));
     }
 
     #[test]

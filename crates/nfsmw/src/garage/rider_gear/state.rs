@@ -80,8 +80,18 @@ pub(crate) fn catalogue() -> Option<Arc<Catalogue>> {
 /// Reads the profile's file again, when the profile or the file changed.
 pub(crate) fn reload() {
     let path = choice::path();
-    let fresh = path.as_deref().map(choice::read_kept).unwrap_or_default();
+    let fresh = path.as_deref().map(choice::read_kept).transpose();
     let mut state = lock();
+    let fresh = match fresh {
+        Ok(fresh) => fresh.unwrap_or_default(),
+        Err(error) => {
+            log::warn!("the rider's gear could not be read: {error:#}");
+            if state.loaded_from == path {
+                return;
+            }
+            Kept::default()
+        }
+    };
     if state.persisted == fresh.choice && state.owned == fresh.owned && state.loaded_from == path {
         return;
     }
@@ -130,15 +140,21 @@ pub(crate) fn set_preview(choice: Option<Choice>) {
 /// The developer tools' way: nothing is bought, so the item is worn but not owned.
 pub(crate) fn commit(part: Part, id: &str) -> Result<()> {
     let path = choice::path().context("No profile folder for the rider's gear")?;
-    let mut next = choice::read_kept(&path);
+    let mut next = choice::read_kept(&path)?;
     next.choice.set(part, id);
     keep(&path, next)
+}
+
+/// Whether [`purchase`] can add to the profile's file: asked before the player pays.
+pub(crate) fn check_file() -> Result<()> {
+    let path = choice::path().context("No profile folder for the rider's gear")?;
+    choice::read_kept(&path).map(|_| ())
 }
 
 /// The shop's checkout: keeps the whole `choice` and owns each item of it, so wearing one again costs nothing.
 pub(crate) fn purchase(choice: &Choice) -> Result<()> {
     let path = choice::path().context("No profile folder for the rider's gear")?;
-    let mut next = choice::read_kept(&path);
+    let mut next = choice::read_kept(&path)?;
     for part in Part::ALL {
         let id = choice.get(part);
         if !id.is_empty() {

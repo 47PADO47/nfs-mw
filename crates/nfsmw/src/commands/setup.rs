@@ -79,7 +79,7 @@ fn save_game_dir(config: &Path, game_dir: &Path) -> Result<()> {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
     let text = toml::to_string(&table).context("serializing the config file")?;
-    std::fs::write(config, text).with_context(|| format!("writing {}", config.display()))
+    save_store::replace_file(config, text.as_bytes()).with_context(|| format!("writing {}", config.display()))
 }
 
 /// Reads one line from the terminal, without the line break and without quotes (dragged-in paths have them).

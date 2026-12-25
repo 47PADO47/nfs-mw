@@ -95,6 +95,43 @@ impl AliasListLogic {
         true
     }
 
+    /// Hit testing and drawing share the same first visible alias.
+    pub(super) fn row_at(&self, cx: &Cx, point: glam::Vec2) -> Option<usize> {
+        use crate::frontend::logic::anchor_offset;
+        let start = self.first;
+        let tree = cx.rt.tree(cx.package);
+        let mut best = None;
+        for slot in 0..ROWS.min(self.aliases.len().saturating_sub(start)) {
+            let Some(object) = cx.named(&format!("option_name_{}", slot + 1)) else { continue };
+            let Some(node) = tree.nodes.iter().find(|node| node.index == object.index && node.visible) else {
+                continue;
+            };
+            let Some(info) = cx.rt.string_info(object) else { continue };
+            // String quads carry scale, not their drawn text dimensions. Hit the authored
+            // column and measured line height rather than the one-unit transform box.
+            let scale = glam::Vec2::new(info.scale.0.abs().max(1e-6), info.scale.1.abs().max(1e-6));
+            let measured = cx.text_size(object).abs() / scale;
+            let width = measured.x.max(info.max_width.max(0) as f32);
+            let height = measured.y.max(1.0);
+            let origin = glam::Vec2::new(
+                anchor_offset(info.justification, width, 1, 2),
+                anchor_offset(info.justification, height, 4, 8),
+            );
+            let local = node.world.inverse().transform_point3(point.extend(0.0)).truncate();
+            if !local.is_finite()
+                || (local - origin).cmplt(glam::Vec2::splat(-4.0)).any()
+                || (local - origin).cmpgt(glam::Vec2::new(width, height) + glam::Vec2::splat(4.0)).any()
+            {
+                continue;
+            }
+            let distance = (local.y - origin.y - height * 0.5).abs();
+            if best.is_none_or(|(_, previous)| distance < previous) {
+                best = Some((start + slot, distance));
+            }
+        }
+        best.map(|(index, _)| index)
+    }
+
     fn shift_window(&mut self, cx: &mut Cx, delta: isize) {
         let last = self.aliases.len().saturating_sub(ROWS);
         let first = self.first.saturating_add_signed(delta).min(last);

@@ -7,10 +7,11 @@ impl Settings {
         game_install::config_file_path(&nfsmw_data::game::SPEC)
     }
 
-    /// Writes the settings a layer sets to the config file, keeping its other keys.
+    /// Writes the settings a layer sets to the config file, keeping its other keys. The keys a played career keeps for
+    /// itself stay out of it (`career_layer.rs`).
     pub fn save(changes: &Partial) -> anyhow::Result<std::path::PathBuf> {
         let path = Self::config_path().ok_or_else(|| anyhow::anyhow!("there is no per-user config folder"))?;
-        write_file(&path, changes)?;
+        write_file(&path, &career_layer::for_config_file(changes))?;
         Ok(path)
     }
 
@@ -20,6 +21,8 @@ impl Settings {
     pub fn load(cli: Partial) -> Self {
         use crate::parity::stock;
         let env = env::read(|name| std::env::var(name).ok());
+        let given = cli.or(env);
+        career_layer::pin(given);
         let config = game_install::config_file_path(&nfsmw_data::game::SPEC);
         let file = config.as_deref().map(file::read).unwrap_or_default();
         let ini = |name: &str| {
@@ -28,7 +31,12 @@ impl Settings {
         };
         let extra = ini(extra_options::FILE_NAME).map(|path| extra_options::read(&path)).unwrap_or_default();
         let speedbreaker = ini(speedbreaker::FILE_NAME).map(|path| speedbreaker::read(&path)).unwrap_or_default();
-        let mut settings: Self = cli.or(env).or(file).or(extra).into();
+        // A stock run measures against the original, so it keeps the built-in defaults.
+        let look = match crate::parity::stock_rules() {
+            true => Partial::default(),
+            false => look::under(config.as_deref()),
+        };
+        let mut settings = look::resolve(given.or(file).or(extra), look);
         settings.speedbreaker = speedbreaker;
         stock::effective(&settings)
     }

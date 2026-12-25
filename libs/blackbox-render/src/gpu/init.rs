@@ -3,7 +3,7 @@
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use super::output::Output;
-use super::{Renderer, capture, instances, pipelines, post, resources, slots::Slots, targets};
+use super::{Renderer, capture, dx12_compiler, instances, pipelines, post, resources, slots::Slots, targets};
 use crate::caps::native_capabilities;
 use crate::{Backend, DEFAULT_RENDER_SCALE, PixelFormat, RenderError, RendererOptions, TextureDesc};
 use blackbox_gfx::{BackendInfo, GraphicsApi, GraphicsSettings};
@@ -68,13 +68,32 @@ pub(super) fn create<W>(
     window: W,
     size: (u32, u32),
     display: impl HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
+    mut options: RendererOptions,
+) -> Result<Renderer, RenderError>
+where
+    W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
+{
+    let (backend, backends) = dx12_compiler::choose(options.backend, dx12_compiler::installed);
+    if backend == options.backend {
+        return create_on(window, size, display, options, backends);
+    }
+    dx12_compiler::report_fallback();
+    options.backend = backend;
+    create_on(window, size, display, options, backends).map_err(dx12_compiler::explain)
+}
+
+fn create_on<W>(
+    window: W,
+    size: (u32, u32),
+    display: impl HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
     options: RendererOptions,
+    backends: wgpu::Backends,
 ) -> Result<Renderer, RenderError>
 where
     W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
 {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle().with_display_handle(Box::new(display));
-    desc.backends = wgpu_backends(options.backend);
+    desc.backends = backends;
     #[cfg(all(windows, feature = "streamline", streamline_sdk))]
     let hwnd = window.window_handle().ok().and_then(|handle| match handle.as_raw() {
         raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
@@ -192,14 +211,12 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         adapter.limits().max_sampled_textures_per_shader_stage.min(SAMPLED_TEXTURES);
     // The shadow uniform buffer holds the local lights (55 KiB); every desktop driver binds at least 64 KiB.
     limits.max_uniform_buffer_binding_size = adapter.limits().max_uniform_buffer_binding_size.min(65_536);
-    let rays = info.backend == wgpu::Backend::Vulkan
-        && ["BLACKBOX_RT_REFLECTIONS", "BLACKBOX_RT_SHADOWS"]
-            .iter()
-            .any(|name| std::env::var(name).is_ok_and(|v| v == "1"))
+    let possible = info.backend == wgpu::Backend::Vulkan
         && adapter.limits().max_bind_groups >= 5
         && adapter.limits().max_sampled_textures_per_shader_stage >= RAY_SAMPLED_TEXTURES
         && adapter.limits().max_binding_array_elements_per_shader_stage >= super::ray_reflections::DETAIL_SLOTS
         && adapter.features().contains(super::ray_reflections::FEATURES);
+    let rays = crate::ray_session::start(possible);
     if rays {
         required_features |= super::ray_reflections::FEATURES;
         limits = limits.using_minimum_supported_acceleration_structure_values();
@@ -238,6 +255,7 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         ..Default::default()
     }))
     .map_err(|e| RenderError::Device(e.to_string()))?;
+    super::errors::watch(&device);
     // Everything asked of a lost device fails without saying why; the reason comes only here.
     device.set_device_lost_callback(|reason, message| {
         if reason != wgpu::DeviceLostReason::Destroyed {
@@ -368,6 +386,7 @@ fn assemble(
         planar_receivers: Vec::new(),
         surface_water: Default::default(),
         experiments: Default::default(),
+        road_looks: Default::default(),
         experiment_stats: blackbox_gfx::ExperimentStats { supported: api != GraphicsApi::Gl, ..Default::default() },
         shadows: None,
         local_shadows: None,

@@ -6,8 +6,8 @@ use bevy_input::keyboard::KeyCode;
 use blackbox_gfx::{EffectLayer, FrameParams, Instance, RgbaImage};
 use blackbox_render::{Renderer, RendererOptions};
 use clap::Parser;
-use glam::Vec3;
 use glam::camera::rh::view::look_at_mat4;
+use glam::{Mat4, Vec3};
 use std::time::{Duration, Instant};
 
 fn save(name: &str, image: &RgbaImage) {
@@ -42,6 +42,51 @@ fn look() -> crate::garage::ExhaustSelection {
         look.street.set_colours(*colours);
     }
     look
+}
+
+fn number(name: &str, default: f32) -> f32 {
+    std::env::var(name).ok().map_or(default, |value| value.parse().unwrap())
+}
+
+/// `NFSMW_EXHAUST_PACK=n`: what the flames of 1, 2, 4 … n more cars ahead cost, from picture to picture in turns so that
+/// other work on the machine hits all of them alike.
+fn measure_pack(renderer: &mut Renderer, frame: &FrameParams, instances: &[Instance], own: &EffectLayer, car: Mat4) {
+    let most = number("NFSMW_EXHAUST_PACK", 0.0) as usize;
+    let mut packs = vec![EffectLayer::default()];
+    for count in std::iter::successors(Some(1), |n| Some(n * 2)).take_while(|n| *n <= most) {
+        let mut layer = EffectLayer::default();
+        for place in 0..count {
+            let aside = [0.0, -2.6, 2.6, -5.0][place % 4];
+            let offset = car.transform_vector3(Vec3::new(5.5 * place as f32, aside, 0.0));
+            layer.flames.extend(own.flames.iter().cloned().map(|mut flame| {
+                flame.to_world = Mat4::from_translation(offset) * flame.to_world;
+                if let Some(ball) = &mut flame.appearance.fireball {
+                    ball.nozzle += offset;
+                }
+                flame
+            }));
+        }
+        save(&format!("pack-{count}"), &capture(renderer, frame, instances, &layer));
+        packs.push(layer);
+    }
+    let mut times = vec![Vec::new(); packs.len()];
+    for _ in 0..60 {
+        for (pack, times) in packs.iter().zip(&mut times) {
+            let started = Instant::now();
+            capture(renderer, frame, instances, pack);
+            times.push(started.elapsed().as_secs_f32() * 1000.0);
+        }
+    }
+    for (index, times) in times.iter_mut().enumerate() {
+        times.sort_by(f32::total_cmp);
+        eprintln!(
+            "pack: {} cars, {} volumes, median {:.2} ms, 90% {:.2} ms",
+            [0, 1, 2, 4, 8, 16][index],
+            packs[index].flames.len(),
+            times[30],
+            times[54]
+        );
+    }
 }
 
 #[test]
@@ -237,7 +282,10 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
 
     // Freeze the camera and car pose while previewing the flame's flow at 216 km/h.
     // `NFSMW_EXHAUST_FLANK` moves the camera beside the car, where side pipes are seen.
+    // `NFSMW_EXHAUST_CHASE` moves it to where the chase camera is, `_SPEED` and `_BOTTLE` change the drive.
+    let chase = std::env::var_os("NFSMW_EXHAUST_CHASE").is_some();
     let (eye, target) = match std::env::var_os("NFSMW_EXHAUST_FLANK") {
+        _ if chase => (Vec3::new(-6.4, 0.0, 1.9), Vec3::new(0.0, 0.0, 0.9)),
         Some(_) => (Vec3::new(-1.9, -3.2, 0.9), Vec3::new(-0.1, -0.9, 0.3)),
         None => (Vec3::new(-3.5, -1.2, 0.8), Vec3::new(-1.8, 0.0, 0.4)),
     };
@@ -250,11 +298,12 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
         drive.flames.set_enhanced(true);
         let mut car = exhaust::CarState {
             to_world: pose.transform(),
-            velocity: pose.transform().transform_vector3(Vec3::X * 60.0),
+            velocity: pose.transform().transform_vector3(Vec3::X * number("NFSMW_EXHAUST_SPEED", 60.0)),
             gear: 3,
             throttle: 1.0,
             exhaust_load: 1.0,
             nitrous: true,
+            bottle: number("NFSMW_EXHAUST_BOTTLE", 1.0),
         };
         let dt = 1.0 / 60.0;
         for index in 0..120 {
@@ -272,6 +321,9 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
             }
             let image = capture(&mut renderer, &frame, &instances, &layer);
             save(&format!("flow-{index:03}"), &image);
+            if index == 70 && std::env::var_os("NFSMW_EXHAUST_PACK").is_some() {
+                measure_pack(&mut renderer, &frame, &instances, &layer, pose.transform());
+            }
             if index == 97 && !layer.streaks.is_empty() {
                 layer.streaks.clear();
                 layer.glows.clear();

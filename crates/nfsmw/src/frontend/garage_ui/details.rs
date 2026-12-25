@@ -1,14 +1,52 @@
 //! Bind the original choice status, performance descriptions, brands and stat strips.
 
 use blackbox_feng::fe_hash_upper;
+use blackbox_feng::ids::PAD_ACCEPT;
 use nfsmw_data::car::physics::performance::PackageDetails;
 
+use super::choices::marks::Mark;
+use crate::audio::menu::{CueNote, request_cue};
 use crate::frontend::logic::Cx;
 use crate::garage::{Model, Selection, menu_rows::Row};
 use crate::ui::Text;
 
+/// The marks that show the state of a choice: installed or in the cart, and locked or new. The packages bring them in with one
+/// script, which is also the blink of a refused Accept.
+const FITTED_MARK: u32 = 0xd058_2feb;
+const LOCK_MARK: u32 = 0xcffb_7033;
+const MARK_SCRIPT: u32 = 0x0280_164f;
+/// The front end's "wrong" sound.
+const WRONG: i32 = 7;
+
+/// Where a choice stands: a locked, carted or installed one refuses Accept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Standing {
+    pub installed: bool,
+    pub in_cart: bool,
+    pub locked: bool,
+}
+
+/// Blinks the mark that says why Accept does nothing, with the "wrong" sound. False for a choice that can be taken.
+pub(super) fn refuse(cx: &mut Cx, standing: Standing) -> bool {
+    let mark = match standing {
+        Standing { locked: true, .. } => LOCK_MARK,
+        Standing { installed: true, .. } | Standing { in_cart: true, .. } => FITTED_MARK,
+        _ => return false,
+    };
+    cx.script(mark, MARK_SCRIPT);
+    let note = CueNote {
+        screen: cx.name.to_string(),
+        message: PAD_ACCEPT,
+        source: "refused",
+        candidate: Some(WRONG),
+        gate: None,
+    };
+    request_cue(WRONG, note);
+    true
+}
+
 /// `option` is the underlying row index, before brand/group filtering.
-pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, baseline: &Selection, cart: &Selection) {
+pub(super) fn standing(model: &Model, row: Row, option: usize, baseline: &Selection, cart: &Selection) -> Standing {
     let mut comparison = model.clone();
     comparison.draft = baseline.clone();
     let same_finish = |other: &Selection| match row {
@@ -38,6 +76,12 @@ pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, basel
         };
     let locked = model.selection_locked
         && (!matches!(row, Row::Number(_)) || model.draft.parts.decals[3][6..8].iter().all(Option::is_some));
+    Standing { installed, in_cart, locked }
+}
+
+/// `option` is the underlying row index, before brand/group filtering.
+pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, baseline: &Selection, cart: &Selection) {
+    let Standing { installed, in_cart, locked } = standing(model, row, option, baseline, cart);
     let new = !locked
         && super::choices::unlock_of(model, row, option)
             .is_some_and(|(view, entity, level)| view.is_new(entity, level));
@@ -67,18 +111,8 @@ pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, basel
 /// The status markers of the focused choice: installed or in the cart on one marker, locked or new on the other
 /// (`docs/specs/garage-part-order.md`, "Unlock progress"). A new choice can also be installed.
 fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool, new: bool) {
-    let status = cx.object(0xd058_2feb);
-    if let Some(object) = status {
-        cx.rt.set_hidden(object, !installed && !cart);
-        reveal_marker(cx, object, installed || cart);
-        if installed {
-            cx.rt.set_texture(object, 0x696a_e039);
-        }
-        if cart {
-            cx.rt.set_texture(object, 0x1a77_7e25);
-        }
-    }
-    if let Some(object) = cx.object(0xcffb_7033) {
+    fitted(cx, installed, cart);
+    if let Some(object) = cx.object(LOCK_MARK) {
         cx.rt.set_hidden(object, !locked && !new);
         reveal_marker(cx, object, locked || new);
         if locked {
@@ -86,6 +120,39 @@ fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool, new: bool) {
         } else if new {
             cx.rt.set_texture(object, 0xcffb_7033);
         }
+    }
+}
+
+/// The installed or cart marker of the focused entry.
+pub(super) fn fitted(cx: &mut Cx, installed: bool, cart: bool) {
+    let Some(object) = cx.object(FITTED_MARK) else { return };
+    cx.rt.set_hidden(object, !installed && !cart);
+    reveal_marker(cx, object, installed || cart);
+    if installed {
+        cx.rt.set_texture(object, 0x696a_e039);
+    }
+    if cart {
+        cx.rt.set_texture(object, 0x1a77_7e25);
+    }
+}
+
+/// The marker of the focused category: a lock or NEW, or nothing.
+pub(super) fn category_mark(cx: &mut Cx, mark: Option<Mark>, picked: usize) {
+    let Some(object) = cx.object(LOCK_MARK) else { return };
+    cx.rt.set_hidden(object, mark.is_none());
+    let key = format!("garage:category-mark:{:?}:{}", object.package, object.index);
+    let texture = match mark {
+        Some(Mark::Locked) => 0xf057_4bb2,
+        Some(Mark::New) => 0xcffb_7033,
+        None => {
+            cx.memory.remove(&key);
+            return;
+        }
+    };
+    cx.rt.set_texture(object, texture);
+    // The authored reveal plays once for each category the player steps to.
+    if cx.memory.insert(key, picked) != Some(picked) {
+        cx.rt.run_script(object, 0x5079_c8f8);
     }
 }
 
@@ -98,7 +165,7 @@ fn reveal_marker(cx: &mut Cx, object: blackbox_feng::ObjectRef, shown: bool) {
     // These native markers initialize with a zero-alpha/zero-scale hide script.
     // Clearing set_hidden alone does not make them visible. Replay the authored reveal once.
     if previous != Some(1) || cx.rt.script_of(object) == Some(0x7ab7_0d67) {
-        cx.rt.run_script(object, 0x0280_164f);
+        cx.rt.run_script(object, MARK_SCRIPT);
     }
 }
 

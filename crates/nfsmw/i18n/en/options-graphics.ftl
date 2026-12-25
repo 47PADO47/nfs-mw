@@ -8,6 +8,14 @@ options-window-mode = Window Mode
 options-window-windowed = Windowed
 options-window-borderless = Borderless
 options-window-exclusive = Exclusive
+options-resolution = Resolution
+options-resolution-native = Monitor
+options-monitor = Monitor
+options-monitor-current = Current
+options-monitor-primary = Primary
+# NVIDIA Reflex, which shortens the time from a press to the picture.
+options-reflex = Low Latency (Reflex)
+options-reflex-boost = On + Boost
 options-frame-limit = Frame Limit
 options-frame-limit-unlocked = Unlocked
 # $fps is the frame limit (30, 60, 144).
@@ -15,8 +23,11 @@ options-frame-limit-fps = { $fps } FPS
 options-performance-overlay = Performance Overlay
 options-metrics-basic = Basic
 options-metrics-advanced = Advanced
-# The row that opens the F8 graphics lab, and what it shows.
+# The row that opens the second graphics page, which has this name too, and what it shows.
 options-advanced-graphics = Advanced Graphics
+options-open = Open
+# The row that opens the F8 graphics panel with every single value, and what it shows.
+options-all-graphics = All Graphics Settings
 options-open-f8 = Open F8
 
 ## Renderer
@@ -25,11 +36,17 @@ options-renderer = Renderer (After Restart)
 options-graphics-api = Graphics API (After Restart)
 options-ray-tracing = Ray Tracing
 options-frame-generation = Frame Generation
+options-rays-reflections = Reflections
+options-rays-shadows = Reflections and Shadows
+options-rays-everything = Everything
+# A choice that waits for the next start. $value is the choice.
+options-after-restart = { $value } (Restart)
 
 ## Resolution and upscaling
 
 options-render-scale = Render Scale
 options-upscaler = Upscaler
+options-dlss-model = DLSS Model
 options-upscaler-bilinear = Bilinear
 options-sharpening = Sharpening
 options-upscale-quality = Upscale Quality
@@ -43,7 +60,7 @@ options-upscale-ultra-performance = Ultra Performance
 ## Post-processing
 
 options-anti-aliasing = Anti-Aliasing
-options-motion-blur = Motion Blur (High Speed)
+options-motion-blur = Motion Blur
 options-motion-blur-strength = Motion Blur Strength
 # The colour grading a mod offers (a Video row, shown only while a mod offers one): how far it goes from the plain colour.
 options-grading-strength = Color Grading Strength
@@ -52,12 +69,21 @@ options-bloom = Bloom
 
 ## Style and quality
 
-options-hdr = HDR Output (Auto / On / Off)
+options-hdr = HDR
+options-hdr-brightness = HDR Brightness
 options-visual-style = Visual Style
 options-style-original-pc = Original PC (incomplete)
-options-overall-quality = Overall Quality
-options-graphics-preset = Graphics Preset
-options-visual-treatment = Visual Treatment (Experimental)
+options-overall-quality = Graphics Preset
+# The preset with something set by hand. $preset is its name.
+options-preset-changed = { $preset }, changed
+options-graphics-preset = Legacy Preset
+options-visual-treatment = Color Style
+options-treatment-strength = Color Strength
+options-night-brightness = Night Brightness
+options-glow = Glow
+options-vignette = Dark Corners
+options-surface-wear = Wear and Dirt
+options-rain-on-lens = Rain on the Lens
 options-treatment-subtle = Subtle
 options-treatment-reference = Reference (mod)
 # A treatment strength set from the console or the config file. $percent is a whole number.
@@ -81,7 +107,7 @@ options-filtering-restart = { $filtering } (Restart)
 
 ## Shadows and ambient occlusion
 
-options-shadow-quality = Shadow Quality
+options-shadow-quality = Shadows
 options-sun-shadows = Enhanced Sun Shadows
 options-sun-shadow-resolution = Sun Shadow Base Resolution
 options-sun-shadow-distance = Sun Shadow Distance
@@ -93,14 +119,18 @@ options-shadow-casters-all = All scenery
 # $radius is in metres, with one decimal.
 options-shadow-casters-radius = Scenery radius ≥ { $radius } m
 options-fe-shadows = Front-End Shadows
-options-ambient-occlusion = Ambient Occlusion
+options-ambient-occlusion = Ambient Shade
 options-ao-intensity = AO Intensity
 options-ao-comparison = AO Comparison
 options-ao-comparison-split = Split Screen
 
 ## Reflections and car shading
 
-options-reflection-quality = Reflection Quality
+options-reflection-quality = Reflections
+options-lamp-quality = Lamp Lighting
+options-surface-quality = Surface Detail
+options-world-quality = World Detail
+options-car-quality = Car Detail
 options-car-shading = Car Shading
 options-car-shading-simple = Simple
 options-car-shading-shadowless = Original PC (shadowless)
@@ -108,9 +138,6 @@ options-car-shading-shadowless = Original PC (shadowless)
 options-car-shading-fallback = Custom shader fallback
 options-car-reflections = Car Reflections
 options-reflections-static-sky = Static Sky
-options-road-reflections-world = World
-options-road-reflections-vehicles = World + vehicles
-options-road-reflections-blurred = World + vehicles + blur
 options-cube-size = Car Cubemap Resolution (Per Face)
 options-pow2-cube = Power-of-Two Cube Size
 options-vehicle-brightness = Vehicle Reflection Brightness
@@ -133,7 +160,8 @@ options-smoke-color = Smoke Color
 options-skid-marks = Skid Marks
 options-collision-sparks = Collision Sparks
 options-sparks-restored = Restored (Experimental)
-options-speed-trails = Speed Trails (Experimental)
+options-speed-trails = Speed Trails
+options-tail-trails = Nitrous Light Trails
 options-speed-trail-style = Speed Trail Style
 options-speed-trails-streaks = Speed Streaks
 options-speed-trails-car = Car Only

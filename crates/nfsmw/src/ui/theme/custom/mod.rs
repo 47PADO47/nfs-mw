@@ -36,6 +36,7 @@
 //! Kept for the other looks: [`drive_feed`], the drive state the Remastered theme reads ([`DriveFeedCell`]); [`skin`],
 //! the map's icons.
 
+pub mod art;
 mod banner;
 mod cluster;
 mod condition;
@@ -65,6 +66,7 @@ mod race;
 mod radio_card;
 mod radio_feed;
 mod radio_placement;
+pub mod shape;
 mod skin;
 #[cfg(test)]
 mod tests;

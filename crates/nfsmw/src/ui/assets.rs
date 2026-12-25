@@ -21,6 +21,7 @@ use nfsmw_data::shared_unwrapped;
 use parked::Parked;
 
 use super::fonts::CustomFontSet;
+use super::fonts::look::{LookFont, LookFonts};
 use super::fonts::tier::Tier;
 use super::late_textures::{LateTextures, TextureRef};
 use crate::settings::custom_fonts;
@@ -151,6 +152,7 @@ fn language_fonts(dir: &GameDir) -> HashMap<String, HashMap<u32, Font>> {
 }
 
 /// A decoded texture, straight (not premultiplied) RGBA.
+#[derive(Clone)]
 pub struct Image {
     pub width: u32,
     pub height: u32,
@@ -180,6 +182,8 @@ pub struct UiAssets {
     /// The user's custom fonts (`ui/fonts`). They win over the stock fonts and textures of the same name while the
     /// custom fonts are on (see [`UiAssets::font`]).
     custom: CustomFontSet,
+    /// The Custom look's stand-ins for the stock fonts (`ui/fonts/look.rs`), used under that style.
+    look: LookFonts,
     /// Textures added after the load and dropped again (the minimap tiles of a race; see [`UiAssets::add_textures`]).
     late: LateTextures,
     input_atlas: Image,
@@ -210,6 +214,7 @@ impl UiAssets {
             aliases: HashMap::new(),
             font_native: HashMap::new(),
             custom: CustomFontSet::default(),
+            look: LookFonts::default(),
             late: LateTextures::default(),
             input_atlas: blank(),
             discord_mark: blank(),
@@ -254,6 +259,7 @@ impl UiAssets {
         load::merge(&mut textures, world_maps);
 
         let font_native = native_font_sizes(all_fonts(), &stock, &textures);
+        let look = LookFonts::new(all_fonts().map(|font| font.hash));
         let aliases = ALIASES.iter().map(|(a, b)| (fe_hash_upper(a), fe_hash_upper(b))).collect();
         let input_atlas = super::input_icons::load()?;
         let discord_mark = super::discord_icon::load()?;
@@ -266,6 +272,7 @@ impl UiAssets {
             aliases,
             font_native,
             custom,
+            look,
             late: LateTextures::default(),
             language_fonts,
             input_atlas,
@@ -292,12 +299,32 @@ impl UiAssets {
     }
 
     /// The font for a name hash: the custom font for the current tier when the custom fonts are on and a file supplies
-    /// one, else the current language's own font, else English's, else the bundles' stock font.
+    /// one, else the look's stand-in under the Custom style, else the game's own.
     pub fn font(&self, hash: u32) -> Option<&Font> {
         self.custom_font(hash)
             .map(|(_, font)| font)
-            .or_else(|| self.language_font(hash))
-            .or_else(|| self.fonts.get(&hash))
+            .or_else(|| self.look_font(hash).map(|made| &made.font))
+            .or_else(|| self.stock_font(hash))
+    }
+
+    /// The game's font: the current language's own, else English's, else the bundles' stock font.
+    fn stock_font(&self, hash: u32) -> Option<&Font> {
+        self.language_font(hash).or_else(|| self.fonts.get(&hash))
+    }
+
+    /// The look's stand-in for a stock font, under the Custom style. A language with a font of its own keeps it: that is
+    /// a script the look's faces do not have.
+    fn look_font(&self, hash: u32) -> Option<&LookFont> {
+        if !custom_fonts::active().look {
+            return None;
+        }
+        let table = crate::i18n::current().table.as_ref().map(|table| table.file.to_ascii_lowercase());
+        let own = table.filter(|file| !file.eq_ignore_ascii_case(languages::ENGLISH_FILE));
+        let own = own.and_then(|file| self.language_fonts.get(&file)).is_some_and(|fonts| fonts.contains_key(&hash));
+        if own {
+            return None;
+        }
+        self.look.get(self.stock_font(hash)?)
     }
 
     /// The font of the current language's table, else of `English.bin`.
@@ -381,6 +408,12 @@ impl UiAssets {
                 blend: 1,
             });
         }
+        if let Some(made) = self.look.by_texture(hash) {
+            return Some(made.picture().clone());
+        }
+        if let Some(painted) = super::theme::custom::art::image(hash) {
+            return Some(painted);
+        }
         if hash == super::mod_icon::TEXTURE {
             return Some(Image {
                 width: self.mod_mark.width,
@@ -427,6 +460,9 @@ impl UiAssets {
     /// The size a font texture's glyph coordinates are divided by (the layout's texture size): its native (stock) size
     /// under the HD fonts option, else the loaded texture's size. The font layouts are its only users.
     pub fn texture_size(&self, hash: u32) -> Option<(u32, u32)> {
+        if let Some(made) = self.look.by_texture(hash) {
+            return Some(made.size());
+        }
         let loaded = self.texture(hash).map(|t| (t.width, t.height));
         let loaded = loaded.or((hash == fe_hash_upper("BASEPOLY")).then_some((2, 2)))?;
         // A custom font's texture is the font's own: its glyphs are laid out on its own size, not the stock one.

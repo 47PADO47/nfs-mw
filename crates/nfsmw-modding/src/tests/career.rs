@@ -97,6 +97,7 @@ fn a_custom_race_and_the_running_race_round_trip() {
         kind: 0,
         laps: 1,
         reward_cash: 500,
+        opponents: 3,
         start: [1.0, 2.0, 0.0],
         start_heading: 0.5,
     };

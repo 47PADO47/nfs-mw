@@ -31,7 +31,7 @@ impl Event {
 /// Who owns a stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
-    /// A movie's sound (the world's story movies and the front end's movies), in the music group.
+    /// A movie's sound (the world's story movies and the front end's movies), on a track of its own.
     Movie,
     /// The NIS scene's take (`nis.rs`).
     Nis,
@@ -57,7 +57,7 @@ impl Audio {
             instance,
             class: kind.name(),
             group: Some(match kind {
-                Kind::Movie => "Music",
+                Kind::Movie => "Movie",
                 Kind::Nis | Kind::Speech => "Sfx",
             }),
             detail,

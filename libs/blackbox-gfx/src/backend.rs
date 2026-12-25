@@ -187,6 +187,10 @@ pub trait RenderBackend {
         self.set_surface_detail(detail);
     }
 
+    /// How the roads of each place take the road options ([`crate::RoadTraits::look`]). Until they are given every look is
+    /// the options' own.
+    fn set_road_looks(&mut self, _looks: &[crate::RoadLook; crate::MAX_ROAD_LOOKS]) {}
+
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle;
     fn destroy_mesh(&mut self, handle: MeshHandle);
 

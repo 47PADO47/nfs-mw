@@ -24,16 +24,11 @@ fn text(s: &'static str) -> String {
     s.to_owned()
 }
 
-/// Where a setting's row is in a category.
-fn place(category: Category, caps: &blackbox_gfx::Capabilities, setting: Setting) -> usize {
-    rows(category, caps).iter().position(|r| r.setting == setting).unwrap_or_else(|| panic!("no {setting:?} row"))
-}
-
 #[test]
 fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
     let native = test_caps::native();
     let video = titles(Category::Video, &native);
-    assert!(video.len() < 40, "fine controls belong in F8");
+    assert!(video.len() <= 14, "the first page is short");
     for hidden in ["Upscale Quality", "Front-End Shadows"] {
         assert!(!video.contains(&text(hidden)), "{hidden} needs a renderer that offers it");
     }
@@ -45,42 +40,33 @@ fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
     assert!(!rt.advance(&mut s, &mut c, true, &native), "and it does not change");
     assert_eq!(c, Partial::default());
     assert!(rt.enabled_in(&defaults(), &test_caps::full()), "a renderer with ray tracing lets it change");
-    assert_eq!(
-        video[1..3],
-        [text("Renderer (After Restart)"), text("Graphics API (After Restart)")],
-        "renderer choices sit with the display controls"
-    );
-    assert_eq!(video[5], text("Visual Style"));
-    assert_eq!(video[6], text("Overall Quality"));
-    assert_eq!(video[7], text("Advanced Graphics"));
-    assert!(video.contains(&text("Shadow Quality")));
+    assert_eq!(video[..2], [text("Graphics Preset"), text("Visual Style")]);
+    assert_eq!(video.last(), Some(&text("Advanced Graphics")));
+    let advanced = titles(Category::VideoAdvanced, &native);
+    assert!(advanced.contains(&text("Shadows")) && advanced.contains(&text("Renderer (After Restart)")));
+    assert_eq!(advanced.last(), Some(&text("All Graphics Settings")));
     assert_eq!(
         titles(Category::Audio, &test_caps::native()).len(),
-        6,
-        "master, effects, engine, menu music, game music and dispatch"
+        8,
+        "master, effects, engine, menu music, game music, dispatch, interactive music and EA Trax"
     );
     let gameplay = titles(Category::Gameplay, &test_caps::native());
-    assert_eq!(gameplay.len(), 26);
+    assert_eq!(gameplay.len(), 28);
     assert!(gameplay.contains(&text("Boot to main menu")));
-    assert_eq!(titles(Category::Player, &test_caps::native()).len(), 3);
+    assert_eq!(titles(Category::Player, &test_caps::native()).len(), 7);
     assert_eq!(titles(Category::Discord, &test_caps::native()).len(), 3, "the Discord toggles have their own category");
 }
 
 #[test]
 fn a_full_renderer_has_every_row_next_to_the_setting_it_belongs_with() {
     let full = test_caps::full();
-    let video = titles(Category::Video, &full);
-    assert!(video.len() < 40, "fine controls belong in F8");
+    let video = titles(Category::VideoAdvanced, &full);
     let at =
         |name: &'static str| video.iter().position(|t| *t == text(name)).unwrap_or_else(|| panic!("no {name} row"));
-    // The detail rows' titles are the original's labels.
-    let car_geometry = place(Category::Video, &full, Setting::Graphics(GraphicsSetting::CarGeometry));
-    assert_eq!(car_geometry, place(Category::Video, &full, Setting::Graphics(GraphicsSetting::WorldDetail)) + 1);
-    assert_eq!(at("Traffic Range Preset"), car_geometry + 1);
-    assert_eq!(at("Reflection Quality"), at("Shadow Quality") + 1);
-    assert_eq!(at("Upscale Quality"), at("Upscaler") + 1);
+    assert_eq!(at("Traffic Range Preset"), at("Car Detail") + 1);
+    assert_eq!(at("Reflections"), at("Shadows") + 1);
     for hidden in [
-        "Graphics Preset",
+        "Legacy Preset",
         "Car Shading",
         "Reflection Distance",
         "Mirror Tint",
@@ -90,9 +76,8 @@ fn a_full_renderer_has_every_row_next_to_the_setting_it_belongs_with() {
     ] {
         assert!(!video.contains(&text(hidden)), "{hidden} belongs in F8");
     }
-    assert_eq!(at("Renderer (After Restart)"), 1);
-    assert_eq!(at("Graphics API (After Restart)"), 2);
-    assert_eq!(titles(Category::Audio, &test_caps::full()).len(), 6, "only the Video screen has them");
+    assert_eq!(at("Renderer (After Restart)"), at("Graphics API (After Restart)") + 1);
+    assert_eq!(titles(Category::Audio, &test_caps::full()).len(), 8, "only the Video screen has them");
 }
 
 #[test]
@@ -276,11 +261,11 @@ fn ao_rows_follow_support_and_keep_disabled_preferences() {
     use crate::settings::{AoQuality, Percent};
     let native = test_caps::native();
     let unsupported = blackbox_gfx::Capabilities { ambient_occlusion: false, ..native };
-    let title = "Ambient Occlusion";
-    assert!(titles(Category::Video, &native).contains(&text(title)));
-    assert!(!titles(Category::Video, &unsupported).contains(&text(title)));
+    let title = "Ambient Shade";
+    assert!(titles(Category::VideoAdvanced, &native).contains(&text(title)));
+    assert!(!titles(Category::VideoAdvanced, &unsupported).contains(&text(title)));
     for title in ["AO Intensity", "AO Comparison"] {
-        assert!(!titles(Category::Video, &native).contains(&text(title)), "advanced tuning belongs in F8");
+        assert!(!titles(Category::VideoAdvanced, &native).contains(&text(title)), "advanced tuning belongs in F8");
     }
     let mut s = Settings { ao: AoQuality::Off, ao_intensity: Percent(65), ao_compare: true, ..defaults() };
     let before = s;
@@ -361,7 +346,8 @@ fn the_temporal_upscalers_have_sharpening_frame_generation_and_dlaa_rows() {
     let full = test_caps::full();
     let video = titles(Category::Video, &full);
     let at = |name: &'static str| video.iter().position(|t| *t == text(name)).unwrap_or_else(|| panic!("no {name}"));
-    assert_eq!((at("Sharpening"), at("Frame Generation")), (at("Upscale Quality") + 1, at("Upscale Quality") + 2));
+    assert_eq!(at("Frame Generation"), at("Upscale Quality") + 1);
+    assert!(titles(Category::VideoAdvanced, &full).contains(&text("Sharpening")));
 
     // FSR 3 sharpens, so the row is live for it as for FSR 1; DLSS has no sharpening pass of its own.
     let mut s = Settings { upscaler: UpscaleMode::Fsr3, ..defaults() };

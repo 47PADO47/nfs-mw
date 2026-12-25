@@ -2,6 +2,7 @@
 
 mod add_header;
 mod animation_input;
+mod backroom;
 mod batch16;
 mod cart_alignment;
 mod decal_filter;
@@ -57,7 +58,16 @@ fn installed_garage_cart_keeps_preview_out_until_added_and_can_uncheck_without_p
     assert_eq!(h.top(), "CustomizeParts.fng");
     assert_eq!(h.model.draft.parts.parts[Part::Body as usize], Some(100));
     h.press(pad::ACCEPT);
+    assert_eq!(h.top(), "CustomizeParts.fng", "adding to the cart keeps the list open");
+    assert_eq!(h.ui.0.lock().unwrap().cart.parts.parts[Part::Body as usize], Some(100));
+    h.press(pad::LEFT);
+    h.press(pad::ACCEPT);
+    assert_eq!(h.ui.0.lock().unwrap().cart.parts.parts[Part::Body as usize], None, "the fitted part empties the slot");
+    h.press(pad::RIGHT);
+    h.press(pad::ACCEPT);
+    h.press(pad::BACK);
     assert_eq!(h.top(), "CustomizeCategory.fng");
+    assert_eq!(h.model.draft.parts.parts[Part::Body as usize], Some(100), "Back keeps what the cart holds");
     h.press(pad::BACK);
     assert_eq!(h.top(), "ShoppingCart_QR.fng", "Done with active items opens cart");
     h.press(pad::BUTTON0 << 4);

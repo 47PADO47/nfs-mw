@@ -36,14 +36,13 @@ the safe area.
 
 | Anchor | Zone contents | Notes |
 |---|---|---|
-| Top-left | race intro card, radio card, discovery chip | the radio card keeps its current top-left place in the box |
-| Top-centre | race status strip; under it the turn-cue chip (Compact map) and the banner | the banner (countdown, escape, busted cards) sits in the upper third, never over the road ahead of the car |
+| Top-left (under the performance readout when that stands there) | race status, or outside a race the turn cue, the radio card and the discovery chip; the race intro card | |
+| Top-centre | the on-screen map (Centered and Expanded); the banner (countdown, escape and busted cards) and the calls | the map is a faded overlay without a ground, so nothing makes room for it ([map.md](map.md)) |
 | Top-right | pursuit panel and bounty row; the race leaderboard | in a race with a pursuit the pursuit panel stacks under the leaderboard |
 | Left-middle | the notification stack (up to 3), growing downwards from 36% of the box height | left of the road, clear of the cluster |
-| Bottom-left | vehicle condition chip | |
-| Bottom-centre | nothing persistent | the car occupies it in the chase views |
+| Bottom-left | the minimap (Compact); the vehicle condition stacks over it | |
+| Bottom-centre | the busted or away meter, only while a chase moves one way | the car occupies it in the chase views |
 | Bottom-right | the telemetry cluster, with the feedback lane just above it | inspired by Remastered's cluster corner |
-| Centre | the map overlay (Centered and Expanded modes) | translucent, clipped to a soft ellipse ([map.md](map.md)) |
 
 Zone rules:
 
@@ -82,18 +81,18 @@ The existing slots Custom claims:
 
 | Slot | Id | Custom component | PR |
 |---|---|---|---|
-| `Tachometer` | 1 | rev strip of the cluster | 6 |
-| `Speedometer` | 2 | speed digits, unit and speed scale | 6 |
-| `GearIndicator` | 3 | `Empty` (the gear box is part of the speedometer row) | 6 |
-| `Minimap` | 4 | the centred map in its current mode | 7b |
+| `Tachometer` | 1 | `Empty` (the revs are part of the speedometer) | 6 |
+| `Speedometer` | 2 | the whole cluster: revs, speed, gear, nitrous, speedbreaker | 6 |
+| `GearIndicator` | 3 | `Empty` | 6 |
+| `Minimap` | 4 | the map in its current mode | 7b |
 | `Blips` | 5 | `Empty` (the map draws its own marks) | 7b |
 | `PursuitMeter` | 6 | the pursuit panel | 8 |
-| `Nitrous` | 7 | nitrous bar | 6 |
-| `Turbo` | 8 | boost bar | 6 |
-| `Speedbreaker` | 9 | speedbreaker bar | 6 |
+| `Nitrous` | 7 | `Empty` | 6 |
+| `Turbo` | 8 | `Empty` | 6 |
+| `Speedbreaker` | 9 | `Empty` | 6 |
 | `RadioCard` | 10 | the radio card, restyled | 11b |
 | `PoliceRadar` | 12 | `Empty` in Custom; threat direction comes from the map and edge arrows under fair knowledge | 8 |
-| menus 20 to 32, 40 | | the Custom menus ([menus.md](menus.md)) | 11a, 11b |
+| menus 20 to 33, 40 | | the Custom menus ([menus.md](menus.md)) | 11a, 11b |
 
 Between PR 5 (which deletes the old drive card) and PR 6, Custom draws the Original pieces for slots 1 to 9. This is
 accepted inside the stack, which merges as a whole.

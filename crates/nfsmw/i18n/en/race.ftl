@@ -52,3 +52,10 @@ race-rival-status = Status
 race-rival-alias = Alias
 race-rival-car = Car
 race-rival-strength = Strength
+
+## The races of Palmont (palmont.rs), which only a player with NFS: Carbon has, and its entry in the region filter
+
+race-region-palmont = Palmont
+race-track-palmont-2-1-1 = Boardwalk Loop
+race-track-palmont-3-3-1 = Downtown Loop
+race-track-palmont-4-2-2 = Hillside Dash

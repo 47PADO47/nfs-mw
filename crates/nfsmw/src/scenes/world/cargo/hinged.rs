@@ -57,7 +57,7 @@ pub(super) fn release(sim: &mut CarSim, rig: &CarRig, props: &mut PropWorld) {
         .enumerate()
         .filter(|(n, _)| !events.hidden_slots.contains(&hinged::slot_of(*n)))
         .filter_map(|(n, hinge)| {
-            let fraction = hinge.fraction(|zone| events.damage.zone(zone).panel);
+            let fraction = hinge.fraction(|zone| events.panel(zone));
             let deployed = events.deployment.get(n).map_or(0.0, |deployment| deployment.amount);
             hinge.releases(fraction, wrecked).then_some((n, hinge.swing(fraction), deployed))
         })

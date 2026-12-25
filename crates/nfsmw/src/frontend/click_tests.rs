@@ -57,17 +57,13 @@ impl Harness {
 
 #[test]
 fn a_click_selects_an_option_row_and_its_arrows_change_it() {
-    use crate::frontend::options::{self, Control};
+    use crate::frontend::options::{self, Setting};
     let Some(mut h) = Harness::open(screen::OPTIONS, Args { category: Category::Video, ..Args::default() }) else {
         return;
     };
     h.wait(1.5);
     let rows = options::rows(Category::Video, &test_caps::native());
-    let slot = rows
-        .iter()
-        .take(9)
-        .position(|r| r.setting.control(&h.settings) == Control::Toggle)
-        .expect("a toggle row on the first page");
+    let slot = rows.iter().take(9).position(|r| r.setting == Setting::Vsync).expect("a toggle row on the first page");
     let (data, _) = h.node(&format!("OPTION_DATA_{}", slot + 1));
     assert!(h.click(data), "a click on a row is taken by the screen");
     h.wait(0.5);

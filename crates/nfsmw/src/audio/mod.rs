@@ -31,7 +31,7 @@ mod spatial;
 mod speedbreaker;
 mod view;
 mod wet;
-pub use view::AudioView;
+pub use view::{AudioView, Thunderclap};
 pub mod cell_call;
 pub mod commands;
 mod coverage;
@@ -103,6 +103,8 @@ struct Output {
     songs: TrackHandle,
     ambience: TrackHandle,
     pursuit_music: TrackHandle,
+    /// The sound of a movie: beside the volume groups, so only the master volume moves it.
+    movie: TrackHandle,
     music_filter: filter::CutoffHandle,
     engine: TrackHandle,
     /// The HUD's cues (`Group::Hud`).
@@ -394,11 +396,12 @@ impl Audio {
         track.play(data).map_err(|e| e.to_string())
     }
 
-    /// Plays a scene's soundtrack in the music group, in place of the one playing.
+    /// Plays a scene's soundtrack (a movie's sound), in place of the one playing. No volume group moves it: a movie has
+    /// its own level (`docs/specs/stream-levels.md`, section 6).
     pub fn play_music(&mut self, data: StaticSoundData) -> Result<(), String> {
         self.stop_music("replaced");
         let seconds = data.duration().as_secs_f64();
-        let handle = self.play(Group::Music, data)?;
+        let handle = self.output()?.movie.play(data).map_err(|e| e.to_string())?;
         let instance = self.trace.instance();
         self.trace_stream(streams::Event::Start, streams::Kind::Movie, instance, &format!("seconds={seconds:.3}"));
         self.music = Some((handle, instance));

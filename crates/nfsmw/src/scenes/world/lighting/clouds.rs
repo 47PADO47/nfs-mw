@@ -8,12 +8,14 @@ pub(in crate::scenes::world) struct Clouds {
     layer: Option<Layer>,
     intensity: f64,
     override_: Option<f32>,
+    /// Clouds over the whole city in place of the map (`weather/front.rs`).
+    city: Option<f32>,
 }
 
 impl Clouds {
     pub(in crate::scenes::world) fn read(metadata: &[u8]) -> anyhow::Result<Self> {
         let layer = Layer::read_all(metadata)?.into_iter().find(|layer| layer.name_hash == bstring_hash("Clouds"));
-        Ok(Self { layer, intensity: 0.0, override_: None })
+        Ok(Self { layer, intensity: 0.0, override_: None, city: None })
     }
 
     pub(in crate::scenes::world) fn intensity(&self) -> f32 {
@@ -22,6 +24,10 @@ impl Clouds {
 
     pub(in crate::scenes::world) fn override_amount(&self) -> Option<f32> {
         self.override_
+    }
+
+    pub(in crate::scenes::world) fn set_city(&mut self, clouds: Option<f32>) {
+        self.city = clouds;
     }
 
     pub(in crate::scenes::world) fn has_authored_map(&self) -> bool {
@@ -50,6 +56,9 @@ impl Clouds {
     pub(in crate::scenes::world) fn target(&self, position: [f32; 2], rain: f32) -> f32 {
         if let Some(amount) = self.override_ {
             return amount;
+        }
+        if let Some(city) = self.city {
+            return city;
         }
         if rain.is_finite() && rain > 0.0 {
             return rain.clamp(0.0, 1.0);

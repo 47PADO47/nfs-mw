@@ -35,9 +35,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use blackbox_ui::{Clip, Component, DrawList, LayoutCx, Polylines, Rect, token_keys};
 use glam::Vec2;
 
-use super::map::draw::{Stage, colour, route_lines};
+use super::map::draw::{Stage, colour};
 use super::map::modes::ease;
-use super::map::{DRIVEN_SHARE, ROUTE_Z};
+use super::map::route::{RouteLook, route_lines};
+use super::map::{DOT_EDGE_SHARE, DRIVEN_SHARE, ROUTE_Z};
 use super::menu::footer_parts;
 use super::menu::layout::MenuFrame;
 use super::menu::look::MenuLook;
@@ -164,7 +165,7 @@ fn compose(snapshot: &FullMapSnapshot, memory: &mut FullMapMemory, cx: &LayoutCx
     let open = memory.open(cx.time_s, Motion::of(look.reduce_motion()).mode_change);
     layers.back.extend(chrome::backdrop(frame.window(), open, cx));
     art::picture(map, open, cx, layers.back);
-    route(map, &frame, open, cx, layers.lines);
+    route(map, &frame, open, cx, (layers.lines, layers.front));
     let icons = (frame.scale(), open);
     art::blips(map, icons, frame.window(), cx, layers.front);
     art::live(map, icons, frame.window(), cx, layers.front);
@@ -181,17 +182,27 @@ fn compose(snapshot: &FullMapSnapshot, memory: &mut FullMapMemory, cx: &LayoutCx
 
 /// The GPS route's strokes on the picture, in the guide colour, the stretch behind the car dimmer. Nothing without the
 /// route or the city's calibration, which places it.
-fn route(map: &WorldMapFrame, frame: &MenuFrame, open: f32, cx: &LayoutCx<'_>, lines: &mut Polylines) {
+fn route(
+    map: &WorldMapFrame,
+    frame: &MenuFrame,
+    open: f32,
+    cx: &LayoutCx<'_>,
+    (lines, front): (&mut Polylines, &mut Vec<Box<dyn Component>>),
+) {
     let (Some(route), Some(calibration)) = (&map.route, map.calibration) else { return };
     let view = fit::view(calibration, map.session.camera);
     let window = frame.window();
-    let radii = Vec2::new(window.w, window.h) / 2.0;
-    let stage = Stage { view: &view, clip: Clip::Rect(window), band: 0.0, radii, scale: frame.scale() * MARK_SCALE };
+    let clip = Clip::Rect(window);
+    let reach = Vec2::new(window.w, window.h).length();
+    let scale = frame.scale() * MARK_SCALE;
+    let stage = Stage { view: &view, clip, lines: clip, band: 0.0, route_band: 0.0, inner: clip, reach, scale };
     let ahead = fade(colour(cx, token_keys::GUIDE), open);
     // Without the player's place the whole route is ahead: it is split at its start.
     let car = match map.player_mark {
         Some(_) => map.player,
         None => route.path.first().copied().unwrap_or(route.target),
     };
-    route_lines(route, car, &stage, (ahead, fade(ahead, DRIVEN_SHARE)), ROUTE_Z, lines);
+    let edge = fade(colour(cx, token_keys::OVERLAY), DOT_EDGE_SHARE * open);
+    let look = RouteLook { ahead, behind: fade(ahead, DRIVEN_SHARE), edge };
+    front.push(Box::new(route_lines(route, car, &stage, look, ROUTE_Z, lines)));
 }

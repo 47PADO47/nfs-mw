@@ -328,6 +328,7 @@ impl Pipelines {
             ("LEAVES", f64::from(u8::from(matches!(shading, Shading::Tree | Shading::WorldFoliage)))),
             ("DISTANT_SCENERY", f64::from(u8::from(matches!(shading, Shading::WorldDistant | Shading::PrelitDistant)))),
             ("NIGHT_OPAQUE", f64::from(u8::from(blend_mode == BlendMode::Opaque))),
+            ("FOG_SHARE", f64::from(u8::from(!matches!(blend_mode, BlendMode::Additive | BlendMode::Subtractive)))),
             ("CLIP_PLANE", clip_plane),
             ("SCREEN_SHADOW_MASK", screen_mask),
         ];

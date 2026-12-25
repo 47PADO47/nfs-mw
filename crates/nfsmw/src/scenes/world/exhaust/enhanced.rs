@@ -4,6 +4,7 @@ use glam::{Mat4, Vec3};
 mod burst;
 mod burst_render;
 mod contact;
+mod dynamic;
 mod embers;
 mod fireball;
 mod motion;
@@ -24,6 +25,10 @@ pub(super) struct Enhanced {
     surge: surge::Surge,
     burn: fireball::Burn,
     puffs: puffs::Puffs,
+    /// What is left in the bottle, 0 to 1.
+    bottle: f32,
+    /// Too far away for smoke, sparks and contact with the road to be seen.
+    pub distant: bool,
     /// Pressure of the latest burn, held while its last gas burns out.
     burn_strength: f32,
     visual_motion: Option<motion::Motion>,
@@ -160,6 +165,7 @@ impl Enhanced {
             }
         }
         self.velocity = car.velocity;
+        self.bottle = car.bottle;
         self.motion.step(dt, car.to_world, car.velocity);
         if car.nitrous && !self.was_burning {
             self.ignition = self.ignition.wrapping_add(1);
@@ -367,6 +373,9 @@ impl Enhanced {
         layer: &mut blackbox_gfx::EffectLayer,
         start: usize,
     ) {
+        if self.distant {
+            return;
+        }
         for volume in &mut layer.flames[start..] {
             let (root, tail) = match volume.blue {
                 true if volume.appearance.fireball.is_some() => {

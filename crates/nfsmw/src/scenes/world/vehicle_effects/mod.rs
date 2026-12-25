@@ -1,6 +1,7 @@
 //! Stock collision sprites and experimental vehicle streaks; see docs/specs/.
 
 mod body;
+pub(in crate::scenes::world) mod body_rain;
 pub(in crate::scenes::world) mod geometry;
 mod particle;
 mod pc_emitter;
@@ -37,6 +38,7 @@ pub fn streak_strength(speed: f32, nitrous: bool, tuning: &XenonEffects) -> f32 
 }
 
 pub struct VehicleEffects {
+    pub(in crate::scenes::world) body_rain: body_rain::BodyRain,
     water: water::WaterEffects,
     data: VisualEffectsData,
     sparks: Sparks,
@@ -53,6 +55,7 @@ impl VehicleEffects {
         let mut water = water::WaterEffects::new(data.tire_water.clone());
         water.scale = data.axle_scale;
         Self {
+            body_rain: Default::default(),
             water,
             data,
             sparks: Sparks::default(),
@@ -121,6 +124,7 @@ impl VehicleEffects {
     }
 
     pub fn clear(&mut self) {
+        self.body_rain.clear();
         self.water.clear();
         self.sparks.clear();
         self.pc.clear();

@@ -10,11 +10,12 @@ use ea_audio::Pcm;
 use game_install::GameDir;
 
 use super::framing::framing;
+use super::level;
 use super::player::{Message, Picture, VideoStream};
 use super::sound::SoundDecoder;
 use super::subtitles;
 use crate::settings::hd_content;
-use crate::viewer::Fullscreen;
+use crate::viewer::{Clip, Fullscreen};
 
 /// The movie named `name` (`ealogo`, `blacklist_03`, or the full file name), by prefix and any case.
 pub(super) fn find(dir: &GameDir, name: &str) -> Result<String> {
@@ -292,9 +293,11 @@ impl MoviePlayback {
         Some(Fullscreen { size, view, fit, rgba })
     }
 
-    /// The sound of the movie, once: the caller plays it. `None` until the sound is decoded, and for a movie without any.
-    pub fn take_clip(&mut self) -> Option<Pcm> {
-        self.audio.take()
+    /// The sound of the movie at its level, once: the caller plays it. `None` until the sound is decoded, and for a
+    /// movie without any.
+    pub fn take_clip(&mut self) -> Option<Clip> {
+        let pcm = self.audio.take()?;
+        Some(Clip { pcm, gain: level::gain(&self.name) })
     }
 
     /// Whether the movie is over: its picture and its sound have ended, or it was skipped.

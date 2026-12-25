@@ -391,6 +391,11 @@ impl WorldScene {
         crate::i18n::game(label).unwrap_or_default()
     }
 
+    /// Whether the race is still in its intro: the card, the movie and the scene before the countdown.
+    pub(in crate::scenes::world) fn race_intro_runs(&self) -> bool {
+        self.race.as_ref().is_some_and(|session| matches!(session.stage, Stage::Intro { .. }))
+    }
+
     /// The text of the message card that is up, if one is.
     pub(in crate::scenes::world) fn race_card_text(&self) -> Option<&str> {
         let session = self.race.as_ref()?;

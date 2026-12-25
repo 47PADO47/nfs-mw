@@ -5,6 +5,9 @@
 
 #[cfg(test)]
 mod install_tests;
+mod list;
+#[cfg(test)]
+mod list_tests;
 mod pages;
 #[cfg(test)]
 mod pages_tests;

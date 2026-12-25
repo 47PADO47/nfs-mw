@@ -171,7 +171,8 @@ racers); the post-race flow decides his loss when the race ends **[unconfirmed]*
   driver with the drag flag gets `InputPlayerDrag` (otherwise `InputPlayer`), the damage behaviour is `DamageDragster`
   and the engine `EngineDragster` for the drag flag **[exe]** (`0x0067f0d0`). The lead
   player shifts manually while driving a drag event. The saved gearbox and automatic cinematic driver are
-  unaffected. The ordinary gearbox stays in use for AI drivers. Use the installed shift window and next gear
+  unaffected. AI drivers keep the ordinary automatic
+  shift points, with the open rev range of [drag-chassis.md](drag-chassis.md). Use the installed shift window and next gear
   ratio for the player, as in [vehicle inputs](vehicle-input-induction-brakes.md). A successful upshift
   in that window counts once. Gear changes clear the prior bonus. During an active gear change, pause
   the three-second boost and suppress its torque and traction effects. The counter, HUD message and

@@ -147,12 +147,12 @@ impl WorldScene {
         let probe = self.players.lead().map(|drive| drive.position());
         self.car_environment.apply(self.clock, self.residency.collision(), probe, &mut out[cars_start..]);
         // Each half shows its own player's route arrow: the first player's in theirs, a co-op guest's in the second.
-        let arrow = match viewer {
-            Viewer::First => self.route_arrow(),
-            Viewer::Second => self.players.guests().next().and_then(|guest| self.route_arrow_for(guest.id)),
+        let looking = match viewer {
+            Viewer::First => Some(crate::scenes::world::players::LEAD),
+            Viewer::Second => self.players.guests().next().map(|guest| guest.id),
         };
-        if let Some(arrow) = arrow.filter(|_| !self.extra.hide_ui) {
-            out.push(arrow);
+        if let Some(id) = looking.filter(|_| !self.extra.hide_ui && self.drive_camera_shown()) {
+            out.extend(self.draw_route_arrow(id, lens));
         }
         // The NIS scene's characters: placed with the rest, so they sort by mesh with them.
         self.nis.character_instances(out);

@@ -184,6 +184,7 @@ impl Ember {
 impl Enhanced {
     pub fn embers(&self, pipes: &[Mat4], world: &CollisionWorld, camera: Vec3, forward: Vec3, layer: &mut EffectLayer) {
         if !self.enabled
+            || self.distant
             || self.texture.is_none()
             || self.preview.is_some()
             || self.burst_preview.is_some()
@@ -215,6 +216,7 @@ mod tests {
             throttle: 1.0,
             exhaust_load: 1.0,
             nitrous: false,
+            bottle: 1.0,
         }
     }
 

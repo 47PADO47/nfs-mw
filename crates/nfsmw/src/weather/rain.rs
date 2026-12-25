@@ -34,6 +34,8 @@ pub struct Rain {
     amount: f32,
     story_override: RainOverride,
     nis_override: Option<RainOverride>,
+    /// Rain over the whole city in place of the regional map (`front.rs`).
+    city: Option<f32>,
     exposed: bool,
     previous: Option<Vec3>,
 }
@@ -55,6 +57,7 @@ impl Rain {
             amount: 1.0,
             story_override: RainOverride::Regional,
             nis_override: None,
+            city: None,
             exposed: true,
             previous: None,
         }
@@ -62,6 +65,10 @@ impl Rain {
     pub fn read(metadata: &[u8]) -> anyhow::Result<Self> {
         let layer = Layer::read_all(metadata)?.into_iter().find(|l| l.name_hash == bstring_hash("Rain"));
         Ok(Self { layer, zones: blackbox_roads::TrackZones::read(metadata)?, ..Self::new() })
+    }
+    /// The same rain with `zones` for the shelters that the curtain of rain is drawn beyond.
+    pub fn with_zones(self, zones: Option<blackbox_roads::TrackZones>) -> Self {
+        Self { zones, ..self }
     }
     pub fn configure(&mut self, always: bool, amount: f32) {
         self.always = always;
@@ -98,6 +105,15 @@ impl Rain {
     pub fn clear_nis_override(&mut self) {
         self.nis_override = None;
     }
+    /// Rain of this strength everywhere, or the regional map's with `None`. A race or a scene with rain of its own
+    /// comes first.
+    pub fn set_city(&mut self, rain: Option<f32>) {
+        self.city = rain.filter(|rain| rain.is_finite()).map(|rain| rain.clamp(0.0, 1.0));
+    }
+    /// Whether a race or a scene decides about the rain now.
+    pub fn scripted(&self) -> bool {
+        matches!(self.nis_override.unwrap_or(self.story_override), RainOverride::Fixed(_))
+    }
     pub fn target_at(&self, camera: Vec3) -> f32 {
         if self.amount == 0.0 {
             return 0.0;
@@ -107,6 +123,9 @@ impl Rain {
         }
         if let RainOverride::Fixed(amount) = self.nis_override.unwrap_or(self.story_override) {
             return amount;
+        }
+        if let Some(city) = self.city {
+            return city;
         }
         let Some(layer) = &self.layer else { return 0.0 };
         let Some(set) = layer.set_at(camera.x, camera.y) else { return 0.0 };
@@ -223,6 +242,22 @@ mod tests {
         assert_eq!(rain.target(), 0.25, "positive race override bypasses the map");
         rain.set_story_override(0.0);
         assert_eq!(rain.target(), 0.5, "the regional map resumes after the race");
+    }
+
+    #[test]
+    fn the_citys_weather_replaces_the_map_but_not_a_race_or_a_scene() {
+        let mut rain = regional_rain();
+        rain.set_city(Some(0.3));
+        assert_eq!((rain.target(), rain.scripted()), (0.3, false));
+        rain.set_story_override(-1.0);
+        assert_eq!((rain.target(), rain.scripted()), (0.0, true));
+        rain.set_nis_override(0.75);
+        assert_eq!(rain.target(), 0.75);
+        rain.clear_nis_override();
+        rain.set_story_override(0.0);
+        assert_eq!((rain.target(), rain.scripted()), (0.3, false));
+        rain.set_city(None);
+        assert_eq!(rain.target(), 0.5, "the original's map again");
     }
 
     #[test]

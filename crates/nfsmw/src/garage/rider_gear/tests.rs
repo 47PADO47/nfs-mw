@@ -65,7 +65,7 @@ fn a_choice_round_trips_through_its_file_and_stock_parts_are_not_written() {
     choice::write_kept(&file, &Kept { choice: choice.clone(), owned: Default::default() }).unwrap();
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("helmet") && text.contains("gloves") && !text.contains("suit"), "{text}");
-    let back = choice::read_kept(&file).choice;
+    let back = choice::read_kept(&file).unwrap().choice;
     assert_eq!(back, choice);
     assert_eq!(back.get(Part::Helmet), "HL_A");
     assert!(!back.is_stock());
@@ -75,11 +75,13 @@ fn a_choice_round_trips_through_its_file_and_stock_parts_are_not_written() {
 #[test]
 fn a_missing_or_broken_file_is_the_stock_gear_and_a_value_that_is_no_text_is_skipped() {
     let file = temp("broken");
-    assert_eq!(choice::read_kept(&file).choice, Choice::STOCK);
+    assert_eq!(choice::read_kept(&file).unwrap().choice, Choice::STOCK);
     std::fs::write(&file, "gear = [").unwrap();
-    assert!(choice::read_kept(&file).choice.is_stock());
+    assert!(choice::read_kept(&file).unwrap().choice.is_stock());
+    let aside = file.with_file_name(format!("{}.damaged", file.file_name().unwrap().display()));
+    assert_eq!(std::fs::read_to_string(aside).unwrap(), "gear = [", "the broken one is kept");
     std::fs::write(&file, "[gear]\nhelmet = 5\nsuit = \"SU_A\"\n").unwrap();
-    let back = choice::read_kept(&file).choice;
+    let back = choice::read_kept(&file).unwrap().choice;
     assert_eq!((back.helmet.as_str(), back.suit.as_str()), ("", "SU_A"));
     std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
 }
@@ -118,11 +120,11 @@ fn what_the_shop_sold_is_kept_with_the_choice_and_survives_a_change_of_choice() 
     choice::write_kept(&file, &kept).unwrap();
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("helmet:HL_A") && text.contains("suit:SU_A"), "{text}");
-    assert_eq!(choice::read_kept(&file), kept);
+    assert_eq!(choice::read_kept(&file).unwrap(), kept);
     // Wearing the rider's own gear again keeps the helmet owned: it is the choice that changed, not the purchase.
     kept.choice = Choice::STOCK;
     choice::write_kept(&file, &kept).unwrap();
-    let back = choice::read_kept(&file);
+    let back = choice::read_kept(&file).unwrap();
     assert!(back.choice.is_stock() && back.owned.len() == 2);
     // A stock profile writes no `owned` list at all.
     choice::write_kept(&file, &Kept::default()).unwrap();

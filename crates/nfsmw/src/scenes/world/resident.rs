@@ -366,8 +366,22 @@ impl SectionResources {
         }
     }
 
-    pub fn mesh(&self, hash: u32, fallback: &SectionResources) -> Option<(MeshHandle, LodModel)> {
-        self.meshes.get(&hash).or_else(|| fallback.meshes.get(&hash)).map(|&(mesh, lod, _)| (mesh, lod))
+    /// The model called `hash` for what stands in section `section`: its own, else the shared one, and of those the one its city has
+    /// for itself (`city = ...` in a mod's replacement set).
+    pub fn mesh_in(
+        &self,
+        section: usize,
+        hash: u32,
+        fallback: &SectionResources,
+    ) -> Option<(MeshHandle, LodModel, MeshTraits)> {
+        let hash = self.key_in(section, hash, fallback);
+        self.meshes.get(&hash).or_else(|| fallback.meshes.get(&hash)).copied()
+    }
+
+    /// The hash that model is kept by.
+    pub fn key_in(&self, section: usize, hash: u32, fallback: &SectionResources) -> u32 {
+        let kept = |hash: &u32| self.meshes.contains_key(hash) || fallback.meshes.contains_key(hash);
+        crate::modding::content::replace::mesh_key(section, hash).filter(kept).unwrap_or(hash)
     }
 
     /// Forget what was worked out from the list of placed objects, because the list changed.

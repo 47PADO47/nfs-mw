@@ -100,11 +100,15 @@ impl IconMenu {
             (Kind::Pause, Pending::Pressed(Id::PerformanceTuning)) => cx.send(Command::OpenTuning),
             (Kind::Pause, Pending::Pressed(Id::EndCoop)) => cx.send(Command::EndCoop),
             (Kind::Pause, Pending::Pressed(Id::JumpToSafeHouse)) => {
-                let question = match self.args.pause_ctx.pursuit {
-                    true => 0x15A1_B5A9,
-                    false => 0x6925_D0BE,
+                let question = match (race, self.args.pause_ctx.pursuit) {
+                    (true, _) => 0xCDE4_CAE8,
+                    (false, true) => 0x15A1_B5A9,
+                    (false, false) => 0x6925_D0BE,
                 };
-                cx.send(Command::Confirm(Confirm::new(crate::ui::Text::Game(question), Command::JumpToSafeHouse)));
+                cx.send(Command::Confirm(Confirm::leaving(question, Command::JumpToSafeHouse)));
+            }
+            (Kind::Pause, Pending::Pressed(Id::QuitRaceToFreeRoam)) => {
+                cx.send(Command::Confirm(Confirm::leaving(0x9887_EB98, Command::QuitRaceToFreeRoam)));
             }
             (Kind::Pause, Pending::Pressed(Id::SafeHouseBlacklist(stage))) => {
                 let args = Args { safehouse: true, pause: true, rival: stage, ..self.args };
@@ -161,7 +165,7 @@ impl IconMenu {
         let id = self.icons[i].id;
         // Dialogs and profile lists overlay the retained menu. Do not run its leave scripts: No/Back must preserve its
         // header and brackets as well as its icons and input, as for the pause quit/restart questions.
-        if (self.pause() && matches!(id, Id::Quit(_) | Id::RestartRace | Id::JumpToSafeHouse))
+        if (self.pause() && matches!(id, Id::Quit(_) | Id::RestartRace | Id::JumpToSafeHouse | Id::QuitRaceToFreeRoam))
             || matches!(
                 (self.kind, id),
                 (Kind::SafeHouse, Id::SafeHouseResume)

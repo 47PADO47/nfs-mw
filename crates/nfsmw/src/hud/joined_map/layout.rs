@@ -3,14 +3,18 @@
 
 use blackbox_minimap::Calibration;
 
-/// How far the extra picture reaches past the last road outside Rockport's picture, metres.
-pub const MARGIN_M: f32 = 400.0;
+/// How far the extra picture reaches past the last road outside Rockport's picture, metres: it is shown up to [`EARLY_M`]
+/// before such a road, and what the minimap shows round the car has to be on it.
+pub const MARGIN_M: f32 = 1200.0;
 /// The most tiles the extra picture has along a side.
 pub const MAX_SIDE: i32 = 16;
 /// The hills with the exit and the canyon road: west, south, east and north, metres. The north side falls towards the west
 /// along Rockport's coast road, by so much a metre.
 const BETWEEN: [f32; 4] = [-1300.0, 900.0, -590.0, 2640.0];
 const COAST_SLOPE: f32 = 0.38;
+
+/// How far before a place Rockport's picture does not show the extra picture takes over: the exit is seen from the highway.
+const EARLY_M: f32 = 600.0;
 
 /// A square picture cut into `side` x `side` tiles.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -84,10 +88,22 @@ pub fn world_square(rockport: &Calibration, extra: &Calibration) -> Calibration 
     Calibration { origin: [centre[0] - width / 2.0, centre[1] - width / 2.0], width }
 }
 
-/// Which picture the minimap shows for a car at `p`: Rockport's wherever it shows the roads there, else the extra one
-/// where that covers the car, else Rockport's again (the car is off both, and Rockport's is the one the game had).
+/// Which picture the minimap shows for a car at `p`: the extra one where that covers the car and Rockport's leaves
+/// something out there or close by, else Rockport's. The extra one has Rockport's in its place, so the change is not seen.
 pub fn extra_shows(rockport: &Calibration, extra: &Calibration, p: [f32; 2]) -> bool {
-    !rockport_shows(rockport, p) && covers(extra, p)
+    let near = (0..8).map(|i| {
+        let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+        [p[0] + cos * EARLY_M, p[1] + sin * EARLY_M]
+    });
+    covers(extra, p) && near.chain([p]).any(|p| !rockport_shows(rockport, p))
+}
+
+/// The square of tile `n` of a picture, numbered along the rows from the top left.
+pub fn tile(square: &Square, n: i32) -> Calibration {
+    let width = square.calibration.width / square.side as f32;
+    let (column, row) = ((n % square.side) as f32, (n / square.side) as f32);
+    let [left, low] = square.calibration.origin;
+    Calibration { origin: [left + column * width, low + square.calibration.width - (row + 1.0) * width], width }
 }
 
 /// The centre of a picture, world metres.

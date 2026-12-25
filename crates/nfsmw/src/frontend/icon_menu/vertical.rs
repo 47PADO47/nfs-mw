@@ -3,6 +3,7 @@
 
 use super::{Category, Cx, Icon, IconMenu, Id, Kind, Pick};
 use crate::frontend::custom_race::state as custom_state;
+use crate::frontend::icon_about::about;
 use crate::i18n::t;
 use crate::ui::theme::remastered::menu::layout::window_start;
 use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuIcon, MenuList, MenuStyle};
@@ -15,6 +16,8 @@ impl IconMenu {
             Kind::Main => 0xB24A_AE58,
             Kind::Categories { pause: false, .. } => 0x4ECA_678C,
             Kind::Categories { pause: true, .. } => 0x1D7B_B6C9,
+            // The restart menu after a bust in a race has a title of its own.
+            Kind::Pause if self.args.pause_ctx.busted => 0x376E_B982,
             Kind::Pause => 0x6C83_9FBE,
             Kind::SafeHouse => 0xE596_C4A3,
             Kind::Career => 0x8FFF_61F2,
@@ -100,7 +103,7 @@ impl IconMenu {
         };
         Some(MenuList {
             title: Text::Game(self.title_label()).resolve().unwrap_or_default(),
-            message: String::new(),
+            message: self.current_icon().and_then(|at| self.icons.get(at)).map(about).unwrap_or_default(),
             entries,
             selected: self.current_icon().unwrap_or(0),
             first: self.top,

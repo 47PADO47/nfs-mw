@@ -109,6 +109,7 @@ impl WorldScene {
             false => 0.0,
         };
         let speed = if prep.rolling { prep.initial_speed } else { 0.0 };
+        session.shortcut_seed = session.origin.race.key ^ self.rules.name_seed();
         let mut kept = vec![session.plan[0].clone()];
         let mut grid = vec![(!self.race_lead_idle, player_physics)];
         if let Some(traffic) = self.traffic.as_mut() {
@@ -166,7 +167,7 @@ impl WorldScene {
                 if let Some(base) = &session.route {
                     let id = kept.len();
                     traffic.set_racer_route(id, std::sync::Arc::clone(base));
-                    shortcuts::choose(traffic, session.origin.race.key, id, 0, &shortcuts);
+                    shortcuts::choose(traffic, session.shortcut_seed, id, 0, &shortcuts);
                 }
                 grid.push((plan.person.is_some(), Vec3::from(space::to_physics(plan.spawn.position))));
                 kept.push(plan.clone());

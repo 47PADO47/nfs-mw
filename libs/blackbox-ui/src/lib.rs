@@ -57,7 +57,7 @@ pub use components::{
 };
 pub use context::{BuildCx, EventCx, LayoutCx};
 pub use draw::DrawList;
-pub use geom::Rect;
+pub use geom::{Leaning, Rect};
 pub use input::{InputEvent, PadButton, PointerKind};
 pub use notify::NotifyQueue;
 pub use skin::Skin;

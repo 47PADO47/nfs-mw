@@ -172,6 +172,7 @@ fn original_world_and_tree_fog_differ_and_are_interpolated_from_vertices() {
         to_sun: Vec3::Z,
         distance_scale: 0.75,
         in_scatter_scale: 1.0,
+        fog: 0.0,
     });
     for (shading, expected, center, right) in [
         (Shading::World, [46, 73, 84], [47, 71, 75], [47, 72, 79]),
@@ -189,6 +190,39 @@ fn original_world_and_tree_fog_differ_and_are_interpolated_from_vertices() {
         let image = capture(&mut renderer, &frame, shading, BlendMode::Opaque, COLOR, [0.0, 0.0, 1.0]);
         assert_rgb(&image, (32, 32), [32, 128, 255], "unlit no-fog families ignore atmosphere");
     }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn every_family_fades_into_the_same_grey_in_fog_and_added_light_just_goes() {
+    let _gpu = test_support::serial();
+    let mut renderer = renderer();
+    let mut frame = frame();
+    frame.clear_color = [0.72; 3];
+    frame.scattering = Some(Scattering {
+        rayleigh: [0.0; 3],
+        mie: [20.0; 3],
+        g: 0.0,
+        to_sun: Vec3::Z,
+        distance_scale: 1.0,
+        in_scatter_scale: 0.72 * 4.0 * std::f32::consts::PI,
+        fog: 1.0,
+    });
+    for shading in [
+        Shading::World,
+        Shading::Tree,
+        Shading::WorldDistant,
+        Shading::WorldNoFog,
+        Shading::WorldPrelit,
+        Shading::PrelitDistant,
+        Shading::Lit,
+    ] {
+        let image = capture(&mut renderer, &frame, shading, BlendMode::Opaque, COLOR, [0.0, 0.0, 1.0]);
+        assert_rgb(&image, (32, 32), [184; 3], &format!("{shading:?}"));
+    }
+    let glow = capture(&mut renderer, &frame, Shading::WorldNoFog, BlendMode::Additive, COLOR, [0.0, 0.0, 1.0]);
+    let empty = capture(&mut renderer, &frame, Shading::WorldNoFog, BlendMode::Additive, [0; 4], [0.0, 0.0, 1.0]);
+    assert_eq!(glow.pixel(32, 32), empty.pixel(32, 32), "added light behind the fog");
 }
 
 #[test]

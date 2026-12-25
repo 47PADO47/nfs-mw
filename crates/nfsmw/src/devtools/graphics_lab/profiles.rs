@@ -1,6 +1,6 @@
 //! The pages of the graphics panel, and what each puts back when it is reset.
 use super::*;
-use crate::settings::VisualStyle;
+use crate::settings::{Partial, RendererKind, VisualStyle};
 
 macro_rules! tabs {
     ($($(#[$meta:meta])* $name:ident),* $(,)?) => {
@@ -9,8 +9,8 @@ macro_rules! tabs {
         pub(super) enum Tab { $($(#[$meta])* $name),* }
 
         impl Tab {
-            pub(super) const ALL: [Self; 12] = [$(Self::$name),*];
-            pub(super) const LABELS: [&str; 12] = [$(stringify!($name)),*];
+            pub(super) const ALL: [Self; 13] = [$(Self::$name),*];
+            pub(super) const LABELS: [&str; 13] = [$(stringify!($name)),*];
         }
     };
 }
@@ -18,6 +18,7 @@ macro_rules! tabs {
 tabs!(
     #[default]
     Overview,
+    Advanced,
     Video,
     Look,
     Lighting,
@@ -34,6 +35,13 @@ tabs!(
 impl Tab {
     pub(super) fn label(self) -> &'static str {
         Self::LABELS[self as usize]
+    }
+
+    /// How many pages everyone sees; the ones after them hold every single value.
+    pub(super) const SIMPLE: usize = 2;
+
+    pub(super) fn for_developers(self) -> bool {
+        self as usize >= Self::SIMPLE
     }
 
     /// The page called `name`, in any case; the sky's page was called `weather` and `environment` before.
@@ -63,7 +71,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
         Tab::Look => {
             copy!(d => settings; post_bloom, post_tonemap, visual_treatment);
             copy!(d.appearance => settings.appearance; auto_exposure, optics, vignette);
-            settings.appearance.treatment_strength = None;
+            settings.appearance.treatment_strength = d.appearance.treatment_strength;
         }
         Tab::Lighting => lighting(from, to, settings, &d),
         Tab::Shadows => shadows(from, to),
@@ -90,7 +98,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
             copy!(from => to; experimental_night, auto_player_lights);
             settings.rain_droplet_scale = 0.5;
         }
-        Tab::Overview | Tab::Diagnostics => {}
+        Tab::Overview | Tab::Advanced | Tab::Diagnostics => {}
     }
 }
 
@@ -137,7 +145,10 @@ fn roads(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut Se
 }
 
 pub(super) fn defaults(settings: &Settings) -> Settings {
-    let mut defaults = Settings::from(crate::settings::Partial::default());
+    let mut defaults = match settings.renderer {
+        RendererKind::Blackbox => crate::settings::look::standard(),
+        RendererKind::Bevy => Settings::from(Partial::default()),
+    };
     defaults.renderer = settings.renderer;
     defaults.appearance.quality = settings.appearance.quality;
     let style = match settings.appearance.style {

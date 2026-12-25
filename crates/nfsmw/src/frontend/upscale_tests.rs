@@ -7,20 +7,11 @@ fn defaults() -> Settings {
 }
 
 #[test]
-fn the_video_screen_groups_spatial_upscaling_after_the_profile_controls() {
-    let rows = rows(Category::Video, &crate::settings::test_caps::native());
+fn the_advanced_page_keeps_the_scale_and_its_sharpening_together() {
+    let rows = rows(Category::VideoAdvanced, &crate::settings::test_caps::native());
     let titles: Vec<_> = rows.iter().map(|r| r.title).collect();
     let first = titles.iter().position(|t| *t == Title::Key("options-render-scale")).expect("render scale row");
-    assert_eq!(
-        titles[first - 1..first + 3],
-        [
-            Title::Key("options-advanced-graphics"),
-            Title::Key("options-render-scale"),
-            Title::Key("options-upscaler"),
-            Title::Key("options-sharpening")
-        ],
-        "resolution controls sit together before scene effects"
-    );
+    assert_eq!(titles[first + 1], Title::Key("options-sharpening"), "the fine controls sit together");
 }
 
 #[test]

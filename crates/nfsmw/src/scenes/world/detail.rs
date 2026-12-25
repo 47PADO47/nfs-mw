@@ -37,7 +37,16 @@ impl DetailState {
         let epoch = self.epoch;
         self.selections.retain(|_, (_, chosen)| *chosen == epoch);
     }
+    /// The slot the player's view draws, remembered for the next frame's choice.
     pub fn choose(&mut self, p: &Placed, position: [f32; 3], view: &LodView, rules: &LodRules) -> Option<usize> {
+        let slot = self.slot(p, position, view, rules)?;
+        if self.settings.geometry_range != DetailRange::Original {
+            self.selections.insert(p.key, (slot, self.epoch));
+        }
+        Some(slot)
+    }
+    /// The same choice for a pass beside the player's view: it follows what that view last showed and leaves no trace.
+    pub fn slot(&self, p: &Placed, position: [f32; 3], view: &LodView, rules: &LodRules) -> Option<usize> {
         if !self.settings.world.admits(p.flags) {
             return None;
         }
@@ -57,7 +66,7 @@ impl DetailState {
             },
             previous,
         };
-        let slot = rules.choose_with(
+        rules.choose_with(
             view,
             LodObject {
                 position,
@@ -67,10 +76,6 @@ impl DetailState {
                 detailed: p.detailed,
             },
             policy,
-        )?;
-        if extended {
-            self.selections.insert(p.key, (slot, self.epoch));
-        }
-        Some(slot)
+        )
     }
 }

@@ -21,7 +21,7 @@
 //! - [`threats`]: the police indicators, by the fair-knowledge rules.
 //! - [`memory`]: what is kept between frames, in [`MarkerMemoryCell`].
 
-mod draw;
+pub mod draw;
 mod memory;
 mod project;
 #[cfg(test)]
@@ -44,7 +44,7 @@ use crate::hud::HudCamera;
 use crate::settings::SpeedUnits;
 
 use super::feed::{CustomFeed, CustomFeedCell};
-use super::layout::{HudBox, window};
+use super::layout::window;
 use super::text::Sizing;
 use super::tokens::Motion;
 use draw::{ARROW_HALF, LABEL_GAP, MARK_HALF, Paint, Parts};
@@ -109,7 +109,7 @@ fn compose(feed: &CustomFeed, memory: &mut MarkerMemory, cx: &LayoutCx<'_>) -> O
     };
     let now = feed.elapsed_s;
     let dt = memory.observe(&feed.hud, now);
-    let frame = HudBox::new(feed.screen, feed.settings.scale);
+    let frame = feed.frame();
     let paint =
         Paint { opacity: feed.settings.opacity, scale: frame.scale(), sizing: Sizing::of(&frame, &feed.settings) };
     let pass = Pass { paint, grid: PixelGrid::of(feed.screen), units: feed.units, dt };

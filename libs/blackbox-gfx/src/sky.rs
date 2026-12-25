@@ -34,6 +34,12 @@ pub struct SkyState {
     pub celestial_sun: Option<[f32; 3]>,
     pub moon_direction: [f32; 3],
     pub night_amount: f32,
+    /// Lightning in the clouds: the direction towards it and its level, 0 to 1. The procedural sky shows it.
+    pub lightning: [f32; 4],
+    /// Fog on the ground, 0 to 1. The procedural sky disappears in it.
+    pub fog: f32,
+    /// How much of the extra light in leaves (`world_skylight`) an overcast takes away, 0 to 1.
+    pub leaf_shade: f32,
     /// What the panoramic sky shows now, when [`SkyPanorama`] pictures are set and the procedural sky is on.
     pub panorama: Option<SkyPanoramaState>,
 }
@@ -96,6 +102,9 @@ impl Default for SkyState {
             celestial_sun: None,
             moon_direction: [0.0, 0.0, 1.0],
             night_amount: 0.0,
+            lightning: [0.0; 4],
+            fog: 0.0,
+            leaf_shade: 0.0,
             panorama: None,
         }
     }
@@ -125,6 +134,12 @@ impl SkyState {
                 false => [0.0, 0.0, 1.0],
             },
             night_amount: finite(self.night_amount, 0.0).clamp(0.0, 1.0),
+            fog: finite(self.fog, 0.0).clamp(0.0, 1.0),
+            leaf_shade: finite(self.leaf_shade, 0.0).clamp(0.0, 1.0),
+            lightning: match self.lightning.iter().all(|x| x.is_finite()) {
+                true => self.lightning,
+                false => [0.0; 4],
+            },
             panorama: self.panorama.map(SkyPanoramaState::sanitized),
             ..self
         }

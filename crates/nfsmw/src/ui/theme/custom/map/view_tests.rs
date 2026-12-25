@@ -1,9 +1,9 @@
-//! Tests for the map's projection: north-up and heading-up, the scale, the ellipse and pinning to its edge.
+//! Tests for the map's projection: north-up and heading-up, the scale and pinning to its edge.
 
-use blackbox_ui::Clip;
+use blackbox_ui::{Clip, Rect};
 use glam::Vec2;
 
-use super::view::{FADE_SHARE, MapView, PIN_SHARE, ellipse, pin};
+use super::view::{MapView, pin};
 
 fn close(a: Vec2, b: Vec2) {
     assert!((a - b).length() < 1e-3, "{a} versus {b}");
@@ -43,19 +43,18 @@ fn a_heading_of_no_length_points_up() {
 }
 
 #[test]
-fn the_overlay_is_an_ellipse_with_a_soft_edge() {
-    let (clip, band) = ellipse(Vec2::ZERO, Vec2::new(200.0, 100.0));
-    assert_eq!(clip, Clip::Ellipse { centre: Vec2::ZERO, radii: Vec2::new(200.0, 100.0) });
-    assert!((band - FADE_SHARE * 150.0).abs() < 1e-3);
-    // The ellipse's box corner is outside it.
-    assert!(!clip.contains(Vec2::new(190.0, 90.0)));
-    assert!(clip.contains(Vec2::new(150.0, 0.0)));
+fn a_pinned_mark_is_held_inside_the_edge() {
+    let inner = Clip::Rect(Rect::new(0.0, 0.0, 200.0, 100.0));
+    assert_eq!(pin(Vec2::new(50.0, 10.0), Vec2::ZERO, inner), (Vec2::new(50.0, 10.0), 0.0), "inside: where it is");
+    let (at, out) = pin(Vec2::new(1000.0, 0.0), Vec2::ZERO, inner);
+    close(at, Vec2::new(100.0, 0.0));
+    assert!((out - 10.0).abs() < 1e-2, "ten times as far as the edge: {out}");
+    close(pin(Vec2::new(0.0, -500.0), Vec2::new(0.0, 20.0), inner).0, Vec2::new(0.0, -50.0));
 }
 
 #[test]
-fn a_pinned_mark_is_held_inside_the_edge() {
-    let radii = Vec2::new(200.0, 100.0);
-    close(pin(Vec2::new(50.0, 10.0), Vec2::ZERO, radii), Vec2::new(50.0, 10.0));
-    close(pin(Vec2::new(1000.0, 0.0), Vec2::ZERO, radii), Vec2::new(200.0 * PIN_SHARE, 0.0));
-    close(pin(Vec2::new(0.0, -500.0), Vec2::ZERO, radii), Vec2::new(0.0, -100.0 * PIN_SHARE));
+fn a_mark_the_map_cannot_point_at_is_held_at_the_car() {
+    let inner = Clip::Rect(Rect::new(0.0, 0.0, 200.0, 100.0));
+    let car = Vec2::new(0.0, 60.0);
+    assert_eq!(pin(Vec2::new(0.0, 400.0), car, inner).0, car);
 }

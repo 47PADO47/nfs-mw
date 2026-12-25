@@ -54,6 +54,7 @@ sections are loaded and drawn), [car-assembly.md](car-assembly.md) (stock parts,
 texture swaps, the car shader), [car-parts-capacity.md](car-parts-capacity.md) (how many mod cars the parts database takes) and vehicle physics: [vehicle-engine-drivetrain.md](vehicle-engine-drivetrain.md),
 [vehicle-input-induction-brakes.md](vehicle-input-induction-brakes.md),
 [vehicle-manual-shifting.md](vehicle-manual-shifting.md) (the transmission setting, manual mode, the limiter),
+[engine-sabotage.md](engine-sabotage.md) (an engine that a race script breaks),
 [vehicle-suspension-tires.md](vehicle-suspension-tires.md),
 [vehicle-steering-assists-aero.md](vehicle-steering-assists-aero.md) and
 [vehicle-rigid-body.md](vehicle-rigid-body.md) (and [vehicle-calibration.md](vehicle-calibration.md), the model checked against the running game); two-wheel vehicles: [vehicle-two-wheel.md](vehicle-two-wheel.md) (the dynamics) and [vehicle-two-wheel-integration.md](vehicle-two-wheel-integration.md) (the body double, the wheel rig, the input and the limits); car sound: [engine-sound.md](engine-sound.md) (files, telemetry,
@@ -198,6 +199,7 @@ remaining clock, geometry, context and live-comparison limits.
 ## Vehicles
 
 - [player-launch.md](player-launch.md): configurable player race staging, launch-band strength, timed peak torque and traction assistance.
+- [drag-chassis.md](drag-chassis.md): fixed grip, traction, downforce and yaw rules of every car in a drag race, and the engine of a computer driver.
 - [vehicle-tire-capture-corrections.md](vehicle-tire-capture-corrections.md): near-zero patch friction and locked-wheel direction history from exact tire-call replay.
 - [player-timestep.md](player-timestep.md): explicit per-car integration delta and body-probe timing, prerequisites for the shared clock.
 - [shared-physics-clock.md](shared-physics-clock.md): steady 60/144 Hz offline cadence, per-tick Speedbreaker deltas and network 60-Hz isolation.
@@ -248,6 +250,9 @@ sequence and the final race. Its record is [../provenance/story-flow.md](../prov
   sync model, bandwidth, transport, integration, online phases and the security design (see its own index).
 - [telemetry/README.md](telemetry/README.md): the optional telemetry server (milestone 13): channels, transport and privacy,
   control endpoints, the HTTP API and what carries over to multiplayer (see its own index).
+- [player-options.md](player-options.md): the Player page and the original's switches, with
+  [split-time.md](split-time.md) (the gap line of a race) and
+  [career-player-options.md](career-player-options.md) (the settings a career keeps for itself).
 - [custom-race.md](custom-race.md): the Custom Race chain (mode select, track list, options, car select, Showcase, transmission),
   with its record in [../provenance/custom-race.md](../provenance/custom-race.md).
 - [quick-play.md](quick-play.md): the Quick Play brief (random car and race by Blacklist stage, Randomize, Accept), with its

@@ -10,6 +10,7 @@ use blackbox_solid::Solid;
 use nfsmw_data::world::Picture;
 
 use super::active::{Entry, LoadedSet, target_hash};
+use super::city::City;
 use super::fit::Prepared;
 use super::textures::TextureSlot;
 
@@ -19,6 +20,8 @@ pub struct ReadySet {
     pub owner: String,
     pub order: usize,
     pub set: Arc<ReplaceSet>,
+    /// The city it holds in, when not in both.
+    pub(super) city: Option<City>,
     /// The model for each solid of the game it replaces, by the solid's name hash.
     pub(super) models: Vec<(u32, Entry)>,
     /// The textures it adds to the world.
@@ -37,6 +40,7 @@ impl ReadySet {
         Self {
             owner: input.owner,
             order: input.order,
+            city: input.set.city.as_deref().and_then(City::named),
             set: input.set,
             models,
             added: input.added,

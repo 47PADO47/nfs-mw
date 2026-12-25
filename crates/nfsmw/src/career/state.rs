@@ -52,6 +52,8 @@ pub struct Career {
     pub rival_beaten: Option<u8>,
     /// Whether the autosave was possible when the arrival sequence started: step 3 of the sequence reads it. Not saved.
     pub arrival_autosave: bool,
+    /// The last autosave could not be written and the player has not been told yet.
+    pub autosave_failed: bool,
     /// The autosave gate.
     pub autosave: AutosaveManager,
     /// The career tables read from the install.
@@ -107,6 +109,7 @@ impl Career {
             popups: PopupQueue::new(),
             rival_beaten: None,
             arrival_autosave: false,
+            autosave_failed: false,
             autosave: AutosaveManager::default(),
             data,
             profile,
@@ -146,6 +149,7 @@ impl Career {
             popups: PopupQueue::new(),
             rival_beaten: None,
             arrival_autosave: false,
+            autosave_failed: false,
             autosave: AutosaveManager { option_on: profile.autosave_enabled(), ..Default::default() },
             data,
             profile,

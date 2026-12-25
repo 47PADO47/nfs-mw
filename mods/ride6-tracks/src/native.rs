@@ -95,7 +95,7 @@ impl Ride6Tracks {
     /// One scene tick of lap timing: follow the world being played, and time the player's car on its lap.
     fn time_the_lap(&mut self, ctx: &Ctx, dt: f32) {
         let (Some(world), Some(vehicles)) = (ctx.world(), ctx.vehicles()) else { return };
-        if self.ticks % 120 == 0 {
+        if self.ticks.is_multiple_of(120) {
             self.follow_world(ctx, &world);
         }
         self.ticks += 1;

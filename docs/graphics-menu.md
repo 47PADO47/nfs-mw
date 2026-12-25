@@ -1,9 +1,29 @@
 # Video options
 
-The Video list groups display and frame pacing first, followed by the graphics
-preset, resolution and upscaling, scene shading and post effects, vehicle effects,
-and the performance overlay. Renderer and graphics API choices explicitly say
-they apply after restarting. Unsupported renderer features remain hidden.
+The Video page holds what most players look for: the graphics preset, the visual style, window, resolution, frame limit,
+VSync, upscaling, ray tracing, HDR, motion blur and the brightness of the night. Its last row opens **Advanced Graphics**
+with the quality choices one by one and the sections Picture, Effects, Display and Extras. The last row there opens the
+[graphics panel](graphics-lab.md) (F8). Renderer and graphics API choices explicitly say they apply after restarting.
+Unsupported renderer features remain hidden.
+
+## Presets and quality choices
+
+**Performance**, **Balanced**, **High** and **Ultra** set eight quality choices together: shadows, reflections, lamp
+lighting, surface detail, ambient shade, world detail, car detail and smoke. They leave taste alone: motion blur, colours,
+glow, vignette, night brightness, road wear and ray tracing stay as they are. A choice reads *Custom* when a value inside it
+was tuned in the panel, and the preset row then says *changed*.
+
+Ultra is the standard look itself (`settings/standard_look.toml`); the lower levels are cuts from it in
+`settings/levels.rs`. The Original PC style and the Bevy renderer keep their own budgets.
+
+## New and existing profiles
+
+`Settings::load` puts the standard look under a config file that has no graphics of its own yet. The first save then
+writes `graphics_look = 1`, so the profile keeps the look. A file with settings and without that mark is from before the
+look: it keeps the old defaults for everything it does not say, so an existing profile shows the same picture as before.
+A program that writes a new config file has to put `graphics_look = 1` in it.
+
+## Dimmed rows
 
 Controls stay selectable when their parent is off, but are dimmed and ignore
 adjustment. Smoke Quality requires Tire Smoke. Render Scale requires spatial

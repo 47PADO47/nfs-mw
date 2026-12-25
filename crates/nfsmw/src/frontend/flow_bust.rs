@@ -25,7 +25,7 @@ impl Frontend {
         self.paused.set(true);
         self.stage = Stage::Paused;
         self.screens.set_in_game();
-        let career_ticket = self.career.with(|career| Ticket::with_career(&lines, career));
+        let career_ticket = self.career.with(|career| Ticket::open_in_career(&lines, career));
         let ticket = career_ticket.unwrap_or(Ticket { lines, ..Ticket::default() });
         let commands = self.screens.open_with(INFRACTIONS, Box::new(InfractionsLogic::new(ticket)), true, env);
         self.apply(commands, host, env);
@@ -58,7 +58,7 @@ impl Frontend {
         };
         let text = Text::Game(blackbox_text::label_hash(notice.label()));
         let then = Command::CareerCar(CarSelectAction::Open(after.entry));
-        let alert = Alert { title: Text::Literal(String::new()), message: text, on_close: Some(Box::new(then)) };
+        let alert = Alert { on_close: Some(Box::new(then)), ..Alert::untitled(text).answered_ok() };
         let commands = self.screens.open_with(DIALOG, Box::new(AlertLogic::new(alert)), false, env);
         self.apply(commands, host, env);
     }
@@ -90,7 +90,7 @@ impl Frontend {
             }
         };
         let Some(Err(text)) = refused else { return };
-        let alert = Alert { title: Text::Literal(String::new()), message: text, on_close: None };
+        let alert = Alert::untitled(text);
         let commands = self.screens.open_with(DIALOG, Box::new(AlertLogic::new(alert)), false, env);
         self.apply(commands, host, env);
     }

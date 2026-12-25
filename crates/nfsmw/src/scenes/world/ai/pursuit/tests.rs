@@ -26,6 +26,7 @@ use crate::settings::CarShading;
 mod air;
 mod arrest;
 pub(in crate::scenes::world::ai) mod arrest_fixture;
+mod bail;
 mod budget;
 mod call_911;
 mod cinematic;

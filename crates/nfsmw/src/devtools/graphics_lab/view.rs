@@ -21,9 +21,15 @@ pub(super) fn show(
         false => crate::settings::RendererKind::Bevy,
     };
     let message = lab.message.clone();
+    // A page that was asked for by name is listed with the others of its kind.
+    lab.developer |= lab.tab.for_developers();
+    let listed = match lab.developer {
+        true => Tab::ALL.len(),
+        false => Tab::SIMPLE,
+    };
     let shell = Shell {
         panel: crate::devtools::panels::Panel::GraphicsLab,
-        sections: &Tab::LABELS,
+        sections: &Tab::LABELS[..listed],
         status: metrics.short_line(),
         message: message.as_deref(),
         dock: kit::Dock::Left,
@@ -31,7 +37,7 @@ pub(super) fn show(
     let mut at = lab.tab as usize;
     let mut asked = None;
     let stored = lab.saved.is_some();
-    let resets = !matches!(lab.tab, Tab::Overview | Tab::Diagnostics) && !kit::searching(ctx);
+    let resets = !matches!(lab.tab, Tab::Overview | Tab::Advanced | Tab::Diagnostics) && !kit::searching(ctx);
     let unsaved = saved::unsaved(lab, settings);
     let strip = |ui: &mut egui::Ui| asked = self::strip(ui, unsaved, stored, resets);
     let page = |ui: &mut egui::Ui, at: usize| {
@@ -89,13 +95,15 @@ fn strip(ui: &mut egui::Ui, unsaved: bool, stored: bool, resets: bool) -> Option
 }
 
 fn show_page(ui: &mut egui::Ui, tab: Tab, lab: &mut GraphicsLab, settings: &mut Settings) {
-    let everywhere = matches!(tab, Tab::Overview | Tab::Video | Tab::Sky | Tab::Diagnostics | Tab::Detail);
+    let everywhere =
+        matches!(tab, Tab::Overview | Tab::Advanced | Tab::Video | Tab::Sky | Tab::Diagnostics | Tab::Detail);
     if !everywhere && !blackbox(lab, settings) {
         super::bevy::show(ui, tab, lab, settings);
         return;
     }
     match tab {
         Tab::Overview => presets::show(ui, lab, settings),
+        Tab::Advanced => choices::advanced(ui, lab, settings),
         Tab::Video => video::show(ui, lab, settings),
         Tab::Look => look::show(ui, settings),
         Tab::Lighting => lighting::show(ui, lab, settings),

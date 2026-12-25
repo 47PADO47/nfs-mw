@@ -1,8 +1,9 @@
 //! The walk that turns one polyline into nodes. It reads the points once, looking one point ahead so each segment knows
 //! the joint at its end before it is drawn: a mitre there runs the segment on, a bevel adds one rectangle after it.
 //!
-//! Every node is an untextured image (texture 0, which the presenter fills with its solid white) in the line's colour,
-//! its alpha scaled by the fade at the middle of the piece.
+//! Every node is an image of the line's texture (0 unless it has one, which the presenter fills with its solid white) in
+//! the line's colour. A piece in the fade band runs from the opacity at its start to the opacity at its end (its corner
+//! colours, which the presenter multiplies into the line's), so the fade has no steps.
 
 use glam::{Mat4, Vec2};
 
@@ -13,8 +14,9 @@ use crate::components::{FULL_UV, UNROTATED, node_at};
 use crate::draw::DrawList;
 use crate::tree::NodeKind;
 
-/// How many pieces a fade band is cut into across its width: enough that the steps in opacity do not show.
-const BAND_STEPS: f32 = 6.0;
+/// How many pieces a fade band is cut into across its width. Each is shaded along its length, so a few follow the curve
+/// of a round region's edge.
+const BAND_STEPS: f32 = 3.0;
 
 /// A polyline's clip, worked out once per line: the region, the part of it at full opacity, and the fade band.
 struct Region {
@@ -91,10 +93,9 @@ fn segment(line: &Polyline, region: &Region, (a, b): (Vec2, Vec2), (start, end):
     let full = region.inner.and_then(|inner| inner.interval(a, b));
     for piece in pieces(span, full, region.step(length)) {
         let (p0, p1) = (a + d * piece.t0, a + d * piece.t1);
-        let Some(colour) = faded(line.colour, region.fade_at((p0 + p1) / 2.0)) else { continue };
         let s0 = p0 - direction * extension(piece.first && span.0 <= 0.0, start);
         let s1 = p1 + direction * extension(piece.last && span.1 >= 1.0, end);
-        push(out, quad((s0 + s1) / 2.0, s1 - s0, across, line.z), line.z, colour);
+        push(out, quad((s0 + s1) / 2.0, s1 - s0, across, line.z), line, [p0, p1].map(|p| region.fade_at(p)));
     }
 }
 
@@ -103,8 +104,7 @@ fn bevel(line: &Polyline, region: &Region, at: Vec2, world: Mat4, out: &mut Draw
     if !region.clip.contains(at) {
         return;
     }
-    let Some(colour) = faded(line.colour, region.fade_at(at)) else { return };
-    push(out, world, line.z, colour);
+    push(out, world, line, [region.fade_at(at); 2]);
 }
 
 /// `by` where an end is run on, 0 where it is not.
@@ -115,14 +115,27 @@ fn extension(applies: bool, by: f32) -> f32 {
     by
 }
 
-/// `colour` with its alpha scaled by `opacity`, or `None` when nothing would show.
-fn faded(colour: [u8; 4], opacity: f32) -> Option<[u8; 4]> {
-    let alpha = (f32::from(colour[3]) * opacity).round().clamp(0.0, 255.0) as u8;
-    (alpha > 0).then_some([colour[0], colour[1], colour[2], alpha])
+/// `colour` with its alpha scaled by `opacity`.
+fn faded([r, g, b, a]: [u8; 4], opacity: f32) -> [u8; 4] {
+    [r, g, b, (f32::from(a) * opacity).round().clamp(0.0, 255.0) as u8]
 }
 
-/// Pushes one untextured quad.
-fn push(out: &mut DrawList, world: Mat4, z: f32, colour: [u8; 4]) {
-    let kind = NodeKind::Image { texture: 0, uv: FULL_UV, mask: None, mask_rotation: UNROTATED, mask_uv: FULL_UV };
-    out.push(node_at(world, z, colour, kind));
+/// Pushes one quad of `line`, running from the opacity `start` to `end` along it. Nothing when neither shows.
+fn push(out: &mut DrawList, world: Mat4, line: &Polyline, [start, end]: [f32; 2]) {
+    let even = (start - end).abs() < 1.0 / 255.0;
+    let colour = match even {
+        true => faded(line.colour, start),
+        false => line.colour,
+    };
+    if colour[3] == 0 {
+        return;
+    }
+    let kind =
+        NodeKind::Image { texture: line.texture, uv: FULL_UV, mask: None, mask_rotation: UNROTATED, mask_uv: FULL_UV };
+    let mut node = node_at(world, line.z, colour, kind);
+    if !even {
+        let [from, to] = [start, end].map(|opacity| faded([u8::MAX; 4], opacity));
+        node.corner_colours = Some([from, to, to, from]);
+    }
+    out.push(node);
 }

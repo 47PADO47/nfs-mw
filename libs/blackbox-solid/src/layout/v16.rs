@@ -36,6 +36,7 @@ pub const V16: SolidLayout = SolidLayout {
     indices_align: 0x10,
     tangents: TangentLayout { effects: &[1, 3], stride: 60, tangent: 44, second_uv: Some(36) },
     normal_last_effects: &[],
+    uv_first_effects: &[],
     skinned_effects: &[2],
     vertices_align: 0x80,
 };

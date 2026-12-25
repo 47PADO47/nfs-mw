@@ -128,6 +128,15 @@ fn street(ui: &mut egui::Ui, value: &mut StreetFlame) {
     for (label, field, range, help) in rows {
         kit::slider(ui, label, field, range, 100, Fmt::PERCENT, help);
     }
+    kit::slider(
+        ui,
+        "Dynamic",
+        &mut value.dynamic,
+        StreetFlame::AMOUNT,
+        100,
+        Fmt::PERCENT,
+        "How much the flame varies by itself: it grows while you hold the nitrous, stretches with speed and sputters when the bottle runs out. At 0% it always burns as set here.",
+    );
     kit::group(ui, "Motion", |ui| {
         let rows = [
             ("Speed", &mut value.speed, StreetFlame::SPEED, "How fast the gas shoots out and flickers."),

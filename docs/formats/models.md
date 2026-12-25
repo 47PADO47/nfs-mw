@@ -377,5 +377,6 @@ table that names the model, or at the code that binds a solid to a skeleton.
 ## NFS: Carbon (PC) **[verified]**
 
 The chunks are the same. Its shading groups are 144 bytes, vertex data is aligned to 16 bytes, vertices with a tangent are 52 bytes
-without a second UV, effects 5, 25 and 26 store the normal after the UV, and vertex colours are R, G, B, A. The table is in
+without a second UV, effect 26 stores the normal after the UV, effects 5 and 25 the UV, the colour and then the normal
+after the position, and vertex colours are R, G, B, A. The table is in
 [../specs/carbon-world.md](../specs/carbon-world.md#format-differences); the layout is `blackbox_solid::layout::CARBON`.

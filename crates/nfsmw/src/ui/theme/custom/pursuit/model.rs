@@ -98,5 +98,3 @@ impl PanelModel {
 
 /// The heat level from which the panel shows escalation.
 pub const HIGH_HEAT: u32 = 4;
-/// The heat bar's segments; a level above fills the bar and shows its number.
-pub const HEAT_SEGMENTS: usize = 5;

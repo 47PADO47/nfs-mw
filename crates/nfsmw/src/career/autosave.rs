@@ -37,8 +37,8 @@ impl AutosaveInputs {
 ///
 /// The trigger posts the `EAutoSave` event only when [`Trigger::posts_event`] says so. The event is disposed at
 /// once (it sets pending when the gate passes), the world's HUD update arms it, and the manager's tick starts the
-/// run when the gameplay manager is idle. A failed write goes to the rule crate's failure handling, which turns the
-/// profile autosave option off; the continue question is not shown yet (see the module's notes in the report).
+/// run when the gameplay manager is idle. After a failed write the original asks whether to go on with the autosave; this
+/// build tells the player ([`Career::autosave_failed`]) and goes on, so the next trigger saves again **[ours]**.
 pub fn autosave(
     career: &mut Career,
     profiles: &ProfileDir,
@@ -72,8 +72,11 @@ fn write_profile(career: &mut Career, profiles: &ProfileDir) -> anyhow::Result<(
             Ok(())
         }
         Err(err) => {
-            // The returned prompt ("continue with autosave?") needs a screen; it is dropped until one exists.
-            let _prompt = career.autosave.write_failed();
+            // The failure switches the profile's option off until the question is answered. It is not asked, so the
+            // answer is Yes: the player did not choose "off", and it must not reach the profile file.
+            let _question = career.autosave.write_failed();
+            let _retry = career.autosave.answer_continue(true);
+            career.autosave_failed = true;
             Err(err)
         }
     }

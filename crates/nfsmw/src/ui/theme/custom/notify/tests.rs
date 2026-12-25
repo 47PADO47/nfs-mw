@@ -6,13 +6,14 @@ use std::sync::Arc;
 use blackbox_ui::notify::Priority;
 use blackbox_ui::{Component, DrawList, LayoutCx, NodeKind, Rect, Skin, UiNode};
 
+use super::super::cluster;
 use super::super::feed::{ChipView, CustomFeed, CustomFeedCell, NoticeView, NotificationView};
 use super::super::layout::{Anchor, HudBox};
 use super::super::text::Sizing;
 use super::super::tokens::{Colours, CustomLook, Motion, SAFETY_OPACITY, fade, skin};
 use super::Notifications;
 use super::icon::{icon, known};
-use super::lane::{self, CLUSTER_HEIGHT};
+use super::lane;
 use super::stack::{self, MAX_PLATES, STACK_TOP};
 use crate::hud::{ChipKind, HudState, NoticeCategory, NoticeId};
 use crate::settings::hud::{HudPalette, HudSettings};
@@ -77,14 +78,17 @@ fn no_view_and_an_empty_view_draw_nothing() {
 }
 
 #[test]
-fn at_most_three_plates_stack_downwards_left_of_the_road() {
+fn at_most_two_plates_stack_downwards_left_of_the_road() {
     let frame = HudBox::new(WIDE, 1.0);
     let sizing = Sizing::default();
     let notices: Vec<NoticeView> = (0..5).map(|n| notice(Priority::Medium, &format!("n{n}"), None)).collect();
     let rects = stack::rects(&notices, &frame, sizing);
     assert_eq!(rects.len(), MAX_PLATES);
     let content = frame.content();
-    assert!((rects[0].min_y() - (content.min_y() + STACK_TOP * content.h)).abs() < 1e-3, "the stack starts at 36%");
+    assert!(
+        (rects[0].min_y() - (content.min_y() + STACK_TOP * content.h)).abs() < 1e-3,
+        "the stack starts under the top column"
+    );
     for pair in rects.windows(2) {
         assert!(pair[1].min_y() > pair[0].max_y(), "each plate is below the one before");
     }
@@ -93,7 +97,7 @@ fn at_most_three_plates_stack_downwards_left_of_the_road() {
         assert!(rect.max_x() < content.min_x() + content.w / 3.0, "never over the road's central third");
     }
     let drawn = drawn(Some(NotificationView { notices, ..NotificationView::default() }), HudSettings::default());
-    assert_eq!(texts(&drawn), ["n0", "n1", "n2"], "three plates, top down");
+    assert_eq!(texts(&drawn), ["N0", "N1"], "two plates, top down");
 }
 
 #[test]
@@ -105,7 +109,7 @@ fn a_second_line_makes_the_plate_taller() {
 }
 
 #[test]
-fn a_critical_notice_is_a_solid_critical_plate_with_dark_text_and_its_icon() {
+fn a_critical_notice_keeps_the_safety_opacity_and_reads_white_on_dark() {
     let settings = HudSettings { opacity: 0.3, ..HudSettings::default() };
     let view = NotificationView {
         notices: vec![notice(Priority::Critical, "Roadblock reported", None)],
@@ -113,12 +117,12 @@ fn a_critical_notice_is_a_solid_critical_plate_with_dark_text_and_its_icon() {
     };
     let nodes = drawn(Some(view), settings);
     let floor = fade(Colours::BRIEF.critical, SAFETY_OPACITY);
-    assert!(nodes.iter().any(|node| node.colour == floor), "the plate keeps the safety opacity at opacity 0.3");
-    let dark = fade(Colours::BRIEF.critical_text, SAFETY_OPACITY);
+    assert!(
+        nodes.iter().any(|node| node.colour == floor),
+        "the tick and the icon keep the safety opacity at opacity 0.3"
+    );
     let text = nodes.iter().find(|node| matches!(node.kind, NodeKind::Text { .. })).expect("the text");
-    assert_eq!(text.colour, dark, "dark text on the critical plate");
-    let icon_quads = nodes.iter().filter(|node| node.colour == dark && !matches!(node.kind, NodeKind::Text { .. }));
-    assert!(icon_quads.count() > 0, "the icon is drawn in the dark text colour");
+    assert_eq!(text.colour, fade(Colours::BRIEF.text, SAFETY_OPACITY), "light text, as on every card");
 }
 
 #[test]
@@ -160,18 +164,30 @@ fn a_notice_fades_in_and_out_and_a_repeat_does_not_replay_its_entry() {
     let motion = Motion::FULL;
     let mut entering = notice(Priority::Medium, "a", None);
     entering.age = 0.0;
-    assert_eq!(stack::opacity(&entering, motion, 0.9), 0.0, "it starts invisible");
-    // A repeat folded in keeps the age and pushes the end out: the plate stays at full opacity.
+    assert_eq!(stack::fade(&entering, motion), 0.0, "it starts invisible");
+    // A repeat folded in keeps the age and pushes the end out: the card stays in full.
     let refreshed = NoticeView { age: 2.5, remaining: 4.0, count: 2, ..entering.clone() };
-    assert!((stack::opacity(&refreshed, motion, 0.9) - 0.9).abs() < 1e-6);
+    assert_eq!(stack::fade(&refreshed, motion), 1.0);
     let leaving = NoticeView { remaining: motion.fade_out / 2.0, ..refreshed };
-    assert!((stack::opacity(&leaving, motion, 0.9) - 0.45).abs() < 1e-3, "half way out");
+    assert!((stack::fade(&leaving, motion) - 0.5).abs() < 1e-3, "half way out");
+}
+
+#[test]
+fn a_warning_is_amber_and_news_takes_its_categorys_colour() {
+    let milestone = NoticeView { category: NoticeCategory::Career, ..notice(Priority::Medium, "Bounty", None) };
+    let coloured = |notice: NoticeView, colour: [u8; 4]| {
+        let view = NotificationView { notices: vec![notice], ..NotificationView::default() };
+        let settings = HudSettings { opacity: 1.0, ..HudSettings::default() };
+        drawn(Some(view), settings).iter().any(|node| node.colour == colour)
+    };
+    assert!(coloured(milestone, Colours::BRIEF.success));
+    assert!(coloured(notice(Priority::High, "Heavy damage", None), Colours::BRIEF.caution));
 }
 
 #[test]
 fn notices_slide_in_from_the_left_and_only_fade_with_motion_reduced() {
     assert!(stack::slide(0.0, Motion::FULL, 1.0) < 0.0, "it starts left of its place");
-    assert_eq!(stack::slide(Motion::FULL.slide, Motion::FULL, 1.0), 0.0, "and ends in it");
+    assert_eq!(stack::slide(1.5 * Motion::FULL.slide, Motion::FULL, 1.0), 0.0, "and ends in it");
     assert_eq!(stack::slide(0.0, Motion::REDUCED, 1.0), 0.0, "motion reduced: no travel");
     assert!(lane::rise(0.0, Motion::FULL, 1.0) > 0.0);
     assert_eq!(lane::rise(0.0, Motion::REDUCED, 1.0), 0.0);
@@ -182,19 +198,25 @@ fn the_count_badge_shows_the_repeats() {
     let mut repeated = notice(Priority::Medium, "Near miss", None);
     repeated.count = 3;
     let view = NotificationView { notices: vec![repeated], ..NotificationView::default() };
-    let shown = texts(&drawn(Some(view), HudSettings::default()));
-    assert_eq!(shown, ["Near miss", "×3"]);
+    let mut shown = texts(&drawn(Some(view), HudSettings::default()));
+    shown.sort();
+    assert_eq!(shown, ["NEAR MISS", "×3"]);
     let once = NotificationView { notices: vec![notice(Priority::Medium, "Near miss", None)], ..Default::default() };
-    assert_eq!(texts(&drawn(Some(once), HudSettings::default())), ["Near miss"], "no badge for one");
+    assert_eq!(texts(&drawn(Some(once), HudSettings::default())), ["NEAR MISS"], "no badge for one");
 }
 
 #[test]
 fn the_chip_sits_above_the_cluster_with_its_count() {
     let frame = HudBox::new(WIDE, 1.0);
-    let rect = lane::rect(&frame);
+    let settings = HudSettings::default();
+    let rect = lane::rect(&frame, &settings);
     let (_, bottom) = frame.point(Anchor::BottomRight);
-    assert!(rect.max_y() <= bottom - CLUSTER_HEIGHT + 1e-3, "clear of the cluster");
+    assert!(rect.max_y() < bottom - cluster::height(settings.text_size, false), "clear of the cluster");
     assert!((rect.max_x() - frame.safe().max_x()).abs() < 1e-3, "on the cluster's right edge");
+    let advanced = HudSettings { advanced_telemetry: true, ..settings };
+    assert!(lane::rect(&frame, &advanced).max_y() < rect.max_y(), "and of its advanced row");
     let view = NotificationView { chip: Some(chip(ChipKind::NearMiss, 3)), ..NotificationView::default() };
-    assert_eq!(texts(&drawn(Some(view), HudSettings::default())), ["Near miss", "×3"]);
+    let mut shown = texts(&drawn(Some(view), settings));
+    shown.sort();
+    assert_eq!(shown, ["NEAR MISS", "×3"]);
 }

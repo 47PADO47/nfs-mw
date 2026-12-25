@@ -120,6 +120,7 @@ fn mesh_only_geometry_prevents_fallback_and_root_mesh_uses_its_inverse_frame() {
     assert!(!g.used_fallback);
     assert!(g.primitives.is_empty());
     assert_eq!(g.ground_meshes[0].points, [Vec3::new(2.0, 3.0, 5.0)]);
+    assert_eq!(g.ground_points(), [Vec3::new(2.0, 3.0, 5.0)]);
     let g = BodyGeometry::from_bounds(&s, 1, options()).unwrap();
     assert_eq!(g.ground_meshes[0].points, [Vec3::Z]);
     s.point_clouds[0].clear();

@@ -38,7 +38,7 @@ What the rewrite played during those steps **[verified]** (code reading):
    ([car-audio-environment.md](car-audio-environment.md) section 2: the cutoff falls to 725 Hz at 50 m and beyond). The
    idling engine, and the traffic, sirens and helicopter that follow the same state, were therefore heard quiet and
    muffled: "very low and far".
-3. The radio kept playing under the movie and the NIS; the movie's own sound plays in the music group.
+3. The radio kept playing under the movie and the NIS; the movie's own sound played in the music group.
 4. The NIS rev data (`SOUND/NISREVDATA`) that drives the engine during a NIS in the original is not read by the rewrite,
    so the engine had no revs to follow in the NIS either.
 
@@ -52,5 +52,5 @@ changed. Code: `scenes/world/sound.rs` (`cutscene_owns_sound`).
 - The NIS stream keeps the first two of its six channels (`audio/pcm.rs`). If the cutscene's dialogue sits on another
   channel, the take is too quiet. The channel layout of `NISAudio.big` is not known; it needs a look at how the original
   mixes the six channels.
-- The movie's sound plays in the music group, so it is scaled by the music volume (default 60 percent) and the master
-  volume; the original's level for FMV sound is not known.
+- The movie's sound played in the music group, so the music volume scaled it. Settled since: a movie has a fixed level of
+  its own ([stream-levels.md](stream-levels.md) section 6).

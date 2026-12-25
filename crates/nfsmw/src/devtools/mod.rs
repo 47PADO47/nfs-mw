@@ -102,6 +102,7 @@ fn run_ui(
     let _trace = blackbox_trace::scope("UI: build panels");
     let dev = &mut *dev;
     dev.follow_prefs(&gui.ctx, window.height());
+    lab.developer |= dev.prefs.graphics_developer;
     let clean = host.picture.as_mut().is_some_and(crate::app::Picture::frame);
     dev.keep_focus(&gui.ctx, clean);
     // A frame with nothing egui-drawn up skips the whole pass (run, tessellation, conversion, output). The pass that
@@ -124,6 +125,7 @@ fn run_ui(
         devtools: dev.any(),
     };
     if !ui_gate::egui_needed(visible, *settled) {
+        themes.custom().set_readout(0.0);
         // No panel could take the events: drop them rather than let them pile up.
         input.events.clear();
         dev.events.clear();
@@ -227,13 +229,16 @@ fn run_ui(
             trace: trace::notice(&lab.recorder),
             testing: testing && !extra.open,
         };
-        overlay::show(ctx, &view);
+        // The Custom HUD's top left column starts under what stands there.
+        let reach = overlay::show(ctx, &view);
+        themes.custom().set_readout(reach / ctx.content_rect().height().max(1.0));
         platform.show(ctx);
         if let Some(scenario) = scenario.as_deref() {
             hud_scenarios::label(ctx, scenario.0);
         }
     });
     out.kept = out.layer.clone().filter(|_| shot_alone);
+    dev.prefs.graphics_developer = lab.developer;
     dev.keep_prefs(&gui.ctx);
     if scene_hidden {
         extra.open = false;

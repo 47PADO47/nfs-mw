@@ -1,11 +1,10 @@
-//! The Custom drive cluster: the horizontal telemetry instrument in the bottom-right corner of the content box
-//! (`docs/specs/custom-hud/telemetry.md`, on the PR 1 branch; what was built is in `docs/specs/custom-hud-cluster.md`).
-//! Written for the Custom HUD 2026; the Remastered cluster's corner was the inspiration, none of its code.
+//! The Custom drive cluster, in the bottom-right corner of the content box: one leaning panel. The revs run along its top
+//! and swell towards the red line, the speed stands under them with the gear on a tile beside it, and what the player
+//! spends lies along the foot: the nitrous, then the speedbreaker. In order of what the eye needs at speed: speed, then
+//! gear and revs, then what there is left to spend. The boost is in the advanced row only.
 //!
-//! Top to bottom: the advanced row (advanced telemetry only), the rev strip, the speed row on its plate (the gear box,
-//! the speed digits and the unit), the segmented speed scale, and the bar row (nitrous, speedbreaker, boost). One
-//! component, [`Cluster`], draws all of it from the `Speedometer` slot; the theme claims the tachometer, gear, nitrous,
-//! turbo and speedbreaker slots with nothing, so the Original pieces do not draw under it.
+//! One component, [`Cluster`], draws all of it from the `Speedometer` slot; the theme claims the tachometer, gear,
+//! nitrous, turbo and speedbreaker slots with nothing, so the Original pieces do not draw under it.
 //!
 //! The cluster reads [`CustomFeedCell`] every frame and keeps what animates between frames (the springs and pulses) in
 //! the [`ClusterMemory`] the cell carries, since the theme builds a new component every frame. It honours
@@ -13,85 +12,77 @@
 //!
 //! Submodules:
 //!
-//! - [`frame`]: the rows, their place on screen, the colours of a frame, and the [`frame::Canvas`] the parts draw on.
+//! - [`frame`]: the panel's place on screen and its units.
 //! - [`memory`]: the springs, the pulses and the speedbreaker's rest, kept between frames.
-//! - [`speed`]: the plate, the digits and the unit.
-//! - [`scale`]: the smoothed speed scale.
-//! - [`revs`]: the rev strip, the gear box and the shift cue.
-//! - [`nitrous`]: the nitrous bar and its activation pulse.
-//! - [`bars`]: the bar row, with the speedbreaker and boost.
+//! - [`speed`]: the digits, the unit and the gear with its shift cue.
+//! - [`revs`]: the rev ticks and when to change gear.
+//! - [`charges`]: the nitrous and the speedbreaker.
 //! - [`advanced`]: the advanced row.
 
 mod advanced;
-mod bars;
+mod charges;
 mod frame;
 #[cfg(test)]
 mod logic_tests;
 mod memory;
-mod nitrous;
 mod revs;
-mod scale;
 mod speed;
 #[cfg(test)]
 mod tests;
 
+pub use frame::height;
 pub use memory::ClusterMemory;
 
-use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
+use blackbox_ui::{Component, DEFAULT_Z, DrawList, LayoutCx, Rect};
 
 use super::feed::{CustomFeed, CustomFeedCell};
-use frame::{Canvas, Parts};
-use speed::SpeedRow;
+use super::parts::{Drawn, Parts};
+use super::tokens::keys;
+use frame::Frame;
 
 /// The Custom cluster component. Built per resolve from the shared feed; its memory lives in the feed cell.
 pub struct Cluster {
     feed: CustomFeedCell,
-    parts: Parts,
+    drawn: Drawn,
 }
 
 impl Cluster {
     /// The cluster that reads `feed` (the cell the Custom theme holds).
     pub fn new(feed: CustomFeedCell) -> Self {
-        Self { feed, parts: Vec::new() }
+        Self { feed, drawn: Drawn::default() }
     }
 }
 
 impl Component for Cluster {
     /// The cluster does not use `bounds`: it places itself in the content box from the feed's window.
     fn layout(&mut self, cx: &LayoutCx<'_>, _bounds: Rect) {
-        self.parts = parts(&self.feed.get(), self.feed.cluster(), *cx);
+        self.drawn = draw(&self.feed.get(), self.feed.cluster(), cx);
     }
 
     fn build(&self, out: &mut DrawList) {
-        for part in &self.parts {
-            part.build(out);
-        }
+        self.drawn.build(out);
     }
 }
 
 /// The cluster's parts for one frame of `feed`, back to front, after stepping `memory` to the frame.
-fn parts(feed: &CustomFeed, memory: &ClusterMemory, cx: LayoutCx<'_>) -> Parts {
+fn draw(feed: &CustomFeed, memory: &ClusterMemory, cx: &LayoutCx<'_>) -> Drawn {
     let hud = &feed.hud;
     let cue = revs::shift_cue(hud, feed.transmission);
     let presented = memory.step(feed, cue);
-    let mut canvas = Canvas::new(feed, cx);
-    let row = SpeedRow::of(&canvas.frame);
-    speed::plate(&mut canvas, &row);
-    revs::gear(&mut canvas, hud, cue, presented.cue_pulse, &row);
-    speed::readout(&mut canvas, hud, feed.units, &row);
-    scale::draw(&mut canvas, presented.speed, feed.units);
-    revs::strip(&mut canvas, hud);
-    let shown: Vec<bars::Bar> = [
-        nitrous::bar(&canvas, hud, &presented),
-        bars::speedbreaker(&canvas, hud, &presented),
-        bars::boost(&canvas, hud),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    bars::draw(&mut canvas, &shown);
-    if feed.settings.advanced_telemetry {
-        advanced::draw(&mut canvas, hud);
+    let hud_box = feed.frame();
+    let frame = Frame::new(hud_box, feed.settings.text_size);
+    let mut parts = Parts::new(cx, hud_box, &feed.settings);
+    let panel = frame.panel();
+    parts.panel(panel);
+    parts.slash(panel, 1.0, keys::ACCENT, DEFAULT_Z);
+    revs::draw(&mut parts, &frame, hud, &presented);
+    for charge in charges::nitrous(hud, &presented).into_iter().chain([charges::speedbreaker(hud, &presented)]) {
+        charges::draw(&mut parts, &frame, &charge);
     }
-    canvas.parts
+    speed::draw(&mut parts, &frame, hud, feed.units);
+    speed::gear(&mut parts, &frame, hud, cue.then_some(presented.cue_pulse));
+    if feed.settings.advanced_telemetry {
+        advanced::draw(&mut parts, &frame, hud);
+    }
+    parts.finish()
 }

@@ -56,7 +56,8 @@ fn density(p: vec2<f32>, age: f32, seed: f32) -> f32 {
     let detail = smoothstep(0.08, 0.9, low * 0.55 + mid * 0.3 + fine * 0.15);
     return edge * edge * (0.2 + 0.8 * detail);
 }
-fn intersection(in: VsOut) -> f32 {
+fn intersection(in: VsOut) -> f32 { return intersection_over(in, parameters.fade.x); }
+fn intersection_over(in: VsOut, fade: f32) -> f32 {
     let pixel = vec2<i32>(in.clip.xy);
     let depth = textureLoad(scene_depth, pixel, 0);
     if depth > in.clip.z { return 0.0; }
@@ -67,9 +68,14 @@ fn intersection(in: VsOut) -> f32 {
     let scene_point = homogeneous.xyz / homogeneous.w;
     let scene_distance = length(scene_point - globals.camera_pos.xyz);
     let particle_distance = length(in.world - globals.camera_pos.xyz);
-    return smoothstep(0.0, parameters.fade.x, scene_distance - particle_distance);
+    return smoothstep(0.0, fade, scene_distance - particle_distance);
 }
 fn particle_color(in: VsOut) -> vec4<f32> {
+    if in.detail.y <= -BODY_RAIN_SEED {
+        // These live within centimetres of the body: the usual fade would hide them.
+        let water = body_rain(in.uv, in.detail.x, -in.detail.y, in.color);
+        return vec4<f32>(water.rgb, water.a * intersection_over(in, 0.015));
+    }
     if in.detail.y < 0.0 {
         let spray = liquid_wake(in.uv, in.detail.x, -in.detail.y, in.world, in.color.a);
         return vec4<f32>(spray.rgb, spray.a * intersection(in));

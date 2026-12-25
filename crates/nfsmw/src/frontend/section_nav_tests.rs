@@ -138,15 +138,32 @@ fn a_title_has_the_colour_the_selected_row_title_has() {
 
 #[test]
 fn a_title_in_a_slot_that_held_a_dimmed_row_is_not_dimmed() {
-    // Ray Tracing is dimmed on a renderer without it, and the page scrolls so the Experimental title takes its place.
-    let Some(mut h) = open(Category::Video, UiStyle::Original) else { return };
+    // HDR Brightness is dimmed without HDR, and the page scrolls so the title of the next section takes its place.
+    let Some(mut h) = open(Category::VideoAdvanced, UiStyle::Original) else { return };
+    h.settings.appearance.display.mode = crate::settings::appearance::display::DisplayMode::Off;
     h.press(pad::UP);
     h.wait(1.5);
     let tree = h.screens.trees().pop().unwrap();
-    let title = tree.nodes.iter().find(|n| n.visible && n.text.as_deref() == Some("Experimental")).expect("it shows");
-    let dimmed = tree.nodes.iter().find(|n| n.visible && n.text.as_deref() == Some("Ray Tracing")).expect("it shows");
-    assert!(dimmed.world_colour[3] < title.world_colour[3], "Ray Tracing is dimmed and the title is not");
+    let title = tree.nodes.iter().find(|n| n.visible && n.text.as_deref() == Some("Extras")).expect("it shows");
+    let dimmed =
+        tree.nodes.iter().find(|n| n.visible && n.text.as_deref() == Some("HDR Brightness")).expect("it shows");
+    assert!(dimmed.world_colour[3] < title.world_colour[3], "HDR Brightness is dimmed and the title is not");
     assert!(title.world_colour[3] >= 250, "the title is at full strength: {}", title.world_colour[3]);
+}
+
+#[test]
+fn an_original_title_in_a_slot_that_held_a_dimmed_row_is_not_dimmed() {
+    // With vsync on the frame limit above it is dimmed, and scrolling by one puts Vsync in its slot.
+    let Some(mut h) = open(Category::Video, UiStyle::Original) else { return };
+    let vsync =
+        options::rows(Category::Video, &test_caps::native()).iter().position(|row| row.setting == Setting::Vsync);
+    for _ in 0..vsync.unwrap() + 6 {
+        h.press(pad::DOWN);
+    }
+    h.wait(1.5);
+    let tree = h.screens.trees().pop().unwrap();
+    let title = tree.nodes.iter().find(|n| n.visible && n.text.as_deref() == Some("Vsync")).expect("it shows");
+    assert!(title.world_colour[3] >= 250, "at full strength: {}", title.world_colour[3]);
 }
 
 #[test]
@@ -227,10 +244,10 @@ fn the_pointer_does_not_select_or_press_a_title_in_the_remastered_list() {
 
 #[test]
 fn the_custom_list_marks_the_titles_the_same_way() {
-    let Some(h) = open(Category::Video, UiStyle::Custom) else { return };
+    let Some(h) = open(Category::VideoAdvanced, UiStyle::Custom) else { return };
     let list_now = list(&h);
     let titles: Vec<&str> =
         list_now.entries.iter().filter(|entry| entry.flags.centered).map(|entry| entry.label.as_str()).collect();
-    assert_eq!(titles, ["Experimental"]);
+    assert_eq!(titles, ["Picture", "Effects", "Display", "Extras"]);
     assert!(list_now.entries.iter().all(|entry| entry.flags.centered == !entry.flags.stops_scroll()));
 }

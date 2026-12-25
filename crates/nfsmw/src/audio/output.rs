@@ -65,7 +65,8 @@ where
     let MusicTracks { music, songs, pursuit_music, music_filter } = music_tracks(&mut manager)?;
     let engine = manager.add_sub_track(TrackBuilder::new())?;
     let hud = manager.add_sub_track(TrackBuilder::new())?;
-    Ok(Output { manager, sfx, world, music, songs, pursuit_music, music_filter, engine, hud, wet, ambience })
+    let movie = manager.add_sub_track(TrackBuilder::new())?;
+    Ok(Output { manager, sfx, world, music, songs, pursuit_music, movie, music_filter, engine, hud, wet, ambience })
 }
 
 /// The music group and the two tracks inside it.

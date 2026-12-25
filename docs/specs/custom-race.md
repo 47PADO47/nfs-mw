@@ -53,7 +53,8 @@ saved to the config file (the old `quick_race` config key and its four rows are 
   challenge series' tollbooth trials (bin 19) are not custom races.
 - **Region** (`RegionFilterBits`): 0 College `0xA6850651`, 1 Coastal `0xA5C20E7D`, 2 City `0x8663FAEF`, 3 All Regions `0x632DD19B`
   **[decomp]**, the default being All **[verified]**. The shoulder buttons step with wrap-around (keys `Page Up` and `Page Down`, or
-  a click on the arrows beside the label).
+  a click on the arrows beside the label). A player with NFS: Carbon has Palmont between City and All Regions
+  ([races in Palmont](carbon-races.md)) **[ours]**.
 - **Left and right** step through the tracks with wrap-around; the track name is the label `TRACKNAME_<id>` or the event id.
 - **Length** `%.1f` of the stored `RaceLength` in KMs or Miles (the Speed units setting) **[decomp]**, as the Quick Play brief does.
 - **Record** **[exe]** (`FUN_007AADE0`): the sprint, drag and tollbooth show `Best Time:` with the best finish time (`m:ss.cc`); the

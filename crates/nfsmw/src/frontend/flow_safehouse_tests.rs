@@ -30,6 +30,9 @@ impl Scene for WorldProbe {
     fn race_active(&self) -> bool {
         self.race
     }
+    fn answer_race(&mut self, answer: crate::viewer::RaceAnswer) -> bool {
+        self.race && answer == crate::viewer::RaceAnswer::Abandon
+    }
     fn pursuit_feed(&self) -> Option<crate::audio::PursuitFeed> {
         self.pursuit.then_some(crate::audio::PursuitFeed { heat: 3, ..Default::default() })
     }
@@ -42,6 +45,14 @@ impl Scene for WorldProbe {
         clock.set_story_phase(0.37);
         Some(clock)
     }
+}
+
+/// Moves the career to the race stage `bin` (16 is the prologue).
+fn stage(fe: &Frontend, bin: u8) {
+    fe.career.with(|career| {
+        career.settings.stage = bin;
+        career.blacklist = nfsmw_career::blacklist::Blacklist::new(career.data.bins.clone(), bin).unwrap();
+    });
 }
 
 fn rig() -> Rig {
@@ -74,9 +85,7 @@ fn batch12_pause_safe_house_rechecks_context_then_enters_the_room() {
                 false
             ));
             fe.stage = Stage::Paused;
-            assert_eq!(fe.pause_safe_house(host), None, "races do not offer the free-roam shortcut");
-            fe.apply(vec![Command::JumpToSafeHouse], host, env);
-            assert_eq!(prepared.load(Ordering::Relaxed), 0);
+            assert_eq!(fe.pause_safe_house(host), Some(true), "a career race can be given up for the safe house");
             assert!(fe.replace_scene(
                 host,
                 Box::new(WorldProbe { race: false, pursuit, prepared: prepared.clone() }),
@@ -133,4 +142,50 @@ fn batch12_garage_loading_stays_visible_and_back_requires_release() {
         assert!(!fe.menu_garage_requested && !overlay.menu_requested);
         assert_eq!(fe.screens.top(), Some(screen::MAIN_MENU));
     });
+}
+
+#[test]
+#[ignore = "requires installed menu/career tables; set NFSMW_GAME_DIR"]
+fn installed_pause_follows_the_career_and_a_bust_opens_the_restart_menu() {
+    use blackbox_feng::runtime::pad;
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rig = rig();
+    let prepared = Arc::new(AtomicUsize::new(0));
+    rig.with(|fe, host, env| {
+        assert!(fe.replace_scene(host, Box::new(WorldProbe { race: true, pursuit: false, prepared }), false));
+        let race = fe.pause_context(host);
+        assert!(race.free_roam && race.safe_house == Some(true) && !race.busted);
+        stage(fe, 16);
+        let prologue = fe.pause_context(host);
+        assert!(!prologue.free_roam && prologue.safe_house.is_none() && prologue.tuning.is_none());
+        stage(fe, 15);
+
+        fe.open_restart_menu(host, env);
+        assert_eq!(fe.stage, Stage::Paused);
+        assert_eq!(fe.screens.top(), Some(screen::PAUSE_MENU));
+        let mut hold = |fe: &mut Frontend, mask: u32, frames: usize| {
+            for _ in 0..frames {
+                let commands = fe.screens.update(1.0 / 60.0, mask, env);
+                fe.apply(commands, host, env);
+            }
+        };
+        hold(fe, 0, 90);
+        for button in [pad::BACK, pad::START] {
+            hold(fe, button, 2);
+            hold(fe, 0, 60);
+            assert_eq!(fe.stage, Stage::Paused, "the restart menu cannot be left");
+        }
+        // Restart, Jump to Safe House, Quit to Free Roam: OK gives the race up and the game goes on.
+        for button in [pad::RIGHT, pad::RIGHT, pad::ACCEPT] {
+            hold(fe, button, 2);
+            hold(fe, 0, 60);
+        }
+        assert_eq!(fe.screens.top(), Some(screen::DIALOG), "leaving a race asks first");
+        for button in [pad::LEFT, pad::ACCEPT] {
+            hold(fe, button, 2);
+            hold(fe, 0, 60);
+        }
+        assert_eq!(fe.stage, Stage::Playing, "free roam goes on");
+    });
+    CareerHandle::shared().clear();
 }

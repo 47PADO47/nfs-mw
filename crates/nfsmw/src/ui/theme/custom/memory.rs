@@ -44,6 +44,8 @@ pub struct Marks {
     pub place: Option<Mark<u32>>,
     /// The chase's heat level, while a chase runs.
     pub heat: Option<Mark<u32>>,
+    /// The running chase's cost to the state.
+    pub cost: Option<Mark<u32>>,
     /// The countdown step.
     pub count: Option<Mark<Count>>,
     /// The serial of the race's banner line.
@@ -57,6 +59,8 @@ impl Marks {
     fn update(&mut self, hud: &HudState, now: f32) {
         self.place = mark(self.place, hud.race.map(|race| race.place), now);
         self.heat = mark(self.heat, heat_level(hud), now);
+        let cost = heat_level(hud).map(|_| hud.police_intel.cost_to_state);
+        self.cost = mark(self.cost, cost, now);
         self.count = mark(self.count, hud.race.and_then(|race| race.count), now);
         self.message = mark(self.message, hud.message.as_ref().map(|message| message.serial), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);

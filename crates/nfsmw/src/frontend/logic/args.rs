@@ -62,6 +62,8 @@ impl Default for Args {
             sub: Sub::Options,
             pause_ctx: PauseCtx {
                 race: false,
+                free_roam: false,
+                busted: false,
                 quit: QuitTo::Main,
                 coop: false,
                 coop_locked: false,

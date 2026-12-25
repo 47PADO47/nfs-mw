@@ -163,6 +163,7 @@ fn scenery_clip_variants_are_built_only_for_a_capture_that_draws_scenery() {
         roughness: None,
         uv_offset: [0.0; 2],
         surface: Default::default(),
+        road: Default::default(),
     });
     let material = material.unwrap();
     let triangle = [[-0.8, -0.8, 0.5], [-0.8, 0.8, 0.5], [0.8, 0.8, 0.5]];

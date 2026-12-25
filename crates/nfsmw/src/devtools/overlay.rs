@@ -42,8 +42,9 @@ pub(super) struct View<'a> {
     pub testing: bool,
 }
 
-/// Draw everything that is on.
-pub(super) fn show(ctx: &egui::Context, view: &View) {
+/// Draw everything that is on. Returns how far down the top left corner's stack reaches, in points; 0 with none there.
+pub(super) fn show(ctx: &egui::Context, view: &View) -> f32 {
+    let mut reach = 0.0;
     for corner in Corner::ALL {
         if !view.any_in(corner) {
             continue;
@@ -62,7 +63,7 @@ pub(super) fn show(ctx: &egui::Context, view: &View) {
             true => Align::Max,
             false => Align::Min,
         };
-        egui::Area::new(egui::Id::new(("devtools_overlay", corner.name())))
+        let stack = egui::Area::new(egui::Id::new(("devtools_overlay", corner.name())))
             .anchor(corner.anchor(), vec2(x, y))
             .order(egui::Order::Background)
             .interactable(false)
@@ -74,7 +75,11 @@ pub(super) fn show(ctx: &egui::Context, view: &View) {
                     view.stack(ui, corner);
                 });
             });
+        if corner == Corner::TopLeft {
+            reach = stack.response.rect.bottom();
+        }
     }
+    reach
 }
 
 /// The shot line alone, for a picture without an interface.

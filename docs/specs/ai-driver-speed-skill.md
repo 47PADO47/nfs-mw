@@ -54,6 +54,12 @@ therefore uses the same horizontal circle as a level road. Refresh occlusion eve
 Off-path reacquisition instead advances by the entire look-ahead at current speed using ordinary
 trail spacing. [decomp]
 
+**Off the path [decomp].** Every fourth tick, a racer more than 2 m outside the corridor of its road looks for the
+nearest road within 32 m. In a race only the race's own roads count: the route and every way through its forks, never a
+side street. The new cursor heads the way the race runs there, whatever way the car faces. The racer takes it when that
+road is not a junction connector, is not on its path or on the part of its trail from the car on, and the car is less far
+outside it than outside its present one. Otherwise it keeps its cursor and steers back.
+
 **Speed samples [verified PC].** The race action reads cached vehicle speed, the magnitude of the
 three-dimensional body velocity with the sign of its projection along the vehicle. During the measured
 60 Hz races the action sees the sample from the previous physics step. The throttle controller later

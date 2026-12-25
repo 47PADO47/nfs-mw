@@ -50,6 +50,8 @@
 !/crates/*/Cargo.toml
 !/crates/*/src/**/*.rs
 !/crates/*/src/**/*.wgsl
+# The look of a new profile (settings/look.rs).
+!/crates/nfsmw/src/settings/standard_look.toml
 !/crates/*/tests/**/*.rs
 !/crates/nfsmw-data/examples/physics_profiles.rs
 # The dedicated server's sample config (docs/specs/multiplayer/server.md).
@@ -102,6 +104,10 @@
 # Reviewed, independently licensed controller prompts (no game textures).
 !/assets/input-prompts/kenney-xbox.png
 !/assets/input-prompts/*.md
+# The Custom look's faces, SIL Open Font License 1.1 (assets/fonts/README.md).
+!/assets/fonts/*.ttf
+!/assets/fonts/OFL-*.txt
+!/assets/fonts/*.md
 
 # Reviewed original icons for the mod manager (no game textures).
 !/assets/mods/*.png

@@ -96,6 +96,9 @@ Tags: **[verified]** (CSE 1.1, CSE 2.1, CSE 4). The boss test is the node's `Bos
    message. Intronis then passes the movie to the NIS player again with an empty NIS name. Whether that replays the movie
    is native **[unconfirmed]**. The 1.8.1 final race is this case.
 
+The window is black between the steps: until a movie's first picture is there, and from a movie's end until the scene
+after it draws. The world's own view does not show in between.
+
 **Settled (F-01):** the prologue races 16.1.0, 16.2.2, 16.2.3 and 16.2.1 each set a movie and an NIS. Rule 4 sends them
 to intronis, which plays the NIS with the movie as its argument, so the movie plays. The NIS completion goes to prerace.
 An earlier reading (rule 3 skips the movie) was wrong.
@@ -229,8 +232,8 @@ changes police availability, the basic race's initial and prerace handlers use t
 | Trigger | Action |
 |---|---|
 | `cop_spawn_trigger` | Enable cops and request `copmidsize` patrols at `cop_spawn_1` and `cop_spawn_2`. The spawn request clears the cop lockout and passes false for both immediate pursuit and roadblock. **[exe]** |
-| `bail_pursuit` | Emit `EBailPursuit(1, 1)` and suppress new pursuits or cop spawns. The cop manager clears suppression on its prerace reset or an explicit lockout release. The effect of the two event parameters is **[unconfirmed]**. |
-| `trigger_911` | Emit the no-argument `E911Call`. Which native listener consumes it is **[unconfirmed]**. |
+| `bail_pursuit` | Emit `EBailPursuit(1, 1)` and suppress new pursuits or cop spawns. The cop manager clears suppression on its prerace reset or an explicit lockout release. The first parameter lets the radio say its bail-out line, the second sends the cops away: every pursuit counts as over and its cops switch to fleeing, but the cars stay on the road. **[exe]** |
+| `trigger_911` | Emit the no-argument `E911Call`. In the PC version the event has no effect. **[exe]** |
 
 The remake handles the patrol trigger and the bail trigger's suppression of new police using the authored planes.
 This gate leaves active police and pursuits in place. See
@@ -271,7 +274,7 @@ next story movie on either path, without the finish photo or results screen **[v
 | prerace enter | `DoMiaSMS = true`. |
 | trigger enter | `call_from_mia` while `DoMiaSMS`, by the player: `DoMiaSMS = false`, a 15 s `backup` timer, `ECellCall(10)`. `kill_engine` by the player: kill `backup`, `SabotageEngine(player, 5)`. `cop_spawn_trigger`: cops on, spawn `cop_spawn_1` and `cop_spawn_2` as `copmidsize`. `bail_trigger`: `EDispIntroRace()`, `EBailPursuit(1.0, 1.0)`, `Game.NoNewPursuitsOrCops()` (F-15). This suppression uses the cop-manager latch described above, so it does not itself remove existing police. |
 | engine blown | A 1 s `eblown` timer. |
-| timer | `eblown`: kill it, `Fade()`, go to postrace. `backup`: kill it, `SabotageEngine(player, 5)`. |
+| timer | `eblown`: kill it, `Fade()` (the screen cuts to black at once), go to postrace. `backup`: kill it, `SabotageEngine(player, 5)`. The 5 is seconds: the engine stumbles that long and then blows ([engine-sabotage.md](engine-sabotage.md)). |
 | racing exit | Kill `eblown` and `backup`. |
 
 `16.2.1` never sets `WaitForCallLoad`, so its call does not end it: the blown engine does. Done, `PostRaceActivity` empty:
@@ -349,7 +352,7 @@ prologue.
 
 ### 2.8 Rewrite choices in the prologue **[ours]**
 
-What the rewrite decides where the spec above is silent. All of it is open to Ghidra checks.
+What the rewrite decides where the spec above is silent.
 
 1. The call, kill, cop and bail triggers of `16.1.0` and `16.2.1` are **plane triggers** (`planetrigger`), not boxes. A plane
    is a slab 1 m thick, so it is tested along the player's step, not by where the step ends. Each race runs its own copy
@@ -357,12 +360,12 @@ What the rewrite decides where the spec above is silent. All of it is open to Gh
    bail. A run of the original, given to this work as an observation (the player's car driven by the game's AI), ran
    `16.1.0` to its finish line in about 61 s; with the Lua that means the call never started in that run. Which runs
    start the call (sound on or off, the voice load) is open.
-2. The voice load of call 10 is a fixed 10 s: the call counts as started 10 s after it is asked for, in either race. In
-   `16.1.0` the fade comes 8 s later and the race ends 3 s after that. In `16.2.1` `notifyengineblown` is the sabotage
-   plus 6 s, or the car coasting under 3 m/s after 1.5 s; then the 1 s timer ends the race. The screen fades to black over
-   3 s and stays black until the next race or movie takes the screen. During the opening race's fade, the race driver
-   takes the BMW and Razor continues under his race AI. The BMW returns to player control on leaving the race. The
-   BMW uses the shared race driver's midpoint skill when no unattended skill is configured.
+2. The call counts as started one frame after it is asked for. Every recorded run of the original with sound agrees: in
+   `16.1.0` the fade starts 7.9 to 8.2 s after `call_from_mia` and the race ends 10.9 s after it; in `16.2.1` the race
+   ends 21.1 s after it (15 s of backup timer, 5 s of stumbling engine, 1 s `eblown`). During the opening race's fade,
+   the race driver takes the BMW and Razor continues under his race AI. The BMW returns to player control on leaving
+   the race. The BMW uses the shared race driver's midpoint skill when no unattended skill is configured. The fade of
+   `16.1.0` takes 3 s; `16.2.1` cuts to black.
 3. A scripted end counts as a win of the event (the chain and the resume read it) and goes through the race outro: `16.1.0`
    chains to `16.2.2`; `16.2.1` plays `storyfmv_bus12` and then opens the car lot.
 4. A race shows a message card only where its data sets `IntroMessageID`. In the prologue that is `16.1.1` alone

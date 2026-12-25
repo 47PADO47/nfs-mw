@@ -92,6 +92,8 @@ pub struct BustFlow {
     arrest_request: Option<&'static str>,
     /// The ticket waiting for the front end (`take_request`): set when the infractions step begins.
     request: Option<BustReport>,
+    /// A race's arrest is over and its restart menu waits for the front end (`take_race_bust`).
+    race_bust: bool,
 }
 
 impl BustFlow {
@@ -119,6 +121,7 @@ impl BustFlow {
         self.report = BustReport::default();
         self.arrest_request = None;
         self.request = None;
+        self.race_bust = false;
     }
 
     /// The arrest scene to play as the NIS, once: the world takes it when the arrest shot has been reached.
@@ -135,6 +138,7 @@ impl BustFlow {
         }
         if self.race {
             self.stage = Stage::Finished;
+            self.race_bust = true;
             return Some(Step::Finished);
         }
         self.stage = Stage::Infractions;
@@ -145,6 +149,11 @@ impl BustFlow {
     /// The ticket to show, once: the front end takes it when the infractions step has begun.
     pub fn take_request(&mut self) -> Option<BustReport> {
         self.request.take()
+    }
+
+    /// A bust in a race has had its arrest scene: `true` once, for the restart menu.
+    pub fn take_race_bust(&mut self) -> bool {
+        std::mem::take(&mut self.race_bust)
     }
 
     /// Advances the sequence by `dt` seconds. Returns the step that ended this frame, if one did.
@@ -188,10 +197,9 @@ impl BustFlow {
         false
     }
 
-    /// Whether this bust takes the place of the end-of-chase card: a free-roam bust does (its infractions screen does
-    /// the job), a race keeps the card.
+    /// Whether this bust takes the place of the end-of-chase card: its infractions screen or its restart menu does the job.
     pub fn replaces_end_card(&self) -> bool {
-        !self.race && self.stage != Stage::Idle
+        self.stage != Stage::Idle
     }
 
     /// The arrest scene chosen for the last bust.
@@ -317,12 +325,15 @@ mod tests {
     fn a_race_with_the_scene_ending_or_refused_finishes_the_bust() {
         let mut flow = BustFlow::default();
         assert!(flow.start(true, 0, 0.0, BustReport::default()));
-        assert!(!flow.replaces_end_card(), "the race keeps its end card");
+        assert!(flow.replaces_end_card(), "the restart menu takes the place of the end card");
+        assert!(!flow.take_race_bust(), "the arrest comes first");
         assert_eq!(flow.tick(SHOT_SECS - 0.1), None);
         assert_eq!(flow.tick(0.2), Some(Step::PlayArrest("ArrestM01")));
         assert_eq!(flow.tick(5.0), None, "the scene plays on");
         assert_eq!(flow.arrest_scene_over(), Some(Step::Finished));
         assert!(!flow.active() && !flow.overlay_shown());
+        assert!(flow.take_request().is_none(), "a race has no ticket");
+        assert!(flow.take_race_bust() && !flow.take_race_bust(), "the restart menu is asked for once");
         assert_eq!(flow.tick(5.0), None);
     }
 

@@ -7,6 +7,18 @@ use crate::{Bounds, BoundsSet, Shape, bounds_flags as flags};
 
 const PRIMITIVE: u16 = flags::PRIM_VS_WORLD | flags::PRIM_VS_OBJECTS | flags::PRIM_VS_GROUND;
 
+/// The corners of a box in the order the original visits them.
+const BOX_CORNERS: [Vec3; 8] = [
+    Vec3::new(-1.0, -1.0, 1.0),
+    Vec3::new(1.0, -1.0, 1.0),
+    Vec3::new(1.0, -1.0, -1.0),
+    Vec3::new(-1.0, -1.0, -1.0),
+    Vec3::new(-1.0, 1.0, 1.0),
+    Vec3::new(1.0, 1.0, 1.0),
+    Vec3::new(1.0, 1.0, -1.0),
+    Vec3::new(-1.0, 1.0, -1.0),
+];
+
 /// Body attributes supplied by the host, independently of the serialized bounds.
 #[derive(Debug, Clone, Copy)]
 pub struct GeometryOptions {
@@ -80,6 +92,18 @@ impl BodyGeometry {
         });
         geometry.used_fallback = true;
         Some(geometry)
+    }
+
+    /// The points of the body that meet the ground, in the body's frame: the corners of its enabled ground boxes, then the
+    /// points of its enabled clouds (`docs/specs/ground-contact-response.md`).
+    pub fn ground_points(&self) -> Vec<Vec3> {
+        let boxes = self
+            .primitives
+            .iter()
+            .filter(|p| p.shape == Shape::Box && p.collides(flags::PRIM_VS_GROUND))
+            .flat_map(|p| BOX_CORNERS.map(|corner| p.centre + p.rotation * (p.half * corner)));
+        let clouds = self.ground_meshes.iter().filter(|m| m.flags & flags::DISABLED == 0).flat_map(|m| &m.points);
+        boxes.chain(clouds.copied()).collect()
     }
 
     fn is_empty(&self) -> bool {
