@@ -36,7 +36,9 @@ pub fn solid(solid: &mut Solid) {
     solid.name = name;
 }
 
-/// The placements of parked cars, with the keys of every level of detail renamed.
+/// The placements of parked cars, with the keys of every level of detail and of the list of parts renamed. A placed
+/// prop with a list of parts is drawn from that list, so one that still names Carbon's model would leave the car
+/// invisible, solid and in the reflections only.
 pub fn scenery(section: &mut ScenerySection) {
     for info in &mut section.infos {
         let Some(name) = rockports(&info.name) else { continue };
@@ -51,6 +53,7 @@ pub fn scenery(section: &mut ScenerySection) {
                 *key = rehash(&old, *key, &new);
             }
         }
+        info.hierarchy_hash = rehash(&info.name, info.hierarchy_hash, &name);
         info.name = name;
     }
 }
@@ -75,7 +78,7 @@ mod tests {
             name: old.into(),
             solid_keys: vec![bstring_hash("XOS_CARBODYB_1B_00"), bstring_hash("XOS_CARBODYB_1C_00"), 0],
             radius: 3.0,
-            hierarchy_hash: 0,
+            hierarchy_hash: bstring_hash("XOS_CARBODYB_1B_00"),
         };
         let mut section =
             ScenerySection { section_number: 0, infos: vec![info.clone()], instances: vec![], override_hooks: vec![] };
@@ -83,6 +86,7 @@ mod tests {
         info = section.infos.remove(0);
         assert_eq!(info.name, "XO_CarbodyB_1b_00");
         assert_eq!(info.solid_keys, [bstring_hash("XO_CARBODYB_1B_00"), bstring_hash("XO_CARBODYB_1C_00"), 0]);
+        assert_eq!(info.hierarchy_hash, bstring_hash("XO_CARBODYB_1B_00"), "it is drawn from Rockport's list of parts");
         assert_eq!(rehash(old, bstring_hash("XOS_CARBODYB_1B_00"), "XO_CarbodyB_1b_00"), info.solid_keys[0]);
     }
 }

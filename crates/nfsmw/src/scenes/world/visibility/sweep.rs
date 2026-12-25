@@ -41,6 +41,9 @@ pub(super) struct Sweep<'a> {
     /// Drops bounds entirely outside the rear-view capture range; origins are not geometry bounds.
     far: Option<f32>,
     detail: Option<&'a mut DetailState>,
+    /// The pass takes everything within this many metres, seen or not, by the rules of what the player would be shown
+    /// there ([`Sweep::around`]).
+    around: Option<f32>,
     /// The wind sway of a player view; other views draw flagged scenery at rest.
     sway: Option<SwayFrame>,
     out: &'a mut Vec<Instance>,
@@ -77,6 +80,7 @@ impl<'a> Sweep<'a> {
             groups,
             far,
             detail,
+            around: None,
             sway: None,
             out,
         }
@@ -85,6 +89,13 @@ impl<'a> Sweep<'a> {
     /// Sways the flagged scenery this pass adds by `sway` (`docs/specs/scenery-sway.md`).
     pub fn with_sway(mut self, sway: Option<SwayFrame>) -> Self {
         self.sway = sway;
+        self
+    }
+
+    /// Takes everything within `reach` metres instead of what the camera sees: what stands around the player for the
+    /// rays that leave the view. An object still is drawn only as the player's view would draw it from here.
+    pub fn around(mut self, reach: f32) -> Self {
+        self.around = Some(reach);
         self
     }
 
@@ -134,6 +145,12 @@ impl<'a> Sweep<'a> {
                 return TileView::Outside;
             }
         }
+        if self.around.is_some() {
+            return match self.seen(bounds) {
+                true => TileView::Partial,
+                false => TileView::Outside,
+            };
+        }
         if self.contains(bounds) {
             return TileView::Inside;
         }
@@ -154,7 +171,7 @@ impl<'a> Sweep<'a> {
             return;
         }
         let bounds = entry.bounds();
-        let in_view = in_frustum || self.frustum.intersects(&bounds);
+        let in_view = in_frustum || self.seen(&bounds);
         if !in_view && !self.casts(&bounds) {
             return;
         }
@@ -178,7 +195,7 @@ impl<'a> Sweep<'a> {
             true => turned_pose(transform, &bounds),
             false => (transform, bounds),
         };
-        let in_view = self.frustum.intersects(&bounds);
+        let in_view = self.seen(&bounds);
         if !in_view && !self.casts(&bounds) {
             return;
         }
@@ -197,6 +214,25 @@ impl<'a> Sweep<'a> {
         let camera = Vec3::from_array(self.camera);
         let nearest = camera.clamp(bounds.min, bounds.max);
         !within(camera, nearest, self.far)
+    }
+
+    /// Whether the pass takes an object with `bounds` for itself, and not only as a shadow caster.
+    fn seen(&self, bounds: &Aabb) -> bool {
+        let Some(reach) = self.around else { return self.frustum.intersects(bounds) };
+        let camera = Vec3::from_array(self.camera);
+        camera.distance_squared(camera.clamp(bounds.min, bounds.max)) <= reach * reach
+    }
+
+    /// The projected-size view that looks straight at `position`: the sizes of the player's view, whichever way it faces.
+    fn facing(&self, position: [f32; 3]) -> LodView {
+        let towards = Vec3::from_array(position) - Vec3::from_array(self.camera);
+        LodView { forward: towards.normalize_or_zero().to_array(), ..self.view }
+    }
+
+    /// Whether the player's view draws the object swaying. A pass around the player leaves the rest at rest: a still
+    /// transform keeps the ray structures reusable, and one both lists hold must be the same in both.
+    fn sways(&self, bounds: &Aabb) -> bool {
+        self.around.is_none() || self.frustum.intersects(bounds) || self.casts(bounds)
     }
 
     /// A margin along the light ray admits casters beyond the last receiver cascade.
@@ -220,9 +256,16 @@ impl<'a> Sweep<'a> {
         let slots = p.lods.map(|m| m.is_some());
         let position = transform.w_axis.truncate().to_array();
         // Keep the player's projected-size LOD for visible geometry. A shadow must not change it.
-        let visible_lod = match in_view {
-            false => None,
-            true => match self.detail.as_deref_mut() {
+        let visible_lod = match (in_view, self.around) {
+            (false, _) => None,
+            (true, Some(_)) => {
+                let view = self.facing(position);
+                match self.detail.as_deref() {
+                    Some(detail) => detail.slot(p, position, &view, self.rules),
+                    None => self.rules.choose(&view, position, p.radius, p.flags, slots, p.detailed),
+                }
+            }
+            (true, None) => match self.detail.as_deref_mut() {
                 Some(detail) => detail.choose(p, position, &self.view, self.rules),
                 None => self.rules.choose(&self.view, position, p.radius, p.flags, slots, p.detailed),
             },
@@ -237,12 +280,7 @@ impl<'a> Sweep<'a> {
                     return;
                 }
                 // Off-camera LOD must not disappear merely because the object is behind the player.
-                let shadow_view = LodView {
-                    forward: (Vec3::from_array(position) - Vec3::from_array(self.camera))
-                        .normalize_or_zero()
-                        .to_array(),
-                    ..self.view
-                };
+                let shadow_view = self.facing(position);
                 let Some(slot) = self.rules.choose(&shadow_view, position, p.radius, p.flags, slots, p.detailed) else {
                     return;
                 };
@@ -252,7 +290,9 @@ impl<'a> Sweep<'a> {
         let start = self.out.len();
         let is_prop = p.prop_id != NOT_A_PROP;
         let transform = match self.sway {
-            Some(frame) if !is_prop && p.sway_lods & (1 << slot) != 0 => swayed(transform, &frame),
+            Some(frame) if !is_prop && p.sway_lods & (1 << slot) != 0 && self.sways(bounds) => {
+                swayed(transform, &frame)
+            }
             _ => transform,
         };
         if is_prop && self.props.model_instances(p.prop_id, transform, self.out) {
