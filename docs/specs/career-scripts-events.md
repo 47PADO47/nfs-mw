@@ -95,8 +95,8 @@ Then `race_bin_16` runs its entry activity `drive_to_safe_house` (section 7). St
 
 ### 2.2 `16.2.1` scripted chase **[verified]**
 
-The player triggers a `call_from_mia` marker: after 15 s the player car engine is sabotaged (`SabotageEngine`, level
-5) unless the player reaches the `kill_engine` trigger first, which sabotages at once; a phone call (`ECellCall` 10)
+The player triggers a `call_from_mia` marker: after 15 s the player car engine is sabotaged (`SabotageEngine`, 5
+seconds until it blows) unless the player reaches the `kill_engine` trigger first, which sabotages at once; a phone call (`ECellCall` 10)
 is started on the call trigger. When the engine blows, a 1 s timer fades out and goes to `postrace`. A `cop_spawn`
 trigger turns cops on and spawns two mid-size cops; a bail trigger calls `EDispIntroRace`, `EBailPursuit(1, 1)` and
 blocks new pursuits.

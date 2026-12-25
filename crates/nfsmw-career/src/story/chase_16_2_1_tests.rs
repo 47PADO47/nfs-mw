@@ -18,7 +18,7 @@ fn run(chase: &mut Chase, inputs: impl IntoIterator<Item = ChaseInput>) -> Vec<(
 fn the_call_trigger_requests_the_call_and_the_backup_sabotages_at_15_s() {
     let mut chase = Chase::new();
     let events = run(&mut chase, (1..=20).map(trigger_clock));
-    assert_eq!(events, vec![(1, ChaseEvent::PlaceCall { id: 10 }), (16, ChaseEvent::SabotageEngine { level: 5 })]);
+    assert_eq!(events, vec![(1, ChaseEvent::PlaceCall { id: 10 }), (16, ChaseEvent::SabotageEngine { secs: 5.0 })]);
     assert!(!chase.is_finished(), "no end without a call start or an engine blow");
 }
 
@@ -27,7 +27,7 @@ fn kill_engine_sabotages_at_once_and_the_backup_does_not_repeat() {
     let mut chase = Chase::new();
     let frames = (1..=20).map(|f| ChaseInput { at_kill_engine: f == 3, ..trigger_clock(f) });
     let events = run(&mut chase, frames);
-    assert_eq!(events, vec![(1, ChaseEvent::PlaceCall { id: 10 }), (3, ChaseEvent::SabotageEngine { level: 5 })]);
+    assert_eq!(events, vec![(1, ChaseEvent::PlaceCall { id: 10 }), (3, ChaseEvent::SabotageEngine { secs: 5.0 })]);
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn kill_engine_before_the_call_trigger_sabotages_and_the_call_is_placed_later() 
         ..Default::default()
     });
     let events = run(&mut chase, frames);
-    assert_eq!(events, vec![(1, ChaseEvent::SabotageEngine { level: 5 }), (2, ChaseEvent::PlaceCall { id: 10 })]);
+    assert_eq!(events, vec![(1, ChaseEvent::SabotageEngine { secs: 5.0 }), (2, ChaseEvent::PlaceCall { id: 10 })]);
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn an_engine_blow_ends_the_race_1_s_after_it_happens() {
         events,
         vec![
             (1, ChaseEvent::PlaceCall { id: 10 }),
-            (2, ChaseEvent::SabotageEngine { level: 5 }),
+            (2, ChaseEvent::SabotageEngine { secs: 5.0 }),
             (4, ChaseEvent::FadeOut),
             (4, ChaseEvent::PostRace),
         ]

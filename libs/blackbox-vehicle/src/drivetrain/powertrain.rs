@@ -2,8 +2,10 @@ mod drag;
 pub use drag::{DragReadout, DragShift};
 mod neutral_hold;
 mod reconfigure;
+mod rpm_display;
 #[cfg(test)]
 mod rpm_tests;
+mod sabotage;
 #[cfg(test)]
 mod scheduling_tests;
 
@@ -87,6 +89,7 @@ pub struct Powertrain {
     /// The gearbox is held in neutral (`neutral_hold.rs`).
     neutral_hold: bool,
     drag: Option<drag::DragState>,
+    failure: sabotage::Failure,
 }
 
 impl Powertrain {
@@ -127,6 +130,7 @@ impl Powertrain {
             wheel_written: [false; 4],
             neutral_hold: false,
             drag: None,
+            failure: sabotage::Failure::None,
             engine,
             trans,
             induction_spec,
@@ -169,6 +173,7 @@ impl Powertrain {
         self.nos = Nos::new(&self.nos_spec);
         self.drive_torque = 0.0;
         self.wheel_written = [false; 4];
+        self.repair_engine();
     }
 
     /// The car has a nitrous system (a tank and a boost).
@@ -362,7 +367,7 @@ impl Powertrain {
 
     pub(crate) fn tick_with_catch_up(&mut self, i: &mut TickInput<'_>, loaded_wheels: usize, catch_up: f32) -> f32 {
         let dt = i.dt;
-        let blown = i.blown || self.drag_blown();
+        let blown = i.blown || self.drag_blown() || self.engine_failed();
         self.throttle = if blown { 0.0 } else { i.gas.clamp(0.0, 1.0) };
 
         let speed_mph = i.speed * 2.23699;
@@ -476,20 +481,6 @@ impl Powertrain {
             }
             _ => self.clutch.engage(0.25),
         }
-    }
-
-    fn smooth_rpm(&mut self, dt: f32) {
-        let inertia = self.engine.inertia(self.gear == GEAR_NEUTRAL);
-        let open = self.clutch.state == crate::engine::ClutchState::Disengaged;
-        let fast = ((self.shifting() || open) && self.gear > GEAR_FIRST) || self.gear == GEAR_NEUTRAL;
-        let max_decel = -(if fast { 15.0 } else { 2.5 }) * 1000.0 / inertia;
-        let new = rad_to_rpm(self.omega);
-        let old = self.rpm_display;
-        let mut n = new;
-        if (new - old) / dt < max_decel {
-            n = (old + max_decel * dt).max(new);
-        }
-        self.rpm_display = 0.55 * n + 0.45 * old;
     }
 
     /// Fraction 0..1 of how far the rpm is between idle and red line (for gauges).

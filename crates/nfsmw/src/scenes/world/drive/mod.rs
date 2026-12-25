@@ -158,8 +158,6 @@ pub struct Drive {
     arrested: bool,
     /// A session's rules forbid time scaling, so the speedbreaker is off (`session_rules.rs`).
     breaker_barred: bool,
-    /// The engine is sabotaged by the scripted chase: no throttle (`sabotage.rs`).
-    sabotaged: bool,
     /// The engine switch a mod holds (`bb.engine`, `engine_switch.rs`): running unless a mod stopped it.
     engine: crate::engine_switch::EngineSwitch,
     /// The car stands on a race grid before GO: its body is held (`grid.rs`).

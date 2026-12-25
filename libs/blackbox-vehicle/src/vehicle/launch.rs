@@ -13,6 +13,16 @@ impl Vehicle {
         self.powertrain.pause_drag_heat(paused);
     }
 
+    /// The engine stumbles for `secs` seconds and then gives out (`docs/specs/engine-sabotage.md`).
+    pub fn sabotage_engine(&mut self, secs: f32) {
+        self.powertrain.sabotage_engine(secs);
+    }
+
+    /// Ends a sabotage: the engine runs as it should again.
+    pub fn repair_engine(&mut self) {
+        self.powertrain.repair_engine();
+    }
+
     /// Activates caller-supplied race launch rules and clears previous launch state.
     pub fn set_launch_config(&mut self, config: Option<LaunchConfig>) {
         self.launch.configure(config);

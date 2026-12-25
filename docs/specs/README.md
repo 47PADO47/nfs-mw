@@ -54,6 +54,7 @@ sections are loaded and drawn), [car-assembly.md](car-assembly.md) (stock parts,
 texture swaps, the car shader), [car-parts-capacity.md](car-parts-capacity.md) (how many mod cars the parts database takes) and vehicle physics: [vehicle-engine-drivetrain.md](vehicle-engine-drivetrain.md),
 [vehicle-input-induction-brakes.md](vehicle-input-induction-brakes.md),
 [vehicle-manual-shifting.md](vehicle-manual-shifting.md) (the transmission setting, manual mode, the limiter),
+[engine-sabotage.md](engine-sabotage.md) (an engine that a race script breaks),
 [vehicle-suspension-tires.md](vehicle-suspension-tires.md),
 [vehicle-steering-assists-aero.md](vehicle-steering-assists-aero.md) and
 [vehicle-rigid-body.md](vehicle-rigid-body.md) (and [vehicle-calibration.md](vehicle-calibration.md), the model checked against the running game); two-wheel vehicles: [vehicle-two-wheel.md](vehicle-two-wheel.md) (the dynamics) and [vehicle-two-wheel-integration.md](vehicle-two-wheel-integration.md) (the body double, the wheel rig, the input and the limits); car sound: [engine-sound.md](engine-sound.md) (files, telemetry,

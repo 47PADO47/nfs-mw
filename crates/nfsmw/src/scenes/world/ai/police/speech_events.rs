@@ -92,6 +92,8 @@ pub(in crate::scenes::world::ai) struct SpeechWatch {
     /// The player is inside a tunnel or another enclosure.
     inside: bool,
     zones: Vec<TrackZone>,
+    /// The last look at a chase a race script called off, until the next step: the radio still has to hear of it.
+    pub bailed: Option<Box<crate::audio::PursuitFeed>>,
 }
 
 impl SpeechWatch {
@@ -149,6 +151,7 @@ impl TrafficWorld {
     pub(in crate::scenes::world::ai) fn watch_ground(&mut self, player: Option<Vec3>, collision: &CollisionWorld) {
         let watch = &mut self.speech_watch;
         watch.ground_y = None;
+        watch.bailed = None;
         let Some(at) = player.filter(|_| watch.air.in_air()) else { return };
         watch.ground_y = collision.ground(at.x, at.z, at.y + 1.0, at.y - 80.0).map(|hit| hit.point[1]);
     }

@@ -315,7 +315,8 @@ const SCRIPTED_HEAT: u32 = 1;
 /// each point, to join it. They are placed on a later run of the cop manager, when nothing overlaps the spot.
 pub(in crate::scenes::world) fn scripted_cops(scene: &mut WorldScene, renderer: &mut dyn RenderBackend) {
     use super::cop_manager::requests::Role;
-    let patrols = scene.take_sprint_patrols();
+    let mut patrols = scene.take_sprint_patrols();
+    patrols.append(&mut scene.career.scripted_patrols);
     if !patrols.is_empty() {
         if let Some(traffic) = scene.traffic.as_mut() {
             traffic.bar_cops(false);
