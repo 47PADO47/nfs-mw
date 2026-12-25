@@ -1,4 +1,4 @@
-//! The second page of settings: advanced graphics. What is on it comes from the list in `nfsmw_config::settings::advanced`.
+//! The second page of settings: advanced graphics. What is on it comes from `nfsmw_config::settings::advanced` and `quality`.
 
 use eframe::egui::{Align, Layout, ScrollArea, Ui};
 use nfsmw_config::settings::advanced::GROUPS;
@@ -26,14 +26,11 @@ impl App {
     }
 
     fn advanced_column(&mut self, ui: &mut Ui, column: usize) {
+        if column == 1 {
+            self.quality_rows(ui);
+        }
         for group in GROUPS.iter().filter(|group| group.column == column) {
             widgets::section(ui, group.name);
-            if group.ray_tracing {
-                self.ray_tracing_row(ui);
-            }
-            if group.ray_tracing && !self.own.ray_tracing {
-                continue;
-            }
             let hidden = |setting: &&Setting| setting.missing(&self.config).is_some_and(|needs| needs.told.is_empty());
             let shown: Vec<&'static Setting> = group.settings.iter().filter(|setting| !hidden(setting)).collect();
             for setting in shown {

@@ -96,11 +96,11 @@ impl App {
                 (all, _) => format!("{on} of {all} mods on; {out} cannot load, see Mods"),
             };
             widgets::marked(ui, if out > 0 { Mark::Caution } else { Mark::of(true) }, &mods);
-            let values = SETTINGS.iter().take(3).map(|setting| match setting.chosen(&self.config) {
+            let values = SETTINGS.iter().take(2).map(|setting| match setting.chosen(&self.config) {
                 Some(at) => format!("{}: {}", setting.label, setting.choices[at].label.to_lowercase()),
                 None => format!("{}: {}", setting.label, setting.read(&self.config).unwrap_or_default()),
             });
-            widgets::marked(ui, Mark::Good, &values.collect::<Vec<_>>().join(", "));
+            widgets::marked(ui, Mark::Good, &values.chain([self.graphics_told()]).collect::<Vec<_>>().join(", "));
             if let Some(Ok(Answer::Newer { count, .. })) = &self.answer {
                 widgets::marked(
                     ui,

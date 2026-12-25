@@ -409,6 +409,8 @@ pub struct Settings {
 
 mod from_partial;
 #[cfg(test)]
+mod known_tests;
+#[cfg(test)]
 mod launcher_tests;
 #[cfg(test)]
 mod mods_tests;

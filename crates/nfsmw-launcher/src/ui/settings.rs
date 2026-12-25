@@ -1,11 +1,10 @@
 //! The settings that matter before the first start.
 
 use eframe::egui::{Align, Layout, ScrollArea, Ui};
-use nfsmw_config::settings::PRESET_KEYS;
 use nfsmw_config::settings::basics::SETTINGS;
 use nfsmw_config::settings::setting::Setting;
 
-use super::widgets::{self, Mark, Tone};
+use super::widgets::{self, Tone};
 use crate::actions::open;
 use crate::app::{App, Pick};
 use crate::paths::shown;
@@ -13,7 +12,7 @@ use crate::paths::shown;
 /// Which settings stand together, and in which of the two columns.
 const GROUPS: [(&str, usize, &[&str]); 3] = [
     ("Screen", 0, &["window_mode", "resolution", "max_fps", "vsync"]),
-    (GRAPHICS, 1, &["graphics_preset"]),
+    (GRAPHICS, 1, &[]),
     ("Start", 1, &["boot_to_menu"]),
 ];
 const GRAPHICS: &str = "Graphics";
@@ -54,10 +53,11 @@ impl App {
         for (group, _, keys) in GROUPS.iter().filter(|group| group.1 == column) {
             widgets::section(ui, group);
             for setting in SETTINGS.iter().filter(|setting| keys.contains(&setting.key)) {
-                self.setting_row(ui, setting, group);
+                self.setting_row(ui, setting);
             }
             if *group == GRAPHICS {
-                self.ray_tracing_row(ui);
+                self.preset_row(ui);
+                self.rays_row(ui);
             }
             if *group == GRAPHICS && all {
                 if widgets::button_sized(ui, Tone::Plain, "Advanced graphics", 15.0).clicked() {
@@ -74,10 +74,8 @@ impl App {
         }
     }
 
-    fn setting_row(&mut self, ui: &mut Ui, setting: &'static Setting, group: &str) {
-        if setting.label != group {
-            widgets::strong(ui, setting.label);
-        }
+    fn setting_row(&mut self, ui: &mut Ui, setting: &'static Setting) {
+        widgets::strong(ui, setting.label);
         let chosen = setting.chosen(&self.config);
         let labels = setting.choices.iter().map(|choice| choice.label);
         let pressed = ui.push_id(setting.key, |ui| widgets::choices(ui, labels, chosen)).inner;
@@ -86,20 +84,11 @@ impl App {
         }
         self.set_elsewhere(ui, setting);
         widgets::quiet(ui, setting.help);
-        let fine_tuned = PRESET_KEYS.iter().any(|key| self.config.contains_key(*key));
-        if setting.key == "graphics_preset" && chosen == Some(0) && fine_tuned {
-            let line = "You have set some of these yourself. Another choice here takes their place.";
-            widgets::marked(ui, Mark::Caution, line);
-        }
         ui.add_space(8.0);
     }
 
     /// What the setting is when none of the choices is on.
     pub fn set_elsewhere(&self, ui: &mut Ui, setting: &Setting) {
-        if setting.follows_preset(&self.config) {
-            widgets::quiet(ui, "As the graphics preset has it. A choice here goes before that.");
-            return;
-        }
         if setting.chosen(&self.config).is_none() {
             let now = setting.read(&self.config).unwrap_or_default();
             widgets::quiet(ui, format!("Now {now}, set in the game."));
@@ -121,15 +110,6 @@ impl App {
             }
         });
         widgets::quiet(ui, "All settings of the game in one file. Folders, mods and your online name are not in it.");
-        ui.add_space(8.0);
-    }
-
-    pub fn ray_tracing_row(&mut self, ui: &mut Ui) {
-        let help = "For cards that have it, such as NVIDIA RTX. It costs speed.";
-        if widgets::switch_row(ui, "Allow ray tracing", help, self.own.ray_tracing) {
-            self.own.ray_tracing = !self.own.ray_tracing;
-            self.save_own(&ui.ctx().clone());
-        }
         ui.add_space(8.0);
     }
 

@@ -2,15 +2,14 @@
 
 use toml::{Table, Value};
 
-use super::{PRESET_KEYS, advanced, basics};
+use super::known::{at, now, put};
+use super::{advanced, basics};
 
 /// One value of a setting: what the file says and what the player reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Choice {
     pub value: &'static str,
     pub label: &'static str,
-    /// Other keys that belong with it, with the text they get.
-    pub also: &'static [(&'static str, &'static str)],
 }
 
 /// Another setting that must have one of these values, or this one does nothing.
@@ -30,20 +29,27 @@ pub struct Setting {
     pub label: &'static str,
     pub help: &'static str,
     pub choices: &'static [Choice],
-    /// The place of the choice the game makes when the file says nothing.
-    pub usual: usize,
     /// The file keeps it as true or false.
     pub switch: bool,
     pub needs: Option<Needs>,
 }
 
+fn text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.trim().to_ascii_lowercase()),
+        Value::Boolean(on) => Some(on.to_string()),
+        Value::Integer(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
 /// What most settings have in common.
-pub const PLAIN: Setting = Setting { key: "", label: "", help: "", choices: &[], usual: 0, switch: false, needs: None };
+pub const PLAIN: Setting = Setting { key: "", label: "", help: "", choices: &[], switch: false, needs: None };
 /// The choices of a setting that is on or off.
 pub const ON_OFF: &[Choice] = &[choice("false", "Off"), choice("true", "On")];
 
 pub const fn choice(value: &'static str, label: &'static str) -> Choice {
-    Choice { value, label, also: &[] }
+    Choice { value, label }
 }
 
 impl Setting {
@@ -52,83 +58,47 @@ impl Setting {
         basics::SETTINGS.iter().chain(advanced::settings()).find(|setting| setting.key == key)
     }
 
-    fn value<'a>(&self, table: &'a Table) -> Option<&'a Value> {
-        let mut parts = self.key.split('.');
-        let first = table.get(parts.next()?)?;
-        parts.try_fold(first, |value, part| value.get(part))
-    }
-
     /// Whether the file says anything about it, even something that makes no sense.
     pub fn is_there(&self, table: &Table) -> bool {
-        self.value(table).is_some()
+        at(table, self.key).is_some()
     }
 
-    /// What the file says now, as text. `None` when it says nothing.
+    /// What it is in the game now, as text: what the file says, or else what the game does by itself.
     pub fn read(&self, table: &Table) -> Option<String> {
-        match self.value(table)? {
-            Value::String(text) => Some(text.trim().to_ascii_lowercase()),
-            Value::Boolean(on) => Some(on.to_string()),
-            Value::Integer(number) => Some(number.to_string()),
-            _ => None,
-        }
+        text(now(table, self.key)?)
     }
 
-    /// The file says nothing and a graphics preset decides.
-    pub fn follows_preset(&self, table: &Table) -> bool {
-        let preset = table.get("graphics_preset").and_then(Value::as_str).unwrap_or("custom");
-        PRESET_KEYS.contains(&self.key) && !preset.eq_ignore_ascii_case("custom") && self.read(table).is_none()
+    /// The file says something about it that cannot be right.
+    pub fn is_odd(&self, table: &Table) -> bool {
+        at(table, self.key).is_some_and(|value| text(value).is_none())
     }
 
     /// The choice that is on, if it is one of these.
     pub fn chosen(&self, table: &Table) -> Option<usize> {
-        if self.follows_preset(table) {
-            return None;
-        }
-        let Some(value) = self.read(table) else { return Some(self.usual) };
+        let value = self.read(table)?;
         self.choices.iter().position(|choice| choice.value == value)
     }
 
     /// What is missing for this setting to do something.
     pub fn missing(&self, table: &Table) -> Option<Needs> {
         let needs = self.needs?;
-        let other = Self::with_key(needs.key)?;
-        if other.follows_preset(table) {
-            return None;
-        }
-        let value = other.read(table).unwrap_or_else(|| other.choices[other.usual].value.to_owned());
+        let value = Self::with_key(needs.key)?.read(table)?;
         (!needs.values.contains(&value.as_str())).then_some(needs)
     }
 
-    /// Put `choice` in the file's table. A graphics preset takes the place of the single settings it stands for, as in the game's menu.
+    /// Put `choice` in the file's table.
     pub fn put(&self, table: &mut Table, choice: &Choice) {
         let value = match self.switch {
             true => Value::Boolean(choice.value == "true"),
             false => Value::String(choice.value.to_owned()),
         };
-        if self.key == "graphics_preset" && choice.value != "custom" {
-            PRESET_KEYS.iter().for_each(|key| drop(table.remove(*key)));
-        }
-        put_at(table, self.key, value);
-        choice.also.iter().for_each(|(key, text)| put_at(table, key, Value::String((*text).to_owned())));
+        put(table, self.key, value);
     }
-}
-
-/// Set the value at `key`, and make the tables it is in where there are none.
-fn put_at(table: &mut Table, key: &str, value: Value) {
-    let mut parts: Vec<&str> = key.split('.').collect();
-    let last = parts.pop().unwrap_or_default();
-    let inside = parts.into_iter().fold(table, |table, part| {
-        let slot = table.entry(part).or_insert_with(|| Value::Table(Table::new()));
-        if !slot.is_table() {
-            *slot = Value::Table(Table::new());
-        }
-        slot.as_table_mut().expect("a table was just put there")
-    });
-    inside.insert(last.to_owned(), value);
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::look;
     use super::*;
 
     fn setting(key: &str) -> &'static Setting {
@@ -136,27 +106,28 @@ mod tests {
     }
 
     #[test]
-    fn a_setting_inside_a_table_keeps_what_is_beside_it() {
-        let mut table: Table = "detail = { car = \"low\", highest_player = true }".parse().unwrap();
-        let world = setting("detail.world");
-        world.put(&mut table, &world.choices[0]);
-        assert_eq!(world.chosen(&table), Some(0));
-        assert_eq!(setting("detail.car").chosen(&table), Some(0));
-        assert_eq!(table["detail"]["highest_player"].as_bool(), Some(true));
-        let mut odd: Table = "detail = 3".parse().unwrap();
-        world.put(&mut odd, &world.choices[1]);
-        assert_eq!(world.chosen(&odd), Some(1));
+    fn an_old_preset_decides_until_the_player_does() {
+        let upscaler = setting("upscaler");
+        let mut table: Table = "graphics_preset = \"low\"".parse().unwrap();
+        assert_eq!(upscaler.read(&table).as_deref(), Some("bilinear"));
+        upscaler.put(&mut table, &upscaler.choices[2]);
+        assert_eq!(upscaler.chosen(&table), Some(2));
     }
 
     #[test]
-    fn a_preset_decides_until_the_player_does() {
-        let upscaler = setting("upscaler");
-        let mut table: Table = "graphics_preset = \"high\"".parse().unwrap();
-        assert!(upscaler.follows_preset(&table));
-        assert_eq!(upscaler.chosen(&table), None);
-        upscaler.put(&mut table, &upscaler.choices[0]);
-        assert_eq!(upscaler.chosen(&table), Some(0));
-        assert_eq!(upscaler.chosen(&Table::new()), Some(upscaler.usual));
+    fn a_first_choice_inside_a_table_brings_the_rest_of_the_look_along() {
+        let hdr = setting("appearance.display.mode");
+        let mut new = Table::new();
+        hdr.put(&mut new, &hdr.choices[0]);
+        assert_eq!(hdr.chosen(&new), Some(0));
+        assert_eq!(at(&new, "appearance.lighting.sun_shadows"), at(look::table(), "appearance.lighting.sun_shadows"));
+        assert!(new.contains_key(look::MARK));
+        let mut old: Table = "master_volume = 40".parse().unwrap();
+        hdr.put(&mut old, &hdr.choices[0]);
+        assert_eq!(old, "master_volume = 40\nappearance.display.mode = \"off\"".parse().unwrap());
+        let mut odd: Table = "appearance = 3".parse().unwrap();
+        hdr.put(&mut odd, &hdr.choices[1]);
+        assert_eq!(hdr.chosen(&odd), Some(1));
     }
 
     #[test]

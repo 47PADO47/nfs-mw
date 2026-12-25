@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, ensure};
 
 use crate::choices::Own;
+use crate::config;
 use crate::paths::Paths;
 
 /// A game that ends with an error this soon did not start.
@@ -45,14 +46,14 @@ pub struct Failure {
     pub folder: PathBuf,
 }
 
-/// The game's command line and surroundings.
-fn command(paths: &Paths, own: &Own) -> Command {
+/// The game's command line and surroundings. `rays`: ask for ray tracing whatever the settings file says.
+fn command(paths: &Paths, own: &Own, rays: bool) -> Command {
     let mut command = Command::new(&paths.game);
     command.arg("play").current_dir(&paths.build);
     if let Some(mods) = &own.mods_dir {
         command.arg("--mods-dir").arg(mods);
     }
-    if own.ray_tracing {
+    if rays {
         command.env("BLACKBOX_RT_REFLECTIONS", "1").env("BLACKBOX_RT_SHADOWS", "1");
     }
     command
@@ -68,7 +69,8 @@ pub fn start(paths: &Paths, own: &Own, hidden: bool) -> Result<Running> {
     std::fs::create_dir_all(&paths.logs).with_context(|| format!("making {}", paths.logs.display()))?;
     let output = paths.logs.join(OUTPUT);
     let file = File::create(&output).with_context(|| format!("writing {}", output.display()))?;
-    let mut command = command(paths, own);
+    let rays = config::read(&paths.config).is_ok_and(|config| own.asks_for_rays(&config));
+    let mut command = command(paths, own, rays);
     if hidden {
         // The game stays off the screen only for a run of a set length.
         command.args(["--offscreen", "--bench-seconds", "20", "--muted", "--no-discord"]);
@@ -165,9 +167,9 @@ mod tests {
             build: "b".into(),
         };
         let mut own = Own::read(&toml::Table::new(), &crate::updates::Build::default());
-        assert_eq!(command(&paths, &own).get_args().collect::<Vec<_>>(), ["play"]);
-        (own.mods_dir, own.ray_tracing) = (Some("my mods".into()), true);
-        let command = command(&paths, &own);
+        assert_eq!(command(&paths, &own, false).get_args().collect::<Vec<_>>(), ["play"]);
+        own.mods_dir = Some("my mods".into());
+        let command = command(&paths, &own, true);
         assert_eq!(command.get_args().collect::<Vec<_>>(), ["play", "--mods-dir", "my mods"]);
         assert_eq!(command.get_envs().count(), 2);
     }

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+use nfsmw_config::settings::look;
 use nfsmw_config::settings::setting::{Choice, Setting};
 use toml::{Table, Value};
 
@@ -39,7 +40,7 @@ pub fn carbon_on(table: &Table) -> bool {
 pub struct Own {
     /// A mods folder besides the one next to the config file.
     pub mods_dir: Option<PathBuf>,
-    /// Ask the graphics card for ray tracing, so that the game can offer it.
+    /// Ask for ray tracing at each start: for a settings file from before the standard look. See [`Own::asks_for_rays`].
     pub ray_tracing: bool,
     /// Look for updates when the launcher opens.
     pub check_updates: bool,
@@ -61,6 +62,12 @@ impl Own {
             repository: text("update_repository"),
             follow: text("update_follow"),
         }
+    }
+
+    /// Whether the game has to be started with ray tracing whatever its settings file says. A file with the standard look says so
+    /// itself, and so does any other once the player chose what to trace in the launcher.
+    pub fn asks_for_rays(&self, config: &Table) -> bool {
+        self.ray_tracing && !look::has_look(config)
     }
 
     /// Save them. What is the same as the build's own is left out, so that a newer build can bring something else.
@@ -94,10 +101,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_setting_reads_what_it_wrote_and_nothing_means_the_first() {
+    fn a_setting_reads_what_it_wrote() {
         let path = std::env::temp_dir().join(format!("nfsmw-launcher-choices-{}/config.toml", std::process::id()));
         for setting in &SETTINGS {
-            assert_eq!(setting.chosen(&Table::new()), Some(0), "{}", setting.key);
+            assert!(setting.chosen(&Table::new()).is_some(), "{}", setting.key);
             for (index, choice) in setting.choices.iter().enumerate() {
                 save(&path, setting, choice).unwrap();
                 assert_eq!(setting.chosen(&config::read(&path).unwrap()), Some(index), "{}", setting.key);
@@ -111,6 +118,15 @@ mod tests {
         save_carbon(&path, true, Path::new("there")).unwrap();
         assert!(carbon_on(&config::read(&path).unwrap()));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn only_a_file_from_before_the_look_needs_rays_from_the_launcher() {
+        let build = Build { ray_tracing: true, ..Build::default() };
+        let own = Own::read(&Table::new(), &build);
+        assert!(own.asks_for_rays(&"vsync = false".parse().unwrap()));
+        assert!(!own.asks_for_rays(&Table::new()));
+        assert!(!own.asks_for_rays(&"graphics_look = 1\nray_tracing = \"off\"".parse().unwrap()));
     }
 
     #[test]

@@ -12,7 +12,7 @@ choices of the Settings page) is in `crates/nfsmw-config`. Disc images are read 
   end of its log, with buttons to copy it or open the folder.
 - **Game files**: the copies of Most Wanted found on this PC and what each one lacks, a folder picker, and a copy from
   the player's own PC disc images. Below it the other games, which are optional; Carbon adds its city.
-- **Settings**: window, resolution, graphics preset, frame rate limit, vsync and where the game starts. The rest stays
+- **Settings**: window, resolution, graphics preset, ray tracing, frame rate limit, vsync and where the game starts. The rest stays
   in the game. A value set in the game that is not one of the choices is shown and kept. "Advanced graphics" opens a
   second page, and Export and Import keep or share the settings (both below).
 - **Mods**: see [mod-manager.md](specs/mod-manager.md).
@@ -25,10 +25,31 @@ controller (d-pad or stick, A, B, shoulder buttons).
 
 ## Advanced graphics
 
-The page shows the settings that cost the most speed or depend on the screen and the graphics card. It draws whatever
-is in the list in `crates/nfsmw-config/src/settings/advanced.rs`. An entry names the key in the config file (with a dot
-for a key inside a table), the choices, the choice the game makes by itself, and another setting it needs, if any. The
-test `settings::launcher_tests` of the game checks that it reads every choice, and that the usual choice is right.
+The page shows the settings that cost the most speed or depend on the screen and the graphics card, and the quality
+choices of the game's own menu ([graphics-menu.md](graphics-menu.md)). All of it is in `crates/nfsmw-config/src/settings`:
+
+- `advanced.rs` lists the single settings. An entry names the key in the config file (with a dot for a key inside a
+  table), the choices, and another setting it needs, if any.
+- `quality.rs` has the presets, the quality choices and ray tracing.
+- `known.toml` says what the game does when the file is silent, and which values every quality choice stands for. It is
+  written from the game's own code. After a change to a preset, a level or a default, write it again:
+
+  ```sh
+  NFSMW_WRITE_KNOWN=1 cargo test -p nfsmw known_toml
+  ```
+
+The tests `settings::launcher_tests` and `settings::known_tests` of the game check that it reads every choice, that a
+choice in the launcher gives the same settings as the one in the game, and that `known.toml` is up to date.
+
+## New and existing profiles
+
+A profile without settings has the standard look. The first setting the launcher saves in it also writes
+`graphics_look = 1`, as the game does, so the look stays. The game reads the tables `appearance` and `detail` whole, from
+the file or from the look. So the first change inside such a table copies the rest of the look's table into the file.
+
+A profile from before the look keeps the picture it had: the launcher adds no mark and writes only what the player changes.
+For such a profile `BUILD.json` or `launcher.toml` can ask for ray tracing at each start (below). That ends when the
+player chooses what to trace in the launcher; from then on the settings file says it.
 
 ## Export and import
 
@@ -77,7 +98,8 @@ The revision comes from `BUILD.json` beside the launcher. That file can also set
 }
 ```
 
-`launcher` is optional too: a mods folder that comes with the build, and whether ray tracing starts out allowed. The player's own choices
+`launcher` is optional too: a mods folder that comes with the build, and whether to ask for ray tracing for a profile from before the
+standard look. The player's own choices
 win, and are the only ones saved. `profile_dir` is for a set of builds that share one profile: when that folder exists and
 `BLACKBOX_PROFILE_DIR` is not set, the launcher starts itself again with it, so the program can be opened directly.
 

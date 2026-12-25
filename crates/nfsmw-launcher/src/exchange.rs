@@ -7,7 +7,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
-use nfsmw_config::settings::{advanced, basics, shared};
+use nfsmw_config::settings::{advanced, basics, look, shared};
 use toml::{Table, Value};
 
 use crate::config;
@@ -40,8 +40,12 @@ pub struct Undo {
 
 /// Write the settings to `to`.
 pub fn export(config: &Path, ray_tracing: bool, to: &Path) -> Result<()> {
-    let settings = shared::split(&config::read(config)?).0;
+    let mine = config::read(config)?;
+    let mut settings = shared::split(&mine).0;
     ensure!(!settings.is_empty(), "there are no settings to export yet");
+    if look::has_look(&mine) {
+        look::mark(&mut settings);
+    }
     let mut file = Table::new();
     file.insert("format".into(), FORMAT.into());
     file.insert("version".into(), VERSION.into());
@@ -73,9 +77,7 @@ pub fn look(config: &Path, ray_tracing: bool, from: &Path) -> Result<Incoming> {
     ensure!(!settings.is_empty(), "the file holds no settings");
     let mine = config::read(config)?;
     let known = basics::SETTINGS.iter().chain(advanced::settings());
-    let odd = known
-        .filter(|setting| setting.is_there(&settings) && setting.read(&settings).is_none())
-        .map(|setting| setting.key.to_owned());
+    let odd = known.filter(|setting| setting.is_odd(&settings)).map(|setting| setting.key.to_owned());
     if let Some(key) = odd.chain(shared::clash(&mine, &settings)).next() {
         bail!("the file is damaged: {key} has a value that cannot be right");
     }

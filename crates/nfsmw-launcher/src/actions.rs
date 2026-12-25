@@ -185,6 +185,13 @@ impl App {
         self.reload(ctx);
     }
 
+    /// Change the game's settings in a way that takes more than one key.
+    pub fn change(&mut self, ctx: &Context, change: impl FnOnce(&mut toml::Table)) {
+        let saved = crate::config::edit(&self.paths.config, change);
+        self.say(saved, "");
+        self.reload(ctx);
+    }
+
     /// Take the settings of a file over.
     pub fn import_settings(&mut self, ctx: &Context, incoming: &Incoming) {
         if self.running.is_some() {

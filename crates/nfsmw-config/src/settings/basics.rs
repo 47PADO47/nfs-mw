@@ -4,7 +4,7 @@
 use super::setting::{PLAIN, Setting, choice};
 
 /// What the launcher shows, in this order.
-pub const SETTINGS: [Setting; 6] = [
+pub const SETTINGS: [Setting; 5] = [
     Setting {
         key: "window_mode",
         label: "Window",
@@ -26,18 +26,6 @@ pub const SETTINGS: [Setting; 6] = [
             choice("1920x1080", "1080p"),
             choice("2560x1440", "1440p"),
             choice("3840x2160", "4K"),
-        ],
-        ..PLAIN
-    },
-    Setting {
-        key: "graphics_preset",
-        label: "Graphics",
-        help: "Low is for laptops and older cards. Fine-tune it later in the game: F8, or Options.",
-        choices: &[
-            choice("custom", "As set in the game"),
-            choice("low", "Low"),
-            choice("medium", "Medium"),
-            choice("high", "High"),
         ],
         ..PLAIN
     },

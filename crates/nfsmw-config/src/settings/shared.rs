@@ -80,12 +80,19 @@ fn lay_over(under: &mut Table, over: Table) {
 /// How many single settings differ between the shared parts of two files.
 pub fn differences(a: &Table, b: &Table) -> usize {
     let (a, b) = (flat(&split(a).0), flat(&split(b).0));
+    // Which look the file is made for comes along; it is no setting of its own.
+    let (a, b) = (without_mark(a), without_mark(b));
     let changed = a.iter().filter(|(key, value)| b.get(key.as_str()) != Some(*value)).count();
     changed + b.keys().filter(|key| !a.contains_key(*key)).count()
 }
 
+fn without_mark(mut table: Table) -> Table {
+    table.remove(super::look::MARK);
+    table
+}
+
 /// Every single setting, with a dot between a table and what is in it.
-fn flat(table: &Table) -> Table {
+pub fn flat(table: &Table) -> Table {
     let mut result = Table::new();
     for (key, value) in table {
         match value {
