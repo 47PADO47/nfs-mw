@@ -212,8 +212,12 @@ is cleared again was not found.) Differences to the normal pages:
 | `Login2_ENDGAME` | same as `Login2` (leave 5.98 s, done 6.58 s). The class writes the profile name into the list entry `0x03CC94D6` as `> %s` when the counter is 3 |
 | `Main_ENDGAME` | the main page without buttons (the menu entries are shown as plain text) plus the warrant sequence. When the counter is 4 the class fills the figures exactly as file 1 section 3 and also puts `RAP_PLAYER_NAME` into the warrant line `0x22F33E0A`. The warrant lines are static labels (`EG_*`): "ISSUES POLICE WARRANT", name, "CURRENT VEHICLE: BLUE BMW M3 GTR", "LAST SEEN: NORTH OUT OF ROCKPORT", "ISSUE LEVEL:" with `> CITYWIDE`, `> STATE`, `> NATIONAL` appearing in turn (scripts of 6.4 s, 3.2 s, 5.2 s), "DETAILS:" and the button "SUBMIT" |
 
-The vehicle and last-seen lines are fixed text, not the player's car. How `Main_ENDGAME` ends (a timeline event or
-Accept on "SUBMIT") was not followed to the end **[unconfirmed]**; the class advances on any `EXIT_COMPLETE`.
+The vehicle and last-seen lines are fixed text, not the player's car. `Main_ENDGAME` ends by itself: its scripts follow each other
+down to the package's `EXIT_COMPLETE`, on which the class advances. The mark goes down the six entries to the warrant (0.8 s
+on each of the first two, 0.5 s on the others), the warrant opens 2.4 s later, its three levels are marked for 6.4, 3.2 and
+5.2 s, "SUBMIT" lights up and is pressed 2 s later, the verdict ("NATIONAL WARRANT ISSUED") follows after 0.4 s and stays
+for 4.6 s, and the page leaves in 0.8 s: about 32 s in all, read from the package's scripts. The time before the mark starts
+to move, about 2 s, is an estimate **[unconfirmed]**.
 
 ## 4. Profile card and the completion percentages
 

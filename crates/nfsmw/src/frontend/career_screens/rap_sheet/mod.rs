@@ -2,7 +2,7 @@
 //! page in `pages.rs`. The screens open from the safe house menu's Rap Sheet item, which exists only when the career
 //! has the rap sheet (settings flag bit 4). The rules are in `nfsmw_career::rapsheet`.
 
-mod desk;
+pub(super) mod desk;
 mod login;
 mod main_page;
 mod pages;

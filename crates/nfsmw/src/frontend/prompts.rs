@@ -84,10 +84,8 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         [screen::SPLASH, screen::SPLASH_WIDE].iter().any(|s| name.eq_ignore_ascii_case(s)),
     );
     let action = |a| vec![prompts::for_action(bindings, a, device)];
-    let (back, accept) = (
-        (action(Action::MenuBack), L::Back, Some(Action::MenuBack)),
-        (action(Action::MenuAccept), L::Accept, Some(Action::MenuAccept)),
-    );
+    let button = |a, label| (action(a), label, Some(a));
+    let (back, accept) = (button(Action::MenuBack, L::Back), button(Action::MenuAccept, L::Accept));
     if let Some(hints) = sheets::hints(name, footer, bindings, device) {
         return hints;
     }
@@ -159,15 +157,11 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         }
         Footer::BackOnly | Footer::CarSelectLocked => return vec![back],
         Footer::BackAccept => return vec![back, accept],
-        Footer::Tutorial => {
-            return vec![back, accept, (action(Action::MenuButton2), L::ViewTutorial, Some(Action::MenuButton2))];
-        }
-        Footer::Defaults => {
-            return vec![back, accept, (action(Action::MenuButton1), L::Defaults, Some(Action::MenuButton1))];
-        }
-        Footer::CarSelect => {
-            return vec![back, accept, (action(Action::MenuButton3), L::Showcase, Some(Action::MenuButton3))];
-        }
+        Footer::Tutorial => return vec![back, accept, button(Action::MenuButton2, L::ViewTutorial)],
+        Footer::Defaults => return vec![back, accept, button(Action::MenuButton1, L::Defaults)],
+        Footer::CarSelect => return vec![back, accept, button(Action::MenuButton3, L::Showcase)],
+        Footer::FirstCar { offered: true } => return vec![accept, button(Action::MenuButton3, L::Showcase)],
+        Footer::FirstCar { offered: false } => return Vec::new(),
         Footer::Orbit => {
             let zoom: Vec<Prompt> = [Action::MenuZoomIn, Action::MenuZoomOut]
                 .into_iter()

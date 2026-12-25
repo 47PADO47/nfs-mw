@@ -439,12 +439,11 @@ impl ScreenLogic for CarLotLogic {
         }
     }
 
-    /// The hints at the foot of the screen, which a click presses: Back, Accept and Showcase; a greyed car offers Back alone.
+    /// The hints at the foot of the screen, which a click presses: Back, Accept and Showcase; a greyed car offers Back
+    /// alone. The first car's lot has no way back, which a look with its own hints does not offer.
     fn footer(&self) -> Footer {
-        match self.rows().get(self.cursor) {
-            Some(row) if !row.locked => Footer::CarSelect,
-            _ => Footer::CarSelectLocked,
-        }
+        let offered = self.rows().get(self.cursor).is_some_and(|row| !row.locked);
+        super::car_lot_first::footer(self.listed && self.first_car, offered)
     }
 
     /// The car under the cursor stands in the lot's room.

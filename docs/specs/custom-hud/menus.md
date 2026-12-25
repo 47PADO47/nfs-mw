@@ -77,8 +77,13 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 | `WorldMapChrome` (26) | a Custom full-screen map: the game's world-map picture and icon textures (as Remastered draws them) with Custom chrome and the GPS route | 11b |
 | `RadioCard` (10) | the radio card, rewritten in the new style | 11b |
 
-The rap sheet pages of the end of the career (`RapSheetLogin_ENDGAME.fng`, `RapSheetLogin2_ENDGAME.fng`,
-`RapSheetMain_ENDGAME.fng`) and split screen's Press Start keep their packages. With PR 11b the old Custom `map_legend.rs` (the legend over the recoloured FEng world map) is
+The rap sheet at the end of the career uses the rap sheet's slot too. Its two login pages go straight on
+(`RapSheetLogin_ENDGAME.fng`, `RapSheetLogin2_ENDGAME.fng`), as the normal ones do. The last page
+(`RapSheetMain_ENDGAME.fng`, `rap_sheet/desk/warrant.rs`) tells itself at the original's pace: the mark goes down the six
+pages, each read beside its row, to a seventh row with the warrant, whose level goes from the city to the whole country, and
+then the page closes. Accept or Back closes it earlier.
+
+Split screen's Press Start keeps its package. With PR 11b the old Custom `map_legend.rs` (the legend over the recoloured FEng world map) is
 retired.
 
 ## 4. The HUD options page

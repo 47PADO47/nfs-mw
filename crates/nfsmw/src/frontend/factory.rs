@@ -1,7 +1,7 @@
 //! Which logic runs which package (the original `ScreenFactoryData`, docs/specs/frontend-menus.md section 1).
 
 use super::career_screens::car_select::CareerCarSelectLogic as CareerCarSelect;
-use super::career_screens::rap_sheet;
+use super::career_screens::{end_game_page, rap_sheet};
 use super::confirm::{Alert, AlertLogic};
 use super::controls_screen::ControlsLogic;
 use super::credits::CreditsLogic;
@@ -318,7 +318,7 @@ fn career_slot(name: &str) -> Option<ElementId> {
     if is(screen::CAR_SELECT) {
         return Some(ElementId::CarLot);
     }
-    if rap_sheet::is_rap_sheet_screen(name) {
+    if rap_sheet::is_rap_sheet_screen(name) || end_game_page::is_rap_sheet_page(name) {
         return Some(ElementId::RapSheet);
     }
     if is(screen::SAFEHOUSE_REGION_UNLOCK) || is(screen::GAME_WON) {

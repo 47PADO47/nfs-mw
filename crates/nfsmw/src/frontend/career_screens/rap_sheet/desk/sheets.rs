@@ -52,7 +52,7 @@ fn list(title: String, entries: Vec<MenuEntry>, at: usize) -> MenuList {
     }
 }
 
-fn row(label: String, price: String, card: Option<PartCard>) -> MenuEntry {
+pub(super) fn row(label: String, price: String, card: Option<PartCard>) -> MenuEntry {
     let value = MenuValue::Part(PartRow { price, card: card.map(Box::new), ..PartRow::default() });
     MenuEntry { value, ..MenuEntry::plain(label, true) }
 }
@@ -89,7 +89,7 @@ fn totals(career: &Career) -> RapTotals {
     RapTotals::compute(&career.stable, &career.history)
 }
 
-fn summary(career: &Career) -> PartCard {
+pub(super) fn summary(career: &Career) -> PartCard {
     let totals = totals(career);
     let count = |value: u32| number(u64::from(value));
     let rows = [
@@ -107,16 +107,22 @@ fn summary(career: &Career) -> PartCard {
             label_value("RAP_CASE_FILE", &serial_text(&career.settings.serial)),
             text(&summary_label(totals.verdict())),
         ],
-        price: vec![
-            fact("RAP_TOTAL_BOUNTY", number(totals.bounty)),
-            fact("RAP_TOTAL_COST_STATE", count(totals.cost_to_state)),
-        ],
+        price: facts(career),
         table: Table {
             rows: rows.into_iter().map(|(name, value)| line(name, String::new(), value)).collect(),
             ..Table::default()
         },
         ..PartCard::default()
     }
+}
+
+/// The two figures over the summary: the bounty and the cost to the state.
+pub(super) fn facts(career: &Career) -> Vec<CarFact> {
+    let totals = totals(career);
+    vec![
+        fact("RAP_TOTAL_BOUNTY", number(totals.bounty)),
+        fact("RAP_TOTAL_COST_STATE", number(totals.cost_to_state.into())),
+    ]
 }
 
 fn cars(career: &Career) -> PartCard {
@@ -351,7 +357,7 @@ fn rank_text(rank: u8) -> String {
     }
 }
 
-fn line(about: String, middle: String, last: String) -> TableRow {
+pub(super) fn line(about: String, middle: String, last: String) -> TableRow {
     TableRow { cells: [about, middle, last], mine: false }
 }
 
@@ -359,7 +365,7 @@ fn fact(label: &str, value: String) -> CarFact {
     CarFact { name: caption(label), value, short: false }
 }
 
-fn word(hash: u32) -> String {
+pub(super) fn word(hash: u32) -> String {
     Text::Game(hash).resolve().unwrap_or_default()
 }
 
@@ -375,10 +381,10 @@ fn caption(label: &str) -> String {
 }
 
 /// A text without the marks the original's typewriter pages put around it: "> SUMMARY", "< NO RECORD >".
-fn bare(text: &str) -> String {
+pub(super) fn bare(text: &str) -> String {
     text.trim_matches(|c: char| c.is_whitespace() || matches!(c, '<' | '>')).to_owned()
 }
 
 #[cfg(test)]
 #[path = "sheets_tests.rs"]
-mod tests;
+pub(super) mod tests;

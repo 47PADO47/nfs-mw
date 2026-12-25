@@ -90,6 +90,11 @@ pub fn manufacturer(index: u8) -> Option<&'static str> {
     MANUFACTURERS.get(usize::from(index).checked_sub(1)?).copied()
 }
 
+/// Every manufacturer of the game.
+pub fn manufacturers() -> Vec<String> {
+    MANUFACTURERS.iter().map(|&name| name.to_owned()).collect()
+}
+
 /// The game's own manufacturer a brand name stands for, ignoring case, spaces and punctuation (`Aston Martin` is `ASTONMARTIN`,
 /// `General Motors` is `GENERAL_MOTORS`). A brand that starts with a manufacturer's name (`Mercedes-Benz`) is that manufacturer.
 pub fn manufacturer_named(brand: &str) -> Option<&'static str> {

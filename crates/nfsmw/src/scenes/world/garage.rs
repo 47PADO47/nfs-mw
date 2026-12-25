@@ -54,7 +54,6 @@ pub(crate) fn catalog(dir: &GameDir, physics: &PhysicsData) -> Result<Model> {
         }
         let (name, manufacturer) =
             names::display(&car_type.type_name, &car_type.manufacturer, &brands, &crate::i18n::game);
-        let (name, manufacturer) = car_mods::titled(&folder, name, manufacturer);
         let original_color = stock_parts(&tables, car_type)[slot::BASE_PAINT].map(|part| Paint::of(&tables, &part).rgb);
         // A mod car's upgrades, bars and package texts come from its own stats (nothing of a stock car's record).
         let own_stats = car_mods::stats(&folder);

@@ -368,7 +368,7 @@ box containment (`lose_trigger` is a 30 x 50 x 60 box).
 | 3 | `RapSheetMain_ENDGAME.fng`. The warrant figures appear when the counter is 4. |
 | 4 | `MainMenu_Sub.fng` |
 
-4. Where bit 18 is cleared, and how `RapSheetMain_ENDGAME` ends (timeline or "SUBMIT"): F-34. **[exe]** (CR2 3).
+4. Where bit 18 is cleared: F-34. **[exe]** (CR2 3). `RapSheetMain_ENDGAME` ends by its own timeline (CR2 3).
 
 ### 5.5 Resume after the win
 
@@ -416,7 +416,7 @@ repo), or the install data (the crate reader in `crates/nfsmw-data` or a throwaw
 | F-31 | 5.3 | **Answer:** `win_trigger` is a planet (sphere) trigger, parent class `planetrigger`, Position (-960.9, 2647.3, 208.8). Its own entries have no radius; the parent holds a float of 50.0 (its field name is not known, so the radius is **[unconfirmed]**). Its Rotation float is -147.4 (the same value as the win NIS marker). The Lua test: sender is `win_trigger`, element is the player, speed at least 180 km/h (`GetSimableSpeedKmh`), and `SimableAngle(player, win_trigger)` at least 0.8 (the constant is 0.800000011920929). The reference direction inside `SimableAngle` is native **[unconfirmed]**. Below either value the handler returns with no change. **[verified]** (data, Lua) | Data: `win_trigger` (`Position`, `Rotation`, `Dimensions`), vault `epic_pursuit`. Lua: the win handler's arguments. |
 | F-32 | 5.2 | **Answer:** all in vault `epic_pursuit`, class `gameplay`. `win_nis_marker` (parent `marker`, Position (-954.8, 2652.0, 207.1)): the win handler plays NIS `EndingNis04` there as `Outro`. `lose_trigger` (box, parent `boxtrigger`, Position (-988.5, 2627.1, 200.1), Dimensions 30 x 50 x 60): on entry before a win, detaches the camera and totals the racer. `barrier_area` (parent `areaunlocktrigger`, Position (-365.6, 3004.6, 188.4)): on entry hides its icon and the GPS; after 300 s and more than 500 m away it is the GPS target and the door trigger (5.3). `startgrid1` (parent `startgrid`, Position (4341.4, 48.7, 10.9)) and `taggedcarmarker1` to `6` (Positions between x 4233 and 4323, y 48 to 61, z 8 to 10) are named by no Lua handler; their use is native **[unconfirmed]**. Rotation of the markers is a float in degrees-like range (unit **[unconfirmed]**). **[verified]** (data, Lua) | Data: their attributes. Lua: the `epic_pursuit` copies. |
 | F-33 | 5.3 | The native call that opens `SCENERY_GROUP_DOOR`, and the race's `Barriers` entry for it. | Ghidra: the barrier-group toggle called from the copy. Data: `Barriers` of `race_bin_01/epic_pursuit`. |
-| F-34 | 5.4 | Where context bit 18 (`0x40000`) is cleared (CR2 3: not found), and how `RapSheetMain_ENDGAME` ends (timeline or "SUBMIT"). | Ghidra: writers of the context word bit 18; the class at `0x00532B90`; the exit of `RapSheetMain_ENDGAME`. |
+| F-34 | 5.4 | Where context bit 18 (`0x40000`) is cleared (CR2 3: not found). | Ghidra: writers of the context word bit 18; the class at `0x00532B90`. |
 | F-35 | 5.4 | Which code sets settings bit 14 (`0x4000`): the post-race return or the Game Won path (SAVE 3.3), and which comes first. | Ghidra: the post-race return `0x00623F80`; the writers of settings flags bit 14. |
 
 Not blocking the machines (for the record): the consumer of the race `Reputation` attribute (`0x477EC5AA`, CB 4.2);
