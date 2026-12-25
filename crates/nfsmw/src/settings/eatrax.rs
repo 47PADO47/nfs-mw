@@ -234,7 +234,7 @@ impl Jukebox {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        std::fs::write(&path, self.to_toml())?;
+        save_store::replace_file(&path, self.to_toml().as_bytes())?;
         Ok(path)
     }
 }

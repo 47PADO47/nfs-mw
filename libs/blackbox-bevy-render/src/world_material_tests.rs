@@ -119,6 +119,7 @@ fn original_world_material_fixtures(api: GraphicsApi) {
         to_sun: Vec3::Z,
         distance_scale: 0.75,
         in_scatter_scale: 1.0,
+        fog: 0.0,
     });
     for (shading, expected) in [
         (Shading::World, [46, 73, 84]),

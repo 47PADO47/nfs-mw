@@ -130,12 +130,13 @@ impl Powertrain {
                 let play = graph(&CLUTCH_PLAY, 1000.0 * net);
                 road_t += play * net * self.trans.clutch_slip;
             }
-            if self.clutch.is_engaged() && throttle > 0.0 && road_t * total_t < 0.0 {
-                let slip = self.trans.clutch_slip
-                    * throttle
-                    * (1.0 - throttle * ramp(rpm, self.engine.idle, self.peak_torque_rpm));
-                road_t *= (1.0 - slip) * (1.0 - slip);
-            }
+        }
+        self.stumble(dt);
+        if first_or_reverse && self.clutch.is_engaged() && throttle > 0.0 && road_t * total_t < 0.0 {
+            let slip = self.trans.clutch_slip
+                * throttle
+                * (1.0 - throttle * ramp(rpm, self.engine.idle, self.peak_torque_rpm));
+            road_t *= (1.0 - slip) * (1.0 - slip);
         }
 
         let alpha = (total_t + road_t) / inertia;

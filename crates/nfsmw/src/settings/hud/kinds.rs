@@ -24,12 +24,11 @@ names!(
 pub enum MapMode {
     /// No map.
     Off,
-    /// A small, fainter map at the top centre of the screen, and a turn-cue chip under it: an arrow for the next turn of
-    /// the route and its distance.
-    Compact,
-    /// The translucent map at the top centre of the screen (centred across it), always on. The default. The name is kept
-    /// from when the map was in the middle of the view.
+    /// A minimap in the bottom left corner. The default.
     #[default]
+    Compact,
+    /// The road lines straight on the world at the top centre of the screen. The name is kept from when the map was in
+    /// the middle of the view.
     Centered,
     /// The centred map, larger (still at the top).
     Expanded,

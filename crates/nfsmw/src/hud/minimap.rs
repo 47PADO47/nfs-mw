@@ -11,7 +11,6 @@ use glam::Vec3;
 use nfsmw_career::regions::MapVariant;
 use nfsmw_data::minimap::{GRID, MAX_SPEED};
 
-use super::MapPicture;
 use super::state::{HudState, MapPosition};
 use crate::ui::UiAssets;
 
@@ -165,11 +164,6 @@ impl MinimapBinding {
         self.grid = grid;
         *self.tile_keys.get_mut().unwrap_or_else(|e| e.into_inner()) = [None; 4];
         true
-    }
-
-    /// The picture of the map file shown now: its tiles and where it lies in the world.
-    pub fn picture(&self) -> MapPicture {
-        MapPicture::with_side(&self.header, self.calibration, self.grid.tiles_per_side)
     }
 
     /// The stem of the map file shown now.

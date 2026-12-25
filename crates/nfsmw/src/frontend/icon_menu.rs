@@ -108,6 +108,11 @@ impl IconMenu {
         matches!(self.kind, Kind::Categories { pause: true, .. } | Kind::Pause)
     }
 
+    /// The pause package as the restart menu after a bust in a race: it can only be answered, not left.
+    fn restart_menu(&self) -> bool {
+        self.kind == Kind::Pause && self.args.pause_ctx.busted
+    }
+
     /// How the strip draws an icon.
     fn face(icon: &Icon) -> Face {
         Face { uv: Self::icon_uv(icon), art: draw_scale(icon), ..Face::new(icon.texture, icon.enabled) }
@@ -224,7 +229,10 @@ impl ScreenLogic for IconMenu {
             Kind::Categories { pause: true, .. } | Kind::Pause => cx.label_group(ids::PAUSE_HEADER, title),
         }
         self.show_profile(cx);
-        let remembered = cx.memory.get(&self.memory_key(cx)).copied().unwrap_or(0);
+        let remembered = match self.restart_menu() {
+            true => 0,
+            false => cx.memory.get(&self.memory_key(cx)).copied().unwrap_or(0),
+        };
         let entry = (self.strip.first() + remembered).min(self.strip.last());
         let entry = self.strip.nearest_enabled(entry);
         self.strip.open(cx, entry);
@@ -273,6 +281,8 @@ impl ScreenLogic for IconMenu {
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
+            // The restart menu after a bust has no game to go back to.
+            PAD_BACK | PAD_START if self.restart_menu() => {}
             PAD_LEFT => self.scroll_by(cx, -1),
             PAD_RIGHT => self.scroll_by(cx, 1),
             BUTTON_PRESSED => self.press(cx),

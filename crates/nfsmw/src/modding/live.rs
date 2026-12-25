@@ -27,8 +27,8 @@ const PLAIN_TABLES: [&str; 13] = [
     "setting",
     "library",
 ];
-/// The folders of a mod that hold nothing the game reads only once, at start-up.
-const PLAIN_FOLDERS: [&str; 2] = [REPLACE_FOLDER, FILES_FOLDER];
+/// The folders of a mod that hold nothing that stays in effect while the mod is off.
+const PLAIN_FOLDERS: [&str; 3] = [REPLACE_FOLDER, FILES_FOLDER, "roads"];
 
 /// The mods in `roots` that can be switched while the game runs, among those this game can run. `policy` says which mods the player
 /// has on: a mod that one of them depends on, or clashes with, is switched at the start only.

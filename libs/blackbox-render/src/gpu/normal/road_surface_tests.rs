@@ -1,7 +1,8 @@
 //! The road surface options leave every pixel alone while off and on other materials, and add only high-passed detail.
 use blackbox_gfx::{
     BlendMode, DrawRange, FrameParams, Instance, MeshDesc, NormalMaterialDesc, PixelFormat, Projection, RenderBackend,
-    RenderExperiments, RgbaImage, RoadSurface, Shading, SurfaceDetail, SurfaceLight, TextureDesc, Vertex,
+    RenderExperiments, RgbaImage, RoadLook, RoadSurface, RoadTraits, Shading, SurfaceDetail, SurfaceLight, TextureDesc,
+    Vertex,
 };
 use glam::{Mat4, Vec3, Vec4};
 
@@ -28,6 +29,18 @@ fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4], span
 fn capture_at(
     renderer: &mut Renderer,
     surface: RoadSurface,
+    diffuse: [u8; 4],
+    span: f32,
+    origin: Vec3,
+    lane: bool,
+) -> RgbaImage {
+    capture_road(renderer, (surface, RoadTraits::default()), diffuse, span, origin, lane)
+}
+
+/// `capture_at` of a road of another place.
+fn capture_road(
+    renderer: &mut Renderer,
+    (surface, road): (RoadSurface, RoadTraits),
     diffuse: [u8; 4],
     span: f32,
     origin: Vec3,
@@ -60,6 +73,7 @@ fn capture_at(
             roughness: Some(0.86),
             uv_offset: [0.0; 2],
             surface,
+            road,
         })
         .expect("native normal-mapped materials");
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
@@ -348,4 +362,31 @@ fn leaf_atlas_coverage_controls_the_rendered_litter() {
     assert_ne!(shot(&mut renderer), ground, "covered texels draw");
     renderer.set_render_experiments(RenderExperiments { road_variation_leaves: false, ..opts });
     assert_eq!(shot(&mut renderer), ground, "switching leaves off restores the road");
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn a_look_changes_its_own_roads_only_and_joins_the_first() {
+    let _gpu = test_support::serial();
+    let mut renderer = Renderer::headless((64, 64), test_support::options()).expect("selected GPU API");
+    let opts = RenderExperiments { original_world_materials: true, road_variation: true, ..Default::default() };
+    renderer.set_render_experiments(opts);
+    let grey = [90, 90, 90, 255];
+    let shot = |r: &mut Renderer, look: u8, x: f32| {
+        let road = RoadTraits { look, concrete: false };
+        capture_road(r, (RoadSurface::Asphalt, road), grey, 1.5, Vec3::new(x, 0.0, 0.0), true)
+    };
+    let (first, second) = (shot(&mut renderer, 0, 0.0), shot(&mut renderer, 1, 0.0));
+    assert_eq!(first, second, "until looks are given every look is the options' own");
+    // Look 1 is dark and bare from x = 100 on, and look 0's at x = 0 and before.
+    let mut looks = [RoadLook::default(); 4];
+    looks[1] = RoadLook { brightness: 0.5, stains: 0.0, leaves: 0.0, join: [0.01, 0.0, 0.0], ..RoadLook::default() };
+    renderer.set_road_looks(&looks);
+    assert_eq!(shot(&mut renderer, 0, 0.0), first, "the first look stays");
+    let (start, half) = (mean_red(&shot(&mut renderer, 1, -2.0)), mean_red(&shot(&mut renderer, 1, 50.0)));
+    let end = mean_red(&shot(&mut renderer, 1, 200.0));
+    assert!(end < half - 3.0 && half < start - 3.0, "darker along the join: {start} {half} {end}");
+    renderer.set_render_experiments(RenderExperiments { road_variation: false, ..opts });
+    let plain = shot(&mut renderer, 0, 200.0);
+    assert_eq!(shot(&mut renderer, 1, 200.0), plain, "with the options off a look shows nothing");
 }

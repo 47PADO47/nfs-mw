@@ -70,6 +70,8 @@ clamped to 1..=5, so a car with no heat reads as heat 1.
   but `>= preview`, and *on* otherwise. The scripts are `OFF`, `COOL` and `ON` (hashes `0xccfa`, `0x13ff6c`, `0x63c`,
   checked against the install package); `COOL` marks the segments a part about to be bought would remove. **[verified]**
   for the object and script names (package dump), **[community]** for the rule.
+- The shops show the same meter with the previewed part's heat. When that heat changes, the zoom twin of the multiplier
+  (`0xe637955c`) plays `ZOOM` (`0x209c24`) **[decomp]**.
 - The meter group is `0xf2492598` of `Car_Select.fng`; it is hidden for a car with no career record and in the car lot.
 
 ## 5. Rewrite

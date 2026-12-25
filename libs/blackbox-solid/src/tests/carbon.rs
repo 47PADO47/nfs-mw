@@ -3,7 +3,7 @@ use crate::layout::CARBON;
 use crate::{read_solids, read_solids_as};
 
 #[test]
-fn the_windows_and_the_water_have_the_normal_last() {
+fn the_water_has_the_normal_last() {
     let groups = [Group { effect: 26, vertices: 3, indices: vec![0, 1, 2], bone_table: None }];
     let mut water = vertex_buffer(3, 36, 0.0);
     for v in water.as_chunks_mut::<36>().0 {
@@ -15,6 +15,21 @@ fn the_windows_and_the_water_have_the_normal_last() {
     let file = solid_file_in(&CARBON, "WATER", &groups, &[water], &[]);
     let vertex = read_solids_as(&file, &CARBON).unwrap()[0].vertices[1];
     assert_eq!((vertex.color_bgra, vertex.uv, vertex.normal), ([5, 6, 7, 8], [0.5, 0.25], [0.0, 0.0, 1.0]));
+}
+
+#[test]
+fn the_windows_and_the_backs_of_signs_have_the_uv_first() {
+    let groups = [Group { effect: 5, vertices: 3, indices: vec![0, 1, 2], bone_table: None }];
+    let mut back = vertex_buffer(3, 36, 0.0);
+    for v in back.as_chunks_mut::<36>().0 {
+        v[20..24].copy_from_slice(&[5, 6, 7, 8]);
+        for (at, value) in [(12, 0.5_f32), (16, 0.25), (24, 0.0), (28, 1.0), (32, 0.0)] {
+            v[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+    }
+    let file = solid_file_in(&CARBON, "BACK", &groups, &[back], &[]);
+    let vertex = read_solids_as(&file, &CARBON).unwrap()[0].vertices[1];
+    assert_eq!((vertex.color_bgra, vertex.uv, vertex.normal), ([5, 6, 7, 8], [0.5, 0.25], [0.0, 1.0, 0.0]));
 }
 
 #[test]

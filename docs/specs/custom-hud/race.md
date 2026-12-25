@@ -32,22 +32,26 @@ PR 8 (slots `RaceStatus` 13, `Leaderboard` 14, `Banner` 16); data from PR 3a. In
 
 ## 3. The status strip
 
-Slot `RaceStatus` (13), top-centre. A compact strip, not a leaderboard:
+Slot `RaceStatus` (13), at the head of the top-left column, so the top centre is free for the map. The place is the
+one large figure; the rest is small beside and under it:
 
 ```
- POS 2/6   ·   LAP 2/3   ▮▮▮▮▮▮▮▯▯▯▯   4.2 km   ·   VALDEZ  1.42 s AHEAD
+▟███▛ ▟ LAP   TO GO  ▛
+▟2/6▛ ▟ 2/3   4.2 KM ▛
+▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱
+▟ ^ 1.42 s AHEAD  VALDEZ ▛
 ```
 
 | Field | Shown | Format |
 |---|---|---|
-| position | always | `POS` heading, numeric `2/6` |
+| position | always | the place, large, on a tile of the accent, with the number of racers |
 | lap or checkpoint | lap races: `LAP 2/3`; sprint and checkpoint races: `CP 4/12` | from `RaceHud::lap` or gate n/m |
-| progress bar | Balanced and Advanced | 12 segments from `RaceHud::progress` |
+| progress bar | Balanced and Advanced | a leaning bar from `RaceHud::progress` |
 | remaining distance | when `Some` | `4.2 km` / `2.6 mi`, one decimal |
 | nearest rival | when the gap is shown (section 5) | the rival's name and the gap |
 | race figure | speed trap: points total; tollbooth: the clock's time left | only where the race computes it |
 
-The strip arrives with a `slide` at `Racing`. A change of place pulses the position field once. The last lap shows the
+The strip arrives with a `slide` at `Racing`. A change of place flashes the tile and stamps the place once. The last lap shows the
 catalogue's `FINAL LAP` label in place of `LAP`.
 
 Drag races show the strip with position and distance only: no lap, no gap; the cluster's shift cue is the main
@@ -106,8 +110,8 @@ Missed checkpoint and wrong way are Medium notifications ([notifications.md](not
 
 At `RaceResults` the race strip and leaderboard leave and the existing results workflow takes over
 ([race-results.md](../race-results.md)): final position, time, rewards, bounty, unlocks and Blacklist progress are its
-screens. In Custom the results screens use the Custom menu components when PR 11a/11b land; until then they are the
-current ones. The HUD adds no unskippable animation.
+screens. In Custom they are drawn by the `RaceResults` element ([menus.md](menus.md)): the place or the time large at
+the top, then the lines, with every other racer's gap measured to the player. The HUD adds no unskippable animation.
 
 The egui race card (`hud/race_card.rs`: the speed-trap points and the result words) is routed through the strip and the
 banner when the style is Custom (PR 8). Original and Remastered keep it.

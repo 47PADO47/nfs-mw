@@ -15,9 +15,11 @@ use crate::scenes::world::entry_zones::ZoneKind;
 impl WorldScene {
     /// The pause jump abandons a chase. It does not complete an evade, add a strike or pay pursuit rewards.
     pub(in crate::scenes::world) fn prepare_safe_house_jump(&mut self) -> bool {
-        if !self.career.handle.is_active() || self.race_in_progress() {
+        if !self.career.handle.is_active() {
             return false;
         }
+        // From a race the jump gives the race up first.
+        let _ = self.quit_race_to_free_roam();
         self.write_driven_heat();
         self.career.handle.with(|career| career.milestones.abandon_pursuit());
         true

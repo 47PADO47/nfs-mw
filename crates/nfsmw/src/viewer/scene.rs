@@ -1,7 +1,7 @@
 //! Scene interface shared by the game and its viewers.
 
 use super::{
-    CameraReadout, Environment, Fullscreen, HandlingFeed, HandlingMakers, PhotoReport, PlayerCar, RaceAnswer,
+    CameraReadout, Clip, Environment, Fullscreen, HandlingFeed, HandlingMakers, PhotoReport, PlayerCar, RaceAnswer,
     RaceReport, RewardsReport, VehicleScene, WorldInfo,
 };
 use anyhow::Result;
@@ -430,7 +430,7 @@ pub trait Scene {
         None
     }
     /// Sound the scene wants played once, handed over when asked (the audio of a movie).
-    fn take_clip(&mut self) -> Option<ea_audio::Pcm> {
+    fn take_clip(&mut self) -> Option<Clip> {
         None
     }
     /// Whether a movie whose sound [`Scene::take_clip`] hands over is playing: false once it has run out, was skipped or

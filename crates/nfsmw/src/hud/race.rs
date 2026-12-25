@@ -112,6 +112,9 @@ pub enum MessageKind {
     SpeedTrap { mph: u32 },
     /// A free-roam miss uses the camera flasher without replacing its text with a speed.
     CameraMiss,
+    /// The gap at a split point (`hud/split_time.rs`): the group's 3200 ms scripts, one for a player who leads and one for a
+    /// player behind, no icon.
+    Split { ahead: bool },
     /// A cop car taken out: the group's 2400 ms script, and the takedown icon with its own 2400 ms script **[exe]**.
     Takedown,
 }
@@ -120,7 +123,8 @@ impl MessageKind {
     /// The script of the group's player object, and the seconds it plays.
     fn script(self) -> (u32, f32) {
         match self {
-            Self::Line => (MESSAGE_SCRIPT, MESSAGE_SECS),
+            Self::Line | Self::Split { ahead: true } => (MESSAGE_SCRIPT, MESSAGE_SECS),
+            Self::Split { ahead: false } => (BEHIND_SCRIPT, MESSAGE_SECS),
             Self::DragLoss | Self::Takedown | Self::CameraMiss | Self::SpeedTrap { .. } => {
                 (TAKEDOWN_SCRIPT, TAKEDOWN_SECS)
             }
@@ -130,7 +134,7 @@ impl MessageKind {
     /// The script of the icon beside the line: its rest script when the line has no icon.
     fn icon_script(self) -> u32 {
         match self {
-            Self::Line | Self::DragLoss => ICON_REST,
+            Self::Line | Self::DragLoss | Self::Split { .. } => ICON_REST,
             Self::Takedown => TAKEDOWN_ICON_SCRIPT,
             Self::CameraMiss | Self::SpeedTrap { .. } => 0x609F_6B15,
         }
@@ -146,6 +150,8 @@ const MESSAGE_TEXT: u32 = 0xDA76_8EA6;
 /// 3600 and 1200 ms; which one the game picks for each race line is not read) **[unconfirmed]**.
 const MESSAGE_SCRIPT: u32 = 0xA19B_B14C;
 const MESSAGE_SECS: f32 = 3.2;
+/// The split line's script of the group for a player behind, as long.
+const BEHIND_SCRIPT: u32 = 0x5230_FAF6;
 /// The takedown line's script of the group (2400 ms) **[exe]**.
 const TAKEDOWN_SCRIPT: u32 = 0x8AB8_3EDB;
 const TAKEDOWN_SECS: f32 = 2.4;
@@ -300,7 +306,7 @@ impl Binding {
                 MessageKind::CameraMiss | MessageKind::SpeedTrap { .. } => {
                     rt.set_texture(icon, fe_hash_upper("SPEEDTRAP_FLASHER_ICON"))
                 }
-                MessageKind::Line | MessageKind::DragLoss => {}
+                MessageKind::Line | MessageKind::DragLoss | MessageKind::Split { .. } => {}
             }
             rt.run_script(icon, message.kind.icon_script());
         }

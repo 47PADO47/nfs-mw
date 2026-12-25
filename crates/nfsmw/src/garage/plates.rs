@@ -52,19 +52,19 @@ fn path() -> Option<PathBuf> {
 }
 
 /// The strings of the table `name` of `file` (a value that is no string is skipped).
-fn strings(file: &toml::Table, name: &str) -> BTreeMap<String, String> {
-    let Some(table) = file.get(name).and_then(toml::Value::as_table) else { return BTreeMap::new() };
-    table.iter().filter_map(|(folder, text)| Some((folder.clone(), text.as_str()?.to_owned()))).collect()
+fn strings(file: &toml::Table, name: &str) -> Result<BTreeMap<String, String>> {
+    let Some(table) = file.get(name) else { return Ok(BTreeMap::new()) };
+    let table = table.as_table().with_context(|| format!("`{name}` is not a table"))?;
+    Ok(table.iter().filter_map(|(folder, text)| Some((folder.clone(), text.as_str()?.to_owned()))).collect())
 }
 
-/// What the file at `path` holds (nothing when it is missing or does not read).
-fn read(path: &Path) -> Stored {
-    let Ok(text) = std::fs::read_to_string(path) else { return Stored::default() };
-    let Ok(file) = text.parse::<toml::Table>() else {
-        log::warn!("{}: the plate texts do not read", path.display());
-        return Stored::default();
-    };
-    Stored { texts: strings(&file, TEXTS), designs: strings(&file, DESIGNS) }
+/// What the file at `path` holds: nothing when it is missing, or damaged and so put aside ([`crate::player_file`]).
+fn read(path: &Path) -> Result<Stored> {
+    let stored = crate::player_file::read(path, |text| {
+        let file: toml::Table = text.parse()?;
+        Ok(Stored { texts: strings(&file, TEXTS)?, designs: strings(&file, DESIGNS)? })
+    })?;
+    Ok(stored.unwrap_or_default())
 }
 
 fn written(path: &Path) -> Option<SystemTime> {
@@ -78,7 +78,14 @@ fn lookup(folder: &str, pick: impl Fn(&Stored) -> &BTreeMap<String, String>) -> 
     let mut cache = CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let fresh = cache.as_ref().is_some_and(|(known, when, _)| *known == path && *when == stamp);
     if !fresh {
-        *cache = Some((path.clone(), stamp, read(&path)));
+        match read(&path) {
+            Ok(stored) => *cache = Some((path, stamp, stored)),
+            Err(error) => {
+                // Not kept, so the next look tries again.
+                log::warn!("the plate texts could not be read: {error:#}");
+                return None;
+            }
+        }
     }
     pick(&cache.as_ref()?.2).get(&folder.to_ascii_uppercase()).cloned()
 }
@@ -118,7 +125,7 @@ pub(crate) fn set_design(folder: &str, id: Option<&str>) -> Result<()> {
 /// Read the file, let `edit` change it (given the car's key), and write it back.
 fn change(folder: &str, edit: impl FnOnce(&mut Stored, String)) -> Result<()> {
     let path = path().context("No profile folder for the plate texts")?;
-    let mut stored = read(&path);
+    let mut stored = read(&path)?;
     edit(&mut stored, folder.to_ascii_uppercase());
     write(&path, &stored)?;
     // The next read sees the file as written now.
@@ -142,9 +149,7 @@ fn write(path: &Path, stored: &Stored) -> Result<()> {
     let text = toml::to_string(&file).context("Serializing the plate texts")?;
     let parent = path.parent().context("Missing plate text folder")?;
     std::fs::create_dir_all(parent).context("Creating the plate text folder")?;
-    let temporary = path.with_extension("toml.tmp");
-    std::fs::write(&temporary, text).context("Staging the plate texts")?;
-    std::fs::rename(temporary, path).context("Replacing the plate texts")
+    save_store::replace_file(path, text.as_bytes()).context("Replacing the plate texts")
 }
 
 #[cfg(test)]

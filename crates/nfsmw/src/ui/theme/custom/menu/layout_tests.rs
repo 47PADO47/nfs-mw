@@ -7,9 +7,9 @@ use super::*;
 const WIDE: f32 = 16.0 / 9.0;
 
 #[test]
-fn the_list_starts_at_thirty_percent_of_the_box_inside_the_safe_area() {
+fn the_list_starts_under_the_title_inside_the_safe_area() {
     let frame = MenuFrame::new(WIDE, 1.0);
-    assert!((frame.list_top() - (-240.0 + 0.3 * 480.0)).abs() < 1e-3);
+    assert!((frame.list_top() - (-240.0 + LIST_TOP * 480.0)).abs() < 1e-3);
     assert!(frame.plate_left() > frame.safe().min_x(), "the plates start inside the safe area");
     assert!(frame.text_left() > frame.plate_left());
     assert!(frame.title_y() < frame.list_top(), "the title sits above the list");
@@ -18,7 +18,7 @@ fn the_list_starts_at_thirty_percent_of_the_box_inside_the_safe_area() {
 }
 
 #[test]
-fn eight_rows_fit_above_the_footer_at_every_text_size() {
+fn the_rows_fit_above_the_footer_at_every_text_size() {
     for text_size in [0.8, 1.0, 1.25, 1.5] {
         for aspect in [4.0 / 3.0, WIDE, 21.0 / 9.0, 32.0 / 9.0] {
             let frame = MenuFrame::new(aspect, text_size);
@@ -65,7 +65,7 @@ fn a_click_on_a_settings_row_lands_on_a_chevron_or_the_middle() {
     assert_eq!(frame.along_value(column.max_x() + 10.0), 1.0);
     assert!((frame.along_value(column.x) - 0.5).abs() < 1e-4);
     assert!(frame.label_room(true) > 150.0, "a label has room before the values");
-    assert!(frame.label_room(false) > frame.label_room(true));
+    assert!(frame.label_room(false) > 150.0, "and one without values has room of its own");
 }
 
 #[test]

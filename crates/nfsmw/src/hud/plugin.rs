@@ -1,7 +1,5 @@
 //! The Bevy plugin: loads the HUD, copies the scene's state into it each frame, and presents it.
 
-use std::sync::Arc;
-
 use bevy_app::{App, Plugin, Update};
 use bevy_ecs::prelude::*;
 use bevy_time::Time;
@@ -11,29 +9,31 @@ use blackbox_ui::{ThemeId, UiTree};
 use game_install::GameDir;
 use nfsmw_career::regions::MapVariant;
 
-use super::MapPicture;
 use super::asi_skin::{self, AsiSkin};
 use super::bind::HudBinding;
 use super::blip_styles;
 use super::busted_overlay::{BustedOverlay, OVERLAY_PACKAGE};
 use super::event_tiles::{EventTiles, install_loader};
 use super::frame_cache::{FrameCache, TreeKey};
+use super::joined_map::JoinedMaps;
+use super::map_ink::InkedMaps;
+use super::map_mode::apply_map_mode;
 use super::map_source::{MapSource, resolve_stem};
 use super::message_card::{CARD_PACKAGE, MessageCard, play_posts};
 use super::minimap::MinimapBinding;
 use super::notify::{HudNotifications, intense};
 use super::radio::RadioHud;
-use super::state::{HudState, MapPosition};
+use super::state::HudState;
 use super::trax::{self, TraxBinding};
 use super::viewport::{HudViewport, parameters};
 use super::withdrawn::Drawn;
 use crate::app::{FrameSet, Host};
 use crate::career::CareerHandle;
 use crate::gui::UiOutput;
-use crate::settings::{Settings, SpeedUnits};
+use crate::settings::{Settings, SpeedUnits, UiStyle};
 use crate::ui::present::Screen;
 use crate::ui::theme::original::FengSource;
-use crate::ui::theme::{ElementId, UiThemes, hud_layer, slot_layer};
+use crate::ui::theme::{ElementId, UiThemes, slot_layer};
 use crate::ui::{AssetsLoad, Catalog, Job, Presenter, SharedAssets, UiAssets, UiLoading};
 
 /// The package that is the in-game HUD, and the files that hold it.
@@ -62,9 +62,8 @@ struct Hud {
     map_variants: Vec<MapVariant>,
     /// The tiles of the running race's event, read on demand (`docs/specs/race-minimap.md`).
     event_tiles: EventTiles,
-    /// The picture of the map file the minimap shows, shared with the Custom map; rebuilt when the file changes.
-    map_picture: Option<Arc<MapPicture>>,
-    joined: super::joined_map::JoinedMaps, // Pictures of a world with Carbon's city in it (`hud/joined_map`).
+    inked: InkedMaps,   // The maps redrawn for the Custom map (`hud/map_ink`).
+    joined: JoinedMaps, // Pictures of a world with Carbon's city in it (`hud/joined_map`).
     /// The original EA Trax chyron, when the install has it.
     trax: Option<TraxBinding>,
     /// The busted overlay, when the install has it (`busted_overlay.rs`).
@@ -121,6 +120,7 @@ impl Plugin for HudPlugin {
             .add_systems(Update, notify.in_set(FrameSet::SceneUpdate).after(sync))
             .add_systems(Update, super::notify::output.in_set(FrameSet::SceneUpdate).after(notify))
             .add_systems(Update, super::map_keys::apply.in_set(FrameSet::SceneUpdate).after(sync))
+            .add_systems(Update, super::player_rows::apply.in_set(FrameSet::SceneUpdate).after(sync))
             .add_systems(Update, present.in_set(FrameSet::Hud).in_set(super::HudPresent).run_if(ready).run_if(shared))
             .add_systems(Update, present_lan.in_set(FrameSet::Hud).after(present).run_if(ready).run_if(shared));
         super::split::install(app);
@@ -194,7 +194,7 @@ fn build(dir: &GameDir, assets: &UiAssets, catalog: &Catalog) -> Option<Hud> {
         viewport,
         map_variants,
         event_tiles,
-        map_picture: None,
+        inked: InkedMaps::default(),
         joined: Default::default(),
         trax,
         overlay,
@@ -247,19 +247,19 @@ fn sync(
     }
     let hud = &mut *hud;
     hud.event_tiles.update(state.map_source.event(), &assets.0);
-    let stem = resolve_stem(
-        &state.map_source,
-        career.with(|c| c.stage()),
-        |v| hud.map_variants.contains(&v),
-        hud.event_tiles.ready_stem(),
-    );
+    let stage = career.with(|c| c.stage());
+    let stem = resolve_stem(&state.map_source, stage, |v| hud.map_variants.contains(&v), hud.event_tiles.ready_stem());
     if let Some(minimap) = hud.binding.minimap_mut() {
         hud.joined.show(minimap, stem, &state, &assets.0);
-        if !hud.map_picture.as_ref().is_some_and(|picture| picture.stem() == minimap.stem()) {
-            hud.map_picture = Some(Arc::new(minimap.picture()));
-        }
+        state.map_picture = match settings.ui_style == UiStyle::Custom {
+            true => {
+                // A race's own tiles show less of the city and its route, which the Custom map draws itself.
+                let stage = resolve_stem(&MapSource::Stage, stage, |v| hud.map_variants.contains(&v), None);
+                hud.inked.show(minimap, stage, hud.joined.ready(), &assets.0)
+            }
+            false => None,
+        };
     }
-    state.map_picture = hud.map_picture.clone();
     if let Some(card) = hud.card.as_mut() {
         card.set_shown(&mut hud.runtime, state.message_card);
     }
@@ -312,9 +312,8 @@ fn present_lan(
 }
 
 /// Draws the HUD through the theme composer (`ui/theme/compose.rs`). Each frame the plugin stores each source's tree in
-/// the frame cell, with the transforms the presenter always got (the chyron placed, the HUD viewported, the busted
-/// overlay as it is). The layers are then composed from the active theme's slots and presented in order: the radio
-/// layer, the HUD, the busted overlay.
+/// the frame cell, transformed (the chyron placed, the HUD viewported, the busted overlay as it is). The layers are then
+/// composed from the active theme's slots and presented in order: the radio layer, the HUD, the busted overlay.
 #[allow(clippy::too_many_arguments)]
 fn present(
     mut hud: ResMut<Hud>,
@@ -378,6 +377,8 @@ fn present(
         None => (hud.package, &mut hud.binding, &hud.viewport),
     };
     binding.set_mirror_shown(settings.rear_view_mirror);
+    // The Custom look tells the infractions in its notices.
+    binding.set_infractions_told(static_hud || themes.provided_by(ElementId::Notifications) != Some(ThemeId::Custom));
     binding.advance_mirror_fade(time.delta_secs());
     binding.advance_blips(time.delta_secs());
     binding.apply(&mut hud.runtime, &state);
@@ -412,6 +413,7 @@ fn present(
             // The notices and the feedback lane, their text in the current language. Motion reduction shows the
             // bounty delta's sum at once instead of counting it up.
             notifications: Some(notifications.view(settings.speed_units, !settings.hud_options.motion_reduction)),
+            readout: 0.0, // The cell keeps it.
             interact: bindings.as_deref().map(|bindings| {
                 let device = input.as_deref().map(|input| input.device).unwrap_or_default();
                 crate::ui::prompts::for_action(bindings, crate::input::Action::Interact, device)
@@ -457,7 +459,7 @@ fn present(
     let layers = hud.cache.layers(frame.generation(), static_hud, || {
         [
             slot_layer(&themes, ElementId::RadioCard, time_s),
-            if static_hud { UiTree::default() } else { hud_layer(&themes, time_s) },
+            if static_hud { UiTree::default() } else { super::player_rows::layer(&themes, &state, time_s) },
             slot_layer(&themes, ElementId::BustedOverlay, time_s),
         ]
     });
@@ -475,26 +477,4 @@ fn present(
         }
         presenter.0.present(layer, &assets.0, screen, &mut out);
     }
-}
-
-fn apply_map_mode(state: &mut HudState, settings: &Settings) {
-    // The Custom map follows the car whatever the minimap setting says, so it keeps the place before the setting hides it.
-    state.map_car = state.minimap;
-    let orientation = settings.minimap_mode(map_context(state)).orientation();
-    state.minimap = state.minimap.zip(orientation).map(|(at, orientation)| MapPosition { orientation, ..at });
-}
-
-#[cfg(test)]
-#[path = "context_map_tests.rs"]
-mod context_map_tests;
-
-fn map_context(state: &HudState) -> crate::settings::MinimapContext {
-    if state.drag
-        || state.race.is_some()
-        || state.context.race_stage.is_some()
-        || !matches!(state.map_source, MapSource::Stage)
-    {
-        return crate::settings::MinimapContext::Race;
-    }
-    crate::settings::MinimapContext::FreeRoam
 }

@@ -32,13 +32,17 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libudev-dev libasound2-dev pkg-config
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # Each step goes on after a failure and the tests run after lint findings, so one run shows all there is to fix.
+      - run: cargo clippy --workspace --all-targets --keep-going -- -D warnings
       # Tests that need the game are #[ignore]d and skipped here (no game data in CI).
-      - run: cargo test --workspace
-      - uses: actions/setup-python@v7
+      - if: ${{ !cancelled() }}
+        run: cargo test --workspace --no-fail-fast
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      - run: python -m unittest discover tests
+      - if: ${{ !cancelled() }}
+        run: python -m unittest discover tests
 
   licenses:
     needs: leak-check

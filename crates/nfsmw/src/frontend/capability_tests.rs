@@ -47,13 +47,13 @@ fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
     assert_eq!(advanced.last(), Some(&text("All Graphics Settings")));
     assert_eq!(
         titles(Category::Audio, &test_caps::native()).len(),
-        6,
-        "master, effects, engine, menu music, game music and dispatch"
+        8,
+        "master, effects, engine, menu music, game music, dispatch, interactive music and EA Trax"
     );
     let gameplay = titles(Category::Gameplay, &test_caps::native());
-    assert_eq!(gameplay.len(), 26);
+    assert_eq!(gameplay.len(), 28);
     assert!(gameplay.contains(&text("Boot to main menu")));
-    assert_eq!(titles(Category::Player, &test_caps::native()).len(), 3);
+    assert_eq!(titles(Category::Player, &test_caps::native()).len(), 7);
     assert_eq!(titles(Category::Discord, &test_caps::native()).len(), 3, "the Discord toggles have their own category");
 }
 
@@ -77,7 +77,7 @@ fn a_full_renderer_has_every_row_next_to_the_setting_it_belongs_with() {
         assert!(!video.contains(&text(hidden)), "{hidden} belongs in F8");
     }
     assert_eq!(at("Renderer (After Restart)"), at("Graphics API (After Restart)") + 1);
-    assert_eq!(titles(Category::Audio, &test_caps::full()).len(), 6, "only the Video screen has them");
+    assert_eq!(titles(Category::Audio, &test_caps::full()).len(), 8, "only the Video screen has them");
 }
 
 #[test]

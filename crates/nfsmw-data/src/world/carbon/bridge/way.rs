@@ -24,22 +24,24 @@ pub const UNDER: f32 = 1.0;
 const HEADROOM: f32 = 45.0;
 /// The depth ground is pressed to under a deck that lies on a road.
 const JUST_UNDER: f32 = 0.12;
-/// The same beside that deck, and under the last metres of it, where the road comes out again.
+/// The same beside that deck, and under its first and last metres, where the road goes under it and comes out again.
 const FLUSH: f32 = 0.02;
 const COMES_OUT: f32 = 6.0;
+/// How near to an end of a parapet something may stand in its line: there the road's own barrier goes on.
+const JOINED: f32 = 2.0;
+/// How far in from the edge of a deck without a parapet something may stand: the barriers of the road it lies on do.
+const ON_EDGE: f32 = 0.3;
 /// The first and the last metres of the bridge that are over land.
 const LAUNCH: f32 = 260.0;
 const LANDING: f32 = 130.0;
-/// Where along the bridge its deck comes up through the canyon road and where that road has left it, and how long it lies on
-/// Palmont's road at the end.
-const RISES: f32 = 38.0;
+/// Where along the bridge the canyon road turns away under its deck and where that road has left it, and how long the deck
+/// lies on Palmont's road at the end.
+const TURNS: f32 = 38.0;
 const LEFT: f32 = 140.0;
 const ON_ROAD: f32 = 75.0;
-/// How long the exit runs beside the roads it leaves and meets: its first metres and its last.
+/// How long the exit runs beside the road it leaves, and how long it lies on the canyon road at its end.
 const LEAVING: f32 = 30.0;
-const MEETING: f32 = 60.0;
-/// The last metres of the exit lie wholly under the canyon road and the cliff beside it.
-const UNDER_ROAD: f32 = 20.0;
+const MEETING: f32 = 51.0;
 /// The metres between the places a stretch is known by.
 const STEP: f32 = 1.0;
 
@@ -50,8 +52,6 @@ pub enum Kind {
     Open,
     /// The same, but the deck slides under a road that is there, and that road stays as it is.
     Beside,
-    /// The deck lies under a road that is there: the ground stays.
-    On,
     /// The deck lies on a road that is there and covers it: whatever would come up through the deck is pressed to just below.
     Laid,
     /// Through the ground: what lies above the tunnel stays.
@@ -82,6 +82,9 @@ pub struct Way {
     beside: f32,
     /// The depth the ground is pressed to under this part of the deck.
     under: f32,
+    /// How far beside the deck what stands there is in the way: the parapet needs its room, and without one the
+    /// edge of the deck is left to the barriers of the road below.
+    room: f32,
 }
 
 impl Way {
@@ -95,7 +98,7 @@ impl Way {
 
     /// Whether what stands there is in the way too, not only the ground.
     pub fn is_clear(&self) -> bool {
-        self.kind != Kind::Laid || self.beside < CLOSE
+        self.kind != Kind::Laid || self.beside < self.room
     }
 }
 
@@ -120,10 +123,9 @@ static STRETCHES: LazyLock<Vec<Stretch>> = LazyLock::new(|| {
     add(exit, LEAVING..tunnel.start, Kind::Beside, MARGIN);
     add(exit, tunnel.clone(), Kind::Bored, BORED);
     add(exit, tunnel.end..end - MEETING, Kind::Beside, MARGIN);
-    add(exit, end - MEETING..end - UNDER_ROAD, Kind::Beside, CLOSE);
-    add(exit, end - UNDER_ROAD..end, Kind::On, CLOSE);
-    add(bridge, 0.0..RISES, Kind::On, 0.0);
-    add(bridge, RISES..LEFT, Kind::Laid, CLIFF);
+    add(exit, end - MEETING..end, Kind::Laid, CLOSE);
+    add(bridge, 0.0..TURNS, Kind::Laid, CLOSE);
+    add(bridge, TURNS..LEFT, Kind::Laid, CLIFF);
     add(bridge, LEFT..LAUNCH, Kind::Open, MARGIN);
     let end = bridge.line.length;
     add(bridge, end - LANDING..end - ON_ROAD, Kind::Open, MARGIN);
@@ -158,12 +160,16 @@ impl Stretch {
         let deck = nearest.position[2] + nearest.bank * right;
         let top = deck + if self.kind == Kind::Bored { tunnel::CEILING } else { HEADROOM };
         let on_deck = right.abs() < half - 0.3;
+        let within = COMES_OUT..self.road.line.length - COMES_OUT;
         let under = match self.kind {
-            Kind::Laid if nearest.along > self.road.line.length - COMES_OUT => FLUSH,
+            Kind::Laid if !within.contains(&nearest.along) => FLUSH,
             Kind::Laid => JUST_UNDER,
             _ => UNDER,
         };
-        Some(Way { deck, top, kind: self.kind, on_deck, beside: right.abs() - half, under })
+        let side = usize::from(right > 0.0);
+        let walled = [-JOINED, JOINED].iter().all(|by| self.road.is_walled(side, nearest.along + by));
+        let room = if walled { CLOSE } else { -ON_EDGE };
+        Some(Way { deck, top, kind: self.kind, on_deck, beside: right.abs() - half, under, room })
     }
 }
 
@@ -184,6 +190,17 @@ mod tests {
         assert!(way.kind == Kind::Bored && way.on_deck && (way.deck - station.position[2]).abs() < 0.1);
         assert!(!place(half + 0.2).unwrap().on_deck);
         assert!(place(half + 4.0).is_none() && place(-half - 4.0).is_none());
+    }
+
+    #[test]
+    fn the_barriers_of_the_road_below_stay_until_the_parapet_begins() {
+        let road = bridge();
+        let is_clear = |along: f32, from_edge: f32| {
+            let [x, y, _] = road.line.at(along).beside(from_edge - road.half_width(along), 0.0);
+            at([x, y]).unwrap().is_clear()
+        };
+        assert!(!is_clear(1.0, 0.2) && is_clear(1.0, 0.6));
+        assert!(is_clear(road.walls[0].range.start + 3.0, 0.0));
     }
 
     #[test]

@@ -239,7 +239,7 @@ impl WorldScene {
                 if state.set_leg(next)
                     && let Some(leg) = next
                 {
-                    super::shortcuts::choose(traffic, session.origin.race.key, id, leg + 1, &session.shortcuts);
+                    super::shortcuts::choose(traffic, session.shortcut_seed, id, leg + 1, &session.shortcuts);
                 }
             }
         }

@@ -64,7 +64,7 @@ Remastered keep the egui cards.
 | Element | Minimal | Balanced | Advanced |
 |---|---|---|---|
 | cluster | speed, gear, nitrous | + speed scale, rev strip, speedbreaker, boost | + advanced row |
-| map | Compact | Centered | Centered |
+| map | Compact | Compact | Centered |
 | race strip | position and lap or checkpoint | + progress bar and distance | + rival gap source checkpoint |
 | leaderboard | hidden | three rows (ahead, you, behind) | up to eight rows |
 | pursuit panel | heat and status | + duration and bounty | + cost to state, units involved |

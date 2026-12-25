@@ -78,6 +78,19 @@ nothing is new.
 3. The focused choice shows the lock marker when it is locked, otherwise the NEW marker when it is new. The NEW
    marker can show on an installed choice.
 
+### Category marks
+
+1. The section, rim brand, vinyl group and decal location lists show one marker for the focused entry: the lock when the
+   entry is locked, otherwise NEW when it is new, otherwise nothing.
+2. An entry is new when its entity's new level is anything but -1. The sections, Rims, Vinyls and Decals are new when any
+   entry behind them is. Rim brands use entities 25 to 34 in the order of their list, vinyl groups 35 to 42, rim paint 24,
+   numbers 43, gauges 17, window decals 44, door decals 46 and rear quarter decals 48.
+3. Decal locations are locked below a level of their entity: 1 for the windows, 2 for the doors, 3 for the rear quarters.
+   Decals is locked while all three are.
+4. A rim brand and a vinyl group are locked while none of their listed parts is unlocked; Rims and Vinyls while all of
+   theirs are. The other categories hold a level 0 part, so they are never locked.
+5. The installed awards never name a rim brand, a vinyl group or rim paint, so only their first marks of a new career show.
+
 ### Locked text
 
 A locked choice shows the unlock text `CUSTOMIZATION_<category>_<level>` of its category and level, where the
@@ -87,9 +100,21 @@ category is one of `PARTS_BODYKITS`, `PARTS_SPOILERS`, `PARTS_HOODS`, `PARTS_ROO
 `VISUAL_NUMBERS`, `VISUAL_HUDS`, `VISUAL_VINYLS` and `VISUAL_DECALS`. Performance packages use the global level. When
 the text is missing the original shows its default-string error text.
 
+### A refused Accept
+
+Accept on a locked choice, on one in the cart or on the installed one does not add anything: the mark that says why (the
+lock's `0xCFFB7033`, or `0xD0582FEB` for the other two) plays its script `0x0280164F` again and the front end's "wrong"
+sound plays (cue 7) **[exe]** (`0x007AA200`, `0x007AA230`, `0x007AA260`). On the installed choice the part that would
+have replaced it leaves the cart first **[decomp]**.
+
+### The backroom
+
+The button needs a marker, and an ordinary car. A turbo or supercharger marker without such a part on the car, or an N2O
+marker without nitrous, first brings a notice (`0x003B3E83`, one button OK). After it the backroom opens only when the
+player holds more markers than there are such unusable kinds **[decomp]**.
+
 ## Not yet matched by the remake
 
-- Category icons (rim brands, vinyl groups, decal zones, the section icons) carry no lock or NEW marker.
 - Vinyl groups and rim brands are listed only when the car has parts in them; the original lists all and locks the
   empty ones.
 - The visit count is taken when the shop opens, not each time its main menu is shown again; My Cars does not count

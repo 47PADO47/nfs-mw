@@ -13,6 +13,7 @@ use blackbox_solid::Solid;
 use blackbox_tpk::Texture;
 use nfsmw_data::world::SectionData;
 
+use super::city::{City, Place as Where};
 use super::clear::{self, Neighbours, Tally};
 use super::fit::{Frame, Prepared, fit_site};
 use super::ground::Terrain;
@@ -60,12 +61,14 @@ pub(super) struct Entry {
 }
 
 /// What a fitted replacement is cached by: the replaced solid's name hash and the bits of its bounds. A solid of the game that
-/// appears in many sections with the same bounds is fitted once.
-type Key = (u32, [u32; 6]);
+/// appears in many sections with the same bounds is fitted once. A city's own replacement of it is another one.
+type Key = (Option<City>, u32, [u32; 6]);
 
 /// The replacements in effect.
 pub struct Active {
     models: HashMap<u32, Entry>,
+    /// The models of the sets that hold in one city only; there they go before the others.
+    pub(super) city_models: HashMap<(City, u32), Entry>,
     pub(super) fitted: Mutex<HashMap<Key, Arc<Solid>>>,
     /// Whether a set keeps its copies off the objects next to them (`[fit] clearance`), and what that has done so far.
     clearance: bool,
@@ -120,6 +123,7 @@ impl Active {
     pub fn empty() -> Self {
         Self {
             models: HashMap::new(),
+            city_models: HashMap::new(),
             fitted: Mutex::new(HashMap::new()),
             clearance: false,
             cleared: Mutex::new(Tally::default()),
@@ -146,7 +150,7 @@ impl Active {
     pub fn merge(mut ready: Vec<Arc<ReadySet>>) -> Self {
         ready.sort_by_key(|set| (set.set.priority, set.order, set.set.id.clone()));
         let mut active = Self::empty();
-        let mut model_owner: HashMap<u32, String> = HashMap::new();
+        let mut model_owner: HashMap<(Option<City>, u32), String> = HashMap::new();
         let mut texture_owner: HashMap<u32, String> = HashMap::new();
         let mut added: HashSet<u32> = HashSet::new();
         for input in &ready {
@@ -154,10 +158,13 @@ impl Active {
             active.clearance |= !input.models.is_empty() && input.set.limits.clearance;
             active.settles |= !input.models.is_empty() && input.set.limits.settle;
             for (hash, entry) in &input.models {
-                if let Some(earlier) = model_owner.insert(*hash, label.clone()) {
+                if let Some(earlier) = model_owner.insert((input.city, *hash), label.clone()) {
                     active.conflict("model", *hash, &label, &earlier);
                 }
-                active.models.insert(*hash, entry.clone());
+                match input.city {
+                    Some(city) => active.city_models.insert((city, *hash), entry.clone()),
+                    None => active.models.insert(*hash, entry.clone()),
+                };
             }
             for (hash, slot) in &input.replaced {
                 if let Some(earlier) = texture_owner.insert(*hash, label.clone()) {
@@ -233,7 +240,7 @@ impl Active {
 
     /// How many solids of the game the sets replace.
     pub fn swaps(&self) -> usize {
-        self.models.len()
+        self.models.len() + self.city_models.len()
     }
 
     /// How many textures of the game the sets replace.
@@ -280,7 +287,7 @@ impl Active {
 
     /// What a loader thread runs on a section it has parsed: the models and the textures the sets replace.
     pub fn apply(&self, data: &mut SectionData) {
-        if !self.models.is_empty() {
+        if self.swaps() > 0 {
             if self.clearance {
                 clear::note_solids(&data.solids);
             }
@@ -306,13 +313,16 @@ impl Active {
     /// copies of them (`_DEINST` names) by the name of the solid they are a copy of. A solid whose model cannot be fitted keeps
     /// its own look (a warning says why).
     fn apply_models(&self, data: &mut SectionData) {
+        let place = Where::of(data.index);
         let mut mirrored: Option<HashSet<u32>> = None;
-        let near = self.neighbours(data);
-        let terrain = self.terrain(data);
+        let near = self.neighbours(data, place);
+        let terrain = self.terrain(data, place);
         let roads = self.settles.then(roads::roads).flatten();
         let site = Site { terrain: terrain.as_ref(), roads: roads.as_deref(), near: &near };
+        // Both cities have the models of the shared sets under one name: there a city's own goes beside the game's.
+        data.solids.extend(self.city_solids(&data.solids, place, &site).collect::<Vec<_>>());
         for solid in &mut data.solids {
-            let Some((entry, world_copy)) = self.entry_for(solid) else { continue };
+            let Some((entry, world_copy)) = self.entry_for(solid, place) else { continue };
             let frame = match world_copy {
                 false => Frame::Local,
                 true => {
@@ -320,46 +330,62 @@ impl Active {
                     Frame::World { mirrored: set.contains(&solid.name_hash) }
                 }
             };
-            let Some(replacement) = self.replacement(entry, solid, frame, &site) else { continue };
+            let Some(replacement) = self.replacement(self.own_city(solid, place), entry, solid, frame, &site) else {
+                continue;
+            };
             *solid = replacement;
         }
     }
 
     /// The objects of the section that the copies of a set with clearance keep off (and whose tops hold up a settled tree); none when no
     /// set in effect asks for either or the section has no solid such a set replaces.
-    fn neighbours(&self, data: &SectionData) -> Neighbours {
+    fn neighbours(&self, data: &SectionData, place: Where) -> Neighbours {
         let clears = |entry: &Entry| entry.limits.clearance || entry.limits.settle;
         if !(self.clearance || self.settles)
-            || !data.solids.iter().any(|solid| self.entry_for(solid).is_some_and(|(entry, _)| clears(entry)))
+            || !data.solids.iter().any(|solid| self.entry_for(solid, place).is_some_and(|(entry, _)| clears(entry)))
         {
             return Neighbours::none();
         }
-        Neighbours::of_section(data, |hash| self.models.get(&hash).is_some_and(clears))
+        Neighbours::of_section(data, |hash| self.entry(hash, place).is_some_and(clears))
     }
 
     /// The ground of the section, when a set settles a world-space copy that it holds ([`Terrain::of_solids`]).
-    fn terrain(&self, data: &SectionData) -> Option<Terrain> {
-        let settled =
-            |solid: &Solid| self.entry_for(solid).is_some_and(|(entry, world_copy)| world_copy && entry.limits.settle);
+    fn terrain(&self, data: &SectionData, place: Where) -> Option<Terrain> {
+        let settled = |solid: &Solid| {
+            self.entry_for(solid, place).is_some_and(|(entry, world_copy)| world_copy && entry.limits.settle)
+        };
         if !self.settles || !data.solids.iter().any(settled) {
             return None;
         }
         Terrain::of_solids(&data.solids)
     }
 
+    /// The entry the game's solid `hash` is replaced by in `place`.
+    fn entry(&self, hash: u32, place: Where) -> Option<&Entry> {
+        let own = place.city.filter(|_| !place.shared).and_then(|city| self.city_models.get(&(city, hash)));
+        own.or_else(|| self.models.get(&hash))
+    }
+
     /// The entry that replaces `solid`, and whether the solid is a world-space copy of the one the entry is listed under.
-    fn entry_for(&self, solid: &Solid) -> Option<(&Entry, bool)> {
-        if let Some(entry) = self.models.get(&solid.name_hash) {
+    fn entry_for(&self, solid: &Solid, place: Where) -> Option<(&Entry, bool)> {
+        if let Some(entry) = self.entry(solid.name_hash, place) {
             return Some((entry, false));
         }
         let base = world_copy_base(&solid.name)?;
-        let entry = self.models.get(&bstring_hash(base))?;
+        let entry = self.entry(bstring_hash(base), place)?;
         Some((entry, true))
     }
 
     /// The fitted replacement of `stock`. A local solid is cached by its bounds (the game uses one solid in many places with the
     /// same bounds); a world copy is its own, so it is fitted every time and nothing of it is kept.
-    fn replacement(&self, entry: &Entry, stock: &Solid, frame: Frame, site: &Site) -> Option<Solid> {
+    pub(super) fn replacement(
+        &self,
+        city: Option<City>,
+        entry: &Entry,
+        stock: &Solid,
+        frame: Frame,
+        site: &Site,
+    ) -> Option<Solid> {
         // A solid that keeps off the objects next to it is fitted to this section's, so it is not shared with the others.
         if frame != Frame::Local || (entry.limits.clearance && !site.near.is_empty()) {
             return self.fit_now(entry, stock, frame, site);
@@ -367,7 +393,7 @@ impl Active {
         let bits = |v: [f32; 3]| v.map(f32::to_bits);
         let [a, b, c] = bits(stock.bounds_min);
         let [d, e, f] = bits(stock.bounds_max);
-        let key = (stock.name_hash, [a, b, c, d, e, f]);
+        let key = (city, stock.name_hash, [a, b, c, d, e, f]);
         if let Some(found) = self.fitted.lock().ok().and_then(|cache| cache.get(&key).cloned()) {
             return Some((*found).clone());
         }

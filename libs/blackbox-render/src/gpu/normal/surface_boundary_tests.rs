@@ -192,6 +192,7 @@ fn render_surface(
                     roughness: None,
                     uv_offset: [0.0; 2],
                     surface: Default::default(),
+                    road: Default::default(),
                 })
                 .expect("native reflective material"),
         ),

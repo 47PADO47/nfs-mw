@@ -56,6 +56,11 @@ pub struct HudState {
     pub cops_damaged: u32,
     /// Draw the HUD at all.
     pub visible: bool,
+    /// The player switched the gauges off, or the race readout (`hud/player_rows.rs`).
+    pub gauges_hidden: bool,
+    pub race_info_hidden: bool,
+    /// The player switched Score off: no total bounty and no cost to state.
+    pub score_hidden: bool,
     /// Speed in metres per second.
     pub speed: f32,
     /// Show miles per hour instead of kilometres per hour.
@@ -174,8 +179,8 @@ pub struct HudState {
     /// The car's place for the Custom map. The HUD plugin copies it from `minimap` before the minimap setting is
     /// applied, so it stays when the minimap is off; its `orientation` is not read (the map turns by `minimap`'s).
     pub map_car: Option<MapPosition>,
-    /// The game's own map picture the minimap shows now (its tiles and calibration), for the Custom map to draw; the HUD
-    /// plugin sets it. `None` when the install has no minimap, and the Custom map draws its roads instead.
+    /// The game's own map, redrawn for the Custom map (`hud/map_ink`); the HUD plugin sets it. `None` under another look,
+    /// until it is ready and when the install has no minimap: the Custom map then draws the road network's lines.
     pub map_picture: Option<std::sync::Arc<super::MapPicture>>,
     /// What changed this frame, once per change (`scenes/world/feed/hud.rs`).
     pub events: Vec<HudEvent>,
@@ -196,6 +201,9 @@ impl Default for HudState {
             cops_engaged: 0,
             cops_damaged: 0,
             visible: true,
+            gauges_hidden: false,
+            race_info_hidden: false,
+            score_hidden: false,
             busted: 0.0,
             busted_overlay: false,
             message_card: false,
@@ -257,6 +265,14 @@ impl Default for HudState {
 }
 
 impl HudState {
+    /// The speedometer goes with the gauges, except on the drag strip, where it belongs to the race readout.
+    pub fn speedometer_hidden(&self) -> bool {
+        match self.drag {
+            true => self.race_info_hidden,
+            false => self.gauges_hidden,
+        }
+    }
+
     /// Position and standings take the board during an ordinary race, even with live police.
     pub fn race_board(&self) -> bool {
         self.race.is_some() && !self.pursuit_event

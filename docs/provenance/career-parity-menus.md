@@ -47,8 +47,8 @@ Items are `(texture, label)`; `Resume Race` is the same picture as `Resume Free 
 | Quit to Career Main Menu | `0x4C9E34E6` | `0x690E9B7C` "Quit to Career Main Menu" |
 | Quit to main menu | `0x4C9E34E6` | `0xE950B7AF` (the label the rewrite already uses for Quit to Main Menu) |
 | Quit to Free Roam | `0x56FFBD2C` | `0x9DC599B0` "Quit to Free Roam" |
-| Jump to Safe House | `0x4C9E34E6` | `0x3C14C420` "Jump to Safe House" (career, no race running) |
-| Tuning | `0x483238FD` | `0x6A3672A2` (shown when no race is running and the Blacklist has started) |
+| Jump to Safe House | `0x4C9E34E6` | `0x3C14C420` "Jump to Safe House" (career: free roam without a pursuit, and races past the prologue) |
+| Tuning | `0x483238FD` | `0x6A3672A2` (not in the prologue, a tollbooth race or a challenge) |
 | Options | `0x520DE4E3` | `0x2B5A03A8` |
 
 The names `pm_ResumeRace`, `pm_RestartRace`, `pm_QuitRaceToFE`, `pm_QuitQuickRace`, `pm_QuitMainMenu`,

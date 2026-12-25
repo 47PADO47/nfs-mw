@@ -15,6 +15,7 @@
 //! | `load.rs` | one set read from its files |
 //! | `adds.rs` | the objects a set places (`[[add]]`) as map packs when a world opens |
 //! | `active.rs` | the merged replacements, and what a section gets |
+//! | `city.rs` | the sets that hold in one city only (`city = "palmont"`) |
 //! | `textures.rs` | pictures: PNG, DDS and texture packs as textures, and the rules of a replacing texture |
 //! | `fit.rs`, `place.rs` | fitting a model into the solid it replaces: `height`, `row`, `stand`, `exact` |
 //! | `clear.rs` | keeping the copies off the walls, rails, barriers and buildings of the section (`[fit] clearance`) |
@@ -27,6 +28,7 @@ mod audit;
 #[cfg(test)]
 mod audit_real_tests;
 mod catalog;
+mod city;
 mod clear;
 #[cfg(test)]
 mod clear_real_tests;
@@ -59,6 +61,7 @@ use nfsmw_data::world::{GlobalTextures, SectionData};
 pub use active::{Active, target_hash, world_copy_base};
 pub use adds::packs as added_packs;
 pub use catalog::{Catalog, SetRecord};
+pub use city::{mesh_key, set_cities};
 pub use load::load_set;
 pub use originals::{original, original_hashes};
 #[cfg(test)]

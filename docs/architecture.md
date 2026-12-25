@@ -336,9 +336,9 @@ with `Scene::hud_state`; nothing else knows FEng.
   (`ui/theme/compose.rs`) draws the radio layer, the HUD and the busted overlay, each as one presenter call. Under
   Original the composed HUD equals the stored tree; the chyron plays only where `RadioCard` is Original ([spec](specs/ui-themes-compose.md)).
 - **Looks.** `ui_style` picks Original (the packages above), Remastered (its own components, `ui/theme/remastered/`) or
-  Custom. Custom is being rewritten from scratch as the rewrite's own modern HUD and menus: a horizontal telemetry
-  cluster, a centred translucent map (on by default), contextual race and pursuit layouts, a notification queue and
-  world markers, with OS fonts and a `[custom_hud]` settings table ([ADR 0013](decisions/0013-custom-hud.md),
+  Custom. Custom is the rewrite's own modern HUD and menus: a compact dial, a
+  translucent map (on by default), contextual race and pursuit layouts, a notification queue, world markers and menus,
+  with two bundled faces and a `[custom_hud]` settings table ([ADR 0013](decisions/0013-custom-hud.md),
   [spec](specs/custom-hud/README.md)). Original and Remastered do not change.
 
 ## The front end
@@ -461,6 +461,8 @@ Select with `--backend <auto|vulkan|dx12|gl>`:
 | `vulkan` | ✔ | ✔ | wgpu | working |
 | `dx12` | ✔ | — | wgpu | working |
 | `gl` | ✔ (WGL) | ✔ (EGL, X11/Wayland) | wgpu | working |
+
+Direct3D 12 needs `dxcompiler.dll` and `dxil.dll` beside the game. Without them `dx12` starts on Vulkan with a warning, `auto` skips Direct3D 12 and the options leave it out (`gpu/dx12_compiler.rs`).
 
 Direct3D 11 is not offered: wgpu removed its D3D11 backend in 2023. Direct3D 12 and Vulkan cover the same hardware on Windows 10 and later, and OpenGL covers older GPUs.
 

@@ -8,6 +8,7 @@ mod ray_pass;
 mod reflect_tests;
 #[cfg(test)]
 mod road_probe_tests;
+mod road_rows;
 #[cfg(test)]
 mod road_surface_tests;
 #[cfg(test)]
@@ -20,42 +21,9 @@ use super::draw_list::{instance_store, instance_view};
 use super::{Renderer, cull::Face, draw_list::LayerCmd, meshes::GpuMesh, pipelines::BLEND_ORDER, slots::Slots};
 use bindings::material_group;
 use blackbox_gfx::{BlendMode, FrameParams, NormalMaterialDesc, NormalMaterialHandle};
+use road_rows::{LIGHTING_ROWS, road_rows, with_looks};
 use std::collections::HashMap;
 use wgpu::util::DeviceExt;
-
-/// Rows of the shared lighting uniform (`Light` in `normal.wgsl`).
-const LIGHTING_ROWS: usize = 9;
-
-/// The road surface rows of the lighting uniform (`road_surface.wgsl`): the detail (strength, zero when off;
-/// repeats per metre; fade distance; on), the paint (on; retroreflection) and the variation (strength, zero when off;
-/// 1 / scale; flags: 1 wheel paths, 2 paint wear, 4 stains, 8 leaves; on). The paint row's third value is the markers.
-fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 3] {
-    let detail = match options.road_detail && options.road_detail_strength > 0.0 {
-        true => {
-            [options.road_detail_strength, 1.0 / options.road_detail_scale.max(0.01), options.road_detail_distance, 1.0]
-        }
-        false => [0.0; 4],
-    };
-    let paint = match options.road_paint {
-        true => [1.0, options.road_paint_retroreflection, f32::from(u8::from(options.road_paint_markers)), 0.0],
-        false => [0.0; 4],
-    };
-    let variation = match options.road_variation && options.road_variation_strength > 0.0 {
-        true => [
-            options.road_variation_strength,
-            1.0 / options.road_variation_scale.max(1.0),
-            f32::from(
-                u8::from(options.road_variation_wheel_paths)
-                    + 2 * u8::from(options.road_variation_paint)
-                    + 4 * u8::from(options.road_variation_stains)
-                    + 8 * u8::from(options.road_variation_leaves),
-            ),
-            1.0,
-        ],
-        false => [0.0; 4],
-    };
-    [detail, paint, variation]
-}
 
 struct Material {
     bind_group: wgpu::BindGroup,
@@ -139,7 +107,7 @@ impl Normal {
         let sampler = sampler.clone();
         let lighting = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("normal scenery shared specular"),
-            contents: bytemuck::cast_slice(&[[0.0_f32; 4]; LIGHTING_ROWS]),
+            contents: bytemuck::cast_slice(&with_looks(Default::default(), &Default::default())),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         // WebGPU initializes new textures to zero. Absence of a projected view adds no light.
@@ -191,7 +159,11 @@ impl Normal {
         (format, culled, redrawn): (wgpu::TextureFormat, bool, bool),
         frame: &FrameParams,
         cache: Option<&wgpu::PipelineCache>,
-        water: (blackbox_gfx::SurfaceWater, blackbox_gfx::RenderExperiments),
+        water: (
+            blackbox_gfx::SurfaceWater,
+            blackbox_gfx::RenderExperiments,
+            &[blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS],
+        ),
     ) {
         let (store, shader, layout, clip) = (self.store, &self.shader, &self.layout, self.clip);
         pipeline::fill_faces(self.pipelines.entry((format, clip)).or_default(), culled, &BLEND_ORDER, |mode, face| {
@@ -209,7 +181,7 @@ impl Normal {
         // A live probe means RT film uses the sky colours instead of projecting the car's
         // immediate surroundings onto the road. Static skies already bind the correct cube.
         road[1][3] = f32::from(self.pooled_rays(&water.1) && self.water.environment != self.water.base_environment);
-        let lighting = [
+        let fixed = [
             specular,
             [
                 reflection,
@@ -247,6 +219,7 @@ impl Normal {
             road[1],
             road[2],
         ];
+        let lighting = with_looks(fixed, water.2);
         if self.written_lighting == Some(lighting) {
             return;
         }
@@ -370,7 +343,7 @@ impl Renderer {
             (format, culled, redrawn),
             frame,
             self.pipeline_cache.as_ref(),
-            (self.surface_water, self.experiments),
+            (self.surface_water, self.experiments, &self.road_looks),
         );
     }
 
@@ -418,6 +391,10 @@ impl Renderer {
                 desc.surface.code(),
                 self.texture_params.get(&desc.diffuse.raw()).map_or(0.0, |params| params[2]),
                 self.texture_params.get(&desc.diffuse.raw()).map_or(0.0, |params| params[3].min(0.0)),
+                f32::from(desc.road.look.min(blackbox_gfx::MAX_ROAD_LOOKS as u8 - 1)),
+                f32::from(u8::from(desc.road.concrete)),
+                0.0,
+                0.0,
             ]),
             usage: wgpu::BufferUsages::UNIFORM,
         });

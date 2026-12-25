@@ -68,9 +68,12 @@ pub(super) mod variation;
 mod windows;
 pub(super) use windows::window_materials;
 
-/// Resident normal materials keyed by authored inputs, enhanced dry finish and road surface.
-pub(crate) type NormalMaterials =
-    HashMap<(NormalModel, [TextureHandle; 3], surface_finish::Finish, blackbox_gfx::RoadSurface), NormalMaterialHandle>;
+/// The authored inputs, the enhanced dry finish, and the road surface with whose road it is.
+type NormalKey =
+    (NormalModel, [TextureHandle; 3], surface_finish::Finish, (blackbox_gfx::RoadSurface, blackbox_gfx::RoadTraits));
+
+/// The resident normal materials.
+pub(crate) type NormalMaterials = HashMap<NormalKey, NormalMaterialHandle>;
 
 /// Resolve the verified family only when all required resident inputs exist.
 /// Backend rejection leaves the ordinary per-group legacy fallback in place.
@@ -111,9 +114,9 @@ pub(crate) fn normal_materials(
                 1 => NormalModel::Reflective,
                 _ => NormalModel::Bump,
             };
-            let finish = surface_finish::Finish::for_diffuse(diffuse);
-            let surface = road_surface::for_diffuse(diffuse);
-            let key = (model, textures, finish, surface);
+            let (surface, road) = road_surface::for_diffuse(diffuse);
+            let finish = surface_finish::Finish::of(diffuse, surface, road);
+            let key = (model, textures, finish, (surface, road));
             if let Some(handle) = cache.get(&key) {
                 return Some(Shading::WorldNormal(*handle));
             }
@@ -126,6 +129,7 @@ pub(crate) fn normal_materials(
                 roughness: Some(finish.roughness()),
                 uv_offset: [0.0; 2],
                 surface,
+                road,
             })?;
             cache.insert(key, handle);
             Some(Shading::WorldNormal(handle))

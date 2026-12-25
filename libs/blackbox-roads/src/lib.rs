@@ -51,7 +51,7 @@ pub use height_field::{HeightField, Heights};
 pub use heli_sheet::{HeliSheet, Surface as HeliSurface, Triangle as HeliTriangle};
 pub use index::SegmentIndex;
 pub use lane::{NodeInd, centre_line, lane_line, lane_line_shifted, right_of, travel_profile};
-pub use locate::{Located, SEARCH_RADIUS, SegmentFilter, closest_segment};
+pub use locate::{Located, SEARCH_RADIUS, SegmentFilter, closest_segment, closest_segment_among};
 pub use nav::{
     LaneType, NavKind, RandomSource, RoadNav, SplitMix, forward_traffic_lanes, lane_from_curb, nth_from_centre,
     pick_lane, rightmost_entrance,

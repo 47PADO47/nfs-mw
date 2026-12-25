@@ -212,7 +212,7 @@ fn the_custom_theme_claims_the_world_map_slot_and_a_closed_map_draws_nothing() {
 fn an_open_map_draws_the_title_the_tabs_the_footer_and_the_legend_of_the_current_tab() {
     let nodes = built(Some(snapshot(map(Filter::Locations, None))));
     let shown = texts(&nodes);
-    for word in ["MAP", "LOCATIONS", "RACES", "PURSUIT", "Back", "Safe house", "Auto shop", "Player"] {
+    for word in ["MAP", "LOCATIONS", "RACES", "PURSUIT", "BACK", "Safe house", "Auto shop", "Player"] {
         assert!(shown.contains(&word), "{word} is drawn: {shown:?}");
     }
     assert!(!shown.contains(&"Sprint"), "a race is not in the Locations legend");

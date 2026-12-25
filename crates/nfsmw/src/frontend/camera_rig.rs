@@ -6,6 +6,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use game_install::GameDir;
+use glam::Mat3;
 use nfsmw_data::frontend_camera::PoseBook;
 
 use super::camera_move::CameraMove;
@@ -14,6 +15,10 @@ use super::stage::Stage;
 
 /// Seconds that end any intro.
 const INTRO_OVER: f32 = 1.0e6;
+/// How far the camera turns away from the side a list menu is on, degrees, so the car stands clear of the list, and how
+/// long it takes to get most of the way there, seconds. [ours]
+const ROOM_DEGREES: f32 = 7.5;
+const ROOM_SECS: f32 = 0.35;
 
 #[derive(Default)]
 struct State {
@@ -31,6 +36,9 @@ struct State {
     settled: bool,
     /// The screen that came up with the stage intro takes its own pose after that intro completes.
     deferred: Option<&'static str>,
+    /// Whether a list at the left wants room, and how much of it the camera has made, 0 to 1.
+    wants_room: bool,
+    room: f32,
 }
 
 /// A handle on the camera. Clones share one camera.
@@ -153,9 +161,20 @@ impl CameraRig {
         state.shown.and_then(|screen| state.book.as_ref()?.screen(screen))
     }
 
+    /// Whether a list menu covers the left of the picture: the camera turns a little aside, which moves the car to the right.
+    pub(super) fn make_room(&self, wanted: bool) {
+        let mut state = self.state();
+        state.wants_room = wanted;
+        if state.settled {
+            state.room = f32::from(u8::from(wanted));
+        }
+    }
+
     /// Lets `dt` seconds go by. Whether the camera has a pose to show.
     pub fn advance(&self, dt: f32) -> bool {
         let mut state = self.state();
+        let goal = f32::from(u8::from(state.wants_room));
+        state.room += (goal - state.room) * (1.0 - (-dt / ROOM_SECS).exp());
         let Some(motion) = &mut state.motion else { return false };
         motion.advance(dt);
         if motion.finished() {
@@ -171,6 +190,18 @@ impl CameraRig {
 
     /// Where the camera is, or `None` when no stage has given it a pose.
     pub fn pose(&self) -> Option<CameraPose> {
-        self.state().motion.as_ref().map(CameraMove::pose)
+        let state = self.state();
+        let pose = state.motion.as_ref().map(CameraMove::pose)?;
+        Some(aside(pose, ROOM_DEGREES * state.room))
     }
+}
+
+/// `pose` looking `degrees` further to the left from the same place.
+fn aside(pose: CameraPose, degrees: f32) -> CameraPose {
+    if degrees == 0.0 {
+        return pose;
+    }
+    let eye = pose.eye();
+    let target = eye + Mat3::from_rotation_z(degrees.to_radians()) * (pose.target - eye);
+    CameraPose { target, ..pose }
 }

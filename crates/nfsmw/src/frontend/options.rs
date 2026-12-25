@@ -63,6 +63,8 @@ pub enum Setting {
     /// The original's Game Moment Camera switch, and one kind of moment (`settings/game_moments.rs`).
     GameMomentCamera,
     GameMoment(crate::settings::game_moments::MomentKind),
+    /// A row of the original that `player_row_options.rs` holds.
+    Player(PlayerRow),
     Input(InputSetting),
     Hd(hd_options::HdSetting),
     /// A row of the HUD page: a `[custom_hud]` key, or the map's orientation (`hud_options.rs`).
@@ -177,14 +179,17 @@ pub use sections::{page, rows};
 #[path = "options_caps.rs"]
 mod caps_rows;
 #[path = "hd_options.rs"]
-mod hd_options;
+pub(super) mod hd_options;
 #[path = "hud_options.rs"]
 pub(super) mod hud_options;
+#[path = "player_row_options.rs"]
+mod player_row_options;
 #[path = "rider_options.rs"]
 pub(super) mod rider_options;
+pub use player_row_options::PlayerRow;
 #[path = "options_steps.rs"]
 mod steps;
-use steps::{cycle, next_scale, nudge, on_off};
+use steps::{cycle, next_scale, nudge, on_off, turn};
 #[path = "options_data.rs"]
 mod data;
 #[path = "options_language.rs"]
@@ -299,6 +304,7 @@ impl Setting {
                 super::custom_race::options::step(row, forward);
                 return true;
             }
+            Setting::Player(row) => return row.step(s, changed, forward),
             Setting::Input(setting) => return setting.step(s, changed, forward),
             Setting::Post(setting) => return setting.step(s, changed, forward),
             Setting::Graphics(setting) => return setting.step(s, changed, forward),
@@ -469,22 +475,12 @@ impl Setting {
             }
             Setting::SmokeColorMode => {
                 let steps = crate::settings::SmokeColorMode::ALL.len();
-                for _ in 0..(match forward {
-                    true => 1,
-                    false => steps - 1,
-                }) {
-                    s.smoke_color_mode = s.smoke_color_mode.next();
-                }
+                s.smoke_color_mode = turn(s.smoke_color_mode, steps, forward, |mode| mode.next());
                 changed.smoke_color_mode = Some(s.smoke_color_mode);
             }
             Setting::SmokeColor => {
                 let steps = crate::settings::SMOKE_PALETTE.len();
-                for _ in 0..(match forward {
-                    true => 1,
-                    false => steps - 1,
-                }) {
-                    s.smoke_color = s.smoke_color.next();
-                }
+                s.smoke_color = turn(s.smoke_color, steps, forward, |color| color.next());
                 changed.smoke_color = Some(s.smoke_color);
             }
         }

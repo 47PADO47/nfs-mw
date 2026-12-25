@@ -46,19 +46,31 @@ pub(crate) fn read_compressed_texture(file: &[u8], entry: &[u8], layout: &'stati
     inflate_texture(hash, blob, usize_, layout)
 }
 
+/// Where the trailer of an inflated blob begins: its info record and its platform record, which are the last of it. A record
+/// of a version with a tail says itself how long that is, so the one that fits its own length and `hash` is looked for.
+fn trailer_start(block: &[u8], hash: u32, layout: &PackLayout) -> Option<usize> {
+    let start = |tail: usize| block.len().checked_sub(layout.info.len + tail + layout.plat_len);
+    let Some(tail_len) = layout.info.tail_len else { return start(0) };
+    let name_hash = layout.info.name_hash;
+    (0..=u8::MAX).filter_map(|tail| Some((tail, start(tail.into())?))).find_map(|(tail, at)| {
+        let record = &block[at..];
+        let fits = record[tail_len] == tail && record[name_hash..name_hash + 4] == hash.to_le_bytes();
+        fits.then_some(at)
+    })
+}
+
 /// Inflates one texture's blob (`usize_` bytes once inflated) and builds the texture from its pixels and trailer.
 pub(crate) fn inflate_texture(hash: u32, blob: &[u8], usize_: usize, layout: &'static PackLayout) -> Result<Texture> {
     let err = |detail: String| Error::Texture { hash, detail };
     let block = ea_compress::unwrap(blob)?;
-    let trailer = layout.info.len + layout.plat_len;
-    if block.len() != usize_ || block.len() < trailer {
+    if block.len() != usize_ {
         return Err(err(format!("inflated to {} bytes, expected {usize_}", block.len())));
     }
-    let split = block.len() - trailer;
+    let split = trailer_start(&block, hash, layout).ok_or_else(|| err(format!("no trailer in {usize_} bytes")))?;
     // The trailer is small: copy it, so the inflated block itself becomes the image without a second copy.
     let tail = block[split..].to_vec();
-    let rec = InfoRecord { raw: &tail[..layout.info.len], layout };
-    let plat = &tail[layout.info.len..];
+    let (record, plat) = tail.split_at(tail.len() - layout.plat_len);
+    let rec = InfoRecord { raw: record, layout };
     if rec.name_hash() != hash {
         return Err(err(format!("trailer names 0x{:08X}", rec.name_hash())));
     }
@@ -68,4 +80,24 @@ pub(crate) fn inflate_texture(hash: u32, blob: &[u8], usize_: usize, layout: &'s
     let mut image = block.into_owned();
     image.truncate(image_end);
     Ok(rec.build(plat, image, palette))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_trailer_with_a_name_behind_it_is_found_by_its_own_length() {
+        let layout = crate::layout::for_version(8).unwrap();
+        let mut block = vec![0; 64];
+        let mut record = vec![0; layout.info.len + 9 + layout.plat_len];
+        record[layout.info.tail_len.unwrap()] = 9;
+        record[layout.info.name_hash..layout.info.name_hash + 4].copy_from_slice(&77u32.to_le_bytes());
+        block.extend(record);
+        assert_eq!(trailer_start(&block, 77, layout), Some(64));
+        assert_eq!(trailer_start(&block, 78, layout), None);
+        assert_eq!(trailer_start(&[0; 20], 0, layout), None);
+        let fixed = crate::layout::for_version(5).unwrap();
+        assert_eq!(trailer_start(&[0; 200], 0, fixed), Some(200 - 0x9C));
+    }
 }

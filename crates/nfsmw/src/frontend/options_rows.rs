@@ -1,5 +1,6 @@
 //! Category layout for the option screens.
 use super::hud_options::HudSetting;
+use super::player_row_options::PlayerRow;
 use super::rider_options::RiderSetting;
 use super::{LABEL_TRANSMISSION, Row, Setting, Title, row};
 use crate::frontend::input_options::InputSetting;
@@ -28,6 +29,8 @@ pub fn rows(category: Category, caps: &Capabilities) -> Vec<Row> {
             row(Setting::GameMusicVolume, Title::Key("options-game-music-volume")),
             // The speech volume is the police dispatch's radio, so the row says so (`speech_volume` keeps its key).
             row(Setting::SpeechVolume, Title::Key("options-police-dispatch-volume")),
+            player_row(PlayerRow::InteractiveMusic),
+            player_row(PlayerRow::EaTrax),
         ],
         Category::Video => super::video_rows::first(caps),
         Category::VideoAdvanced => super::video_rows::advanced(caps),
@@ -35,7 +38,11 @@ pub fn rows(category: Category, caps: &Capabilities) -> Vec<Row> {
         Category::Player => vec![
             row(Setting::Transmission, Title::Label(LABEL_TRANSMISSION)),
             row(Setting::Camera, Title::Label(LABEL_CAMERA)),
-            row(Setting::Hud, Title::Label(0xAC14_8579)),
+            player_row(PlayerRow::Gauges),
+            player_row(PlayerRow::RaceInformation),
+            player_row(PlayerRow::SplitTime),
+            player_row(PlayerRow::Score),
+            player_row(PlayerRow::Leaderboard),
         ],
         Category::Controls => {
             InputSetting::ALL.into_iter().map(|setting| row(Setting::Input(setting), setting.title())).collect()
@@ -70,6 +77,8 @@ pub fn rows(category: Category, caps: &Capabilities) -> Vec<Row> {
 pub(super) fn gameplay() -> Vec<Row> {
     let mut rows = vec![
         row(Setting::HudLayout, Title::Key("options-hud-layout")),
+        // The whole HUD at once [ours]; the original only switches its parts (the Player page).
+        row(Setting::Hud, Title::Key("options-show-hud")),
         row(Setting::UiStyle, Title::Key("options-hud-style")),
         row(Setting::CustomHudSkin, Title::Key("options-custom-hud-skin")),
         row(Setting::UiTheme, Title::Key("options-hud-theme")),
@@ -82,6 +91,7 @@ pub(super) fn gameplay() -> Vec<Row> {
     rows.extend([
         row(Setting::ContextMinimap(MinimapContext::FreeRoam), Title::Key("options-free-roam-map-mode")),
         row(Setting::ContextMinimap(MinimapContext::Race), Title::Key("options-race-map-mode")),
+        player_row(PlayerRow::CarDamage),
         row(Setting::RearViewMirror, Title::Label(LABEL_REARVIEW)),
         row(Setting::Autosave, Title::Key("options-autosave")),
         row(Setting::BootToMenu, Title::Key("options-boot-to-menu")),
@@ -102,6 +112,10 @@ pub(super) fn gameplay() -> Vec<Row> {
     // The Free Roam world: only while a mod provides a second world.
     rows.extend(super::world::offered().then(|| row(Setting::World, Title::Key("options-world"))));
     rows
+}
+
+fn player_row(setting: PlayerRow) -> Row {
+    row(Setting::Player(setting), setting.title())
 }
 
 /// The row of one kind of game moment.

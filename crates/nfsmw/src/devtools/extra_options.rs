@@ -18,6 +18,8 @@ pub(super) struct Overlay {
 }
 /// How long the heat toast stays up, seconds.
 const TOAST_SECS: f64 = 2.5;
+/// The time a longer text gets, seconds per character.
+const TOAST_SECS_PER_CHAR: f64 = 0.07;
 /// The keys that step the testing heat (the original Extra Options' `ChangeHeatLevel` default is Page Up).
 const HEAT_KEYS: [(KeyCode, i8); 2] = [(KeyCode::PageUp, 1), (KeyCode::PageDown, -1)];
 pub(super) fn build(app: &mut App) {
@@ -162,7 +164,8 @@ pub(super) fn toast(
     now: f64,
 ) {
     if let Some(text) = state.and_then(|state| state.toast.take()) {
-        overlay.toast = Some((text, now + TOAST_SECS));
+        let shown = TOAST_SECS.max(text.chars().count() as f64 * TOAST_SECS_PER_CHAR);
+        overlay.toast = Some((text, now + shown));
     }
     let Some((text, until)) = &overlay.toast else { return };
     if now > *until {

@@ -105,6 +105,8 @@ catalogue! {
     // Both are fed by the LAN front end's cell (`LanCell`); neither has a FEng package.
     LanMenu = 31,
     LanHud = 32,
+    // The results of a race and of a pursuit (`frontend/post_race`, `frontend/pursuit_results.rs`).
+    RaceResults = 33,
     // Career screens (`frontend/career_screens/`). Numbers 40 to 45.
     Blacklist = 40,
     CarLot = 41,

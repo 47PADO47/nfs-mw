@@ -8,11 +8,14 @@ use blackbox_feng::ids::{PAD_ACCEPT, PAD_BUTTON0, PAD_LTRIGGER, PAD_RTRIGGER};
 use blackbox_feng::runtime::pad;
 use blackbox_feng::{PackageId, Runtime};
 
+use super::list;
 use super::pages::{Cell, Page, Table, table};
 use super::retry;
 use crate::frontend::confirm::Confirm;
-use crate::frontend::logic::{Command, Cx, ScreenLogic};
-use crate::ui::Text;
+use crate::frontend::logic::{Command, Cx, ListScreen, Pick, ScreenLogic};
+use crate::settings::SpeedUnits;
+use crate::ui::theme::MenuList;
+use crate::ui::{Text, UiAssets};
 use crate::viewer::{RaceAnswer, RaceReport};
 use nfsmw_career::story::LossRule;
 
@@ -70,6 +73,9 @@ pub struct PostRaceLogic {
     /// The buttons that already acted in this frame, as pad bits: one press can reach the screen as a pad bit, as a message and as
     /// the press of a footer button, and must act once.
     done: u32,
+    /// Whether the look in use draws the page itself (`Cx::screen_list_look`), and the units it shows speeds in.
+    listed: bool,
+    units: SpeedUnits,
 }
 
 impl PostRaceLogic {
@@ -78,7 +84,17 @@ impl PostRaceLogic {
             nfsmw_data::gameplay::RaceType::Tollbooth => Page::Stages,
             _ => Page::Standings,
         };
-        Self { report, page, shown: 0, rows: 0, headers: [true; 3], filter: false, done: 0 }
+        Self {
+            report,
+            page,
+            shown: 0,
+            rows: 0,
+            headers: [true; 3],
+            filter: false,
+            done: 0,
+            listed: false,
+            units: SpeedUnits::default(),
+        }
     }
 
     /// Looks at the racer `step` places on, wrapping: only the pages that have a racer filter step.
@@ -94,6 +110,14 @@ impl PostRaceLogic {
     fn advance(&mut self, cx: &mut Cx) {
         self.page = self.page.next();
         self.fill(cx);
+    }
+
+    /// The pad bits that go to the racer before and after: the shoulders, and left and right on a page the look draws.
+    fn step_buttons(&self) -> (u32, u32) {
+        match self.listed {
+            true => (pad::LTRIGGER | pad::LEFT, pad::RTRIGGER | pad::RIGHT),
+            false => (pad::LTRIGGER, pad::RTRIGGER),
+        }
     }
 
     /// Whether the button `bit` has not acted yet in this frame; the first ask takes it (`done`).
@@ -129,6 +153,7 @@ impl PostRaceLogic {
 
     fn fill(&mut self, cx: &mut Cx) {
         let units = cx.settings.speed_units;
+        self.units = units;
         let page = table(&self.report, self.page, self.shown, units);
         self.apply(cx, &page);
         if let Some(racer) = self.report.racers.get(self.shown) {
@@ -177,7 +202,7 @@ impl PostRaceLogic {
 }
 
 /// A language label as text; empty when the table lacks it.
-fn label_text(label: u32) -> String {
+pub(super) fn label_text(label: u32) -> String {
     Text::Game(label).resolve().unwrap_or_default()
 }
 
@@ -192,7 +217,7 @@ fn text_object(cx: &mut Cx, name: u32, label: u32) {
 }
 
 /// What a cell reads.
-fn resolve(cell: &Cell) -> String {
+pub(super) fn resolve(cell: &Cell) -> String {
     match cell {
         Cell::Empty => String::new(),
         Cell::Text(text) => text.clone(),
@@ -298,13 +323,30 @@ impl ScreenLogic for PostRaceLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Results);
         self.fill(cx);
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| list::list_of(&self.report, self.page, self.shown, self.units))
+    }
+
+    /// A press on one of the arrows beside the racer's name.
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        if matches!(pick, Pick::Press(..)) {
+            self.step(cx, if row == 0 { -1 } else { 1 });
+        }
     }
 
     /// The package's scripts show these again as the screen opens, so they are held every frame. A button the package pressed
     /// switched its inputs off as if the screen were leaving; this screen stays until the flow clears it, so they come back.
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
         self.done = 0;
+        self.listed = cx.screen_list_look(ListScreen::Results);
         self.hold(cx);
         cx.rt.set_input_enabled(cx.package, true);
     }
@@ -341,10 +383,11 @@ impl ScreenLogic for PostRaceLogic {
         if bits & RESTART_BUTTONS != 0 {
             self.ask_restart(cx);
         }
-        if bits & pad::LTRIGGER != 0 && self.once(pad::LTRIGGER) {
+        let (back, on) = self.step_buttons();
+        if bits & back != 0 && self.once(pad::LTRIGGER) {
             self.step(cx, -1);
         }
-        if bits & pad::RTRIGGER != 0 && self.once(pad::RTRIGGER) {
+        if bits & on != 0 && self.once(pad::RTRIGGER) {
             self.step(cx, 1);
         }
     }

@@ -1,5 +1,5 @@
 //! Tests for the cluster's logic that needs no drawing: the spring and the pulses, the memory between frames, the rev
-//! bands and the shift cue, the units, the bars' fills and the advanced row's fields. They run on a `HudState` set by
+//! bands and the shift cue, the units, the charges' states and the advanced row's fields. They run on a `HudState` set by
 //! hand, with no game data and no GPU.
 
 use std::sync::Arc;
@@ -7,11 +7,10 @@ use std::sync::Arc;
 use super::super::feed::CustomFeed;
 use super::super::tokens::Motion;
 use super::advanced::{Field, fields, load_percent, rpm_text};
-use super::bars::boost_fill;
+use super::charges::{nitrous, speedbreaker};
 use super::memory::{Memory, Pulse, SPEEDBREAKER_HIDE_S, Spring};
-use super::revs::{AMBER_OF_RED_LINE, Band, amber_start, band, gear_text, segment_band, shift_cue};
-use super::scale::{KMH_PER_MPS, MPH_PER_MPS, fraction, per_mps, top};
-use super::speed::{digits, unit};
+use super::revs::{Band, HOT_OF_RED_LINE, SEGMENTS, band, hot_start, lit, rev_fraction, segment_band, shift_cue};
+use super::speed::{digits, gear_text, unit};
 use crate::hud::{HudState, HudTelemetry, PursuitHud, TireCondition, VehicleCondition};
 use crate::settings::hud::HudSettings;
 use crate::settings::{SpeedUnits, Transmission};
@@ -137,21 +136,20 @@ fn the_nitrous_pulse_follows_the_burn_and_a_car_without_nitrous_has_none() {
 #[test]
 fn the_memory_steps_once_per_frame() {
     let settings = HudSettings::default();
-    let stopped = HudState::default();
-    let moving = HudState { speed: 40.0, ..HudState::default() };
+    let (idle, revved) = (revving(1000.0, None), revving(6000.0, None));
     let mut once = Memory::default();
     let mut twice = Memory::default();
-    once.step(&frame(&stopped, 0.0, settings), false);
-    twice.step(&frame(&stopped, 0.0, settings), false);
-    let a = once.step(&frame(&moving, 0.02, settings), false);
-    twice.step(&frame(&moving, 0.02, settings), false);
-    let b = twice.step(&frame(&moving, 0.02, settings), false);
+    once.step(&frame(&idle, 0.0, settings), false);
+    twice.step(&frame(&idle, 0.0, settings), false);
+    let a = once.step(&frame(&revved, 0.02, settings), false);
+    twice.step(&frame(&revved, 0.02, settings), false);
+    let b = twice.step(&frame(&revved, 0.02, settings), false);
     assert_eq!(a, b, "a second layout of the same frame does not run the spring again");
-    assert!(a.speed > 0.0 && a.speed < 40.0, "the scale is on its way: {}", a.speed);
+    assert!(a.revs > 0.125 && a.revs < 0.75, "the bar is on its way: {}", a.revs);
 }
 
 #[test]
-fn the_speedbreaker_hides_after_resting_full_in_free_roam_only() {
+fn the_speedbreaker_rests_after_a_while_full_in_free_roam_only() {
     let settings = HudSettings::default();
     let full = HudState { speedbreaker: 1.0, ..HudState::default() };
     let mut memory = Memory::default();
@@ -170,26 +168,30 @@ fn the_speedbreaker_hides_after_resting_full_in_free_roam_only() {
 #[test]
 fn the_rev_bands_start_at_the_shift_point_and_turn_red_past_the_red_line() {
     let hud = revving(0.0, Some(6000.0));
-    assert_eq!(amber_start(&hud), 6000.0);
-    assert_eq!(band(5990.0, 6000.0, 7000.0), Band::Normal, "just below the amber start");
-    assert_eq!(band(6500.0, 6000.0, 7000.0), Band::Amber, "inside the amber band");
+    assert_eq!(hot_start(&hud), 6000.0);
+    assert_eq!(band(5990.0, 6000.0, 7000.0), Band::Normal, "just below the shift point");
+    assert_eq!(band(6500.0, 6000.0, 7000.0), Band::Hot, "past it");
     assert_eq!(band(7100.0, 6000.0, 7000.0), Band::Red, "past the red line");
-    // 20 segments of 400 rpm: the one ending at 6000 is the last normal one.
-    assert_eq!(segment_band(14, &hud), Band::Normal);
-    assert_eq!(segment_band(15, &hud), Band::Amber);
-    assert_eq!(segment_band(16, &hud), Band::Amber);
-    assert_eq!(segment_band(17, &hud), Band::Red);
-    assert_eq!(segment_band(19, &hud), Band::Red);
+    // The ticks are 250 rpm each: the 25th is the first to reach past the shift point, the 29th past the red line.
+    assert_eq!([0, 23, 24, 27, 28, SEGMENTS - 1].map(|index| segment_band(index, &hud)), {
+        [Band::Normal, Band::Normal, Band::Hot, Band::Hot, Band::Red, Band::Red]
+    });
 }
 
 #[test]
-fn without_a_shift_point_the_amber_band_starts_short_of_the_red_line() {
+fn without_a_shift_point_the_tall_band_starts_short_of_the_red_line() {
     let hud = revving(0.0, None);
-    assert_eq!(amber_start(&hud), AMBER_OF_RED_LINE * 7000.0);
-    assert_eq!(band(5900.0, amber_start(&hud), 7000.0), Band::Normal);
-    assert_eq!(band(6000.0, amber_start(&hud), 7000.0), Band::Amber);
-    assert!(Band::Amber.height() > Band::Normal.height(), "the bands read by shape too");
-    assert_eq!(Band::Red.height(), Band::Amber.height());
+    assert_eq!(hot_start(&hud), HOT_OF_RED_LINE * 7000.0);
+    assert!(Band::Hot.height() > Band::Normal.height(), "the bands read by shape too");
+    assert_eq!(Band::Red.height(), Band::Hot.height());
+}
+
+#[test]
+fn the_rev_bar_fills_smoothly_through_the_segment_under_its_end() {
+    assert_eq!(rev_fraction(&revving(4000.0, None)), 0.5);
+    assert_eq!(rev_fraction(&HudState { max_rpm: 0.0, ..revving(4000.0, None) }), 0.0, "no engine, no revs");
+    assert_eq!([0, 1, 2, 3].map(|index| lit(index, 4, 0.625)), [1.0, 1.0, 0.5, 0.0]);
+    assert_eq!(lit(0, 4, f32::NAN), 0.0);
 }
 
 #[test]
@@ -213,7 +215,7 @@ fn the_gear_reads_r_n_or_its_number() {
 }
 
 #[test]
-fn the_digits_and_the_scale_follow_the_unit() {
+fn the_digits_follow_the_unit() {
     // 83.2 m/s is 299.52 km/h and 186.1 mph: the digits are floored, as `display_speed` gives them.
     let metric = HudState { speed: 83.2, use_mph: false, ..HudState::default() };
     let imperial = HudState { use_mph: true, ..metric.clone() };
@@ -222,20 +224,38 @@ fn the_digits_and_the_scale_follow_the_unit() {
     assert_eq!(digits(&metric), metric.display_speed().to_string());
     assert_eq!(unit(SpeedUnits::Metric), "KM/H");
     assert_eq!(unit(SpeedUnits::Imperial), "MPH");
-    assert_eq!((per_mps(SpeedUnits::Metric), per_mps(SpeedUnits::Imperial)), (KMH_PER_MPS, MPH_PER_MPS));
-    assert_eq!((top(SpeedUnits::Metric), top(SpeedUnits::Imperial)), (360.0, 225.0));
-    assert!((fraction(50.0, SpeedUnits::Metric) - 0.5).abs() < 1e-6, "180 km/h is half of 360");
-    let mph = fraction(50.0, SpeedUnits::Imperial);
-    assert!((mph - 50.0 * MPH_PER_MPS / 225.0).abs() < 1e-6, "111.8 mph of 225: {mph}");
-    assert_eq!(fraction(150.0, SpeedUnits::Metric), 1.0, "past the top, all lit");
-    assert_eq!(fraction(-3.0, SpeedUnits::Metric), 0.0, "reversing reads as stopped");
 }
 
 #[test]
-fn the_boost_bar_fills_to_thirty_psi_and_vacuum_is_empty() {
-    assert_eq!(boost_fill(15.0), 0.5);
-    assert_eq!(boost_fill(-4.0), 0.0);
-    assert_eq!(boost_fill(45.0), 1.0);
+fn a_charge_burns_while_its_part_is_used_and_shows_that_it_refills() {
+    let settings = HudSettings::default();
+    let car = |nos: f32, burning: bool| HudState {
+        has_nos: true,
+        nos,
+        telemetry: HudTelemetry { nos_burning: burning, ..HudTelemetry::default() },
+        ..HudState::default()
+    };
+    let mut memory = Memory::default();
+    memory.step(&frame(&car(1.0, false), 0.0, settings), false);
+    let rest = nitrous(&car(1.0, false), &memory.step(&frame(&car(1.0, false), 0.1, settings), false)).expect("a bar");
+    assert!(rest.heat == 0.0 && !rest.refilling);
+    let burning = car(0.5, true);
+    let used = nitrous(&burning, &memory.step(&frame(&burning, 0.2, settings), false)).expect("a bar");
+    assert!(used.heat > 0.0);
+    memory.step(&frame(&car(0.5, false), 3.0, settings), false);
+    let after = car(0.8, false);
+    let refill = nitrous(&after, &memory.step(&frame(&after, 3.02, settings), false)).expect("a bar");
+    assert!(refill.refilling && refill.heat == 0.0);
+    assert!(nitrous(&HudState::default(), &memory.step(&frame(&after, 3.04, settings), false)).is_none(), "no part");
+}
+
+#[test]
+fn the_two_charges_differ_by_more_than_their_colour() {
+    let hud = HudState { has_nos: true, nos: 1.0, speedbreaker: 0.5, ..HudState::default() };
+    let presented = Memory::default().step(&frame(&hud, 0.0, HudSettings::default()), false);
+    let (ice, time) = (nitrous(&hud, &presented).expect("a bar"), speedbreaker(&hud, &presented));
+    assert_ne!(ice.beats, time.beats);
+    assert_ne!(ice.key, time.key);
 }
 
 #[test]

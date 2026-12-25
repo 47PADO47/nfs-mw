@@ -64,8 +64,27 @@ magic. Strip the wrapper, then parse the result as chunks.
 | `JDLZ` | JDLZ-compressed (see §3) | Decompress to get the chunk stream. |
 | `RAWW` | Stored / uncompressed wrapper | Payload is `data[16 : 16+size]`, where `size = u32 @ 0x08`. |
 | `HUFF` | EA Huffman + run-length (stream type `0x30FB`); spec in [huff.md](huff.md). **Its size field at 0x0C excludes the 16-byte header**, unlike JDLZ | Implemented in [`ea-compress`](../../libs/ea-compress) (Rust); not in `chunkdump.py` |
+| `0x55441122` | Blocks that each have one of the wrappers above (Carbon; see below) | Unpack each block and put it at its offset. |
 | `COMP` | (generic compressed) | **Not implemented.** |
 | *(none)* | Bare chunk stream | Parse directly. |
+
+### Blocks (`0x55441122`)
+
+Carbon cuts data larger than 32 KiB into blocks. Its compressed texture packs do this with every texture's data (see
+[textures.md](textures.md)). The blocks follow each other, in any order: in its minimap tiles the first half of the picture comes last.
+Each begins with a header of 24 bytes:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0x00 | u32 | `0x55441122` |
+| 0x04 | u32 | Size of the block's data, unpacked |
+| 0x08 | u32 | Size of the block in the file, with this header |
+| 0x0C | u32 | Where its data belongs in the unpacked whole |
+| 0x10 | u32 | Where the block begins, from the first |
+| 0x14 | u32 | 0 |
+
+After it comes the data with a wrapper of its own (`JDLZ` and `HUFF` were seen). The whole is as long as the end of the
+last-placed block. Checked on all tiles of `TRACKS/L5RA/MINI_MAP_*.BIN`.
 
 ### Not a bChunk file: `VPAK`
 

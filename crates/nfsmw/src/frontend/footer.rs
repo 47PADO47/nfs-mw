@@ -39,6 +39,10 @@ pub enum Footer {
         back: bool,
         page: u32,
     },
+    /// Continue, and the page the second button turns to: a pursuit's results as a theme's own list.
+    PursuitResults {
+        page: u32,
+    },
     /// Back, Accept and `2 View Tutorial`: the mode select on a mode that has a tutorial movie.
     Tutorial,
     /// Back, Accept and `1 Defaults`: the custom race's options.

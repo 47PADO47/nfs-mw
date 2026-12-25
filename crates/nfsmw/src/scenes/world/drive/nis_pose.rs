@@ -30,7 +30,7 @@ impl Drive {
         self.nis_braking = braking;
     }
 
-    pub(super) fn visible_brake(&self) -> f32 {
+    pub(in crate::scenes::world) fn visible_brake(&self) -> f32 {
         if self.nis_pose.is_some() { f32::from(self.nis_braking) } else { self.brake_lamp }
     }
 

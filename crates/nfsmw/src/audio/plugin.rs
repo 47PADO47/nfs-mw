@@ -120,8 +120,8 @@ pub(super) fn drive_car(
     let driving = car.is_some() || paused;
     let hold = frontend.as_ref().is_some_and(|frontend| frontend.holds_game_audio());
     let preview = frontend.is_some_and(|frontend| frontend.jukebox_active());
-    if let Some(settings) = settings {
-        let wanted = volumes_in_context(&settings, driving, preview);
+    if let Some(settings) = settings.as_ref() {
+        let wanted = volumes_in_context(settings, driving, preview);
         if audio.volumes() != wanted {
             audio.set_volumes(wanted);
         }
@@ -206,7 +206,11 @@ pub(super) fn drive_car(
         host.scene.start_911_call(secs);
     }
     let scene_soundtrack = host.scene.owns_soundtrack();
-    let songs_free = audio.update_interactive(&music.state(), driving && !scene_soundtrack, time.delta_secs());
+    let music = match settings.as_ref().is_none_or(|settings| settings.interactive_music) {
+        true => music.state(),
+        false => super::interactive::MusicState { pursuit: None, ..music.state() },
+    };
+    let songs_free = audio.update_interactive(&music, driving && !scene_soundtrack, time.delta_secs());
     audio.update_radio(
         driving,
         host.scene.radio_on_menus(),

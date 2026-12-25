@@ -11,8 +11,6 @@ use glam::Vec2;
 use super::marks::{CAMERA, CAR_LOT, MarkKind, RIVAL, SCORING_CAMERA};
 use crate::hud::cop_step_at;
 
-/// The player's arrow (`Minimap_Icon_Car`).
-pub const PLAYER_ARROW: &str = "PLAYERCARINDICATOR";
 /// The checkpoint's icon, which the GPS route's end uses too (`GpsTarget`).
 const CHECKPOINT: &str = "MMICON_CHECKPOINT";
 /// The race events' icons, `<prefix>0`, by the race type's number (`RaceType`).

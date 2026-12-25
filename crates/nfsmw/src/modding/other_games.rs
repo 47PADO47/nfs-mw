@@ -140,7 +140,7 @@ pub fn save(path: &Path, game: &'static OtherGame, folder: &str) -> Result<Place
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|error| format!("creating {}: {error}", dir.display()))?;
     }
-    std::fs::write(path, text).map_err(|error| format!("writing {}: {error}", path.display()))?;
+    save_store::replace_file(path, text.as_bytes()).map_err(|error| format!("writing {}: {error}", path.display()))?;
     let none = Place { game, dir: PathBuf::new(), source: Source::Given, missing: None };
     Ok(game.given(folder).unwrap_or(none))
 }

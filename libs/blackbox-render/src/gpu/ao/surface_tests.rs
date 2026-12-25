@@ -34,6 +34,7 @@ fn receiver(r: &mut Renderer, model: NormalModel, blend: BlendMode) -> Instance 
             roughness: None,
             uv_offset: [0.0; 2],
             surface: Default::default(),
+            road: Default::default(),
         })
         .unwrap();
     let mut mesh = MeshBuilder::new();

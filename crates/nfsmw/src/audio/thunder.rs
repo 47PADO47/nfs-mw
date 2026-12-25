@@ -1,5 +1,6 @@
 //! Original weather moment recordings and scheduling. Spec: `rain-pc.md`.
 use super::moment_stream::Owner;
+use super::view::Thunderclap;
 use super::{Audio, AudioView, Group, stream_levels, volume};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
@@ -29,6 +30,34 @@ pub(super) struct Slot {
     elapsed: f32,
     delay: f32,
     seed: u32,
+    lightning: Lightning,
+}
+
+/// Thunder that lightning asks for, in place of the timer.
+#[derive(Default)]
+struct Lightning {
+    heard: u32,
+    /// Waits for the speech channel for a moment, then it is too late.
+    due: Option<(Thunderclap, f32)>,
+}
+
+impl Lightning {
+    const PATIENCE: f32 = 2.5;
+
+    fn hear(&mut self, clap: Thunderclap, dt: f32) -> Option<Thunderclap> {
+        if clap.number == 0 {
+            // Nothing has struck yet in this world, whatever was heard in the one before.
+            *self = Self::default();
+            return None;
+        }
+        if clap.number != self.heard {
+            self.heard = clap.number;
+            self.due = Some((clap, 0.0));
+        }
+        let (due, waited) = self.due?;
+        self.due = (waited < Self::PATIENCE).then_some((due, waited + dt));
+        Some(due)
+    }
 }
 impl Default for Slot {
     fn default() -> Self {
@@ -40,6 +69,7 @@ impl Default for Slot {
             elapsed: 0.0,
             delay: 0.0,
             seed: 0x31A5_1731,
+            lightning: Lightning::default(),
         }
     }
 }
@@ -108,7 +138,17 @@ impl Audio {
         if self.thunder.voice.as_ref().is_some_and(|v| v.state() == PlaybackState::Stopped) {
             self.thunder.voice = None;
         }
-        if view.rain_intensity <= 0.25 || view.weather_streaming || self.thunder.elapsed <= self.thunder.delay {
+        let clap = match view.lightning {
+            Some(clap) => match self.thunder.lightning.hear(clap, dt) {
+                Some(due) => Some(due),
+                None => return,
+            },
+            None => None,
+        };
+        if view.weather_streaming {
+            return;
+        }
+        if clap.is_none() && (view.rain_intensity <= 0.25 || self.thunder.elapsed <= self.thunder.delay) {
             return;
         }
         // The first strike waits for the worker that decodes the recordings (`preload_moments`).
@@ -122,7 +162,7 @@ impl Audio {
         if self.speech.channel_busy() || self.thunder.voice.is_some() {
             return;
         }
-        let selected = usize::from(view.rain_intensity >= 0.5);
+        let selected = usize::from(clap.map_or(view.rain_intensity >= 0.5, |clap| clap.close));
         let recordings = &self.thunder.recordings[selected];
         if recordings.is_empty() {
             return;
@@ -144,11 +184,12 @@ impl Audio {
         mixer.process(dt);
         mixer.set_input(InputKey::object(0, 0, 6, 5), 0);
         let gain = mixer.volume(OBJECT, recording.definition.volume_slot).unwrap_or(0.0);
-        let gain = stream_levels::moment_gain(gain);
+        let gain = stream_levels::moment_gain(gain) * clap.map_or(1.0, |clap| clap.gain);
         let sound = recording.sound.clone().volume(volume::decibels(gain));
         match self.play(Group::World, sound) {
             Ok(voice) => {
                 self.thunder.voice = Some(voice);
+                self.thunder.lightning.due = None;
                 self.moment_started(Owner::Thunder, key, rank, None);
             }
             Err(error) => log::warn!("stock thunder cannot play: {error}"),
@@ -158,6 +199,30 @@ impl Audio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_strike_thunders_once_and_gives_up_when_the_radio_stays_busy() {
+        let mut lightning = Lightning::default();
+        assert_eq!(lightning.hear(Thunderclap::default(), 0.1), None);
+        let clap = Thunderclap { number: 1, close: true, gain: 0.8 };
+        assert_eq!(lightning.hear(clap, 0.1), Some(clap));
+        lightning.due = None;
+        assert_eq!(lightning.hear(clap, 0.1), None, "played");
+        let next = Thunderclap { number: 2, ..clap };
+        let tries = (0..100).filter(|_| lightning.hear(next, 0.1).is_some()).count();
+        assert!((20..30).contains(&tries), "{tries}");
+    }
+    #[test]
+    fn a_world_without_a_strike_yet_is_silent_and_its_first_strike_is_heard() {
+        let none = Thunderclap::default();
+        let first = Thunderclap { number: 1, close: false, gain: 0.5 };
+        let mut lightning = Lightning::default();
+        assert_eq!(lightning.hear(none, 0.1), None);
+        assert_eq!(lightning.hear(first, 0.1), Some(first));
+        // Another world starts to count again.
+        assert_eq!(lightning.hear(none, 0.1), None, "no silent thunder that holds the channel");
+        assert_eq!(lightning.hear(first, 0.1), Some(first));
+    }
     #[test]
     #[ignore = "requires the installed original moment streams"]
     fn installed_thunder_streams_resolve_and_produce_audio() {

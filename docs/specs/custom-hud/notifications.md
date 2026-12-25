@@ -92,26 +92,29 @@ Durations in seconds; window is the dedupe cooldown.
 | `TyreBlown` | High | `Tyre blown` | which wheel | 5 | `Timed` | wheel, 30 s, refresh |
 | `TyrePunctured` | High | `Tyre punctured` | wheel, seconds to blow-out | 5 | `Timed` | wheel, 30 s, refresh |
 | `VehicleDisabled` | High | `Vehicle disabled` | | 5 | `WhileHolds` | one, 10 s, refresh |
-| `HeatUp` | High | `Heat level {n}` | | 3 | `Timed` | one, 5 s, refresh (newer level wins) |
 | `HelicopterTracking` | High | `Helicopter overhead` | | 4 | `Timed` | one, 30 s, ignore |
+| `Infraction` | Medium | the infraction, in the game's words | | 2.4 | `Timed` | each kind by itself, 2 s, refresh |
 | `ContactLost` | Medium | `Visual contact lost` | | 3 | `Timed` | one, 10 s, refresh |
-| `CooldownStarted` | Medium | `Cooldown` | | 3 | `Timed` | one, 10 s, ignore |
 | `MissedCheckpoint` | Medium | `Missed checkpoint` | direction to it | 4 | `WhileHolds` (until recovered) | checkpoint, 10 s, refresh |
 | `WrongWay` | Medium | `Wrong way` | | 3 | `WhileHolds` | one, 5 s, refresh |
 | `FinalLap` | Medium | `Final lap` | | 3 | `Timed` | race, none |
 | `EventDiscovered` | Low | `{event} discovered` | type, distance | 5 | `Timed` | event, forever, ignore |
 | `PartUnlocked` | Background | `{part} unlocked` | | 5 | `Manual` | part, forever, ignore |
 
-Checkpoint confirmation, position changes, near misses, speed traps, bounty deltas and nitrous activation are **not**
-queue items: they are short feedback in the strip, the cluster or the feedback lane ([feedback.md](feedback.md)), so
-they never compete with warnings.
+**Said once.** Checkpoint confirmation, position changes, near misses, speed traps, bounty deltas, nitrous activation, a
+new heat level, the cooldown and the escape are **not** queue items: the race status, the cluster, the pursuit layout
+or the feedback lane ([feedback.md](feedback.md)) shows them, with their sound and rumble, so they never compete with
+warnings.
+
+The infraction replaces the original HUD's infraction notifier (the badge, its count and its rows), which stays at rest
+while the Custom look is on (`HudBinding::set_infractions_told`).
 
 ## 6. Presentation (PR 8)
 
-- Left-middle zone, up to three plates stacked downwards ([layout.md](layout.md)).
-- A plate: icon, text in the label key size 14, secondary line size 11, sentence case.
-- Critical: solid `critical` plate with dark text and its icon, top slot, at least 0.8 alpha whatever `opacity` is.
-  High: `surface_raised` plate with a 3-unit `caution` bar on the left. Medium and below: `surface` plate.
+- Left-middle zone, up to two plates stacked downwards ([layout.md](layout.md)); a third waits in the queue's order.
+- A plate: the icon on a solid tile, the text in the display face, size 13, a secondary line, size 11, on a dark leaning
+  ground that thins out to the right. The tile has the colour of the priority; the words are always `text`.
+- Critical: a solid ground, top slot, at least 0.8 alpha whatever `opacity` is.
 - Entering slides in from the left over `slide` (200 ms); leaving fades over `fade_out`. A refreshed item does not
   replay its entry. Motion reduction: fades only.
 - The egui mod message card (`hud/message.rs`, `bb.hud`) becomes a Medium queue item with the mod's text when the style

@@ -69,7 +69,7 @@ impl WorldIndex {
             blackbox_chunk::ids::MODEL_HIERARCHY_TREE,
             blackbox_chunk::ids::MODEL_HIERARCHY,
         )?;
-        let scenery_groups = blackbox_scenery::read_scenery_groups(&meta)
+        let scenery_groups = blackbox_scenery::read_scenery_groups(&meta, &blackbox_scenery::layout::MOST_WANTED)
             .with_context(|| format!("reading the scenery groups in {meta_file}"))?;
         let override_groups = blackbox_scenery::override_group_numbers(&scenery_groups);
         let scenery_overrides = blackbox_scenery::read_scenery_overrides(&meta)

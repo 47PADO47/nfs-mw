@@ -31,8 +31,9 @@ options-hud-volume = HUD volume
 options-hud-preset-minimal = Minimal
 options-hud-preset-balanced = Balanced
 options-hud-preset-advanced = Advanced
-options-hud-map-compact = Compact
-options-hud-map-centered = Centered
+# In the bottom left corner, or large at the top centre.
+options-hud-map-compact = Minimap
+options-hud-map-centered = On screen
 # The map's orientation: the `minimap` setting's fixed and rotating views.
 options-hud-map-north-up = North up
 options-hud-map-heading-up = Heading up
@@ -45,11 +46,11 @@ options-hud-palette-tritanopia = Tritanopia
 ## The line under the page
 
 # Under the Custom style the line sums the options up: the map, then how much information, then the accessibility
-# options that are on, joined by commas, as "Centered map, balanced information, high contrast".
+# options that are on, joined by commas, as "On-screen map, balanced information, high contrast".
 options-hud-preview-no-map = No map
-options-hud-preview-compact-map = Compact map
-options-hud-preview-centered-map = Centered map
-options-hud-preview-expanded-map = Expanded map
+options-hud-preview-compact-map = Minimap
+options-hud-preview-centered-map = On-screen map
+options-hud-preview-expanded-map = Large on-screen map
 options-hud-preview-minimal = minimal information
 options-hud-preview-balanced = balanced information
 options-hud-preview-advanced = advanced information

@@ -11,7 +11,7 @@ use super::{CustomFeedCell, CustomTheme, RadioFeedCell, palette};
 use crate::audio::NowPlaying;
 use crate::hud::RadioHud;
 use crate::settings::HudLayout;
-use crate::settings::hud::HudSettings;
+use crate::settings::hud::{HudSettings, MapMode};
 use crate::ui::present::Screen;
 use crate::ui::theme::{ElementId, default_skin};
 
@@ -67,12 +67,12 @@ fn text_at<'a>(nodes: &'a [UiNode], text: &str) -> &'a UiNode {
     nodes.iter().find(|n| n.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("no {text:?} drawn"))
 }
 
-/// The left and top edges of the untextured nodes in `colour`'s hue, at any alpha (the plate's fill, as it fades).
-fn plate_corner(nodes: &[UiNode], colour: [u8; 4]) -> (f32, f32) {
-    let hue = |n: &&UiNode| n.colour[..3] == colour[..3];
+/// The left and bottom edges of the untextured nodes in the text's hue, at any alpha: the mark that leads the card.
+fn mark_corner(nodes: &[UiNode]) -> (f32, f32) {
+    let hue = |n: &&UiNode| n.colour[..3] == Colours::BRIEF.text[..3];
     let fill = nodes.iter().filter(|n| matches!(n.kind, NodeKind::Image { texture: 0, .. })).filter(hue);
-    fill.fold((f32::MAX, f32::MAX), |(left, top), n| {
-        (left.min(n.world.w_axis.x - n.world.x_axis.x / 2.0), top.min(n.world.w_axis.y - n.world.y_axis.y / 2.0))
+    fill.fold((f32::MAX, f32::MIN), |(left, bottom), n| {
+        (left.min(n.world.w_axis.x - n.world.x_axis.x / 2.0), bottom.max(n.world.w_axis.y + n.world.y_axis.y / 2.0))
     })
 }
 
@@ -115,29 +115,29 @@ fn custom_fills_the_hud_the_menus_the_lan_screens_the_radio_card_and_the_map_and
 }
 
 #[test]
-fn the_card_is_a_plate_and_three_rows_in_the_custom_tokens_while_up() {
+fn the_card_has_the_title_the_artist_and_the_time_in_the_custom_tokens_while_up() {
     let nodes = card_at(Some(song(false)), 1.0, opaque());
-    assert_eq!(texts(&nodes), ["Title", "Artist - Album", "1:05 / 3:20"]);
+    assert_eq!(texts(&nodes), ["TITLE", "1:05 / 3:20", "Artist - Album"]);
     let c = Colours::BRIEF;
-    assert_eq!(text_at(&nodes, "Title").colour, c.text);
+    assert_eq!(text_at(&nodes, "TITLE").colour, c.text);
     assert_eq!(text_at(&nodes, "Artist - Album").colour, c.text_secondary);
     assert_eq!(text_at(&nodes, "1:05 / 3:20").colour, c.text_secondary);
-    assert!(nodes.iter().any(|n| n.colour == c.surface), "the plate");
-    assert!(nodes.iter().any(|n| n.colour == palette::bevy().secondary), "the plate's accent line");
     let y = |text: &str| text_at(&nodes, text).world.w_axis.y;
-    assert!(y("Title") < y("Artist - Album") && y("Artist - Album") < y("1:05 / 3:20"), "one row under the other");
+    assert!(y("TITLE") < y("Artist - Album"), "the artist under the title");
+    let x = |text: &str| text_at(&nodes, text).world.w_axis.x;
+    assert!(y("1:05 / 3:20") == y("Artist - Album") && x("1:05 / 3:20") > x("TITLE"), "the time at the right of it");
 }
 
 #[test]
 fn a_paused_song_shows_the_state_on_the_time_line() {
     let nodes = card_at(Some(song(true)), 1.0, opaque());
-    assert_eq!(texts(&nodes).last(), Some(&"1:05 / 3:20  PAUSED"));
+    assert!(texts(&nodes).contains(&"1:05 / 3:20  PAUSED"));
 }
 
 #[test]
 fn the_card_fades_in_and_out_on_the_motion_table() {
     let motion = Motion::FULL;
-    let alpha = |age: f32| text_at(&card_at(Some(song(false)), age, opaque()), "Title").colour[3];
+    let alpha = |age: f32| text_at(&card_at(Some(song(false)), age, opaque()), "TITLE").colour[3];
     assert!(alpha(motion.fade_in / 2.0) < 200, "fading in");
     assert_eq!(alpha(1.0), Colours::BRIEF.text[3], "up");
     let out = alpha(SHOW_SECS - motion.fade_out / 2.0);
@@ -157,20 +157,22 @@ fn the_card_builds_nothing_when_idle_or_past_its_time() {
 #[test]
 fn the_card_takes_the_hud_opacity() {
     let half = card_at(Some(song(false)), 1.0, HudSettings { opacity: 0.5, ..opaque() });
-    let alpha = text_at(&half, "Title").colour[3];
+    let alpha = text_at(&half, "TITLE").colour[3];
     assert!((i32::from(alpha) - i32::from(Colours::BRIEF.text[3]) / 2).abs() <= 1, "{alpha}");
 }
 
 #[test]
-fn the_card_sits_at_the_top_left_of_the_safe_area_and_slides_in_unless_motion_is_reduced() {
+fn the_card_sits_at_the_bottom_left_of_the_safe_area_and_slides_in_unless_motion_is_reduced() {
     let safe = HudBox::new(SCREEN, 1.0).safe();
-    let surface = Colours::BRIEF.surface;
-    let (left, top) = plate_corner(&card_at(Some(song(false)), 1.0, opaque()), surface);
-    assert!((left - safe.min_x()).abs() < 0.05 && (top - safe.min_y()).abs() < 0.05, "({left}, {top})");
+    // The mark that leads the card, without a minimap under it.
+    let settings = HudSettings { map_mode: MapMode::Off, ..opaque() };
+    let mark = |age: f32, settings: HudSettings| mark_corner(&card_at(Some(song(false)), age, settings));
+    let (left, bottom) = mark(1.0, settings);
+    assert!((left - safe.min_x()).abs() < 3.0 && (bottom - safe.max_y()).abs() < 3.0, "({left}, {bottom})");
     let early = Motion::FULL.slide / 4.0;
-    let (sliding, _) = plate_corner(&card_at(Some(song(false)), early, opaque()), surface);
+    let (sliding, _) = mark(early, settings);
     assert!(sliding < left, "slides in from the left");
-    let still = HudSettings { motion_reduction: true, ..opaque() };
-    let (reduced, _) = plate_corner(&card_at(Some(song(false)), early, still), surface);
+    let still = HudSettings { motion_reduction: true, ..settings };
+    let (reduced, _) = mark(early, still);
     assert!((reduced - left).abs() < 0.05, "no slide with motion reduction");
 }

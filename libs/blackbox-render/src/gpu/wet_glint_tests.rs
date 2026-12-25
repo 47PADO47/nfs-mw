@@ -23,6 +23,7 @@ fn saturated_asphalt_reflects_sky_between_pools_and_preserves_masked_regions() {
                 roughness: Some(0.86),
                 uv_offset: [0.0; 2],
                 surface: RoadSurface::Asphalt,
+                road: Default::default(),
             })
             .unwrap();
         let mesh = quad(&mut r, [-1.0, -1.0, 1.0, 1.0], [255; 4], black, Shading::WorldNormal(road));
@@ -64,6 +65,7 @@ fn night_lamp_streak_follows_the_view_and_respects_the_wet_light_control() {
             roughness: Some(0.86),
             uv_offset: [0.0; 2],
             surface: RoadSurface::Asphalt,
+            road: Default::default(),
         })
         .unwrap();
     let mesh = quad(&mut r, [-30.0, -30.0, 30.0, 30.0], [255; 4], black, Shading::WorldNormal(road));

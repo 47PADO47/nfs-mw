@@ -18,6 +18,8 @@ pub struct WorldBarrier {
     pub surface_hash: u32,
     pub section: u32,
     pub instance: usize,
+    /// Scenery group of the instance, 0 for none ([`CollisionWorld::group_two_sided`]).
+    pub group: u16,
 }
 
 impl CollisionWorld {
@@ -113,6 +115,7 @@ fn collect(
             surface_hash: article.surface_hash(barrier.surface).unwrap_or(0),
             section: pack.section,
             instance: index,
+            group: instance.group,
         });
     }
 }

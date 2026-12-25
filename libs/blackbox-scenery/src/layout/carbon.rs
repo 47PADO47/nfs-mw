@@ -19,6 +19,7 @@ pub const CARBON: SceneryLayout = SceneryLayout {
         rotation_values: RotationValues::Float,
         info_index: 0x54,
     },
+    group_record: 0x18,
     spawners: SpawnerLayout {
         count: 10,
         model: 28,

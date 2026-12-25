@@ -220,6 +220,9 @@ impl WorldScene {
         None
     }
     pub(super) fn prepare_extra(&mut self) {
+        if self.career.handle.with(|career| std::mem::take(&mut career.autosave_failed)).unwrap_or(false) {
+            self.extra.toast = Some(crate::i18n::t!("dialogs-autosave-failed"));
+        }
         // A stock run has no testing override (`parity/stock.rs`).
         if crate::parity::stock_rules() && self.extra.testing.active() {
             crate::parity::stock::force_testing(&mut self.extra.testing);

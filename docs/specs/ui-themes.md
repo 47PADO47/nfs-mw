@@ -158,6 +158,8 @@ are in [ui-themes-slots.md](ui-themes-slots.md).
 | `SafeHouseMenu` (25) | `MainMenu_Sub.fng` with `Args::safehouse` → `frontend/career_screens/safehouse_menu.rs` → `IconMenu` `Kind::SafeHouse`. **Confirmed** (was `?`) |
 | `WorldMapChrome` (26) | No Original source. Original resolves the slot to `Empty`. Remastered (`WorldMapView`) and Custom (`FullMap`) draw the whole map and the frontend does not present the live `WorldMapMain.fng` screen; another theme that provides it has the screen recoloured dark in place (`world_map/screen/restyle.rs`). Not menu-cell-fed (`is_menu()` excludes it). See [world-map.md](world-map.md) |
 
+| `RaceResults` (33) | `PostRace_Results.fng` → `frontend/post_race/`, `PostRace_Pursuit.fng` → `frontend/pursuit_results.rs`. Custom draws both as lists (`ListScreen::Results`) |
+
 **Career screens (`frontend/career_screens/`):**
 
 | Slot (id) | Original source (confirmed in code) |

@@ -14,7 +14,6 @@ use blackbox_feng::runtime::pad;
 use game_install::GameDir;
 use glam::Vec2;
 
-use super::browse::Browse;
 use super::flow::{Boot, Frontend, Stage, Start};
 use super::logic::{Command, Env};
 use super::plugin_keys::{TypedKeys, collect_typed, pad_mask, text_mask};
@@ -22,6 +21,7 @@ use super::pointer::{self, feng_point};
 use super::screens::{MenuLayers, Presented};
 use super::script::{self, UiScript};
 use super::world_map::{Chrome, WorldMapOverlay, control, layout};
+use super::{browse::Browse, career_settings};
 use crate::app::{FrameSet, Host};
 use crate::devtools::Console;
 use crate::gui::UiOutput;
@@ -70,7 +70,7 @@ impl Plugin for FrontendPlugin {
             .init_resource::<Assets<Image>>()
             .init_resource::<TypedKeys>()
             .add_systems(Update, collect_typed.before(update).run_if(ready))
-            .add_systems(Update, update.in_set(FrameSet::Frontend).run_if(ready))
+            .add_systems(Update, (update, career_settings::follow).chain().in_set(FrameSet::Frontend).run_if(ready))
             .add_systems(Update, present.in_set(FrameSet::Hud).before(HudPresent).run_if(ready).run_if(assets))
             .add_systems(Update, pointer::apply.run_if(assets));
         super::lan::build(app);
@@ -389,7 +389,7 @@ fn update(
             phases.end("startup");
             fe.end_game_frame(host, &mut env);
             phases.end("end of game");
-            fe.sync_backdrop(host);
+            fe.frame_backdrop(host, env.settings.ui_style);
             fe.sync_car_loading(host);
             phases.end("backdrop");
             // A menu step that stalls the frame is worth a line in the log: it says which screen it started on and which

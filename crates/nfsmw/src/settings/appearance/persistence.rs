@@ -131,15 +131,16 @@ pub(super) fn read(value: &toml::Value, origin: &str) -> Option<Appearance> {
         return None;
     }
     let mut lighting: RenderExperiments = stored.lighting.into();
-    if stored.style == VisualStyle::OriginalPc && value.get("lighting").and_then(|v| v.get("enhanced_sky")).is_none() {
-        lighting.enhanced_sky = false;
+    let missing = |key| value.get("lighting").and_then(|v| v.get(key)).is_none();
+    if stored.style == VisualStyle::OriginalPc {
+        lighting.enhanced_sky &= !missing("enhanced_sky");
+        lighting.surface_variation &= !missing("surface_variation");
     }
-    if stored.style == VisualStyle::Enhanced && value.get("lighting").and_then(|v| v.get("enhanced_windows")).is_none()
-    {
+    if stored.style == VisualStyle::Enhanced && missing("enhanced_windows") {
         lighting.enhanced_windows = true;
     }
     // Profiles from before the separate fog budget set it with the street haze count.
-    if value.get("lighting").and_then(|v| v.get("local_light_fog_count")).is_none() {
+    if missing("local_light_fog_count") {
         lighting.local_light_fog_count = lighting.local_street_haze_count;
     }
     Some(Appearance {

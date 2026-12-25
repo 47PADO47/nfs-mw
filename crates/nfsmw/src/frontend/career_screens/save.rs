@@ -19,9 +19,10 @@ use super::{INITIALIZE_SCREEN, MC_MAIN_PREPARE, post_opening};
 use crate::career::{CareerHandle, Sources};
 use crate::frontend::confirm::{Alert, Confirm};
 use crate::frontend::ids::{self, SCRIPT_HIGHLIGHT, SCRIPT_UNHIGHLIGHT, screen};
-use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Args, Command, Cx, Footer, Pick, ScreenLogic};
 use crate::i18n::{Args as TextArgs, t};
-use crate::ui::Text;
+use crate::ui::theme::MenuList;
+use crate::ui::{Text, UiAssets};
 
 /// The rows the list shows at once (`option_name_1` to `option_name_8`). The dump of `MC_List.fng` has eight row names;
 /// the spec says nine, and `option_name_9` is not in the package.
@@ -131,6 +132,8 @@ fn alias_candidate(number: u32) -> String {
     }
 }
 
+#[path = "save_list.rs"]
+mod list;
 #[path = "save_scroll.rs"]
 mod scroll;
 
@@ -163,11 +166,13 @@ pub struct SavePromptLogic {
     args: Args,
     alias: Option<String>,
     yes: bool,
+    /// Whether a list look draws the question (`save_list.rs`).
+    vertical: bool,
 }
 
 impl SavePromptLogic {
     fn new(args: Args) -> Self {
-        Self { args, alias: None, yes: false }
+        Self { args, alias: None, yes: false, vertical: false }
     }
 
     /// Fills the question and the two labels, hides the third button and focuses the selected answer.
@@ -225,10 +230,32 @@ impl ScreenLogic for SavePromptLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.vertical = cx.list_look();
         post_opening(cx, &[MC_MAIN_PREPARE, INITIALIZE_SCREEN]);
         self.alias = CareerHandle::shared().with(|career| career.alias.clone());
         cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
         self.show(cx);
+    }
+
+    fn tick(&mut self, cx: &mut Cx, _dt: f32) {
+        self.vertical = cx.list_look();
+    }
+
+    fn vertical(&self) -> bool {
+        self.vertical
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        self.vertical.then(|| self.as_list())
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.yes = row == 0;
+        self.focus(cx);
+        if let Pick::Press(..) = pick {
+            crate::audio::menu::request(blackbox_feng::ids::BUTTON_PRESSED);
+            self.accept(cx);
+        }
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
@@ -266,11 +293,13 @@ pub struct AliasListLogic {
     first: usize,
     selected: usize,
     highlighted: Option<blackbox_feng::ObjectRef>,
+    /// Whether a list look draws the profiles (`save_list.rs`).
+    vertical: bool,
 }
 
 impl AliasListLogic {
     fn new(args: Args, mode: ListMode) -> Self {
-        Self { args, mode, aliases: Vec::new(), first: 0, selected: 0, highlighted: None }
+        Self { args, mode, aliases: Vec::new(), first: 0, selected: 0, highlighted: None, vertical: false }
     }
 
     /// Shows the title for the list's mode.
@@ -305,43 +334,6 @@ impl AliasListLogic {
         }
     }
 
-    /// Hit testing and drawing share the same first visible alias.
-    fn row_at(&self, cx: &Cx, point: glam::Vec2) -> Option<usize> {
-        use crate::frontend::logic::anchor_offset;
-        let start = self.first;
-        let tree = cx.rt.tree(cx.package);
-        let mut best = None;
-        for slot in 0..ROWS.min(self.aliases.len().saturating_sub(start)) {
-            let Some(object) = cx.named(&format!("option_name_{}", slot + 1)) else { continue };
-            let Some(node) = tree.nodes.iter().find(|node| node.index == object.index && node.visible) else {
-                continue;
-            };
-            let Some(info) = cx.rt.string_info(object) else { continue };
-            // String quads carry scale, not their drawn text dimensions. Hit the authored
-            // column and measured line height rather than the one-unit transform box.
-            let scale = glam::Vec2::new(info.scale.0.abs().max(1e-6), info.scale.1.abs().max(1e-6));
-            let measured = cx.text_size(object).abs() / scale;
-            let width = measured.x.max(info.max_width.max(0) as f32);
-            let height = measured.y.max(1.0);
-            let origin = glam::Vec2::new(
-                anchor_offset(info.justification, width, 1, 2),
-                anchor_offset(info.justification, height, 4, 8),
-            );
-            let local = node.world.inverse().transform_point3(point.extend(0.0)).truncate();
-            if !local.is_finite()
-                || (local - origin).cmplt(glam::Vec2::splat(-4.0)).any()
-                || (local - origin).cmpgt(glam::Vec2::new(width, height) + glam::Vec2::splat(4.0)).any()
-            {
-                continue;
-            }
-            let distance = (local.y - origin.y - height * 0.5).abs();
-            if best.is_none_or(|(_, previous)| distance < previous) {
-                best = Some((start + slot, distance));
-            }
-        }
-        best.map(|(index, _)| index)
-    }
-
     fn pick(&self, cx: &mut Cx) {
         let Some(alias) = self.aliases.get(self.selected) else { return };
         match self.mode {
@@ -367,10 +359,36 @@ impl ScreenLogic for AliasListLogic {
     }
 
     fn footer(&self) -> Footer {
-        Footer::BackOnly
+        match self.vertical {
+            true => Footer::BackAccept,
+            false => Footer::BackOnly,
+        }
+    }
+
+    fn vertical(&self) -> bool {
+        self.vertical
+    }
+
+    /// As a list it is a page of its own, so the menu under it is not drawn through it.
+    fn covers_screens(&self) -> bool {
+        self.vertical
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        self.vertical.then(|| self.as_list())
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.select(row);
+        self.show(cx);
+        if let Pick::Press(..) = pick {
+            crate::audio::menu::request(blackbox_feng::ids::BUTTON_PRESSED);
+            self.pick(cx);
+        }
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.vertical = cx.list_look();
         self.aliases = list_aliases();
         self.first = 0;
         self.selected = 0;
@@ -383,6 +401,9 @@ impl ScreenLogic for AliasListLogic {
     }
 
     fn hover(&mut self, cx: &mut Cx, point: glam::Vec2) {
+        if self.vertical {
+            return;
+        }
         let Some(index) = self.row_at(cx, point) else {
             return;
         };
@@ -394,6 +415,9 @@ impl ScreenLogic for AliasListLogic {
     }
 
     fn click(&mut self, cx: &mut Cx, point: glam::Vec2) -> bool {
+        if self.vertical {
+            return false;
+        }
         if self.click_scrollbar(cx, point) {
             return true;
         }
@@ -420,6 +444,7 @@ impl ScreenLogic for AliasListLogic {
     }
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
+        self.vertical = cx.list_look();
         // The highlight pulses almost to transparent. Keep its colour and cursor animation.
         if let Some(row) = self.highlighted
             && cx.rt.script_of(row) == Some(SCRIPT_HIGHLIGHT)

@@ -95,6 +95,7 @@ mod tests {
             roughness: None,
             uv_offset: [0.5, 0.25],
             surface: Default::default(),
+            road: Default::default(),
         };
         apply(
             &mut mesh,

@@ -35,6 +35,7 @@ pub use races::{Placement, Race, RaceType};
 pub use rewards::RewardRecord;
 pub use shortcuts::ShortcutMarker;
 pub use story::RaceStory;
+pub(crate) use triggers::trigger;
 pub use triggers::{BoxTrigger, SphereTrigger};
 
 use anyhow::{Context, Result};

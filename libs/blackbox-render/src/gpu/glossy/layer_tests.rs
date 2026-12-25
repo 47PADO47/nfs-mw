@@ -278,13 +278,16 @@ fn runoff_moves_on_parked_glass_and_responds_to_vehicle_speed() {
     let glass = layer(SurfaceKind::Glass, 0.1, 0.0);
     let mut pane = mesh(&mut r, glass);
     pane[0].transform = Mat4::from_rotation_x(0.75);
-    let mut capture = |time, speed, dampness| {
+    let mut capture = |time, speed, dampness, car_rain| {
         pane[0].forward_speed = speed;
-        r.set_surface_water(blackbox_gfx::SurfaceWater { dampness, time, ..Default::default() });
+        r.set_surface_water(blackbox_gfx::SurfaceWater { dampness, time, car_rain, ..Default::default() });
         r.capture(96, 96, &view, &pane).unwrap()
     };
-    let parked = capture(1.0, 0.0, 1.0);
-    assert!(parked != capture(2.5, 0.0, 1.0));
-    assert!(parked != capture(1.0, 20.0, 1.0));
-    assert!(capture(1.0, 0.0, 0.0) == capture(2.5, 20.0, 0.0));
+    let parked = capture(1.0, 0.0, 1.0, 0.0);
+    assert!(parked != capture(2.5, 0.0, 1.0, 0.0));
+    assert!(parked != capture(1.0, 20.0, 1.0, 0.0));
+    assert!(capture(1.0, 0.0, 0.0, 0.0) == capture(2.5, 20.0, 0.0, 0.0));
+    let struck = capture(1.0, 0.0, 1.0, 1.0);
+    assert!(struck != parked, "rain that falls on the car shows on it");
+    assert!(struck != capture(1.05, 0.0, 1.0, 1.0), "and changes within a few frames");
 }

@@ -19,13 +19,18 @@ mod part;
 mod pieces;
 mod place;
 mod props;
+mod races;
+mod road_picture;
 mod roads;
 mod source;
 mod track;
+mod walls;
 mod zones;
 
 pub use install::{SPEC, open_install};
 pub use model::GLOWS_AT_NIGHT;
+pub use races::{CityRaces, REGION};
+pub use road_picture::RoadPicture;
 pub use source::CarbonSections;
 pub use track::CarbonCity;
 
@@ -45,9 +50,21 @@ pub fn weather_place([x, y]: [f32; 2]) -> [f32; 2] {
     }
 }
 
+/// The land and the sea with the road between the cities, from the end of its tunnel to the first houses of Palmont: low and
+/// high corner. Rockport has no road there.
+const BETWEEN: [[f32; 2]; 2] = [[-3560.0, 900.0], [-620.0, 2250.0]];
+
+/// Whether a place is on the way between the cities, where nothing but its road can be driven on.
+pub fn between_the_cities(p: [f32; 2]) -> bool {
+    let [low, high] = BETWEEN;
+    (0..2).all(|i| (low[i]..high[i]).contains(&p[i]))
+}
+
 #[cfg(test)]
 mod drive_tests;
 #[cfg(test)]
 mod install_tests;
 #[cfg(test)]
 mod police_tests;
+#[cfg(test)]
+mod zone_tests;

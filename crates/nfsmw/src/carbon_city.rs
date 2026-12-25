@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result};
+use nfsmw_data::world::carbon::{RoadPicture, open_install};
 use serde::{Deserialize, Serialize};
 
 const TABLE: &str = "carbon";
@@ -43,9 +44,8 @@ impl CarbonCity {
         let mut table = table(path)?;
         table.insert(TABLE.to_owned(), toml::Value::try_from(self)?);
         std::fs::create_dir_all(path.parent().context("no config folder")?)?;
-        let temp = path.with_extension("carbon.tmp");
-        std::fs::write(&temp, toml::to_string(&table)?)?;
-        std::fs::rename(temp, path).context("saving the choice of Carbon's city")
+        save_store::replace_file(path, toml::to_string(&table)?.as_bytes())
+            .context("saving the choice of Carbon's city")
     }
 
     /// The install to join, when the city is on.
@@ -55,6 +55,12 @@ impl CarbonCity {
     }
 }
 
+/// The city as a part of the game a mod can need: `[requires] features = ["palmont"]` (`docs/specs/mod-requirements.md`).
+pub fn feature() -> blackbox_modding::host::FeatureOffer {
+    let on = std::env::var_os("NFSC_GAME_DIR").is_some() || CarbonCity::load().install().is_some();
+    blackbox_modding::host::FeatureOffer { id: "palmont".to_owned(), name: "Palmont".to_owned(), on }
+}
+
 fn table(path: &Path) -> Result<toml::Table> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -62,6 +68,17 @@ fn table(path: &Path) -> Result<toml::Table> {
         Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
     };
     text.parse().context("the config file is not valid TOML")
+}
+
+/// Carbon's own drawing of its city's roads, for the maps. Without it they are drawn from the road network.
+pub fn road_picture() -> Option<RoadPicture> {
+    let read = || -> Result<Option<RoadPicture>> {
+        open_install(CarbonCity::load().install().as_deref())?.map(|carbon| RoadPicture::load(&carbon)).transpose()
+    };
+    read().unwrap_or_else(|e| {
+        log::warn!("the maps show the network's roads in place of Carbon's own drawing: {e:#}");
+        None
+    })
 }
 
 /// Whether the world that is loaded has the city in it.

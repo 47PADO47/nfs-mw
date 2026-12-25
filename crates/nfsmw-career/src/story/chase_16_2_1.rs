@@ -42,8 +42,8 @@ pub fn script_of(event: &str) -> Option<ChaseScript> {
     }
 }
 
-/// The sabotage level of both sabotage paths (section 2.4).
-pub const SABOTAGE_LEVEL: u8 = 5;
+/// Seconds a sabotaged engine stumbles before it blows, on both sabotage paths (section 2.4).
+pub const SABOTAGE_SECS: f32 = 5.0;
 /// The phone call the call trigger requests (`ECellCall` 10).
 pub const CHASE_CALL_ID: u32 = 10;
 /// The backup sabotage, measured from the call trigger.
@@ -88,10 +88,10 @@ pub struct ChaseInput {
 /// What the chase asks the game to do. Each one is emitted once.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChaseEvent {
-    /// `SabotageEngine` at the level.
+    /// `SabotageEngine`: the engine stumbles, then blows.
     SabotageEngine {
-        /// The sabotage level.
-        level: u8,
+        /// Seconds until the engine blows.
+        secs: f32,
     },
     /// `ECellCall` with the call id.
     PlaceCall {
@@ -232,7 +232,7 @@ impl Chase {
             return;
         }
         self.sabotaged = true;
-        out.push(ChaseEvent::SabotageEngine { level: SABOTAGE_LEVEL });
+        out.push(ChaseEvent::SabotageEngine { secs: SABOTAGE_SECS });
     }
 
     /// The cop trigger: cops on, then two mid-size cops, once.

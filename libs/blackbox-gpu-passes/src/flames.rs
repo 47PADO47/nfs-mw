@@ -190,7 +190,9 @@ impl Flames {
             self.textures.push((v.texture, a.fireball.is_some()));
             self.backdrop.boxes.push(v.to_world);
             if let Some(ball) = &a.fireball {
-                self.haze = [v.time, a.turbulence];
+                if !self.textures[..self.textures.len() - 1].iter().any(|(_, fireball)| *fireball) {
+                    self.haze = [v.time, a.turbulence];
+                }
                 instances.push(fireball::instance(v, ball));
                 continue;
             }

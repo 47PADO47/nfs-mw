@@ -8,6 +8,7 @@ use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::PursuitPanel;
 use super::end_card::{CARD_SECS, EndKind, card_opacity, end_kind, escape_line};
+use super::meter::lit;
 use super::model::{PanelModel, Status};
 use crate::hud::{HudContext, HudState, LastKnown, PoliceIntel, PursuitEndCard, PursuitHud, PursuitPhase};
 use crate::settings::hud::HudSettings;
@@ -155,4 +156,32 @@ fn the_escape_card_says_the_bounty_earned_in_career_mode() {
     let escaped = end(EndReason::Evaded, 1.0);
     assert_eq!(escape_line(&escaped, Some(12500)), "01:15   Cops wrecked: 2   +12,500 bounty");
     assert_eq!(escape_line(&escaped, None), "01:15   Cops wrecked: 2", "no bounty outside career mode");
+}
+
+#[test]
+fn the_meters_ticks_light_outward_and_the_last_one_partly() {
+    assert_eq!([0, 6, 7, 13].map(|tick| lit(0.5, tick)), [1.0, 1.0, 0.0, 0.0]);
+    assert!((lit(0.25, 3) - 0.5).abs() < 1e-5, "half of the fourth tick");
+    assert_eq!([lit(0.0, 0), lit(1.0, 13)], [0.0, 1.0]);
+}
+
+#[test]
+fn the_cost_to_the_state_comes_up_when_it_rises_and_goes_again() {
+    let cell = CustomFeedCell::new();
+    let mut panel = PursuitPanel::new(cell.clone());
+    let skin = skin(CustomLook::default(), [255, 200, 80, 255]);
+    let mut texts = |cost: u32, now: f32| -> String {
+        let mut hud = chase(PursuitPhase::Active);
+        hud.police_intel.cost_to_state = cost;
+        let settings = HudSettings::default();
+        cell.set(CustomFeed { hud: Arc::new(hud), settings, elapsed_s: now, ..CustomFeed::default() });
+        panel.layout(&LayoutCx::new(&skin, now), Rect::SCREEN);
+        let mut out = DrawList::new();
+        panel.build(&mut out);
+        out.iter().filter_map(|node| node.text.clone()).collect::<Vec<_>>().join("|")
+    };
+    assert!(!texts(1000, 1.0).contains("1,000"), "a chase that begins with a cost has not risen");
+    assert!(!texts(1000, 2.0).contains("1,000"));
+    assert!(texts(3500, 3.0).contains("3,500"), "a rise shows the total");
+    assert!(!texts(3500, 9.0).contains("3,500"), "for a moment");
 }

@@ -444,7 +444,7 @@ impl Scene for Pausable {
     fn fullscreen(&mut self) -> Option<Fullscreen> {
         self.inner.fullscreen()
     }
-    fn take_clip(&mut self) -> Option<ea_audio::Pcm> {
+    fn take_clip(&mut self) -> Option<crate::viewer::Clip> {
         self.inner.take_clip()
     }
     fn clip_playing(&self) -> bool {

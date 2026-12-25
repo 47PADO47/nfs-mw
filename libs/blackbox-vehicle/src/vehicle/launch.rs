@@ -8,9 +8,24 @@ impl Vehicle {
         self.powertrain.set_drag(active);
     }
 
+    /// The same event engine for a car without a person: it may rev past the red line, without score or heat.
+    pub fn set_computer_drag(&mut self, active: bool) {
+        self.powertrain.set_computer_drag(active);
+    }
+
     /// Suspending the timer leaves the stored heat intact.
     pub fn pause_drag_heat(&mut self, paused: bool) {
         self.powertrain.pause_drag_heat(paused);
+    }
+
+    /// The engine stumbles for `secs` seconds and then gives out (`docs/specs/engine-sabotage.md`).
+    pub fn sabotage_engine(&mut self, secs: f32) {
+        self.powertrain.sabotage_engine(secs);
+    }
+
+    /// Ends a sabotage: the engine runs as it should again.
+    pub fn repair_engine(&mut self) {
+        self.powertrain.repair_engine();
     }
 
     /// Activates caller-supplied race launch rules and clears previous launch state.

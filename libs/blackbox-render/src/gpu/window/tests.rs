@@ -127,6 +127,7 @@ fn capture(renderer: &mut Renderer, f: &Fixture, blend: BlendMode) -> RgbaImage 
             to_sun: Vec3::Z,
             distance_scale: 0.75,
             in_scatter_scale: 1.0,
+            fog: 0.0,
         }),
         surface_light: Some(SurfaceLight {
             shadow_strength: 1.0,

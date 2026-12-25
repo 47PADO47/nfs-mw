@@ -5,7 +5,9 @@
 
 mod curtain;
 pub mod drops;
+pub mod front;
 pub mod lens;
+pub mod lightning;
 pub mod rain;
 #[cfg(test)]
 mod tests;

@@ -92,7 +92,7 @@ fn flips_without_a_fall(spec: &BikeSpec, speed: f32) -> bool {
     let mut bike = Bike::new(spec.clone());
     assert!(bike.place_moving(&ground, 0.0, 0.0, 2.0, 0.0, speed));
     for step in 0..(6.0 / FIXED_STEP) as usize {
-        let stick = if (step as f32 * FIXED_STEP / 0.8) as usize % 2 == 0 { 1.0 } else { -1.0 };
+        let stick = if ((step as f32 * FIXED_STEP / 0.8) as usize).is_multiple_of(2) { 1.0 } else { -1.0 };
         let throttle = held_throttle(speed, bike.velocity().length());
         bike.step(FIXED_STEP, &BikeInput { throttle, steer: stick, ..Default::default() }, &ground);
         if bike.fallen() {

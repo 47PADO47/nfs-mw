@@ -29,6 +29,12 @@ fn width_of(node: &UiNode) -> f32 {
     node.world.y_axis.truncate().length()
 }
 
+/// How opaque a quad is where it starts and where it ends.
+fn alphas(node: &UiNode) -> [f32; 2] {
+    let corners = node.corner_colours.unwrap_or([[255; 4]; 4]);
+    [corners[0], corners[1]].map(|corner| f32::from(node.colour[3]) * f32::from(corner[3]) / 255.0)
+}
+
 fn close(a: Vec2, b: Vec2) -> bool {
     a.distance(b) < 1e-3
 }
@@ -156,15 +162,17 @@ fn the_fade_lowers_the_alpha_towards_the_edge() {
     let circle = Clip::Circle { centre: Vec2::ZERO, radius: 50.0 };
     let built = nodes(&line(&[(0.0, 0.0), (100.0, 0.0)], 2.0).with_clip(circle, 20.0));
     assert!(built.len() >= 4, "the band is cut into pieces: {}", built.len());
-    assert_eq!(built[0].colour[3], COLOUR[3], "the part inside the band is at full opacity");
+    assert_eq!(alphas(&built[0]), [f32::from(COLOUR[3]); 2], "the part inside the band is at full opacity");
     // The pieces run outwards in order, end to end, each no more opaque than the one before.
     for pair in built.windows(2) {
         let (end, start) = (ends(&pair[0]).1, ends(&pair[1]).0);
         assert!(close(end, start), "the pieces meet: {end} {start}");
-        assert!(pair[1].colour[3] <= pair[0].colour[3], "{} after {}", pair[1].colour[3], pair[0].colour[3]);
+        let (before, after) = (alphas(&pair[0]), alphas(&pair[1]));
+        assert!((before[1] - after[0]).abs() < 1.0, "no step between them: {before:?} {after:?}");
+        assert!(after[1] < before[1] + 1e-3, "{after:?} after {before:?}");
     }
     let last = built.last().expect("a piece");
-    assert!(last.colour[3] < COLOUR[3] / 4, "{}", last.colour[3]);
+    assert!(alphas(last)[1] < 1.0, "gone at the edge: {:?}", alphas(last));
     assert!(ends(last).1.x <= 50.0 + 1e-3);
     assert!(built.iter().all(|n| n.colour[..3] == COLOUR[..3]));
 }
@@ -177,6 +185,13 @@ fn a_bevel_takes_the_fade_at_its_joint() {
     let bevels: Vec<&UiNode> = built.iter().filter(|n| width_of(n) < 1.9).collect();
     assert_eq!(bevels.len(), 1);
     assert_eq!(bevels[0].colour[3], COLOUR[3] / 2);
+}
+
+#[test]
+fn a_texture_runs_along_every_piece_of_the_line() {
+    let built = nodes(&line(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], 2.0).with_texture(77));
+    assert_eq!(built.len(), 3);
+    assert!(built.iter().all(|n| matches!(n.kind, NodeKind::Image { texture: 77, .. })));
 }
 
 #[test]

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use blackbox_chunk::ids;
 
+use crate::layout::SceneryLayout;
 use crate::{Error, Result};
 
 /// Offsets inside a group record.
@@ -33,16 +34,17 @@ pub struct SceneryGroup {
 }
 
 /// Bytes a record with `count` override indexes takes up, padded to 4.
-pub(crate) const fn record_size(count: usize) -> usize {
-    (2 * count + 0x17) & !3
+pub(crate) const fn record_size(count: usize, layout: &SceneryLayout) -> usize {
+    (2 * count + layout.group_record) & !3
 }
 
 /// Every group of a `SceneryGroups` payload (the chunk's bytes, header excluded). Records follow each other.
-pub fn parse_groups(payload: &[u8]) -> Result<Vec<SceneryGroup>> {
+pub fn parse_groups(payload: &[u8], layout: &SceneryLayout) -> Result<Vec<SceneryGroup>> {
     let mut groups = Vec::new();
     let mut at = 0;
     while at < payload.len() {
-        let (group, size) = parse_group(&payload[at..]).map_err(|detail| Error::Groups { offset: at, detail })?;
+        let (group, size) =
+            parse_group(&payload[at..], layout).map_err(|detail| Error::Groups { offset: at, detail })?;
         groups.push(group);
         at += size;
     }
@@ -50,12 +52,12 @@ pub fn parse_groups(payload: &[u8]) -> Result<Vec<SceneryGroup>> {
 }
 
 /// The group at the start of `record`, and the bytes it takes up.
-fn parse_group(record: &[u8]) -> std::result::Result<(SceneryGroup, usize), String> {
+fn parse_group(record: &[u8], layout: &SceneryLayout) -> std::result::Result<(SceneryGroup, usize), String> {
     let Some(header) = record.get(..INDEXES_AT) else {
         return Err(format!("{} bytes left, a group header needs {INDEXES_AT}", record.len()));
     };
     let count = usize::from(u16::from_le_bytes([header[COUNT_AT], header[COUNT_AT + 1]]));
-    let size = record_size(count);
+    let size = record_size(count, layout);
     let Some(record) = record.get(..size) else {
         return Err(format!("{} bytes left, a group with {count} indexes needs {size}", record.len()));
     };
@@ -71,11 +73,11 @@ fn parse_group(record: &[u8]) -> std::result::Result<(SceneryGroup, usize), Stri
 }
 
 /// Every scenery group in a track bundle (`TRACKS/L2RA.BUN`). A bundle without the chunk has none.
-pub fn read_scenery_groups(bundle: &[u8]) -> Result<Vec<SceneryGroup>> {
+pub fn read_scenery_groups(bundle: &[u8], layout: &SceneryLayout) -> Result<Vec<SceneryGroup>> {
     let Some(chunk) = blackbox_chunk::find(bundle, ids::SCENERY_GROUPS) else {
         return Ok(Vec::new());
     };
-    parse_groups(chunk.payload)
+    parse_groups(chunk.payload, layout)
 }
 
 /// The group whose name hash is `hash` (`bStringHash` of the name, case sensitive), the way the engine looks a name up.

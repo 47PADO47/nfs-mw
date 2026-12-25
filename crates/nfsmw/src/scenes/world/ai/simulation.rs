@@ -231,11 +231,11 @@ impl TrafficWorld {
         parallel::integrate(&mut self.cars, &self.starts, collision, surfaces, threads);
         for (car, start) in self.cars.iter_mut().zip(&self.starts) {
             if let Some(start) = start {
-                car.finish_step(start, collision, props, surfaces);
+                car.finish_step(start, &self.network, collision, props, surfaces);
             }
             car_after_step(car, &mut self.police);
         }
-        self.step_cop_flames(self.step_delta);
+        self.step_car_flames(self.step_delta);
         self.watch_cops_against_walls();
         self.signal_time += self.step_delta;
         self.breaker_zones.step(self.step_delta);

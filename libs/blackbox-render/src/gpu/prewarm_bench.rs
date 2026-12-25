@@ -53,6 +53,7 @@ fn add_families(r: &mut Renderer) {
             roughness: None,
             uv_offset: [0.0; 2],
             surface: Default::default(),
+            road: Default::default(),
         };
         r.create_normal_material(&desc).expect("normal material");
     }

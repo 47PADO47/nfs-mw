@@ -10,11 +10,12 @@ use blackbox_streaming::visible::{Boundary, DrivableSection, JOINED, LoadingSect
 use blackbox_streaming::{StreamingSection, VisibleSections};
 
 use super::part::{self, Part};
+use super::walls;
 
 /// Keeps Carbon's scenery overrides apart from this game's: both number them from 0 in 16 bits.
-const OVERRIDES: u16 = 0x8000;
-/// A scenery group nothing switches on, for the collision of Carbon's race barriers.
-const NO_GROUP: u16 = 0x7FFF;
+pub const OVERRIDES: u16 = 0x8000;
+/// A scenery group nothing switches on, for the collision over Rockport.
+pub const NO_GROUP: u16 = 0x7FFF;
 
 pub fn moved(p: [f32; 3]) -> [f32; 3] {
     let by = Part::at([p[0], p[1]]).offset();
@@ -94,8 +95,8 @@ pub fn zones(visible: VisibleSections) -> VisibleSections {
     }
 }
 
-/// Carbon's race barriers and the locked ones round its closed districts. This game hides its own with the scenery group
-/// of the race, and none of Carbon's groups is ever on.
+/// Carbon's race barriers and the locked ones round its closed districts. They are hidden until a race
+/// switches its walls on (`walls.rs`); the locked ones never are.
 const BARRIER: &str = "XO_TrackBarrier";
 /// The flag that keeps a placement out of every view (`docs/specs/scenery-visibility.md`).
 pub const HIDDEN: u32 = 0x10;
@@ -131,9 +132,11 @@ pub fn collision(pack: &mut CollisionPack, part: Part) {
         // World to local: the moved world point is taken back before the transform.
         instance.translation = instance.to_local(to_physics(part.offset()).map(|v| -v));
         let [x, y, _] = to_map(instance.position());
-        if instance.group != 0 || !part.is_felt_at([x, y]) {
-            instance.group = NO_GROUP;
-        }
+        instance.group = match (part.is_felt_at([x, y]), instance.group) {
+            (false, _) => NO_GROUP,
+            (true, 0) => 0,
+            (true, own) => walls::group(own),
+        };
     }
     let surfaces = pack.articles.iter_mut().flat_map(|article| &mut article.surfaces);
     surfaces.for_each(|surface| *surface = known_surface(*surface));
@@ -206,6 +209,6 @@ mod tests {
         for axis in 0..3 {
             assert!((after[axis] - before[axis] - offset[axis]).abs() < 1e-2, "{before:?} {after:?}");
         }
-        assert_eq!((pack.section, pack.instances[0].group), (10_101, NO_GROUP));
+        assert_eq!((pack.section, pack.instances[0].group), (10_101, walls::group(3)));
     }
 }

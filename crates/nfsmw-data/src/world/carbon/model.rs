@@ -31,6 +31,11 @@ const CANYON_TINT: f32 = 0.15;
 const KNEE: f32 = 72.0;
 const GLOW: f32 = 0.35;
 
+/// The least light of the ground in the canyon and where the light that is there takes over. Its cliffs are black where Carbon's
+/// road never comes near by day.
+const LEAST: f32 = 20.0;
+const LIFTED: f32 = 44.0;
+
 pub fn adapt(solid: &mut Solid, part: Part) {
     let tint = match part {
         Part::City => TINT,
@@ -40,7 +45,11 @@ pub fn adapt(solid: &mut Solid, part: Part) {
         let effect = solid.groups.iter().find(|g| g.vertex_buffer as usize == index).map_or(0, |g| g.effect_id);
         let buffer = &solid.vertex_buffers[index];
         let first = buffer.first_vertex as usize;
-        recolor(solid, first..first + buffer.vertex_count as usize, effect, tint);
+        let vertices = first..first + buffer.vertex_count as usize;
+        recolor(solid, vertices.clone(), effect, tint);
+        if part == Part::Canyon && LIT_EFFECTS.contains(&effect) {
+            solid.vertices[vertices].iter_mut().for_each(|vertex| vertex.color_bgra = lifted(vertex.color_bgra));
+        }
     }
     for group in &mut solid.groups {
         if [SIGN_EFFECT, WINDOW_EFFECT].contains(&group.effect_id) {
@@ -77,9 +86,29 @@ fn day_color([r, g, b, a]: [u8; 4], lit: bool, tint: f32) -> [u8; 4] {
     [b, g, r, a]
 }
 
+/// A colour of the canyon with what is nearly black made as light as the shade of a day.
+fn lifted([b, g, r, a]: [u8; 4]) -> [u8; 4] {
+    let rgb = [b, g, r].map(f32::from);
+    let light = rgb.into_iter().fold(0.0, f32::max);
+    if light >= LIFTED {
+        return [b, g, r, a];
+    }
+    let more = (LEAST + light * (1.0 - LEAST / LIFTED)) - light;
+    let [b, g, r] = rgb.map(|v| (v + more).round() as u8);
+    [b, g, r, a]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_canyon_is_nowhere_black() {
+        assert_eq!(lifted([0, 0, 0, 9]), [20, 20, 20, 9]);
+        assert_eq!(lifted([44, 40, 36, 255]), [44, 40, 36, 255]);
+        let [b, g, r, _] = lifted([22, 20, 18, 255]);
+        assert_eq!([b, g, r], [32, 30, 28]);
+    }
 
     #[test]
     fn colours_change_order_and_lose_the_lamps() {

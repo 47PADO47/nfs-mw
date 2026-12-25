@@ -27,6 +27,7 @@ mod spec;
 mod staging;
 mod state;
 mod step;
+mod straight_line;
 mod summary;
 mod suspension_model;
 mod tyre_model;
@@ -46,6 +47,7 @@ pub use rolling_chassis::RollingChassisConfig;
 pub use simple_chassis::SimpleChassisConfig;
 pub use spec::{Tunings, VehicleSpec};
 pub use state::{SKID_RANGE, SMOKE_RANGE, WheelState};
+pub use straight_line::StraightLineConfig;
 pub use summary::{DriveLayout, VehicleSummary};
 pub use tyre_model::integration_takes_model;
 pub use wall_steering::WallSteeringConfig;
@@ -79,6 +81,7 @@ pub struct Vehicle {
     force_scales: ForceScales,
     retirement: retirement::Retirement,
     launch: crate::launch::LaunchState,
+    straight_line: Option<StraightLineConfig>,
     /// Calibration hook: hold the front wheels at these angles instead of steering (a replay of a
     /// recorded drive). `None` in play.
     pub forced_wheel_angles: Option<crate::steering::WheelAngles>,
@@ -95,6 +98,8 @@ pub struct Vehicle {
     jump_state: JumpState,
     body_ground_contact: bool,
     body_contacts: Vec<crate::rigid_body::GroundContact>,
+    /// See [`Vehicle::set_ground_points`].
+    ground_points: Option<std::sync::Arc<[Vec3]>>,
     /// Spike-strip damage per tire (see `tires::damage`): a blown tire brakes fully and grips less.
     pub tire_damage: crate::tires::TireDamage,
     body: RigidBody,
@@ -161,6 +166,7 @@ impl Vehicle {
             force_scales: ForceScales::default(),
             retirement: Default::default(),
             launch: Default::default(),
+            straight_line: None,
             forced_wheel_angles: None,
             disabled: false,
             can_recharge_nos: true,
@@ -172,6 +178,7 @@ impl Vehicle {
             jump_state: JumpState::default(),
             body_ground_contact: false,
             body_contacts: Vec::new(),
+            ground_points: None,
             tire_damage: crate::tires::TireDamage::default(),
             body,
             geometry,
@@ -205,11 +212,6 @@ impl Vehicle {
 
     pub fn spec(&self) -> &VehicleSpec {
         &self.spec
-    }
-
-    /// Body-ground observations from the latest tick, including material and pre-response velocity.
-    pub fn body_contacts(&self) -> &[crate::rigid_body::GroundContact] {
-        &self.body_contacts
     }
 
     /// Resets every dynamic state and puts the body at `position` with `orientation`, at rest.

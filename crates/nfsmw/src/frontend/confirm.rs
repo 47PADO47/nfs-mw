@@ -123,7 +123,7 @@ impl Confirm {
             (QuitTo::QuickRace, _) => QUIT_QUICK_RACE_MENU,
             (QuitTo::Career, _) => QUIT_CAREER_MENU,
         };
-        Self::new(Text::Game(message), Command::QuitTo(to))
+        Self::leaving(message, Command::QuitTo(to))
     }
 
     /// The question before leaving the game from the main menu: the quit question under the question-mark header.
@@ -139,7 +139,13 @@ impl Confirm {
     /// The question before running the race again (`0x4D3399A8`), as the game asks it: the attention header and triangle,
     /// the answers OK and Cancel, Cancel focused. OK runs `on_ok` (the pause menu's restart, or the results screen's).
     pub fn restart_race(on_ok: Command) -> Self {
-        let mut confirm = Self::new(Text::Game(RESTART_RACE), on_ok).looking(Look::Attention);
+        Self::leaving(RESTART_RACE, on_ok)
+    }
+
+    /// A question of the pause menu that gives up what is going on: the attention header and triangle, OK and Cancel, with
+    /// Cancel focused.
+    pub fn leaving(question: u32, on_ok: Command) -> Self {
+        let mut confirm = Self::new(Text::Game(question), on_ok).looking(Look::Attention);
         confirm.yes = Text::Game(OK);
         confirm.no = Text::Game(CANCEL);
         confirm
@@ -341,18 +347,30 @@ pub const SAVE_LOAD_TITLE: u32 = 0x774e_4f02;
 pub struct Alert {
     pub title: Text,
     pub message: Text,
+    /// The label of the one answer.
+    pub answer: Text,
     pub on_close: Option<Box<Command>>,
 }
 
 impl Alert {
     /// A notice titled "save/load" that does nothing when it is closed.
     pub fn new(message: Text) -> Self {
-        Self { title: Text::Game(SAVE_LOAD_TITLE), message, on_close: None }
+        Self { title: Text::Game(SAVE_LOAD_TITLE), message, answer: Text::Game(CONTINUE), on_close: None }
+    }
+
+    /// A notice with an empty title, as the original's one-button dialogs are.
+    pub fn untitled(message: Text) -> Self {
+        Self { title: Text::Literal(String::new()), ..Self::new(message) }
     }
 
     /// A notice that runs `then` when it is closed.
     pub fn then(message: Text, then: Command) -> Self {
-        Self { title: Text::Game(SAVE_LOAD_TITLE), message, on_close: Some(Box::new(then)) }
+        Self { on_close: Some(Box::new(then)), ..Self::new(message) }
+    }
+
+    /// The same notice answered with "OK" instead of "Continue".
+    pub fn answered_ok(self) -> Self {
+        Self { answer: Text::Game(OK), ..self }
     }
 }
 
@@ -415,6 +433,7 @@ impl ScreenLogic for AlertLogic {
     fn start(&mut self, cx: &mut Cx) {
         self.vertical = cx.list_look();
         prepare_notice(cx);
+        set_text(cx, YES_BUTTON, &self.alert.answer);
         set_text(cx, MESSAGE, &self.alert.message);
         set_text(cx, ids::HEADER_TEXT, &self.alert.title);
     }
@@ -448,7 +467,7 @@ impl ScreenLogic for AlertLogic {
         Some(MenuList {
             title: resolve(&self.alert.title),
             message: resolve(&self.alert.message),
-            entries: vec![MenuEntry::plain(resolve(&Text::Game(CONTINUE)), true)],
+            entries: vec![MenuEntry::plain(resolve(&self.alert.answer), true)],
             selected: 0,
             first: 0,
             hints: Vec::new(),

@@ -1,5 +1,6 @@
 //! The `vehicle`, `gear` and `devtools` console commands as plain data: text in, [`DevCommand`] out. `dev_cmd.rs` runs them.
 
+use crate::devtools::hud_scenarios::HudScenario;
 use crate::devtools::pad_nav::Button;
 use crate::devtools::panels::Panel;
 use crate::garage::rider_gear::Part;
@@ -26,6 +27,8 @@ pub enum DevCommand {
         /// The metres ahead and the way it drives, as `traffic spawn` takes them.
         place: Vec<String>,
     },
+    /// The HUD fixture a `--hud-scenario` run shows from now on.
+    Scenario(HudScenario),
     /// Switch varied walls and decals, to compare them.
     Surfaces {
         walls: bool,
@@ -74,7 +77,7 @@ pub enum DevtoolsCommand {
 }
 
 /// The commands for `help` and Tab: usage and description.
-pub const DEV_COMMANDS: [(&str, &str); 10] = [
+pub const DEV_COMMANDS: [(&str, &str); 11] = [
     ("surfaces <all|walls|decals|off>", "switch varied surfaces and decals to compare them (F8, Materials)"),
     (
         "vehicle [slots]",
@@ -97,6 +100,7 @@ pub const DEV_COMMANDS: [(&str, &str); 10] = [
         "devtools [menu|vehicle|mods|console|lab|extra|garage|close|press <up|down|left|right|a|b|x|lb|rb|lt|rt>] [page]",
         "open a developer panel, on a page of it (devtools lab shadows), close them, or press a controller button",
     ),
+    ("scenario <name>", "in a --hud-scenario run, show another HUD fixture (racing, search, map-compact...)"),
 ];
 
 /// Parses `name` (lower case) and its arguments when `name` is one of these commands; `None` for any other name.
@@ -108,6 +112,7 @@ pub fn parse(name: &str, args: &[&str]) -> Option<Result<DevCommand, String>> {
         "shot" => Some(shot(args)),
         "screenshot" => Some(Ok(picture(args))),
         "spawn" => Some(spawn(args)),
+        "scenario" => Some(args.join("-").parse().map(DevCommand::Scenario)),
         "surfaces" => Some(surfaces(args)),
         _ => super::shortcuts::expand(name, args).map(|lines| lines.map(DevCommand::Lines)),
     }

@@ -13,8 +13,8 @@ use bevy_window::{PrimaryWindow, Window};
 use clap::Args;
 use toml::{Table, Value};
 
-use super::Settings;
 use super::partial::parse_bool;
+use super::{Settings, UiStyle};
 use crate::ui::fonts::tier::{self, Tier, TierSetting};
 
 /// Custom fonts are off: they replace the fonts of every text screen.
@@ -93,6 +93,8 @@ pub struct Active {
     pub enabled: bool,
     pub tier: Tier,
     pub scale: [f32; 3],
+    /// The Custom style is on: the game's own screens take its typefaces (`ui/fonts/look.rs`).
+    pub look: bool,
 }
 
 impl Active {
@@ -102,7 +104,7 @@ impl Active {
     }
 }
 
-const OFF: Active = Active { enabled: false, tier: Tier::Low, scale: [DEFAULT_SCALE; 3] };
+const OFF: Active = Active { enabled: false, tier: Tier::Low, scale: [DEFAULT_SCALE; 3], look: false };
 
 /// The state in force now (see [`Active`]).
 static ACTIVE: RwLock<Active> = RwLock::new(OFF);
@@ -120,14 +122,15 @@ pub fn active() -> Active {
 pub fn publish(settings: Res<Settings>, windows: Query<&Window, With<PrimaryWindow>>) {
     let _trace = blackbox_trace::scope("Settings: publish fonts");
     let Ok(window) = windows.single() else { return };
-    let value = active_for(&settings.custom_fonts, window.physical_height());
+    let look = settings.ui_style == UiStyle::Custom;
+    let value = Active { look, ..active_for(&settings.custom_fonts, window.physical_height()) };
     let Ok(mut active) = ACTIVE.write() else { return };
     *active = value;
 }
 
-/// The state for the options and a render height.
+/// The state for the options and a render height, without the style's own faces.
 pub fn active_for(options: &CustomFonts, height: u32) -> Active {
-    Active { enabled: options.enabled, tier: tier::select(options.tier, height), scale: options.scale }
+    Active { enabled: options.enabled, tier: tier::select(options.tier, height), scale: options.scale, look: false }
 }
 
 /// The font folder: the `folder` of the config's `[custom_fonts]` table (a path relative to the config folder, or

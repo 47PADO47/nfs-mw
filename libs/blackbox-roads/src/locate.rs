@@ -62,13 +62,25 @@ pub fn closest_segment(
     direction_weight: f32,
     filter: SegmentFilter,
 ) -> Option<Located> {
+    closest_segment_among(net, index, point, heading, direction_weight, |s| filter.allows(net.segment(s)))
+}
+
+/// [`closest_segment`] among the segments `allows` accepts.
+pub fn closest_segment_among(
+    net: &RoadNetwork,
+    index: &SegmentIndex,
+    point: Vec3,
+    heading: Vec3,
+    direction_weight: f32,
+    allows: impl Fn(u16) -> bool,
+) -> Option<Located> {
     let mut best: Option<(f32, Located)> = None;
     let mut best_score = WORST_SCORE;
     for s in index.near(point, SEARCH_RADIUS) {
-        let seg = net.segment(s);
-        if !filter.allows(seg) {
+        if !allows(s) {
             continue;
         }
+        let seg = net.segment(s);
         let curve = centre_line(net, s, 1);
         let t = curve.closest_t(point, seg.length);
         let on_road = curve.position(t);

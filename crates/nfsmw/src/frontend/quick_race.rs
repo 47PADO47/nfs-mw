@@ -61,7 +61,7 @@ pub fn load_in_background(dir: &GameDir) {
     let spawned = std::thread::Builder::new().name("quick-race-board".into()).spawn(move || {
         let map = nfsmw_data::minimap::open_city_calibration(&dir).ok();
         let board = match nfsmw_data::gameplay::cached(&dir) {
-            Ok(data) => Board::from_data(&data, map.as_ref()),
+            Ok(data) => Board::from_data(&crate::palmont::with_races(data), map.as_ref()),
             Err(e) => {
                 log::warn!("quick race: no track list: {e:#}");
                 Board::default()
@@ -97,6 +97,16 @@ impl Board {
             .collect();
         tracks.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.name.cmp(&b.1.name)));
         Self { tracks: tracks.into_iter().map(|(_, t)| t).collect() }
+    }
+
+    /// Whether the list has races of Palmont.
+    pub fn has_palmont(&self) -> bool {
+        self.tracks.iter().any(Track::is_in_palmont)
+    }
+
+    /// The list without the races of Palmont, for a world without the city.
+    pub fn without_palmont(&self) -> Self {
+        Self { tracks: self.tracks.iter().filter(|track| !track.is_in_palmont()).cloned().collect() }
     }
 }
 
@@ -140,7 +150,7 @@ fn track_of(data: &GameplayData, race: &Race, map: Option<&Calibration>) -> Trac
     let length: f32 = centres.windows(2).map(|pair| pair[0].distance(pair[1])).sum();
     Track {
         name: race.name.clone(),
-        title: format!("{kind} {event}"),
+        title: crate::palmont::track_name(&event).unwrap_or_else(|| format!("{kind} {event}")),
         kind,
         length,
         race_type: race.race_type.unwrap_or(RaceType::Sprint),
@@ -157,6 +167,10 @@ fn track_of(data: &GameplayData, race: &Race, map: Option<&Calibration>) -> Trac
 }
 
 impl Track {
+    pub fn is_in_palmont(&self) -> bool {
+        self.region == Some(Region::Palmont)
+    }
+
     /// The length the Quick Play brief shows, in metres: the stored `RaceLength`, else the length of the route.
     pub fn brief_length(&self) -> f32 {
         match self.route > 0.0 {

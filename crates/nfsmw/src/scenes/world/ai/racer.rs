@@ -21,6 +21,8 @@ mod finished_tests;
 #[cfg(test)]
 mod grid_effects_tests;
 #[cfg(test)]
+mod installed_palmont;
+#[cfg(test)]
 mod installed_tests;
 mod look;
 mod off_path;
@@ -346,7 +348,8 @@ impl RacerState {
             nav.enable_trail(net);
             self.repath = 0.0;
         }
-        if check_off_path && let Some(fresh) = off_path::candidate(net, index, nav, &car.body) {
+        let race = off_path::RaceRoads::of(self.route.as_deref(), self.leg, &self.alternatives);
+        if check_off_path && let Some(fresh) = off_path::candidate(net, index, nav, &car.body, race) {
             log::debug!(
                 "racer {}: off its path at ({:.0}, {:.0}); segment {} -> {}",
                 self.id,

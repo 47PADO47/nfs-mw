@@ -227,7 +227,7 @@ fn environment_buttons_select_time_rain_and_freeze_without_resetting_gameplay() 
     on_weather(&ctx, &mut lab, &mut settings, "Rain", "Heavy");
     assert!(settings.always_rain);
     assert_eq!(settings.rain_amount.0, 100);
-    on_weather(&ctx, &mut lab, &mut settings, "Rain", "By place");
+    on_weather(&ctx, &mut lab, &mut settings, "Rain", "By weather");
     assert!(!settings.always_rain);
     assert_eq!(settings.camera_mode, camera);
     assert_eq!(lab.environment.unwrap().hour, 18.0);
@@ -353,7 +353,7 @@ fn environment_comparison_presets_are_independent_and_session_local() {
     assert_eq!(lab.environment_change.unwrap().cloud_override, Some(0.5));
     on_weather(&ctx, &mut lab, &mut settings, "Clouds", "Clear");
     assert_eq!(lab.environment_change.unwrap().cloud_override, Some(0.0));
-    on_weather(&ctx, &mut lab, &mut settings, "Clouds", "By place");
+    on_weather(&ctx, &mut lab, &mut settings, "Clouds", "By weather");
     assert_eq!(lab.environment_change.unwrap().cloud_override, None);
     on_weather(&ctx, &mut lab, &mut settings, "Clock details", "");
     on_weather(&ctx, &mut lab, &mut settings, "Sun", "Original");

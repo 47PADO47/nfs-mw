@@ -65,13 +65,13 @@ pub fn placed(scene_type: SceneType, marker: Anchor) -> Anchor {
 /// A track point in render space. The scene's own space is placed at the anchor; world points are already in render
 /// space. Car-space points are placed on `car` (its render position and rotation): the car's frame is the model's,
 /// nose +x, left +y, up +z, as the car-space keys of the install read (`IntroNisDD`'s chase keys put the eye at
-/// negative x and look along +x) [verified]. `None` for a car-space point with no car, and for hybrid space.
+/// negative x and look along +x) [verified]. Hybrid points follow the car's position alone. `None` for either with no car.
 pub fn place_on_car(anchor: &Anchor, space: Space, point: [f32; 3], car: Option<(Vec3, Quat)>) -> Option<Vec3> {
     match space {
         Space::Scene => Some(anchor.to_render(point)),
         Space::World => Some(Vec3::from_array(point)),
         Space::Car => car.map(|(at, turn)| at + turn * Vec3::from_array(point)),
-        Space::Hybrid => None,
+        Space::Hybrid => car.map(|(at, _)| at + Vec3::from_array(point)),
     }
 }
 

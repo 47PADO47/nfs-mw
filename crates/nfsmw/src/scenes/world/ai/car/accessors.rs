@@ -261,7 +261,7 @@ impl AiCar {
         self.controls
     }
 
-    /// What the tail-pipe flames need of the car after a physics step (`cop_flames.rs`).
+    /// What the tail-pipe flames need of the car after a physics step (`car_flames.rs`).
     pub(in crate::scenes::world::ai) fn flame_state(&self) -> crate::scenes::world::exhaust::CarState {
         if let Some(pose) = self.nis_pose {
             return crate::scenes::world::exhaust::CarState::animated(
@@ -278,6 +278,7 @@ impl AiCar {
             throttle: self.controls.gas,
             exhaust_load: telemetry.exhaust_load(self.controls.gas),
             nitrous: telemetry.nos_burning,
+            bottle: telemetry.nos,
         }
     }
 

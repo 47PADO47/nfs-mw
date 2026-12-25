@@ -78,7 +78,9 @@ seconds in that condition. The surface test applies to the lead car too, so a ca
 course. The rider exception still applies. Ordinary loss of speed and airborne time alone cannot cause a reset.
 
 A successful reset puts an opponent at rest on its oldest valid spot, grants collision grace, clears its reverse request
-and asks for a fresh path towards the same gate. Preserve progress, equipment and race identity. Use the existing road
+and asks for a fresh path towards the same gate. Preserve progress, equipment and race identity. In a
+race it lands on the race's own road (its route or a way through a fork of its leg) nearest that spot, facing the way the
+race runs, when the ground there is within 25 m of the spot and 3.5 m of its height. Otherwise use the existing road
 surface search and face the direction most consistent with the recorded heading. Use the remembered point when a snap
-fails. This approximates the original lane and barrier checks. Never reuse the trail across an unloaded part of the world.
+fails. The original crosses no barrier line on the way to the road; the race's roads here are already the open ones. Never reuse the trail across an unloaded part of the world.
 The reference for these rules is in [the race path notes](../provenance/race-play-path-parity.md).

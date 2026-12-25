@@ -44,6 +44,7 @@ options-police-dispatch-volume = Police Dispatch
 ## Gameplay
 
 options-hud-layout = HUD Layout
+options-show-hud = Show HUD
 options-hud-layout-centered = Centered
 options-hud-style = HUD style
 # The third-party CustomHUD plugin's gauge skin (`custom_hud_skin`): drawn when the install has the plugin.

@@ -51,10 +51,10 @@ fn the_two_tabs_toggle() {
 }
 
 #[test]
-fn the_tab_icons_mark_unread_messages_in_the_other_tab_only() {
-    assert_eq!(unread_marks(InboxTab::Story, true, true), (false, true));
-    assert_eq!(unread_marks(InboxTab::Tips, true, false), (true, false));
-    assert_eq!(unread_marks(InboxTab::Story, false, false), (false, false));
+fn both_tabs_mark_their_unread_messages_and_the_selected_one_is_bright() {
+    assert_eq!(mark_script(true, true), 0x249D_B7B7);
+    assert_eq!(mark_script(true, false), SHOW);
+    assert_eq!((mark_script(false, true), mark_script(false, false)), (HIDE, HIDE));
 }
 
 #[test]

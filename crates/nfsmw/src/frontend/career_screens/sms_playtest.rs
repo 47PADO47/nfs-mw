@@ -60,7 +60,7 @@ fn the_tab_marks_and_frame_follow_the_selected_tab() {
     let mut h = Harness::installed();
     open_inbox(&mut h);
     let story = h.tree();
-    assert!(!node(&story, STORY_NEW).visible, "no mark beside the tab the list is on");
+    assert!(node(&story, STORY_NEW).visible, "the unread story message is marked beside the Voice tab");
     assert!(node(&story, TIPS_NEW).visible, "the unread tip is marked beside the Text tab");
     let at_story = node(&story, TAB_FRAME).position.x;
     assert!(
@@ -71,7 +71,7 @@ fn the_tab_marks_and_frame_follow_the_selected_tab() {
     h.press(pad::LEFT);
     let tips = h.tree();
     assert!(node(&tips, STORY_NEW).visible, "the unread story message is marked beside the Voice tab");
-    assert!(!node(&tips, TIPS_NEW).visible);
+    assert!(node(&tips, TIPS_NEW).visible, "the selected tab keeps its mark");
     assert!(node(&tips, TAB_FRAME).position.x > at_story + 50.0, "the frame moves to the Text tab");
     h.press(pad::RIGHT);
     assert_eq!(node(&h.tree(), TAB_FRAME).position.x, at_story, "Right returns to Voice");
