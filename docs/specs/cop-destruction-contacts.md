@@ -126,6 +126,16 @@ event when the new total is strictly greater than 1. These event and predicate
 boundaries are distinct. An explicit destruction sets total damage to 1, sets
 all visual zones to level 6 when allowed, and emits the destroyed event.
 
+### Pursuit accounting
+
+An attached cop reaching exactly one damage point must still count once toward the pursuit,
+even though there is no impact destruction event **[verified]**. The cop manager checks the
+disabled state when removing it, including a roadblock unit attached through its roadblock.
+A detached patrol needs to have joined the pursuit or its roadblock for the wreck to pay.
+Keep this accounting separate from damage event emission and retain the existing race gate
+on statistics and points. An ordinary impact that lands exactly on the boundary does not
+turn into explicit destruction. Later collisions do not count another wreck.
+
 The health-total guard protects only further health accumulation. It does not
 return from the entire impact callback: eligible collision and impact stimuli,
 and the ordinary visual-level logic, still run on subsequent contacts. An impact
@@ -135,12 +145,28 @@ queued presentation contacts solely because the AI health flag became destroyed.
 
 ## Flips and presentation
 
-The upright task checks approximately every 0.1 simulated seconds, while the cop
-is not destroyed, animating or paused and no cinematic is active. Its modeled
+The upright task has a variable-frame rate of 0.1. It normally checks every ten
+updates and adds the accumulated simulation time since the preceding check **[verified]**.
+At 60 Hz this is normally 1/6 s, less when the world runs in slow motion. The
+rewrite counts ten shared physics ticks per check without matching the phase
+of the original task scheduler **[ours]**. Skip the check when the cop is
+destroyed, animating or paused or a cinematic is active. The pursuit-breaker
+track lets bodies keep moving, so discard each elapsed interval due during that
+cut without clearing the overturned time already earned. Its modeled
 body must have fewer than all wheels on the ground, up-dot-ground-normal below
 0.5 and up height below 0.5. Unattributed flips destroy after strictly more than
 6 seconds. A flipped body whose model causality resolves to the player destroys
-immediately; a fixed recent-hit timeout is an approximation of that causality.
+immediately. A direct player contact retains the player as the cause only when
+the player contributed more inward normal velocity than the other car. A cop
+ramming a stationary player takes damage but does not get the instant rollover
+rule. A later direct hit updates the cause. The attribution expires after two
+simulation seconds. Indirect causality through other objects remains approximate.
+
+The pursuit's damaged-car count uses a separate flag. A direct contact with
+the player's car at more than 4 m/s normal closing speed marks a unit once,
+regardless of which vehicle drove into the other or whether health changed.
+A wall, another cop or a breaker alone does not set that flag. Keep the actual
+health loss for the visible effects and lamps.
 
 Update damage flags, sequencer/model presentation and police retirement from the
 same destruction transition. Merely stopping AI does not implement destruction.

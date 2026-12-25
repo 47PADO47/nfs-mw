@@ -11,8 +11,7 @@ use crate::scenes::world::ai::collide::DriverClass;
 use crate::scenes::world::events::DamageHit;
 use nfsmw_data::car::physics::CarEventSpec;
 
-/// Seconds after a hit by the player's car that the car still counts as moved by it (the causality chain;
-/// design value, unconfirmed).
+/// Seconds before a direct player cause expires. Indirect cause chains are not reconstructed here.
 const PLAYER_CAUSE: f32 = 2.0;
 /// The camera distance (metres) within which a hit by the player starts a crash (the original's view gate:
 /// `ai-traffic-obstacles.md` Â§5.1).
@@ -43,7 +42,9 @@ pub(super) struct CopDamage {
     wreck: Wreck,
     /// A wreck happened and the world has not taken it yet (see [`AiCar::take_wreck`]).
     pending: bool,
-    /// Seconds since the player's car last hit this car.
+    /// The pursuit's damaged-unit statistic is independent of hit points.
+    damaged_by_player: bool,
+    /// Age of the last direct collision caused by the player.
     since_player: f32,
 }
 
@@ -72,6 +73,7 @@ impl CopDamage {
             shock_time: spec.map_or(3.0, |s| s.shock_time),
             wreck: Wreck::default(),
             pending: false,
+            damaged_by_player: false,
             since_player: f32::INFINITY,
         }
     }
@@ -121,8 +123,19 @@ impl AiCar {
         Some((1.0 - damage.wreck.damage()).clamp(0.0, 1.0))
     }
     pub fn is_damaged_cop(&self) -> bool {
-        self.is_police() && self.damage.as_ref().is_some_and(|d| d.wreck.damage() > 0.0)
+        self.is_police() && self.damage.as_ref().is_some_and(|d| d.damaged_by_player)
     }
+
+    /// The player can be a party to the collision without being the cause of the rollover.
+    pub(in crate::scenes::world::ai) fn note_player_contact(&mut self, closing: f32, player_caused: bool) {
+        let Some(damage) = self.damage.as_mut().filter(|d| !d.wreck.is_destroyed()) else { return };
+        damage.damaged_by_player |= closing > blackbox_pursuit::rules::HIT_AND_RUN_CLOSING;
+        damage.since_player = match player_caused {
+            true => 0.0,
+            false => f32::INFINITY,
+        };
+    }
+
     /// A hit of `impulse` N s at `point` (physics space), from `from_view` metres from the nearest player's view: the traffic
     /// shock, the accident of a hit by a human, cop or racer, and a cop's damage. `striker` and `speed` (m/s) are the
     /// class and the speed of the party that hit the car; the player's speed is the one the world sets. Returns whether
@@ -200,19 +213,16 @@ impl AiCar {
             return false;
         }
         let scale = damage.scales[hit.zone()];
-        if hit.other.player {
-            damage.since_player = 0.0;
-        }
         let before = damage.wreck.damage();
         let was_destroyed = damage.wreck.is_destroyed();
-        if damage.wreck.impact(&damage.tuning, hit.force, hit.closing_speed, scale, from_view) {
+        damage.wreck.impact(&damage.tuning, hit.force, hit.closing_speed, scale, from_view);
+        // Detachment accounts for a disabled cop even at exactly zero health, independently of the
+        // stricter impact event. Keep the ordinary hit's visual zones and report the transition once.
+        if !was_destroyed && damage.wreck.is_destroyed() {
             damage.pending = true;
-        }
-        if !was_destroyed
-            && damage.wreck.is_destroyed()
-            && let Some(events) = self.sim.events.as_mut()
-        {
-            events.note_health_destroyed();
+            if let Some(events) = self.sim.events.as_mut() {
+                events.note_health_destroyed();
+            }
         }
         if damage.wreck.damage() != before {
             log::info!(
@@ -268,7 +278,7 @@ impl AiCar {
 
     /// One physics step after the car moved: the shock decays, the flipped check runs, and the time since the player
     /// last hit the car goes on. The car is flipped when not every wheel is down and its body is turned over.
-    pub(super) fn wreck_step(&mut self, dt: f32) {
+    pub(in crate::scenes::world::ai) fn wreck_step(&mut self, dt: f32, world_moment: bool) {
         let up = self.sim.up();
         let height = up.y;
         let all_down = self.sim.telemetry().wheels_on_ground >= 4;
@@ -277,7 +287,7 @@ impl AiCar {
         damage.wreck.step_shock_scaled(dt, damage.shock_time);
         damage.since_player += dt;
         let by_player = damage.since_player <= PLAYER_CAUSE;
-        if damage.wreck.flip(dt, flipped, by_player) {
+        if damage.wreck.upright_step(dt, (!world_moment).then_some(flipped), by_player) {
             damage.pending = true;
             if let Some(events) = &mut self.sim.events {
                 events.destroy();

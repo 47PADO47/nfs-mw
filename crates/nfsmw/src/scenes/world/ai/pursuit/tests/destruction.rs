@@ -309,3 +309,28 @@ fn native_cop_shock_precedes_light_prop_damage_filter_but_obeys_incoming_speed_g
         );
     }
 }
+
+#[test]
+fn rollover_credit_follows_the_initiator_but_the_damage_count_follows_closing_speed() {
+    for caused in [false, true] {
+        let mut world = TrafficWorld::new(cop_road());
+        let mut renderer = NullBackend::new(crate::settings::test_caps::native());
+        world.add_cop_model(cop_model(&mut renderer, "copx", player()));
+        spawn(&mut world, "copx");
+        let car = &mut world.cars[0];
+        car.note_player_contact(4.0, true);
+        assert!(!car.is_damaged_cop());
+        car.note_player_contact(20.0, caused);
+        assert!(car.is_damaged_cop());
+        assert_eq!(car.cop_damage(), 0.0);
+        car.sims_mut().0.body_mut().set_orientation(Quat::from_rotation_z(std::f32::consts::PI));
+        for _ in 0..10 {
+            car.wreck_step(1.0 / 60.0, true);
+        }
+        assert!(!car.is_wrecked(), "a cinematic suppresses the upright check");
+        for _ in 0..10 {
+            car.wreck_step(1.0 / 60.0, false);
+        }
+        assert_eq!(car.is_wrecked(), caused);
+    }
+}

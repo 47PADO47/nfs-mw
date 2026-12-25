@@ -84,7 +84,7 @@ fn check_feedback(
             &WorldGround { collision: &collision, surfaces: &surfaces },
             Some(&collision),
         );
-        car.finish_step(&start, &net, &collision, &mut props, &surfaces);
+        car.finish_step(&start, &net, &collision, &mut props, &surfaces, false);
     }
     assert!(changed, "the fixture must distinguish the two readings");
 }

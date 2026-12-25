@@ -119,7 +119,7 @@ fn installed_cop_health_zone_mapping_disables_lamps_without_forcing_all_visual_z
 
 #[test]
 #[ignore = "requires installed cop damage data"]
-fn installed_exact_health_boundary_disables_lamps_without_emitting_a_strict_wreck_event() {
+fn installed_exact_health_boundary_disables_lamps_and_counts_the_wreck_once() {
     let (_dir, data) = data();
     let mut renderer = NullBackend::new(crate::settings::test_caps::native());
     let mut model = cop_model(&mut renderer, "copmidsize", player());
@@ -141,6 +141,59 @@ fn installed_exact_health_boundary_disables_lamps_without_emitting_a_strict_wrec
     assert_eq!(world.cars[0].cop_damage(), 1.0);
     assert!(world.cars[0].is_wrecked());
     assert_eq!(world.cars[0].sims_mut().0.lamp_damage(), u32::MAX);
-    assert!(!world.cars[0].take_wreck(), "native destruction event requires strictly greater than one");
+    assert!(world.cars[0].take_wreck(), "the pursuit counts the disabled car at exactly one");
+    world.cars[0].on_hit(hit.force * 0.5, true, DriverClass::Human, hit.closing_speed, hit, 0.0);
+    assert!(!world.cars[0].take_wreck(), "a second impact must not pay again");
     assert!(world.cars[0].sims_mut().0.events.as_ref().unwrap().source_levels().iter().all(|&level| level <= 2));
+}
+
+/// Each ram re-stages the pair. Heat selects the wave and reward, not a second health multiplier.
+#[test]
+#[ignore = "needs installed police physics, damage and bounty records"]
+fn installed_repeated_side_hits_keep_the_same_health_at_low_and_high_heat() {
+    let (_, data) = data();
+    let mut renderer = NullBackend::new(crate::settings::test_caps::native());
+    let table = nfsmw_data::pursuit::rep_table(data.database());
+    for name in TYPES {
+        let mut results = Vec::new();
+        for heat in [1, 5] {
+            let mut world = TrafficWorld::new(cop_road());
+            world.load_data(data.database(), None);
+            let mut model = cop_model(&mut renderer, name, player());
+            model.model.physics = data.car(name).unwrap();
+            world.add_cop_model(model);
+            world.start_pursuit(heat, nfsmw_data::pursuit::heat_rows(data.database()), player());
+            spawn(&mut world, name);
+            let mut damage = Vec::new();
+            for _ in 0..16 {
+                let mut striker = CarSim::new(data.car("bmwm3gtre46").unwrap(), [0.3; 4]);
+                ram(&mut world, &mut striker, 50.0);
+                let car = &mut world.cars[0];
+                damage.push(car.cop_damage());
+                if car.is_wrecked() {
+                    assert!(car.take_wreck());
+                    assert!(!car.take_wreck());
+                    break;
+                }
+                if car.cop_damage() == 0.0 {
+                    break;
+                }
+            }
+            eprintln!("{name} heat {heat} points {} side 50 m/s {damage:?}", table.destroy_points(name, heat));
+            // The same staged PC contacts give these hit counts when their damage is accumulated.
+            let expected = match name {
+                "copcross" => None,
+                "copmidsize" => Some(1),
+                "copghost" | "copgto" | "copgtoghost" => Some(2),
+                "copsuv" => Some(4),
+                _ => Some(3),
+            };
+            assert_eq!(world.cars[0].is_wrecked().then_some(damage.len()), expected, "{name}");
+            if expected.is_none() {
+                assert_eq!(damage, [0.0], "{name}");
+            }
+            results.push(damage);
+        }
+        assert_eq!(results[0], results[1], "{name}");
+    }
 }
