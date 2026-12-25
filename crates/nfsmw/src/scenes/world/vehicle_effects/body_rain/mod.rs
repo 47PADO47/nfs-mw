@@ -1,6 +1,5 @@
-//! Rain breaking up on a car: drops that splash on the panels facing it, a thin veil just above them, and the water
-//! the air tears off the rear edges at speed (`docs/enhanced-wet-surfaces.md`). Everything is kept in the car's frame,
-//! so it stays with the body however fast that moves.
+//! Rain breaking up on a car: drops that splash on the panels facing it (`docs/rain.md`). Everything is kept in the
+//! car's frame, so it stays with the body however fast that moves.
 mod standing;
 mod surface;
 
@@ -17,28 +16,13 @@ const SPLASHES: f32 = 420.0;
 /// The most a panel leaning into the wind takes, against one that lies flat.
 const MOST_CATCH: f32 = 3.0;
 const MAX_SPLASHES: usize = 460;
-const MAX_VEILS: usize = 170;
-/// Seconds the air takes to bring shed water up to its own speed.
-const DRAG_TIME: f32 = 0.1;
-/// Seeds from here on are read by `body_rain.wgsl`; the veils' start at the second.
+/// Seeds from here on are read by `body_rain.wgsl`.
 const SPLASH_SEED: f32 = 1000.0;
-const VEIL_SEED: f32 = 2000.0;
 
 struct Splash {
     at: Vec3,
     up: Vec3,
     size: f32,
-    age: f32,
-    life: f32,
-    seed: f32,
-}
-
-struct Veil {
-    from: Vec3,
-    /// Speed of the air past the car where this began.
-    wind: f32,
-    width: f32,
-    opacity: f32,
     age: f32,
     life: f32,
     seed: f32,
@@ -58,8 +42,7 @@ pub(in crate::scenes::world) struct RainOnCar {
 pub(in crate::scenes::world) struct BodyRain {
     surface: Option<(u64, Surface)>,
     splashes: Vec<Splash>,
-    veils: Vec<Veil>,
-    due: [f32; 3],
+    due: f32,
     random: u32,
     water: StandingWater,
 }
@@ -69,8 +52,7 @@ impl Default for BodyRain {
         Self {
             surface: None,
             splashes: Vec::new(),
-            veils: Vec::new(),
-            due: [0.0; 3],
+            due: 0.0,
             random: 0x9E37_79B9,
             water: StandingWater::default(),
         }
@@ -80,7 +62,6 @@ impl Default for BodyRain {
 impl BodyRain {
     pub fn clear(&mut self) {
         self.splashes.clear();
-        self.veils.clear();
         self.water = StandingWater::default();
     }
 
@@ -98,7 +79,7 @@ impl BodyRain {
         let open = on.open.iter().sum::<f32>() / 3.0;
         self.water.step(rain * open, on.speed, dt);
         if rain <= 0.0 || open <= 0.0 {
-            self.due = [0.0; 3];
+            self.due = 0.0;
             return;
         }
         let key = key(model, scale);
@@ -117,10 +98,6 @@ impl BodyRain {
             splash.age += dt;
             splash.age < splash.life
         });
-        self.veils.retain_mut(|veil| {
-            veil.age += dt;
-            veil.age < veil.life
-        });
     }
 
     fn emit(&mut self, surface: &Surface, on: RainOnCar, dt: f32) {
@@ -130,7 +107,7 @@ impl BodyRain {
         let wind = on.speed.max(0.0);
         let hurry = (wind / 40.0).min(1.0);
         // Light rain is fewer drops, not fainter ones.
-        for _ in 0..self.take_due(0, SPLASHES * on.rain * surface.area() * MOST_CATCH, dt) {
+        for _ in 0..self.take_due(SPLASHES * on.rain * surface.area() * MOST_CATCH, dt) {
             let point = surface.top[self.pick(surface.top.len())];
             let caught = catch(point.normal, on.speed);
             if self.random() * MOST_CATCH > caught || !self.reaches(point.at, &on) {
@@ -154,39 +131,6 @@ impl BodyRain {
             };
             self.splashes.push(splash);
         }
-        // Fine water hangs over the panels in heavy rain, and the wind draws it out into threads.
-        for _ in 0..self.take_due(1, 260.0 * on.rain * on.rain, dt) {
-            let point = surface.top[self.pick(surface.top.len())];
-            if catch(point.normal, on.speed) > 0.3 && self.reaches(point.at, &on) {
-                self.veil(point.at + point.normal * 0.03, wind * 0.35, 0.26, 0.20);
-            }
-        }
-        if surface.edges.is_empty() {
-            return;
-        }
-        let shed = ((wind - 8.0) / 27.0).clamp(0.0, 1.0) * on.rain.sqrt();
-        for _ in 0..self.take_due(2, 300.0 * shed, dt) {
-            let edge = surface.edges[self.pick(surface.edges.len())];
-            if self.reaches(edge, &on) {
-                self.veil(edge, wind, 0.30 + 0.30 * shed, 0.20);
-            }
-        }
-    }
-
-    fn veil(&mut self, from: Vec3, wind: f32, opacity: f32, width: f32) {
-        if self.veils.len() >= MAX_VEILS {
-            return;
-        }
-        let veil = Veil {
-            from,
-            wind,
-            opacity,
-            width: width * (0.7 + 0.6 * self.random()),
-            age: 0.05 * self.random(),
-            life: 0.2 + 0.1 * self.random(),
-            seed: VEIL_SEED + 400.0 * self.random(),
-        };
-        self.veils.push(veil);
     }
 
     /// Whether the sky over `at` is open, by chance where a roof's edge crosses the car.
@@ -197,11 +141,11 @@ impl BodyRain {
         self.random() < open
     }
 
-    /// How many of a thing that comes `rate` times a second start in this step.
-    fn take_due(&mut self, which: usize, rate: f32, dt: f32) -> usize {
+    /// How many splashes that come `rate` times a second start in this step.
+    fn take_due(&mut self, rate: f32, dt: f32) -> usize {
         // A stall owes no burst.
-        let due = self.due[which] + rate * dt.min(0.05);
-        self.due[which] = due.fract();
+        let due = self.due + rate * dt.min(0.05);
+        self.due = due.fract();
         due as usize
     }
 
@@ -229,25 +173,6 @@ impl BodyRain {
                 splash.size,
                 camera,
                 Shade { colour: light(splash.at, at), opacity: 0.90, detail: [splash.age / splash.life, -splash.seed] },
-            );
-        }
-        for veil in &self.veils {
-            let gone = 1.0 - (-veil.age / DRAG_TIME).exp();
-            let back = veil.wind * (veil.age - DRAG_TIME * gone);
-            let local = veil.from + Vec3::new(-back, 0.0, 0.10 * veil.age);
-            let at = car.transform_point3(local);
-            let t = veil.age / veil.life;
-            let long = 0.10 + 0.02 * veil.wind * gone;
-            let near = ((at.distance(camera) - 1.0) / 2.0).clamp(0.0, 1.0);
-            let opacity = veil.opacity * (t * 8.0).min(1.0) * (1.0 - t) * near;
-            let along = car.transform_vector3(Vec3::NEG_X) * long;
-            quad(
-                out,
-                at,
-                along,
-                veil.width * (1.0 + t),
-                camera,
-                Shade { colour: light(local, at), opacity, detail: [t, -veil.seed] },
             );
         }
     }
