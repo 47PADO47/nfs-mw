@@ -1,6 +1,7 @@
 //! Runtime-installed PC precipitation textures; no generated replacement sprites.
 use super::super::WorldScene;
-use blackbox_gfx::{BlendMode, DistortionRegion, EffectLayer, ScreenDistortion, TexturedEffect};
+use super::body_rain::WaterLight;
+use blackbox_gfx::{BlendMode, DistortionRegion, EffectLayer, EffectVertex, ScreenDistortion, TexturedEffect};
 use blackbox_hash::bstring_hash;
 use glam::Vec3;
 use std::cell::RefCell;
@@ -8,6 +9,20 @@ use std::cell::RefCell;
 thread_local! {
     /// The falling drops' quads of the frame being built; the vertices go to the renderer, the quads do not.
     static QUADS: RefCell<Vec<([Vec3; 4], usize)>> = const { RefCell::new(Vec::new()) };
+    /// The enhanced rain of the frame being built.
+    static SHOWER: RefCell<Vec<EffectVertex>> = const { RefCell::new(Vec::new()) };
+}
+/// Marks a falling streak for `body_rain.wgsl`.
+const FALLING_SEED: f32 = 2000.0;
+
+/// What the falling rain is drawn for.
+pub(super) struct RainView<'a> {
+    pub camera: Vec3,
+    pub night: f32,
+    /// The enhanced rain and its light, or the original's drops without it.
+    pub enhanced: Option<&'a WaterLight<'a>>,
+    /// The width of a pixel one metre away.
+    pub pixel: f32,
 }
 
 pub(super) struct RainEffects {
@@ -19,17 +34,24 @@ impl RainEffects {
         if let Some(batch) = self.falling {
             layer.textured.push(batch);
         }
+        SHOWER.with_borrow_mut(|shower| layer.particles.append(shower));
         layer.distortion = self.lens;
     }
 }
 impl WorldScene {
-    pub(super) fn rain_effects(&self, camera: Vec3, night: f32) -> RainEffects {
+    pub(super) fn rain_effects(&self, view: &RainView<'_>) -> RainEffects {
+        let (camera, night) = (view.camera, view.night);
+        SHOWER.with_borrow_mut(Vec::clear);
+        if let Some(light) = view.enhanced {
+            self.shower(light, view);
+        }
         let textures = &self.residency.shared.materials;
         // Use the nearest powered bulbs, even when their surface shadow slots are occupied.
         let lamps = &self.street_glows[..self.street_glows.len().min(12)];
         let flash = self.storm.ambient();
         let falling = textures
             .get(&bstring_hash("RAINDROP"))
+            .filter(|_| view.enhanced.is_none())
             .map(|&(texture, _)| {
                 let mut vertices = Vec::with_capacity(self.rain.falling() * 6);
                 QUADS.with_borrow_mut(|quads| {
@@ -63,6 +85,18 @@ impl WorldScene {
             })
             .filter(|effect| !effect.regions.is_empty());
         RainEffects { falling, lens }
+    }
+
+    fn shower(&self, light: &WaterLight<'_>, view: &RainView<'_>) {
+        let car = self.players.lead().map(|drive| drive.render_pose().transform());
+        SHOWER.with_borrow_mut(|out| {
+            self.rain.streaks(view.camera, view.pixel, |streak| {
+                let (colour, gain) = light.falling(streak.middle, car);
+                let colour = colour.min(Vec3::ONE).extend((streak.opacity * gain).min(1.0));
+                let colour = (colour * 255.0).to_array().map(|channel| channel as u8);
+                EffectLayer::particle_quad_uv(out, streak.corners, colour, [0.0, -FALLING_SEED], [[-1.0; 2], [1.0; 2]]);
+            });
+        });
     }
 }
 

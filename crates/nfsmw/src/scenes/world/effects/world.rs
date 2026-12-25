@@ -4,6 +4,7 @@ use blackbox_gfx::{EffectLayer, RenderBackend};
 
 use super::super::{View, WorldScene};
 use super::body_rain::WaterLight;
+use super::rain::RainView;
 use super::{entry_marks, entry_rings};
 
 fn fog_shelters(zones: &blackbox_roads::TrackZones, camera: glam::Vec3, range: f32) -> Vec<blackbox_gfx::FogShelter> {
@@ -119,10 +120,15 @@ impl WorldScene {
         if let Some(lens) = self.searchlight.lens() {
             super::searchlight::append(&mut street_glows, &mut lamp_flares, lens, flare_view, weather);
         }
-        let rain = self.rain_effects(position, night_optics * glow_strength.min(1.0));
         let mut water_light =
             WaterLight::new(self.fog_colour(), night, &self.street_glows[..self.street_glows.len().min(12)]);
         water_light.ambient += self.storm.ambient() * 0.7;
+        let rain = self.rain_effects(&RainView {
+            camera: position,
+            night: night_optics * glow_strength.min(1.0),
+            enhanced: options.enhanced_wet_surfaces.then_some(&water_light),
+            pixel: 2.0 * (fov.to_radians() * 0.5).tan() / renderer.surface_size()[1].max(1) as f32,
+        });
         let rider_visibility = self.bike_rider_visibility();
         let mut rings = Vec::new();
         if self.tuning.enhanced_event_rings {

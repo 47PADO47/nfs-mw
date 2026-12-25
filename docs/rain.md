@@ -46,6 +46,14 @@ Original PC uses the authored wet-road reflection capture. The native Enhanced
 renderer adds [wet materials](specs/enhanced-wet-surfaces.md) and optional
 [puddle contours and rain rings](puddle-ripples.md).
 
+### Falling rain
+
+With the enhanced wet surfaces, the falling rain is an own model too (`weather/shower.rs`); without them the original's 350
+drops fall in the seven metres around the camera. The enhanced drops stand in the world in three layers, up to 50 m away,
+and the camera drives through them. A streak is what a drop passes while a shutter is open, so it leans with the car's
+speed. Drizzle has fewer and finer drops. None fall under an authored tunnel, overpass or garage, but those beyond its
+mouth stay visible. At night the street lamps and the player's headlights light them.
+
 ### Rain on cars
 
 With the enhanced wet surfaces, rain also lands on cars. This is an addition: the original has none of it. Turn it off

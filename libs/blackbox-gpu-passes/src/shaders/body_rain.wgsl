@@ -1,8 +1,14 @@
 // Rain breaking up on a car's body. `uv` runs from -1 to 1 with +y away from the panel,
 // `age` is the share of the life that has passed, `colour` is the light on the water.
 const BODY_RAIN_SEED: f32 = 1000.0;
+// From here on it is a drop on its way down: a streak along v, for as long as a shutter is open.
+const FALLING_RAIN_SEED: f32 = 2000.0;
 
 fn body_rain(uv: vec2<f32>, age: f32, seed: f32, colour: vec4<f32>) -> vec4<f32> {
+    if seed >= FALLING_RAIN_SEED {
+        let across = max(0.0, 1.0 - uv.x * uv.x);
+        return vec4<f32>(colour.rgb, colour.a * across * across * (1.0 - smoothstep(0.3, 1.0, abs(uv.y))));
+    }
     let pixel = max(fwidth(uv.x), fwidth(uv.y));
     // A crown: a bright foot where the drop broke and a handful of droplets on their own arcs.
     let s = fract((seed - BODY_RAIN_SEED) * 0.6180339);

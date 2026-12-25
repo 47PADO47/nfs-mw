@@ -9,6 +9,7 @@ pub mod front;
 pub mod lens;
 pub mod lightning;
 pub mod rain;
+pub mod shower;
 #[cfg(test)]
 mod tests;
 pub mod wind;

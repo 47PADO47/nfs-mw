@@ -8,6 +8,9 @@ use super::rain::lamp_light;
 use crate::audio::environment_context::EnvironmentMap;
 use crate::scenes::world::space;
 
+/// How much brighter than the air a falling drop is, by day and at night: a thin streak would drown in it otherwise.
+const FALLING_GAIN: [f32; 2] = [2.0, 6.0];
+
 /// The light on water in the air around a car.
 pub(super) struct WaterLight<'a> {
     pub ambient: Vec3,
@@ -35,6 +38,23 @@ impl WaterLight<'_> {
         let rear = ((-1.7 - local.x) / 0.8).clamp(0.0, 1.0) * beside * if braking { 0.50 } else { 0.16 };
         let red = Vec3::new(1.0, 0.10, 0.06) * rear;
         self.ambient + (lamp_light(world, self.lamps) * 0.7 + red) * self.night
+    }
+
+    /// The colour of a drop that falls at `at`, and how much more it shows than by day. `car` lights what is ahead of it.
+    pub fn falling(&self, at: Vec3, car: Option<Mat4>) -> (Vec3, f32) {
+        if self.night <= 0.0 {
+            return (self.ambient * FALLING_GAIN[0], 1.0);
+        }
+        let headlights = car.map_or(0.0, |car| {
+            let ahead = car.inverse().transform_point3(at) - Vec3::new(1.8, 0.0, 0.65);
+            let distance = ahead.length().max(0.1);
+            let beam = ((ahead.x / distance - 0.86) / 0.12).clamp(0.0, 1.0);
+            beam * beam * (1.0 - distance / 32.0).max(0.0)
+        });
+        let lit = lamp_light(at, self.lamps) + Vec3::new(1.0, 0.96, 0.88) * 0.7 * headlights;
+        let dark = self.ambient * (1.0 - 0.45 * self.night);
+        let gain = FALLING_GAIN[0] + (FALLING_GAIN[1] - FALLING_GAIN[0]) * self.night;
+        ((dark + lit * self.night) * gain, 1.0 + (0.8 * lit.max_element().min(1.0) - 0.45) * self.night)
     }
 
     pub fn draw(&self, rain: &BodyRain, car: Mat4, braking: bool, camera: Vec3, out: &mut Vec<EffectVertex>) {

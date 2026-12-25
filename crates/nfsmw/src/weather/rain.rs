@@ -29,6 +29,7 @@ pub struct Rain {
     layer: Option<Layer>,
     intensity: f32,
     pool: DropPool,
+    shower: super::shower::Shower,
     lens: LensRain,
     always: bool,
     amount: f32,
@@ -52,6 +53,7 @@ impl Rain {
             layer: None,
             intensity: 0.0,
             pool: DropPool::default(),
+            shower: Default::default(),
             lens: LensRain::default(),
             always: false,
             amount: 1.0,
@@ -170,6 +172,7 @@ impl Rain {
         let displacement = self.previous.map_or(Vec3::ZERO, |old| camera - old);
         self.previous = Some(camera);
         self.pool.update(dt, camera, forward, self.intensity * self.amount, exposed);
+        self.shower.update(dt, displacement, self.intensity * self.amount);
         let zone = self.zones.as_ref().and_then(|zones| {
             zones.zones.iter().find(|zone| {
                 matches!(zone.kind, 3 | 4 | 5 | 7) && zone.contains(camera.truncate()) && zone.elevation > camera.z
@@ -184,6 +187,16 @@ impl Rain {
     pub fn quads(&self, camera: Vec3, out: &mut Vec<([Vec3; 4], usize)>) {
         self.pool.quads(camera, out);
         self.curtain.quads(camera, out);
+    }
+    /// The enhanced rain in place of [`Self::quads`], which falls beside and beyond a roof too. `pixel` is the width of a
+    /// pixel one metre away.
+    pub fn streaks(&self, camera: Vec3, pixel: f32, out: impl FnMut(super::shower::Streak)) {
+        let at = camera.truncate();
+        let near = |zone: &&blackbox_roads::TrackZone| {
+            matches!(zone.kind, 3 | 4 | 5 | 7) && at.distance(at.clamp(zone.bbox_min, zone.bbox_max)) < 75.0
+        };
+        let shelters: Vec<_> = self.zones.iter().flat_map(|zones| &zones.zones).filter(near).collect();
+        self.shower.streaks(camera, pixel, &shelters, out);
     }
 }
 #[cfg(test)]

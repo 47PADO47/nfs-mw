@@ -49,13 +49,7 @@ pub(in crate::scenes::world) struct BodyRain {
 
 impl Default for BodyRain {
     fn default() -> Self {
-        Self {
-            surface: None,
-            splashes: Vec::new(),
-            due: 0.0,
-            random: 0x9E37_79B9,
-            water: StandingWater::default(),
-        }
+        Self { surface: None, splashes: Vec::new(), due: 0.0, random: 0x9E37_79B9, water: StandingWater::default() }
     }
 }
 
