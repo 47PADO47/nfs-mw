@@ -53,7 +53,7 @@ The first matching row wins. "Name" is the package file name, any case.
 | `MainMenu` (20) | `MainMenu.fng` | none | `IconMenu` `Kind::Main` |
 | `SafeHouseMenu` (25) | `MainMenu_Sub.fng` | `args.safehouse` | `career_screens::safehouse_menu::make` → `Kind::SafeHouse` |
 | `Blacklist` (40) | `SafeHouseRivalChallenge.fng`, `SafeHouseRivalBio.fng` | none | `blacklist::make` |
-| `CarLot` (41) | `Car_Select.fng` | none | `car_lot::make` |
+| `CarLot` (41) | `Car_Select.fng`, `Quick_Race_Brief.fng` | none | `car_lot::make`, `QuickPlay` |
 | `RapSheet` (42) | the 11 `RapSheet*.fng` of `rap_sheet::SCREENS` | a page that publishes a list (see note) | `rap_sheet::make` |
 | `RegionUnlock` (43) | `SafehouseRegionUnlock.fng` | none | `region_unlock::make` |
 | `MemoryCard` (44) | `MC_Main.fng`, `MC_List.fng` | none | `save::make` |

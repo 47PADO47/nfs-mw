@@ -8,6 +8,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use super::drag::calls::Calls;
 use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
 use super::mode::{HudMode, ModeClock, resolve};
@@ -54,6 +55,8 @@ pub struct Marks {
     pub chase_bounty: Option<u32>,
     /// The milestones the running chase counts for.
     pub goals: Goals,
+    /// The shifts of a drag race.
+    pub calls: Calls,
 }
 
 impl Marks {
@@ -64,6 +67,7 @@ impl Marks {
         self.cost = mark(self.cost, cost, now);
         self.count = mark(self.count, hud.race.and_then(|race| race.count), now);
         self.message = mark(self.message, hud.message.as_ref().map(|message| message.serial), now);
+        self.calls.update(hud, now);
         self.goals.update(hud.milestone_board.as_ref(), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);
     }

@@ -209,12 +209,15 @@ fn the_count_badge_shows_the_repeats() {
 fn the_chip_sits_above_the_cluster_with_its_count() {
     let frame = HudBox::new(WIDE, 1.0);
     let settings = HudSettings::default();
-    let rect = lane::rect(&frame, &settings);
+    let hud = HudState::default();
+    let rect = lane::rect(&frame, &hud, &settings);
     let (_, bottom) = frame.point(Anchor::BottomRight);
-    assert!(rect.max_y() < bottom - cluster::height(settings.text_size, false), "clear of the cluster");
+    assert!(rect.max_y() < bottom - cluster::height(&hud, &settings), "clear of the cluster");
     assert!((rect.max_x() - frame.safe().max_x()).abs() < 1e-3, "on the cluster's right edge");
     let advanced = HudSettings { advanced_telemetry: true, ..settings };
-    assert!(lane::rect(&frame, &advanced).max_y() < rect.max_y(), "and of its advanced row");
+    assert!(lane::rect(&frame, &hud, &advanced).max_y() < rect.max_y(), "and of its advanced row");
+    let strip = HudState { drag: true, ..hud };
+    assert!(lane::rect(&frame, &strip, &settings).max_y() < rect.max_y(), "and of the drag strip's larger gauge");
     let view = NotificationView { chip: Some(chip(ChipKind::NearMiss, 3)), ..NotificationView::default() };
     let mut shown = texts(&drawn(Some(view), settings));
     shown.sort();

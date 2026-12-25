@@ -16,11 +16,13 @@
 //!
 //! - `common`: the fixture car, its camera and the state every scenario starts from.
 //! - `driving`: free roam, the damaged car and the notification preemption.
-//! - `race`: the race intro, the race under way and the results.
+//! - `race`: the race intro, the race under way, the results and the drag strip.
 //! - `pursuit`: the chase, the search, the cool-down, the escape and the milestones of a career chase.
+//! - `arrest`: the police camera of a bust.
 //! - `map`: the GPS route under the centred and the expanded map.
 //! - `inject`: the resource, the settings a run starts with, the system that writes the state, and the label.
 
+mod arrest;
 mod common;
 mod driving;
 mod inject;
@@ -34,12 +36,16 @@ use std::fmt;
 use std::str::FromStr;
 
 #[cfg(test)]
+pub use arrest::FLASH_FRAME;
+#[cfg(test)]
 pub use common::VIEWPORT;
 #[cfg(test)]
 pub use driving::PREEMPT_FRAME;
 pub use inject::{ActiveScenario, apply, label, switch};
 #[cfg(test)]
 pub use pursuit::{REACHED_FRAME, RISE_FRAME};
+#[cfg(test)]
+pub use race::GEAR_FRAMES;
 
 use crate::hud::HudState;
 use crate::settings::hud::MapMode;
@@ -55,6 +61,8 @@ pub enum HudScenario {
     Racing,
     /// A finished race handing off to the results screens.
     RaceResults,
+    /// A drag race: the revs climb through each gear's window, and each shift is rated differently.
+    Drag,
     /// A chase at heat three: two cops and the helicopter in sight, a roadblock reported.
     PursuitActive,
     /// Contact lost a few seconds ago: the police search from where they last saw the player.
@@ -67,6 +75,8 @@ pub enum HudScenario {
     Takedown,
     /// A career chase with four milestones: one rises, and is reached a while later.
     Milestones,
+    /// The arrest: the HUD hidden under the police camera, whose flash fires a while later.
+    Busted,
     /// A blown tyre, a punctured one and heavy body damage.
     CriticalDamage,
     /// A Low notice and two Medium ones up, then a Critical event that displaces the Low one.
@@ -81,17 +91,19 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::FreeRoam,
         Self::RaceIntro,
         Self::Racing,
         Self::RaceResults,
+        Self::Drag,
         Self::PursuitActive,
         Self::Search,
         Self::Cooldown,
         Self::Escape,
         Self::Takedown,
         Self::Milestones,
+        Self::Busted,
         Self::CriticalDamage,
         Self::NotifyPreempt,
         Self::MapCompact,
@@ -106,12 +118,14 @@ impl HudScenario {
             Self::RaceIntro => "race-intro",
             Self::Racing => "racing",
             Self::RaceResults => "race-results",
+            Self::Drag => "drag",
             Self::PursuitActive => "pursuit-active",
             Self::Search => "search",
             Self::Cooldown => "cooldown",
             Self::Escape => "escape",
             Self::Takedown => "takedown",
             Self::Milestones => "milestones",
+            Self::Busted => "busted",
             Self::CriticalDamage => "critical-damage",
             Self::NotifyPreempt => "notify-preempt",
             Self::MapCompact => "map-compact",
@@ -135,6 +149,8 @@ impl HudScenario {
     pub fn state(self, frame: u64, viewport: [f32; 2]) -> HudState {
         let mut state = match self {
             Self::Milestones => pursuit::milestones(frame, viewport),
+            Self::Drag => race::drag(frame, viewport),
+            Self::Busted => arrest::busted(frame, viewport),
             _ => self.fixture(viewport),
         };
         state.events = self.events(frame, std::mem::take(&mut state.events));
@@ -149,12 +165,14 @@ impl HudScenario {
             Self::RaceIntro => race::intro(viewport),
             Self::Racing => race::racing(viewport),
             Self::RaceResults => race::results(viewport),
+            Self::Drag => race::drag(0, viewport),
             Self::PursuitActive => pursuit::active(viewport),
             Self::Search => pursuit::search(viewport),
             Self::Cooldown => pursuit::cooldown(viewport),
             Self::Escape => pursuit::escape(viewport),
             Self::Takedown => pursuit::takedown(viewport),
             Self::Milestones => pursuit::milestones(0, viewport),
+            Self::Busted => arrest::busted(0, viewport),
             Self::CriticalDamage => driving::critical_damage(viewport),
             Self::NotifyPreempt => driving::free_roam(viewport),
             Self::MapCompact | Self::MapCentered | Self::MapExpanded => map::route(viewport),

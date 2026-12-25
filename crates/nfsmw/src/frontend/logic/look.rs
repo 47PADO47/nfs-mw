@@ -34,6 +34,8 @@ pub enum ListScreen {
     /// The car selects (`Car_Select.fng`: the career's, the car lot, the custom race's and the garage's Add Car). Custom
     /// alone draws them.
     Cars,
+    /// Quick Play's brief (`quick_play/page.rs`). Custom alone draws it.
+    Brief,
     /// The garage's pages of parts (`garage_ui/carousel`). Custom alone draws them.
     Garage,
     /// The loading screens (`loading_tips.rs`). Custom alone draws them.
@@ -49,7 +51,7 @@ pub enum ListScreen {
 impl ListScreen {
     /// Every list screen, for the tests' truth table.
     #[cfg(test)]
-    pub const ALL: [ListScreen; 13] = [
+    pub const ALL: [ListScreen; 14] = [
         ListScreen::Controls,
         ListScreen::Jukebox,
         ListScreen::Credits,
@@ -58,6 +60,7 @@ impl ListScreen {
         ListScreen::RepSheets,
         ListScreen::Results,
         ListScreen::Cars,
+        ListScreen::Brief,
         ListScreen::Garage,
         ListScreen::Loading,
         ListScreen::Messages,
@@ -74,6 +77,7 @@ impl ListScreen {
             | ListScreen::Blacklist
             | ListScreen::Results
             | ListScreen::Cars
+            | ListScreen::Brief
             | ListScreen::Garage
             | ListScreen::Loading
             | ListScreen::Messages
@@ -101,7 +105,7 @@ pub fn screen_list_look_of(screen: ListScreen, style: UiStyle, mod_theme: bool) 
     match style {
         UiStyle::Remastered => {
             use ListScreen::*;
-            !matches!(screen, Results | Cars | Garage | Loading | Messages | Tracks | RapSheet)
+            !matches!(screen, Results | Cars | Brief | Garage | Loading | Messages | Tracks | RapSheet)
         }
         UiStyle::Custom => screen.custom_draws(),
         UiStyle::Original => false,
@@ -166,6 +170,7 @@ mod tests {
             (RepSheets, [false, true, false]),
             (Results, [false, false, true]),
             (Cars, [false, false, true]),
+            (Brief, [false, false, true]),
             (Garage, [false, false, true]),
             (Loading, [false, false, true]),
             (Messages, [false, false, true]),
@@ -187,7 +192,7 @@ mod tests {
         // and under Original or a mod theme no.
         for screen in ListScreen::ALL {
             use ListScreen::*;
-            let drawn = !matches!(screen, Results | Cars | Garage | Loading | Messages | Tracks | RapSheet);
+            let drawn = !matches!(screen, Results | Cars | Brief | Garage | Loading | Messages | Tracks | RapSheet);
             assert_eq!(screen_list_look_of(screen, UiStyle::Remastered, false), drawn, "{screen:?}");
             assert!(!screen_list_look_of(screen, UiStyle::Original, false), "{screen:?}");
         }

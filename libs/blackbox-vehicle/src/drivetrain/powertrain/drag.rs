@@ -19,6 +19,15 @@ pub struct DragReadout {
     pub heat: f32,
     pub potential: Option<DragShift>,
     pub last: Option<DragShift>,
+    /// Where the next gear's window lies on the rev counter; `None` in reverse, in neutral and in the top gear.
+    pub window: Option<DragWindow>,
+}
+
+/// The revs from which a shift up counts as good and as perfect. The perfect part ends at the red line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DragWindow {
+    pub good: f32,
+    pub perfect: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -81,7 +90,18 @@ impl Powertrain {
         }
     }
 
-    /// The new gear determines the width of the window, the current one its centre.
+    /// The window on the rev counter for a shift from the current gear to `next`.
+    fn window_to(&self, next: usize) -> Option<DragWindow> {
+        if self.gear < GEAR_FIRST || next <= self.gear || next > self.top_gear() {
+            return None;
+        }
+        let point = self.shift_points.up.get(self.gear).copied().filter(|&point| point > 0.0)?;
+        // The new gear determines the width of the window, the current one its centre.
+        let width = self.trans.optimal_shift * self.trans.ratio(next);
+        Some(DragWindow { good: point - 1.5 * width, perfect: point - width })
+    }
+
+    /// What a shift to `next` would count as now, and where the perfect part of its window starts.
     fn drag_window(&self, next: usize) -> Option<(DragShift, f32)> {
         let d = self.scored_drag()?;
         if self.staging
@@ -92,19 +112,16 @@ impl Powertrain {
         {
             return None;
         }
-        let point = *self.shift_points.up.get(self.gear)?;
-        if point <= 0.0 || (self.gear == GEAR_FIRST && !d.first_has_grip) {
-            return Some((DragShift::Early, 0.0));
-        }
-        let width = self.trans.optimal_shift * self.trans.ratio(next);
-        let from = point - width;
+        self.shift_points.up.get(self.gear)?;
+        let slips = self.gear == GEAR_FIRST && !d.first_has_grip;
+        let Some(window) = self.window_to(next).filter(|_| !slips) else { return Some((DragShift::Early, 0.0)) };
         let verdict = match self.rpm_display {
             rpm if rpm >= self.engine.red_line => DragShift::OverRev,
-            rpm if rpm >= from => DragShift::Perfect,
-            rpm if rpm >= point - 1.5 * width => DragShift::Good,
+            rpm if rpm >= window.perfect => DragShift::Perfect,
+            rpm if rpm >= window.good => DragShift::Good,
             _ => DragShift::Early,
         };
-        Some((verdict, from))
+        Some((verdict, window.perfect))
     }
 
     pub fn drag_readout(&self) -> Option<DragReadout> {
@@ -113,6 +130,7 @@ impl Powertrain {
             heat: d.heat,
             potential: self.drag_window(self.gear + 1).map(|(shift, _)| shift),
             last: d.last,
+            window: self.window_to(self.gear + 1),
         })
     }
 
@@ -228,6 +246,8 @@ mod tests {
             assert_eq!(p.drag_readout().unwrap().last, Some(expected));
             assert_eq!(p.shift_boost() > 1.0, expected == DragShift::Perfect);
         }
+        let window = p.drag_readout().unwrap().window.expect("a gear follows");
+        assert!((window.perfect - lower).abs() < 0.01 && (window.good - (lower - 0.5 * width)).abs() < 0.01);
         p.staging = true;
         assert_eq!(p.drag_readout().unwrap().potential, None);
     }

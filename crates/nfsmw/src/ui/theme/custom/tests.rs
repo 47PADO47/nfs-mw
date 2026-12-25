@@ -78,7 +78,7 @@ fn mark_corner(nodes: &[UiNode]) -> (f32, f32) {
 
 #[test]
 fn custom_fills_the_hud_the_menus_the_lan_screens_the_radio_card_and_the_map_and_falls_back_for_every_other_slot() {
-    // The rewrite (ADR 0013) draws every HUD slot but the busted overlay, the radio card, the world map, the menus of
+    // The rewrite (ADR 0013) draws every HUD slot, the radio card, the world map, the menus of
     // PRs 11a and 11b and the LAN screens with its own components; every other slot falls back to Original.
     let theme = CustomTheme::new(RadioFeedCell::default(), CustomFeedCell::default(), Default::default());
     let skin = default_skin();
@@ -107,8 +107,10 @@ fn custom_fills_the_hud_the_menus_the_lan_screens_the_radio_card_and_the_map_and
                 | ElementId::PoliceRadar
                 | ElementId::VehicleCondition
                 | ElementId::MilestoneBoard
+                | ElementId::DragInstruments
                 | ElementId::Minimap
                 | ElementId::Blips
+                | ElementId::BustedOverlay
         ) || super::menu::SLOTS.contains(element);
         assert_eq!(filled, custom, "{}", element.name());
     }

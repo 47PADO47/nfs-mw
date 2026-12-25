@@ -30,6 +30,9 @@ The boost is a fine arc over the digits, filled at 20 psi, and a number in the a
 
 ## 3. What it answers to
 
+- **Drag race.** The dial is 1.3 times as large. The ticks of the next gear's window are blue where a shift is good and
+  green where it is perfect, and the gear takes the colour of the gearbox's verdict ([custom-hud/drag.md](custom-hud/drag.md)).
+  Race Information takes the speed away there and Gauges the rest ([player-options.md](player-options.md)).
 - **Shift point.** `shift_light`, or a manual box with rpm at or past `shift_up_rpm`: the gear turns red
   and the row flashes white once.
 - **Red line.** The last ticks are `danger`; unlit they stay faintly red, so the place of the red line is always

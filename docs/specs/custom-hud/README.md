@@ -22,6 +22,8 @@ Read in this order:
 | [map.md](map.md) | Map modes Off, Compact (default), Centered and Expanded, orientation from `minimap`, layers, road simplification and caching, the `Polyline` component, input actions and default keys |
 | [modes.md](modes.md) | The mode resolver, free roam, what each preset shows, the vehicle condition (not shown) |
 | [race.md](race.md) | Intro, countdown, the status strip, the leaderboard, the rival gap and its sign convention, results |
+| [drag.md](drag.md) | The drag strip: shift lights, engine heat, shift calls |
+| [police-camera.md](police-camera.md) | The arrest's picture: the police camera in place of the busted overlay |
 | [pursuit.md](pursuit.md) | `PursuitPhase` and its transitions, the pursuit panel per phase, police awareness, directional threats |
 | [fair-knowledge.md](fair-knowledge.md) | What the HUD may reveal: sightings, radio reports, last-known positions, roadblocks; timings it may claim |
 | [notifications.md](notifications.md) | Event sources, a notification's fields, the five priorities, the queue (capacity 3, preemption, deferral, dedupe that refreshes), the catalogue |
@@ -30,7 +32,7 @@ Read in this order:
 | [settings.md](settings.md) | The `[custom_hud]` and `[hud_extras]` tables: every key, type, range and default; the Original and Advanced presets; the user-facing table is [hud-settings.md](../../hud-settings.md) |
 | [menus.md](menus.md) | The Custom menus, the list-look predicate, the screens, the HUD options page |
 | [safehouse-board.md](safehouse-board.md) | The safe house's camera on the Blacklist board, and the board drawn from the career |
-| [car-select.md](car-select.md) | The car selects: career, car lot, custom race, Add Car |
+| [car-select.md](car-select.md) | The car selects: career, car lot, custom race, Add Car; and Quick Play's brief |
 | [garage.md](garage.md) | The garage: parts, paint, the cart, My Cars and its questions |
 | [dev-scenarios.md](dev-scenarios.md) | `--hud-scenario` fixtures, the screenshot matrix, the runtime checks and the measurements owed |
 | [not-shown.md](not-shown.md) | Drafting, drift scoring, temperatures, cooling damage, search-area shape, split-screen styles and the rest, with the reason |

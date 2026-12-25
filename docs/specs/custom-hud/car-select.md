@@ -41,7 +41,17 @@ are lists.
 Everything scales with the text size and stays in the content box on a wide window. With motion reduction nothing slides,
 runs or jumps.
 
-## 3. The pointer
+## 3. Quick Play's brief
+
+`Quick_Race_Brief.fng` ([../quick-play.md](../quick-play.md)) draws a car and a race together, so its page is this one with
+the race beside the car (`CarCard::race`, `ListScreen::Brief`, `frontend/quick_play/page.rs`, `menu/brief.rs`):
+
+- **Under the title:** the picture of the kind of race, its name, the track's name, and the length, the laps and the
+  opponents.
+- **The foot** as above, without a place: there is no list to step through, and no arrows.
+- Another draw brings the race and the car in again. The hints are the original's: Back, Accept, Randomize.
+
+## 4. The pointer
 
 A press on an arrow steps, a press on a list opens it (`showroom::row_at`, `frontend/car_card.rs`). The pointer passing over
 a part does nothing, since it would change the car on its way to something else. The hints at the foot are pressed as on

@@ -144,8 +144,7 @@ const GARAGE_PAGES: [&str; 13] = [
     "decals",
 ];
 
-/// The menu slot the package called `name` is drawn for, or `None` when no slot takes it (the splash, the track options,
-/// the loading screen). It tests the same names and `Args` as [`make`], in the same order, so a
+/// The menu slot the package called `name` is drawn for, or `None` when no slot takes it (the splash, the track options). It tests the same names and `Args` as [`make`], in the same order, so a
 /// package is never drawn by two slots. The screen's logic does not matter: a career screen with no career still has
 /// its slot (`docs/specs/ui-themes-menus.md`, section 3).
 pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
@@ -171,6 +170,9 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     }
     if is(screen::TRACK_SELECT) || is(screen::CHALLENGE_SERIES) {
         return Some(ElementId::TrackSelect);
+    }
+    if is(screen::QUICK_RACE_BRIEF) {
+        return Some(ElementId::CarLot);
     }
     if is(screen::DIALOG) {
         return Some(ElementId::Dialog);

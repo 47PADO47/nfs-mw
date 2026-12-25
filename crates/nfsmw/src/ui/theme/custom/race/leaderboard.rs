@@ -89,10 +89,11 @@ fn words() -> LeaderWords {
     }
 }
 
-/// The board's rows of the frame `hud` (none outside a race or with `race_info` off).
+/// The board's rows of the frame `hud`: none outside a race, with `race_info` off, or in a drag race, whose original HUD
+/// has no board, unless the player asked for more `detail`.
 pub fn rows_of(hud: &HudState, detail: Detail, race_info: bool) -> Vec<BoardRow> {
     let (Some(leaders), Some(race)) = (hud.leaders.as_ref(), hud.race) else { return Vec::new() };
-    if !race_info {
+    if !race_info || (hud.drag && detail == Detail::Original) {
         return Vec::new();
     }
     let gap = StripModel::of(hud, detail).and_then(|strip| strip.rival);

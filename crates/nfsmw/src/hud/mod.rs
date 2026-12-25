@@ -26,6 +26,7 @@ mod cop_blip;
 #[cfg(test)]
 mod cop_blip_tests;
 mod cost_to_state;
+mod custom_feed;
 mod drag;
 mod elements;
 mod engage;

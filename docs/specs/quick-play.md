@@ -7,7 +7,8 @@ track and race type. The selection is based on your Blacklist position and inclu
 Blacklist positions."
 
 - **Code:** `crates/nfsmw/src/frontend/quick_play.rs` (the screen), `quick_play/pool.rs` (the pool, the pick),
-  `quick_play/text.rs` (what the screen writes), `quick_play/fill.rs` (the package's objects).
+  `quick_play/text.rs` (what the screen writes), `quick_play/fill.rs` (the package's objects), `quick_play/page.rs` (the page
+  of the Custom look, [custom-hud/car-select.md](custom-hud/car-select.md) section 3).
 - **Where the exe was read:** [provenance/quick-play.md](../provenance/quick-play.md).
 - **Evidence tags:** **[exe]** read in the exe. **[verified]** read from the install's files or seen on the screen.
   **[ours]** the rewrite's choice where the exe is unclear; marked in the code too.

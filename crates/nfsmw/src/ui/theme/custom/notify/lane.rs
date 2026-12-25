@@ -17,6 +17,7 @@ use super::super::tokens::{Motion, keys, ramp};
 use super::icon::icon;
 use super::stack::icon_rect;
 use crate::hud::ChipKind;
+use crate::hud::HudState;
 use crate::settings::hud::HudSettings;
 
 /// The room between the cluster and the chip, and the chip's size, at scale 1.
@@ -28,9 +29,9 @@ const TEXT_SIZE: f32 = 13.0;
 
 const Z: f32 = 0.42;
 
-/// The chip's rectangle when it is in place (canvas units): over the cluster as `settings` size it.
-pub fn rect(frame: &HudBox, settings: &HudSettings) -> Rect {
-    let cluster = cluster::height(settings.text_size, settings.advanced_telemetry);
+/// The chip's rectangle when it is in place (canvas units): over the cluster of the frame `hud` as `settings` size it.
+pub fn rect(frame: &HudBox, hud: &HudState, settings: &HudSettings) -> Rect {
+    let cluster = cluster::height(hud, settings);
     frame.place(Anchor::BottomRight, (0.0, -(cluster + LANE_GAP)), (CHIP_WIDTH, CHIP_HEIGHT * settings.text_size))
 }
 
@@ -53,7 +54,7 @@ pub fn draw(parts: &mut Parts<'_>, chip: Option<&ChipView>, feed: &CustomFeed, m
     }
     parts.fade(fade);
     let s = parts.scale();
-    let place = rect(&feed.frame(), &feed.settings);
+    let place = rect(&feed.frame(), &feed.hud, &feed.settings);
     let place = Rect { y: place.y + rise(chip.age, motion, s), ..place };
     let faces = parts.card(place, Card { tab: TAB, key: keys::ACCENT, solid: false, z: Z });
     let ink = parts.colour(faces.icon, 1.0);

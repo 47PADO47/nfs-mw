@@ -22,11 +22,13 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | `race-intro` | a 3-lap circuit, 5 opponents, the intro card and countdown step 3 |
 | `racing` | place 2 of 6, lap 2 of 3, progress 0.55, 4.2 km left, rival gap 1.42 s ahead at checkpoint 7 |
 | `race-results` | a finished race handing off to the results screens |
+| `drag` | a drag race: the revs climb through each gear's window, every kind of shift in turn |
 | `pursuit-active` | heat 3, 2:14 in, two sighted cops, the helicopter in sight, a roadblock reported |
 | `search` | contact lost 3 s ago, last-known marks of two cops at different ages |
 | `cooldown` | the cool-down meter at 0.4, hiding at 0.6 |
 | `escape` | the escape card, 4:05, bounty earned |
 | `milestones` | `pursuit-active` with four milestones on the board: one rises, then is reached |
+| `busted` | the police camera of an arrest, with a flash |
 | `critical-damage` | rear-left tyre blown, front-right punctured with 12 s left, heavy body damage |
 | `notify-preempt` | three Medium notifications visible, then a Critical arrives and displaces the oldest |
 | `map-compact` | free roam with a GPS route and two turns ahead, a shop and a discovered race, map Compact |

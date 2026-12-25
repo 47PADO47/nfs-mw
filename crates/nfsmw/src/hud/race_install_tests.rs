@@ -251,7 +251,8 @@ fn the_drag_hud_shows_the_race_readout_and_turns_its_needle() {
         (6, DragShift::OverRev, "OVERREV", Some("PulseRed")),
     ] {
         let mut state = up(gear, 4000.0);
-        state.telemetry.drag = Some(DragReadout { heat: 0.25, potential: Some(shift), last: Some(shift) });
+        state.telemetry.drag =
+            Some(DragReadout { heat: 0.25, potential: Some(shift), last: Some(shift), window: None });
         binding.apply(&mut rt, &state);
         assert_eq!(rt.script_of(perfect), Some(fe_hash_upper(script)));
         let light = rt.find(id, super::drag::LIGHT).unwrap();
@@ -261,7 +262,7 @@ fn the_drag_hud_shows_the_race_readout_and_turns_its_needle() {
         }
     }
     let mut hot = up(6, 8100.0);
-    hot.telemetry.drag = Some(DragReadout { heat: 0.7, potential: Some(DragShift::OverRev), last: None });
+    hot.telemetry.drag = Some(DragReadout { heat: 0.7, potential: Some(DragShift::OverRev), last: None, window: None });
     binding.apply(&mut rt, &hot);
     for hash in [super::drag::HOT_LIGHT, 0x7996_c8b1, 0x0240_496a] {
         assert_eq!(rt.script_of(rt.find(id, hash).unwrap()), Some(fe_hash_upper("OVERHEAT_PULSE")), "{hash:x}");

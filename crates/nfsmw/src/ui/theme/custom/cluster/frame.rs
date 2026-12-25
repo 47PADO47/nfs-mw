@@ -5,6 +5,9 @@
 use blackbox_ui::Rect;
 use glam::Vec2;
 
+use crate::hud::HudState;
+use crate::settings::hud::HudSettings;
+
 use super::super::dial::{RADIUS, way};
 use super::super::layout::{Anchor, HudBox};
 
@@ -22,13 +25,25 @@ fn sane(text_size: f32) -> f32 {
     }
 }
 
-/// The gauge's height at scale 1 without the advanced row or with it, for what stacks over it.
-pub fn height(text_size: f32, advanced: bool) -> f32 {
-    let rows = match advanced {
-        true => 2.0 * RADIUS + ADVANCED_GAP + ADVANCED_ROW,
-        false => 2.0 * RADIUS,
+/// How much larger the dial is on the drag strip, where nothing is watched as closely and the other corner is empty.
+const DRAG: f32 = 1.3;
+
+/// The dial's size in the frame `hud` over its size elsewhere.
+fn grown(hud: &HudState) -> f32 {
+    match hud.drag {
+        true => DRAG,
+        false => 1.0,
+    }
+}
+
+/// The gauge's height at scale 1 in the frame `hud`, with the advanced row when it is on, for what stacks over it.
+pub fn height(hud: &HudState, settings: &HudSettings) -> f32 {
+    let dial = 2.0 * RADIUS * grown(hud);
+    let rows = match settings.advanced_telemetry {
+        true => dial + ADVANCED_GAP + ADVANCED_ROW,
+        false => dial,
     };
-    rows * sane(text_size)
+    rows * sane(settings.text_size)
 }
 
 /// The gauge placed for one frame.
@@ -36,17 +51,19 @@ pub fn height(text_size: f32, advanced: bool) -> f32 {
 pub struct Frame {
     hud: HudBox,
     pub text_size: f32,
+    /// How much larger than elsewhere the dial is drawn, its words with it.
+    pub grown: f32,
 }
 
 impl Frame {
-    /// The gauge in `hud` at `[custom_hud] text_size` `text_size`.
-    pub fn new(hud: HudBox, text_size: f32) -> Self {
-        Self { hud, text_size: sane(text_size) }
+    /// The gauge in `frame` at `[custom_hud] text_size` `text_size`, for the frame's state `hud`.
+    pub fn new(frame: HudBox, text_size: f32, hud: &HudState) -> Self {
+        Self { hud: frame, text_size: sane(text_size), grown: grown(hud) }
     }
 
     /// A dial unit in canvas units.
     pub fn unit(&self) -> f32 {
-        self.hud.scale() * self.text_size
+        self.hud.scale() * self.text_size * self.grown
     }
 
     /// The dial's middle, in canvas units: its ring touches the safe area's right and bottom.
@@ -68,7 +85,7 @@ impl Frame {
 
     /// The advanced row's cell from `x` (at scale 1, from the row's left edge), `w` wide.
     pub fn advanced(&self, x: f32, w: f32) -> Rect {
-        let up = (2.0 * RADIUS + ADVANCED_GAP) * self.text_size;
+        let up = (2.0 * RADIUS * self.grown + ADVANCED_GAP) * self.text_size;
         let size = (w, ADVANCED_ROW * self.text_size);
         self.hud.place(Anchor::BottomRight, (x + w - ADVANCED_WIDTH, -up), size)
     }

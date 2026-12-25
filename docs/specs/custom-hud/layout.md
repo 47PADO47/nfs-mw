@@ -50,7 +50,7 @@ Zone rules:
   column too tall, the lowest-priority element of the zone hides first (for top-right: the leaderboard before the
   pursuit panel).
 - Nothing persistent sits in the central third of the box above the horizon except the translucent map.
-- The busted overlay keeps its own full-screen layer (`BustedOverlay`, slot 11); Custom does not claim it.
+- The police camera of an arrest has its own full-screen layer (`BustedOverlay`, slot 11, [police-camera.md](police-camera.md)).
 
 ## 4. Draw order
 
@@ -91,8 +91,10 @@ The existing slots Custom claims:
 | `Turbo` | 8 | `Empty` | 6 |
 | `Speedbreaker` | 9 | `Empty` | 6 |
 | `RadioCard` | 10 | the radio card, restyled | 11b |
+| `BustedOverlay` | 11 | the police camera ([police-camera.md](police-camera.md)) | |
 | `PoliceRadar` | 12 | `Empty` in Custom; threat direction comes from the map and edge arrows under fair knowledge | 8 |
 | `MilestoneBoard` | 34 | `Empty` in Custom; the milestones are on a plate under the pursuit panel ([pursuit.md](pursuit.md) section 2.1) | |
+| `DragInstruments` | 35 | the drag strip's shift lights, heat and shift calls ([drag.md](drag.md)) | |
 | menus 20 to 33, 40 | | the Custom menus ([menus.md](menus.md)) | 11a, 11b |
 
 Between PR 5 (which deletes the old drive card) and PR 6, Custom draws the Original pieces for slots 1 to 9. This is

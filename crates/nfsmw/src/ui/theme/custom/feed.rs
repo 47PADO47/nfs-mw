@@ -23,6 +23,7 @@ use super::layout::{CANVAS, HudBox, SAFE_INSET};
 use super::map::memory::MapMemoryCell;
 use super::markers::MarkerMemoryCell;
 use super::memory::LayoutMemory;
+use super::police_camera::memory::CameraCell;
 use crate::ui::prompts::Prompt;
 
 /// What the notification manager shows this frame (`hud/notify/view.rs` fills it from the queue and the feedback lane):
@@ -137,6 +138,8 @@ pub struct CustomFeedCell {
     memory: LayoutMemory,
     /// The state the map keeps between frames (`map/memory.rs`), since the theme makes a fresh map component every frame.
     map: MapMemoryCell,
+    /// What a showing of the police camera keeps (`police_camera/memory.rs`).
+    camera: CameraCell,
     /// What [`CustomFeed::readout`] is, as the bits of an `f32`: the overlay is drawn by another system than the HUD.
     readout: Arc<AtomicU32>,
 }
@@ -188,6 +191,17 @@ impl CustomFeedCell {
     /// The map's memory between frames, shared by every clone of the cell.
     pub fn map_memory(&self) -> MapMemoryCell {
         self.map.clone()
+    }
+
+    /// The police camera's memory.
+    pub(super) fn camera(&self) -> &CameraCell {
+        &self.camera
+    }
+
+    /// Ends the police camera's showing, so the next arrest starts its own. The HUD plugin says so on every frame without
+    /// the camera, also on those it draws nothing.
+    pub fn end_camera(&self) {
+        self.camera.end();
     }
 
     /// The feed lock. A poisoned lock still holds a whole feed (each write replaces all of it), so the poison is

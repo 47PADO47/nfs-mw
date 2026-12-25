@@ -132,7 +132,8 @@ pub fn compose(
     (lines, parts): (&mut Polylines, &mut Vec<Box<dyn Component>>),
 ) {
     let (hud, settings) = (&*feed.hud, &feed.settings);
-    if !hud.visible {
+    // The drag strip is a straight line to its end: like the original's, its HUD has no map.
+    if !hud.visible || hud.drag {
         return;
     }
     let motion = Motion::for_settings(settings);
@@ -217,7 +218,7 @@ pub fn compose(
 pub fn shows_heat(feed: &CustomFeed) -> bool {
     let hud = &feed.hud;
     let corner = Overlay::of(feed.settings.map_mode, feed.settings.map_opacity).spot == Spot::Corner;
-    corner && hud.map_car.or(hud.minimap).is_some() && backdrop::heat(hud).is_some()
+    corner && !hud.drag && hud.map_car.or(hud.minimap).is_some() && backdrop::heat(hud).is_some()
 }
 
 /// The road colours for `opacity` (the roads' opacity times the overlay's fade) and `detail` (the Expanded map's

@@ -8,7 +8,7 @@ use nfsmw_data::gameplay::RaceType;
 
 use super::gap::{Side, gap_size, gap_words};
 use super::intro::intro_lines;
-use super::leaderboard::board_rows;
+use super::leaderboard::{board_rows, rows_of};
 use super::strip::{Figure, Progress, RaceStrip, StripModel};
 use crate::hud::{HudContext, HudState, LeaderRow, Leaders, RaceHud, RaceInfo, RaceIntro, RaceStage, RivalGap};
 use crate::settings::hud::HudSettings;
@@ -94,6 +94,12 @@ fn the_races_not_ranked_by_time_show_no_gap() {
     let drag = StripModel::of(&racing(RaceType::Drag, None), Detail::Advanced).expect("a race");
     assert_eq!((drag.progress, drag.bar), (None, None), "a drag strip is the place and the distance");
     assert_eq!(drag.remaining_m, Some(4200.0));
+    let plain = StripModel::of(&racing(RaceType::Drag, None), Detail::Original).expect("a race");
+    assert_eq!(
+        (plain.place, plain.time, plain.remaining_m),
+        (2, Some(42.0), None),
+        "like the original: place and clock"
+    );
     let trap = StripModel::of(&racing(RaceType::SpeedTrap, None), Detail::Advanced).expect("a race");
     assert_eq!(trap.figure, Some(Figure::Points(812.4)));
     let toll = StripModel::of(&racing(RaceType::Tollbooth, None), Detail::Advanced).expect("a race");
@@ -106,6 +112,15 @@ fn missing_race_data_is_absent_from_the_strip() {
     let bare = HudState { race: Some(race(None)), ..HudState::default() };
     let strip = StripModel::of(&bare, Detail::Advanced).expect("a race");
     assert_eq!((strip.progress, strip.remaining_m, strip.rival), (None, None, None));
+}
+
+#[test]
+fn a_drag_race_has_a_board_only_for_a_player_who_wants_more() {
+    let drag = HudState { drag: true, leaders: Some(leaders(&["Me", "B"], 0)), ..racing(RaceType::Drag, None) };
+    assert!(rows_of(&drag, Detail::Original, true).is_empty());
+    assert_eq!(rows_of(&drag, Detail::Advanced, true).len(), 2);
+    let sprint = HudState { drag: false, ..drag };
+    assert_eq!(rows_of(&sprint, Detail::Original, true).len(), 2);
 }
 
 fn leaders(names: &[&str], player: usize) -> Leaders {

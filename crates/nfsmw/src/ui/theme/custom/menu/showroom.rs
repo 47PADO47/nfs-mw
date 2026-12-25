@@ -18,7 +18,7 @@ use crate::ui::theme::custom::parts::edges;
 use crate::ui::theme::custom::shape::{Shape, clear, deep, ease_back, ease_out};
 use crate::ui::theme::custom::text::{Label, size};
 use crate::ui::theme::custom::tokens::{fade, keys};
-use crate::ui::theme::{CarCard, HeatStep, MenuList, MenuValue, RivalStatus};
+use crate::ui::theme::{CarCard, CarFact, HeatStep, MenuList, MenuValue, RivalStatus};
 
 /// What a press lands on: the arrow to the car before, to the car after, and from [`FIRST_TAB`] the lists.
 pub const BEFORE: usize = 0;
@@ -147,6 +147,10 @@ impl Parts<'_, '_> {
         self.showroom_shade(tabs(card) > 0);
         self.heading(&list.title, frame.title_y());
         self.lists(card, tab_y);
+        if let Some(race) = &card.race {
+            self.race_shade();
+            self.race(race);
+        }
         match card.count {
             0 => self.nothing_here(&list.message),
             _ => {
@@ -249,13 +253,7 @@ impl Parts<'_, '_> {
         let line = |up: f32| frame.footer_y() - sizing.units(up);
         let left = frame.text_left();
 
-        let place = Label::numeric(card.place.to_string(), MAKER_SIZE + 2.0).colour(keys::ACCENT);
-        let of = Label::numeric(format!(" / {}", card.count), MAKER_SIZE + 2.0).colour(keys::TEXT_SECONDARY);
-        let mut x = left + place.width(sizing);
-        self.text(place, (left, line(MAKER_UP)), Align::Left);
-        let of_width = of.width(sizing);
-        self.text(of, (x, line(MAKER_UP)), Align::Left);
-        x += of_width + 12.0 * s;
+        let x = left + self.place(card, (left, line(MAKER_UP)));
         let maker = Label::heading(card.maker.to_uppercase(), MAKER_SIZE).colour(keys::TEXT).opacity(0.85 * come);
         self.text(maker, (x + slide * 0.4, line(MAKER_UP)), Align::Left);
 
@@ -269,6 +267,21 @@ impl Parts<'_, '_> {
         if let Some(why) = &card.locked {
             self.lock(why, (left, line(LOCK_UP)), room, come);
         }
+    }
+
+    /// The car's place in its list, from `at` on. Returns the room it takes: none for a car that was drawn with a race.
+    fn place(&mut self, card: &CarCard, at: (f32, f32)) -> f32 {
+        if card.race.is_some() {
+            return 0.0;
+        }
+        let frame = self.frame();
+        let (s, sizing) = (frame.scale(), frame.sizing());
+        let place = Label::numeric(card.place.to_string(), MAKER_SIZE + 2.0).colour(keys::ACCENT);
+        let of = Label::numeric(format!(" / {}", card.count), MAKER_SIZE + 2.0).colour(keys::TEXT_SECONDARY);
+        let (width, of_width) = (place.width(sizing), of.width(sizing));
+        self.text(place, at, Align::Left);
+        self.text(of, (at.0 + width, at.1), Align::Left);
+        width + of_width + 12.0 * s
     }
 
     /// The notice of a locked car with its left edge at `at`: the word on a slab, then what opens the car.
@@ -299,17 +312,7 @@ impl Parts<'_, '_> {
         let come = ease_out(self.pace().open - 0.08, 0.25);
         let y = frame.footer_y() - sizing.units(FACT_UP);
         let drop = sizing.units(FACT_DROP);
-        let mut x = frame.text_left();
-        for fact in &card.facts {
-            let colour = match fact.short {
-                true => keys::DANGER,
-                false => keys::TEXT,
-            };
-            let value = Label::numeric(fact.value.clone(), VALUE_SIZE).colour(colour).opacity(come);
-            let width = value.width(sizing);
-            self.text(value, (x, y + drop), Align::Left);
-            x += self.fact_name(&fact.name, (x, y), come).max(width) + FACT_GAP * s;
-        }
+        let mut x = self.fact_row(&card.facts, (frame.text_left(), y), come);
         if let Some((held, most)) = card.strikes {
             let named = self.fact_name(&t!("car-select-strikes"), (x, y), come);
             let pips = self.strikes(held, most, (x, y + drop));
@@ -333,6 +336,24 @@ impl Parts<'_, '_> {
             }
             self.shape(meter);
         }
+    }
+
+    /// The `facts` beside each other from `at` on, each value under its name. Returns where the next would start.
+    pub(super) fn fact_row(&mut self, facts: &[CarFact], at: (f32, f32), come: f32) -> f32 {
+        let frame = self.frame();
+        let (s, sizing) = (frame.scale(), frame.sizing());
+        let mut x = at.0;
+        for fact in facts {
+            let colour = match fact.short {
+                true => keys::DANGER,
+                false => keys::TEXT,
+            };
+            let value = Label::numeric(fact.value.clone(), VALUE_SIZE).colour(colour).opacity(come);
+            let width = value.width(sizing);
+            self.text(value, (x, at.1 + sizing.units(FACT_DROP)), Align::Left);
+            x += self.fact_name(&fact.name, (x, at.1), come).max(width) + FACT_GAP * s;
+        }
+        x
     }
 
     /// A fact's name in small capitals. Returns its width.

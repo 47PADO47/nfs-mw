@@ -18,7 +18,7 @@
 //! - [`motion`]: the transition durations and motion reduction.
 //! - [`roles`]: the theme's colour roles under the player's colour-vision palette and high contrast.
 
-mod colours;
+pub mod colours;
 mod motion;
 mod roles;
 #[cfg(test)]
