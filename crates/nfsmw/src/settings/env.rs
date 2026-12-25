@@ -119,6 +119,8 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         traffic_policy: None,
         pursuit_options: None,
         game_moments: None,
+        player_rows: None,
+        interactive_music: None,
         detail: None,
         appearance: None,
         always_rain: None,

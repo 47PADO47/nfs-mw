@@ -291,7 +291,7 @@ fn a_category_opens_its_rows_and_a_row_changes_a_setting_at_once() {
 }
 
 #[test]
-fn the_video_rows_change_vsync_and_the_hud_row_the_hud() {
+fn the_video_rows_change_vsync_and_the_gauges_row_the_gauges() {
     let args = Args { category: Category::Video, ..Args::default() };
     let Some(mut h) = Harness::open(screen::OPTIONS, args) else { return };
     use super::options::Setting;
@@ -320,10 +320,11 @@ fn the_video_rows_change_vsync_and_the_hud_row_the_hud() {
     assert_eq!(h.changed.transmission, Some(crate::settings::Transmission::Manual));
     h.press(pad::DOWN);
     h.press(pad::DOWN);
-    assert!(h.settings.hud);
+    assert!(h.settings.player_rows.gauges);
     h.press(pad::LEFT);
-    assert!(!h.settings.hud);
-    assert_eq!(h.changed.hud, Some(false));
+    assert!(!h.settings.player_rows.gauges);
+    assert!(h.changed.player_rows.is_some_and(|rows| !rows.gauges));
+    assert!(h.settings.hud, "the Gauges row leaves the rest of the HUD alone");
 }
 
 #[test]

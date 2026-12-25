@@ -76,6 +76,7 @@ pub mod physics_rate;
 pub(crate) mod world_id;
 pub use physics_rate::{DEFAULT_PHYSICS_RATE_HZ, parse_physics_rate};
 pub mod game_moments;
+pub mod player_rows;
 pub mod pursuit_options;
 pub use pursuit_options::PursuitOptions;
 mod post;
@@ -188,6 +189,8 @@ pub struct Settings {
     pub traffic_policy: TrafficPolicy,
     pub pursuit_options: PursuitOptions,
     pub game_moments: game_moments::GameMoments,
+    /// The original's HUD and damage switches (`[player_options]`).
+    pub player_rows: player_rows::PlayerRows,
     pub detail: DetailSettings,
     pub appearance: Appearance,
     pub controls: Controls,
@@ -221,6 +224,8 @@ pub struct Settings {
     pub tire_smoke: bool,
     /// Play the radio while driving (the `radio` console command still works when it is off).
     pub radio: bool,
+    /// The pursuit music takes the songs' place during a chase (the original's Interactive Music).
+    pub interactive_music: bool,
     /// Start at the main menu instead of the boot movies and the title screen (the `--skip-boot` flag).
     pub skip_intro: bool,
     /// The preset the settings it covers still match, else `Custom` (see [`GraphicsPreset`]).

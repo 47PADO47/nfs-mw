@@ -248,6 +248,8 @@ sequence and the final race. Its record is [../provenance/story-flow.md](../prov
   sync model, bandwidth, transport, integration, online phases and the security design (see its own index).
 - [telemetry/README.md](telemetry/README.md): the optional telemetry server (milestone 13): channels, transport and privacy,
   control endpoints, the HTTP API and what carries over to multiplayer (see its own index).
+- [player-options.md](player-options.md): the Player page and the original's switches, with
+  [split-time.md](split-time.md) (the gap line of a race).
 - [custom-race.md](custom-race.md): the Custom Race chain (mode select, track list, options, car select, Showcase, transmission),
   with its record in [../provenance/custom-race.md](../provenance/custom-race.md).
 - [quick-play.md](quick-play.md): the Quick Play brief (random car and race by Blacklist stage, Randomize, Accept), with its

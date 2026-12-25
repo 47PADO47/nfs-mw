@@ -22,11 +22,17 @@ use super::{ElementId, UiThemes};
 
 /// The HUD layer: every HUD slot the theme resolves, then the nodes no HUD slot takes. The composed tree is in the HUD
 /// package's object order. Reads the HUD tree from the frame cell, so the plugin must have stored it this frame.
+#[cfg(test)]
 pub fn hud_layer(themes: &UiThemes, time_s: f32) -> UiTree {
+    hud_layer_without(themes, time_s, |_| false)
+}
+
+/// The HUD layer without the slots `hidden` names (the parts the player switched off).
+pub fn hud_layer_without(themes: &UiThemes, time_s: f32, hidden: impl Fn(ElementId) -> bool) -> UiTree {
     let _trace = blackbox_trace::scope("HUD: theme composition");
     let mut list = DrawList::new();
     for slot in HUD_SLOTS {
-        if goes_with_its_host(themes, slot) {
+        if hidden(slot) || goes_with_its_host(themes, slot) {
             continue;
         }
         themes.build_slot(slot, time_s, &mut list);

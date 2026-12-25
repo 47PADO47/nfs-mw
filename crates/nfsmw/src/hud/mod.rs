@@ -70,6 +70,7 @@ mod minimap_tests;
 mod mirror_install_tests;
 /// The notification manager: the frame's HUD events as prioritised notices.
 mod notify;
+mod player_rows;
 mod plugin;
 pub(crate) mod police;
 
@@ -98,6 +99,7 @@ pub(crate) mod roots;
 pub(crate) mod skin;
 mod speedbreaker;
 pub(crate) mod split;
+mod split_time;
 mod state;
 pub(crate) mod takedown;
 mod total_bounty;

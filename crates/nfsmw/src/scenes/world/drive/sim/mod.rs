@@ -401,7 +401,7 @@ impl CarSim {
     pub fn cracked_zones_into(&self, out: &mut Vec<usize>) {
         out.clear();
         let Some(events) = self.events.as_ref() else { return };
-        out.extend((0..events.damage.zone_count()).filter(|&zone| events.damage.zone(zone).glass > 0));
+        out.extend((0..events.damage.zone_count()).filter(|&zone| events.cracked(zone)));
     }
 
     /// Apply an impact to a zone, as if the car was hit (the `damage` console command). Returns whether it changed.

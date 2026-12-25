@@ -56,6 +56,9 @@ pub struct HudState {
     pub cops_damaged: u32,
     /// Draw the HUD at all.
     pub visible: bool,
+    /// The player switched the gauges off, or the race readout (`hud/player_rows.rs`).
+    pub gauges_hidden: bool,
+    pub race_info_hidden: bool,
     /// Speed in metres per second.
     pub speed: f32,
     /// Show miles per hour instead of kilometres per hour.
@@ -196,6 +199,8 @@ impl Default for HudState {
             cops_engaged: 0,
             cops_damaged: 0,
             visible: true,
+            gauges_hidden: false,
+            race_info_hidden: false,
             busted: 0.0,
             busted_overlay: false,
             message_card: false,
