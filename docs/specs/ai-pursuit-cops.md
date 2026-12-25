@@ -29,7 +29,8 @@ A singleton activity, ticked at 0.5 of the sim rate with twice the current simul
 5. **update pursuits** (sections 3 to 6);
 6. **update roadblocks** (remove empty ones, mark dodged ones);
 7. **service queued spawn requests** (`SpawnCop` requests from scripts: a car is placed only if its spot does not overlap
-   another vehicle's radius + 2 m; failed requests stay queued);
+   another vehicle's radius + 2 m; failed requests stay queued; the road under the spot is no condition, so a patrol
+   may stand in a crossing or on a road without traffic and joins the nearest traffic road from there);
 8. decrement the heavy-support delay.
 
 State and limits: **[decomp]**

@@ -164,7 +164,6 @@ mod tests {
             forward: Vec3::X,
             speed: velocity.length(),
             nitrous: 0.0,
-            throttle: 0.0,
         }
     }
 

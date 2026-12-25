@@ -69,7 +69,6 @@ fn moving_target(seconds: f32) -> (Focus, PlayerView, Lens) {
         velocity: forward * speed,
         forward,
         speed,
-        throttle: 1.0,
         nitrous: 0.0,
         nos_input: false,
         nitrous_boost: 0.0,

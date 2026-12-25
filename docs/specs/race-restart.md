@@ -43,7 +43,7 @@ The pointer is read for the details (race kind, the event name `1.8.1`, flags).
   kind 5) is a session and counts as a race.
 - **Race kind 4 (tollbooth)** and **the final pursuit (event `1.8.1`)** only change which items follow Restart (Tuning is
   left out for kind 4; `1.8.1` takes the Quit to Career Main Menu variant) **[exe]**. They do not change whether the race
-  menu shows. The final pursuit is not run by this version (`challenge.rs`).
+  menu shows.
 - **Results.** The original keeps the flag set until the post-race flow calls `SetRoaming`, so its menu would still show
   Resume Race during the race-over message. The rewrite shows the free-roam menu from the moment the result is fixed
   **[ours]**: the career has already been given the result (`career_race_finished`), and a Restart then would start a

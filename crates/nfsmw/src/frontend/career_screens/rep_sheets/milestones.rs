@@ -14,6 +14,7 @@ use nfsmw_career::milestones::speedtrap::SpeedTrap;
 use nfsmw_career::milestones::{Milestone, MilestoneSet, MilestoneState, StatType};
 use nfsmw_data::gameplay::GameplayData;
 
+use super::common::write;
 use super::{Ask, Page, Status, pin};
 use crate::career::CareerHandle;
 use crate::frontend::challenge_series::Crop;
@@ -33,6 +34,10 @@ const RECORDED: [u32; 6] = [0xEBD7_F926, 0x4B4D_89F5, 0xDEDC_8803, 0x8FD4_1BB4, 
 const KPH_LABEL: u32 = 0x8569_A25F;
 const MPH_LABEL: u32 = 0x8569_AB44;
 const KMH_TO_MPH: f32 = 0.621_371;
+
+/// Every object of the in-game twin the page writes.
+#[cfg(test)]
+pub(super) const USED_IN_GAME: [u32; 3] = [HEADER[1], DESCRIPTION, REWARD];
 
 /// Every object of the package the page names.
 #[cfg(test)]
@@ -222,13 +227,13 @@ impl Page for MilestonePage {
         let metric = cx.settings.speed_units == SpeedUnits::Metric;
         let (title, body) = words(&row.entry, metric);
         for name in HEADER {
-            cx.text_object(name, &title);
+            write(cx, name, &title);
         }
-        cx.text_object(DESCRIPTION, &body);
+        write(cx, DESCRIPTION, &body);
         let bounty = match row.entry {
             Entry::Pursuit { bounty, .. } | Entry::Trap { bounty, .. } => bounty,
         };
-        cx.text_object(REWARD, &grouped(i64::from(bounty)));
+        write(cx, REWARD, &grouped(i64::from(bounty)));
         for hidden in RECORDED {
             cx.hide(hidden, true);
         }
@@ -265,8 +270,8 @@ fn entry_icon(entry: &Entry) -> u32 {
         return crate::frontend::quick_play::text::mode_icon(nfsmw_data::gameplay::RaceType::SpeedTrap);
     };
     fe_hash_upper(match stat {
-        StatType::PursuitLength => "Milestone_Pursuit_MaxTime",
-        StatType::PursuitEvasionTime => "Milestone_Pursuit_MinTime",
+        StatType::PursuitLength => "Milestone_Pursuit_MinTime",
+        StatType::PursuitEvasionTime => "Milestone_Pursuit_MaxTime",
         StatType::BountyInPursuit => "Milestone_PursuitBounty",
         StatType::CopsDestroyedInPursuit | StatType::CopsDestroyed => "Cops_TakenOut_Icon",
         StatType::CostToStateInPursuit | StatType::CostToState => "Milestone_Cost_To_State",

@@ -26,8 +26,10 @@ impl TrafficWorld {
         self.police.vehicle_heat()
     }
 
+    /// The pursuit board's count of cops: those still to evade in this wave, one less while a helicopter is in the chase.
     pub fn cops_engaged(&self) -> u32 {
-        self.cars.iter().filter(|car| car.is_live_police() && !car.is_patrol()).count() as u32
+        let Some(pursuit) = self.pursuit.as_ref() else { return 0 };
+        pursuit.budget.remaining().saturating_sub(u32::from(self.police.helicopter_present()))
     }
 
     pub fn cops_damaged(&self) -> u32 {

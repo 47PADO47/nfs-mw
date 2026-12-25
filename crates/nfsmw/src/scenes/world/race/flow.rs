@@ -1,6 +1,6 @@
 //! The running stage: the clock, the racers' positions, the checkpoints, the goals of the opponents and the catch-up.
 
-use blackbox_race::{Phase, RaceEvent};
+use blackbox_race::{Phase, Race, RaceEvent};
 use glam::Vec3;
 
 use super::wrong_way::{Tick, tick_of};
@@ -328,7 +328,7 @@ impl WorldScene {
                     session.banner.kind =
                         crate::hud::MessageKind::SpeedTrap { mph: (kmh * 0.621_371_2).round() as u32 };
                 }
-                RaceEvent::KnockedOut { racer } => {
+                RaceEvent::KnockedOut { racer } if !session.engine.as_ref().is_some_and(Race::is_over) => {
                     if let Some(traffic) = self.traffic.as_mut() {
                         traffic.remove_racer(racer);
                     }
@@ -337,6 +337,7 @@ impl WorldScene {
                 RaceEvent::Finished { racer, time } => log::info!("race: racer {racer} finished in {time:.1} s"),
                 RaceEvent::Checkpoint { .. }
                 | RaceEvent::Lap { .. }
+                | RaceEvent::KnockedOut { .. } // Out at the finish: the car stays in the picture.
                 | RaceEvent::Bonus { .. }
                 | RaceEvent::SpeedTrap { .. }
                 | RaceEvent::Reset { .. } => {}
@@ -375,6 +376,7 @@ impl WorldScene {
                 photo: None,
                 pursuit: Some(pursuit),
                 retry: Default::default(),
+                rival_page: None,
             }),
             None => Self::race_report(session),
         };

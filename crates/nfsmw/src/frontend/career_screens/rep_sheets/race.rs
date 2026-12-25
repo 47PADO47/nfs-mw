@@ -8,6 +8,7 @@ use blackbox_text::label_hash;
 use nfsmw_career::blacklist::{BinRecord, BinState, Blacklist};
 use nfsmw_data::gameplay::{Race, RaceType};
 
+use super::common::write;
 use super::{Ask, Page, Status};
 use crate::career::{CareerHandle, race_event_id};
 use crate::frontend::challenge_series::{Crop, map_texture};
@@ -37,10 +38,17 @@ const KMH_TO_MPH: f32 = 0.621_371;
 const KPH_LABEL: u32 = 0x8569_A25F;
 const MPH_LABEL: u32 = 0x8569_AB44;
 const CASH: [u32; 2] = [0xFFBB_BF24, 0x03A8_0495];
+/// The cash of the in-game twin: a group with the number and its shadow.
+const CASH_IN_GAME: u32 = 0x763F_4B5B;
 const DISTANCE: u32 = 0x080C_9DAA;
 const LAPS_GROUP: u32 = 0xEDE0_7C9B;
 const LAPS: u32 = 0x0018_B36F;
 const UNLOCK_LABEL: u32 = 0xBD56_3BE5;
+
+/// Every object of the in-game twin the page writes. It has no race icon and no track name.
+#[cfg(test)]
+pub(super) const USED_IN_GAME: [u32; 9] =
+    [KIND_NAME, POLICE[1], BEST, AVERAGE, TOP, CASH_IN_GAME, DISTANCE, LAPS_GROUP, LAPS];
 
 /// Every object of the package the page names.
 #[cfg(test)]
@@ -199,34 +207,28 @@ impl Page for RacePage {
         let Some(row) = self.rows.get(at) else { return };
         let metric = cx.settings.speed_units == SpeedUnits::Metric;
         let unit = Text::Game(text::unit_label(metric)).resolve().unwrap_or_default();
-        cx.text_object(KIND_NAME, &game_text(text::mode_label(row.kind)));
+        write(cx, KIND_NAME, &game_text(text::mode_label(row.kind)));
         if let Some(icon) = cx.object(KIND_ICON) {
             cx.rt.set_texture(icon, text::mode_icon(row.kind));
         }
-        cx.text_object(TRACK_NAME, &track_name(&row.event));
+        write(cx, TRACK_NAME, &track_name(&row.event));
         let police = if row.cops { POLICE_MAXIMUM } else { POLICE_MINIMUM };
-        cx.text_object(POLICE[1], &game_text(police));
+        write(cx, POLICE[1], &game_text(police));
         let best = match row.time() {
             Some(time) => records::time_text(Some(time)),
             None => game_text(EMPTY_TIME),
         };
-        cx.text_object(BEST, &best);
+        write(cx, BEST, &best);
         let speed_unit = game_text(if metric { KPH_LABEL } else { MPH_LABEL });
-        cx.text_object(AVERAGE, &speed_text(row.score.average_speed_kmh(), metric, &speed_unit));
-        cx.text_object(TOP, &speed_text(row.score.top_speed_kmh(), metric, &speed_unit));
-        if let Some((bounty, cash)) = CareerHandle::shared().with(|c| (c.stable.total_bounty(), c.cash())) {
-            use crate::frontend::career_screens::safehouse_menu::money_text;
-            cx.hide(0xfb80_cdac, false);
-            cx.text_group(0xb514_e2d8, &format!("{} {}", game_text(0xce6b_99b1), money_text(bounty)));
-            cx.text_group(0xf91a_59f6, &format!("{} {}", game_text(0x073b_79e0), money_text(u64::from(cash))));
+        write(cx, AVERAGE, &speed_text(row.score.average_speed_kmh(), metric, &speed_unit));
+        write(cx, TOP, &speed_text(row.score.top_speed_kmh(), metric, &speed_unit));
+        for name in CASH.into_iter().chain([CASH_IN_GAME]) {
+            write(cx, name, &crate::i18n::fmt::grouped(i64::from(row.cash)));
         }
-        for name in CASH {
-            cx.text_object(name, &crate::i18n::fmt::grouped(i64::from(row.cash)));
-        }
-        cx.text_object(DISTANCE, &text::length_text(row.length, metric, &unit));
+        write(cx, DISTANCE, &text::length_text(row.length, metric, &unit));
         // The package alternates distance with the lap count, including single-lap events.
         cx.hide(LAPS_GROUP, false);
-        cx.text_object(LAPS, &row.laps.to_string());
+        write(cx, LAPS, &row.laps.to_string());
     }
 
     fn ask(&self, at: usize) -> Option<Ask> {

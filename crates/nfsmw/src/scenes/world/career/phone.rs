@@ -21,6 +21,8 @@ const LAST_RIVAL_BIN: u8 = 15;
 
 /// The phone's state between frames.
 pub(in crate::scenes::world) struct PhoneState {
+    /// Seconds the logo of the last delivery stays on the HUD.
+    logo: f32,
     /// The speech channel is currently occupied by a call.
     pub(in crate::scenes::world) call_active: bool,
     /// Messages waiting for a free moment, oldest first.
@@ -34,9 +36,12 @@ pub(in crate::scenes::world) struct PhoneState {
 
 impl Default for PhoneState {
     fn default() -> Self {
-        PhoneState { queue: PhoneQueue::new(), calls: Vec::new(), seen: None, call_active: false }
+        PhoneState { logo: 0.0, queue: PhoneQueue::new(), calls: Vec::new(), seen: None, call_active: false }
     }
 }
+
+/// How long the phone's logo shows after a delivery, seconds of driving.
+const LOGO_SECS: f32 = 6.0;
 
 /// The kind of the language that runs now: a language the install speaks hears its calls, the others read them as
 /// messages. Asked at each call, so a language change takes effect at once.
@@ -166,7 +171,17 @@ impl PhoneState {
     pub fn flush(&mut self, inbox: &mut SmsInbox, ctx: &FlushContext) -> Option<FlushOutcome> {
         let batch = self.queue.flush(inbox, ctx)?;
         crate::audio::menu::request_engage();
+        self.logo = LOGO_SECS;
         Some(batch)
+    }
+
+    /// Whether the HUD shows the phone's logo.
+    pub fn logo_due(&self) -> bool {
+        self.logo > 0.0
+    }
+
+    fn pass(&mut self, dt: f32) {
+        self.logo = (self.logo - dt).max(0.0);
     }
 
     /// The `ECellCall` requests waiting to be processed, oldest first. Empties the list.
@@ -184,7 +199,8 @@ impl WorldScene {
     /// Queues the bin messages that came due (a bin entered or a rival unlocked since the last frame), then flushes
     /// the phone queue into the career's inbox when free roam allows it, and asks the front end to open what arrived.
     /// Calls waiting from the immediate ids are processed first.
-    pub(super) fn career_phone(&mut self, _dt: f32) {
+    pub(super) fn career_phone(&mut self, dt: f32) {
+        self.career.phone.pass(dt);
         let facts = self.phone_facts();
         let ctx = flush_context(&facts);
         let language = call_language();

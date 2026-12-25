@@ -36,7 +36,7 @@ mod bio;
 use bio::BioLogic;
 
 #[path = "blacklist_legs.rs"]
-mod legs;
+pub(super) mod legs;
 #[path = "blacklist_media.rs"]
 pub(super) mod media;
 

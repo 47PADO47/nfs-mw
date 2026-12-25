@@ -224,8 +224,8 @@ through the screen messages `SMSMesPause` / `SMSMesUnPause`, and hides the autos
 (`HIDE_INCOMING` / `SHOW_INCOMING`). A delivered batch also requests the phone logo on the engage HUD. On the
 next HUD update it takes the place of the usual engage indicator for six seconds and plays common cue 19 on
 entrance. This is separate from the unread icons in the inbox (section 4.2). **[exe]**
-The remake requests the sound once on delivery. The temporary logo and its restoration over an active zone
-remain unimplemented. **[ours]**
+The logo is the group `0xda8141d4` of the HUD package, with the right button `0xa206a0b4` beside it. The six seconds
+are the world's own time, so they wait while the message is open. A zone entered meanwhile shows its own icon instead.
 
 ## 4. The inbox screens
 
@@ -248,9 +248,12 @@ for slot in items:
     if slot.state & 2: mark the entry unread (new icon)
 ```
 
-Per tab the screen remembers the first listed id as the default selection. Two widgets mark "unread in the
-other tab": one if any unread story message exists, one for unread tips. Each list row shows the sender
-(`..._FROM`) and the subject (`..._SUBJECT`) of its slot. A row shows `NEW_MESSAGE_ICON_<row>` while unread. Entries
+Per tab the screen remembers the message with the highlight, at first the first one listed; changing tabs returns to it
+**[decomp]**. Beside each tab an icon marks an unread message in it, `NEW` (the story tab's is `0x19161CCC`, the tips
+tab's `0x0D6FD6F9`): it plays `0x249DB7B7` on the selected tab, `SHOW` on the other and `HIDE` without an unread one
+**[verified]**. Each list row shows only the subject (`..._SUBJECT`) of its slot **[verified]**; the sender is on the
+message screen. The scroll bar's handle is 6 rows' share of the list: 13.77 of 140 units for 61 messages, 64.6 for 13; with a
+list that fits, the bar is hidden and its arrows stay **[verified]**. A row shows `NEW_MESSAGE_ICON_<row>` while unread. Entries
 with sequence 0 (calls shown as text) therefore sort last. **[exe]**
 
 ### 4.2 The message screen **[exe]**

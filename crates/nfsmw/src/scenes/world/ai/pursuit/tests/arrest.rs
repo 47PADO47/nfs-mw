@@ -20,7 +20,6 @@ fn a_bust_keeps_stopped_cops_until_payment_then_releases_the_terminal_state() {
         forward: Vec3::X,
         speed: 0.0,
         nitrous: 0.0,
-        throttle: 0.0,
     };
     for _ in 0..51 {
         world.seen_by_cops = true;

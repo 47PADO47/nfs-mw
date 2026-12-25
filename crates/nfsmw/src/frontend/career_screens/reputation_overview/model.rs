@@ -113,10 +113,15 @@ pub const SHEETS: [Sheet; 4] = [Sheet::RaceEvents, Sheet::Milestones, Sheet::Bou
 
 impl Sheet {
     pub fn in_context(self, in_game: bool) -> Option<&'static str> {
-        if in_game && self == Self::Milestones {
-            return Some(screen::IN_GAME_MILESTONES);
+        if !in_game {
+            return self.screen();
         }
-        self.screen()
+        match self {
+            Sheet::RaceEvents => Some(screen::IN_GAME_RACE_SHEET),
+            Sheet::Milestones => Some(screen::IN_GAME_MILESTONES),
+            Sheet::Bounty => Some(screen::IN_GAME_BOUNTY),
+            Sheet::Bio => self.screen(),
+        }
     }
 
     /// The label of the sheet's name (`REP_SHEET_RACE_EVENTS`, `REP_SHEET_MILESTONE_EVENTS`, `REP_SHEET_BOUNTY`,
@@ -143,9 +148,13 @@ impl Sheet {
 
 #[cfg(test)]
 #[test]
-fn pause_selects_the_in_game_milestone_package() {
-    assert_eq!(Sheet::Milestones.in_context(true), Some(screen::IN_GAME_MILESTONES));
-    assert_eq!(Sheet::Milestones.in_context(false), Some(screen::SAFE_HOUSE_MILESTONES));
+fn pause_selects_the_in_game_packages() {
+    let in_game = [screen::IN_GAME_RACE_SHEET, screen::IN_GAME_MILESTONES, screen::IN_GAME_BOUNTY];
+    for (sheet, package) in SHEETS.into_iter().zip(in_game) {
+        assert_eq!(sheet.in_context(true), Some(package));
+        assert_eq!(sheet.in_context(false), sheet.screen());
+    }
+    assert_eq!(Sheet::Bio.in_context(true), Some(screen::SAFE_HOUSE_RIVAL_BIO));
 }
 
 /// One entry of the Remastered look's list for a rival: a sheet, or the Challenge Rival button.

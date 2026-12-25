@@ -414,3 +414,15 @@ vehicle. It supplies no gas and both brakes. The existing disabled-car controls 
 two recorded wrecks slowed from about 206 and 214 km/h just after contact to 70 and 64 km/h near the end
 of the hold. The sampled engine demand can stay high while the chassis is braking. The implementation uses
 the existing disabled state, so the engine sound during the coast remains to compare.
+
+## Knockout of the player and speed-trap overtime
+
+- `0x00611850` (lap finished) knocks out every racer record whose byte +0x1C is clear and whose laps are below the lap.
+  That byte is set by `0x00600210` when a racer is knocked out; it is not a human flag, as an earlier reading had it.
+  The common finish-line script calls it for the last lap too, before it reports the finish.
+- The scripts of `speedtraprace` in the installed gameplay data: entering `prerace` clears `SuddenDeathMode`, the
+  placement message sets it, and the race's second tick awards minus `OvertimePenaltyPerSec` to each racer still in
+  the race. The common finish-line script sends the placement message for each racer that finishes.
+- `0x005DC6D0` adds an award to the score at +0x120 of the racer record and stops at zero. The ranking (`0x005FDE80`)
+  and the post-race pages (`0x00596E80`, `0x00597020`) read that field. The trap script awards the improvement in km/h.
+- Not run in the original: read from the machine code and the installed scripts.

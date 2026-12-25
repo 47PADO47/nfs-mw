@@ -1,0 +1,88 @@
+//! The rival's races over the frozen game (`InGameRivalChallenge.fng`): between two races against a rival, and at the
+//! rival's start point on the road. The races already won are crossed out. Spec: `docs/specs/career-rival-races.md`.
+
+use blackbox_feng::ids::PAD_BACK;
+use blackbox_feng::runtime::pad;
+use nfsmw_career::blacklist::{Blacklist, FINAL_RACE_EVENT};
+
+use super::blacklist::{legs, media};
+use super::{RIVAL_OPENED_PLAIN, post_opening};
+use crate::frontend::logic::{Command, Cx, Footer, ScreenLogic};
+use crate::viewer::RaceAnswer;
+
+/// Posted when the page opens between two races: only Continue is left of the buttons.
+const BETWEEN_RACES: u32 = 0x3429_7cb0;
+
+/// Where the page is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// After the photo of a won race, with races left: Continue goes on with the next one, and there is no way back.
+    BetweenRaces,
+    /// At the start point: Accept starts the rival's races, Back goes on driving.
+    StartPoint,
+}
+
+/// The page of the rival of `bin`.
+pub struct RivalRaces {
+    pub bin: u8,
+    pub place: Place,
+}
+
+/// The rival whose page follows the photo of the boss race `event`, just won: none when it was the last one, and none
+/// before the first rival's final pursuit, which starts at once.
+pub fn after_win(blacklist: &Blacklist, event: &str) -> Option<u8> {
+    (1..=15).find_map(|number| {
+        let record = blacklist.bin(number)?;
+        race_left(&record.def.rival_events, &record.rival_races_won, event).then_some(number)
+    })
+}
+
+/// Whether `event` is one of a rival's races and another one is still to be won, the final pursuit aside.
+fn race_left(events: &[String], won: &[String], event: &str) -> bool {
+    let left = |id: &String| id != event && id != FINAL_RACE_EVENT && !won.contains(id);
+    events.iter().any(|id| id == event) && events.iter().any(left)
+}
+
+impl RivalRaces {
+    fn accept(&self) -> Command {
+        match self.place {
+            Place::BetweenRaces => Command::RaceAnswer(RaceAnswer::Exit),
+            Place::StartPoint => Command::ChallengeRival { bin: self.bin },
+        }
+    }
+}
+
+impl ScreenLogic for RivalRaces {
+    fn footer(&self) -> Footer {
+        match self.place {
+            Place::BetweenRaces => Footer::RivalResult,
+            Place::StartPoint => Footer::BackAccept,
+        }
+    }
+
+    fn start(&mut self, cx: &mut Cx) {
+        let opened = match self.place {
+            Place::BetweenRaces => BETWEEN_RACES,
+            Place::StartPoint => RIVAL_OPENED_PLAIN,
+        };
+        post_opening(cx, &[opened]);
+        media::bind_in_game(cx, self.bin);
+        legs::bind(cx, self.bin, false);
+    }
+
+    fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
+        if bits & pad::ACCEPT != 0 {
+            cx.press_sound(|cx| cx.send(self.accept()));
+        }
+    }
+
+    fn message(&mut self, cx: &mut Cx, message: u32) {
+        if message == PAD_BACK && self.place == Place::StartPoint {
+            cx.send(Command::Resume);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "rival_races_tests.rs"]
+mod tests;

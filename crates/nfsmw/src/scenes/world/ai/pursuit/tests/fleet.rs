@@ -232,6 +232,20 @@ fn a_request_over_the_budget_takes_the_cop_behind_the_player_off_the_road_first(
 }
 
 #[test]
+fn an_authored_patrol_stands_even_where_no_traffic_may_start() {
+    let mut roads = straight_road(1000.0);
+    roads.segments[0].flags = blackbox_roads::flags::NO_TRAFFIC;
+    let mut world = TrafficWorld::new(roads);
+    world.add_cop_model(cop_model(&mut renderer(), "copx", player()));
+    world.set_patrol(PatrolPlan::new(vec!["copx".into()], 50.0, 71.0));
+    world.configure(0, 5);
+    queue_patrol(&mut world, 120.0);
+    world.service_spawn_requests(player_at(0.0, 0.0), &floor(), &SurfaceTable::default());
+    assert_eq!(world.cop_requests_waiting(), 0, "a request that waits forever would also keep every new patrol away");
+    assert!(world.cars[0].is_patrol());
+}
+
+#[test]
 fn a_request_under_the_budget_removes_nobody() {
     let mut world = world();
     let focus = player_at(0.0, 0.0);

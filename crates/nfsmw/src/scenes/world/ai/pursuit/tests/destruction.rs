@@ -246,7 +246,6 @@ fn pursuit_breakers_destroy_live_roadblock_cars_and_count_each_once() {
     }
     assert!(world.cars[0].is_wrecked());
     assert_eq!(world.cops_destroyed(), 1);
-    assert_eq!(world.cops_engaged(), 0);
     assert_eq!(world.cars[0].controls().gas, 0.0);
     assert!(world.cars[0].controls().brake <= 0.25, "destroyed roadblocks cannot retain their full hold brake");
 }

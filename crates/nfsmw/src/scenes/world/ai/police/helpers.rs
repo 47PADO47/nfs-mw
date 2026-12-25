@@ -87,7 +87,6 @@ mod tests {
             forward: Vec3::X,
             speed: 12.0,
             nitrous: 0.0,
-            throttle: 0.0,
         };
         assert_eq!(to_body(&view).velocity, Vec3::from_array(space::to_physics(velocity)));
         assert_ne!(to_body(&view).velocity, to_body(&view).forward * view.speed);

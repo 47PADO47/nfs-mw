@@ -84,8 +84,8 @@ fn adjustment(race: &Race, kind: RaceType, length: f32, decision: Decision) -> O
         if decision != Decision::Results {
             return None;
         }
-        let other = rivals.iter().map(|r| r.traps.total()).fold(0.0, f32::max);
-        return score_adjustment(player.traps.total(), other);
+        let other = rivals.iter().map(|r| r.traps.points()).fold(0.0, f32::max);
+        return score_adjustment(player.traps.points(), other);
     }
     match decision {
         Decision::Finish(0) => Some(win_margin(best, length)),

@@ -7,6 +7,7 @@ use nfsmw_career::story::final_resume::resume_final_race;
 use crate::app::Host;
 use crate::career::{AutosaveInputs, CareerRequest, handle_autosave};
 use crate::frontend::career_screens::car_lot::{self, CarLotAction};
+use crate::frontend::career_screens::rival_races::Place;
 use crate::frontend::confirm::{Alert, AlertLogic};
 use crate::frontend::flow::Stage;
 use crate::frontend::ids::screen::{DIALOG, MAIN_MENU_SUB, SAFEHOUSE_REGION_UNLOCK};
@@ -167,6 +168,7 @@ impl Frontend {
             }
             // The message screen is opened with its own logic, which closes back to the game (`flow_sms.rs`).
             CareerRequest::Sms { id } => return self.open_sms(id, host, env),
+            CareerRequest::RivalRaces { bin } => return self.show_rival_races(bin, Place::StartPoint, host, env),
             CareerRequest::RaceBusted => return self.open_restart_menu(host, env),
             // The final race is won: the end-game chain runs over the game (`flow_endgame.rs`).
             CareerRequest::EndGame => return self.start_end_game(host, env),

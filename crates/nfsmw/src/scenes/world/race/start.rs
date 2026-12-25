@@ -179,7 +179,7 @@ impl WorldScene {
         let p = &race.params;
         let prepared = Prepared {
             course,
-            config: setup::config_of(&race),
+            config: if people.is_empty() { setup::config_of(&race) } else { setup::net_config_of(&race) },
             rolling: p.rolling_start,
             initial_speed: p.initial_speed.max(0.0),
             // Nothing slows the leader between two people.

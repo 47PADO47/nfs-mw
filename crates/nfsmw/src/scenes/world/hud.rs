@@ -89,9 +89,12 @@ impl WorldScene {
             state.events = self.hud_feed.events().to_vec();
             state.events_frame = self.hud_feed.frame();
             state.leaders = self.race_leaders();
-            // The race's lines first (the original gives them the higher priority), then a cop car taken out.
+            // The bust and the race's lines first (the original gives them the higher priority), then a cop car taken out.
             state.message = self
-                .race_message()
+                .hud_feed
+                .busted_message()
+                .cloned()
+                .or_else(|| self.race_message())
                 .or_else(|| self.hud_feed.takedown_message().cloned())
                 .or_else(|| self.lead_catch_up_line());
             state.context = self.hud_context();

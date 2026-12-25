@@ -1,6 +1,7 @@
 //! A [`ScreenLogic`] handles game messages from a package and changes its objects
 //! (docs/specs/frontend-menus.md, section 1).
 
+use blackbox_feng::package::ObjectKind;
 use blackbox_feng::{ObjectRef, PackageId, Runtime, fe_hash_upper};
 use blackbox_gfx::Capabilities;
 use glam::Vec2;
@@ -281,9 +282,15 @@ impl Cx<'_> {
             self.rt.set_text(ObjectRef { package: self.package, index }, text);
         }
     }
-    /// Sets the text of the string object with this name hash (and nothing else). Nothing when the screen has none.
+    /// Sets the text of the string with this name hash; of a group, every string directly inside it (a text and its
+    /// shadow). Nothing when the screen has none.
     pub fn text_object(&mut self, name_hash: u32, text: &str) {
         let Some(object) = self.object(name_hash) else { return };
+        let group =
+            self.rt.package(self.package).is_some_and(|def| def.objects[object.index].kind == ObjectKind::Group);
+        if group {
+            return self.text_group(name_hash, text);
+        }
         self.rt.set_text(object, text);
     }
 

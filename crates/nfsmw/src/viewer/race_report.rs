@@ -40,6 +40,8 @@ pub struct ReportRacer {
     pub totalled: bool,
     /// The speed through each speed trap, m/s, `None` for a trap not passed.
     pub traps: Vec<Option<f32>>,
+    /// What overtime took from the sum of `traps`, m/s.
+    pub points_lost: f32,
 }
 
 impl ReportRacer {
@@ -58,6 +60,7 @@ impl ReportRacer {
             knocked_out: false,
             totalled: false,
             traps: Vec::new(),
+            points_lost: 0.0,
         }
     }
 }
@@ -221,6 +224,8 @@ pub struct RaceReport {
     pub pursuit: Option<PursuitReport>,
     /// What leaving the screen asks after a race the player did not win (`docs/specs/race-loss-retry.md`).
     pub retry: nfsmw_career::story::LossRule,
+    /// The rival (a bin) whose page of races follows the photo; `None` when no race against a rival is left.
+    pub rival_page: Option<u8>,
 }
 
 impl PhotoReport {
@@ -273,6 +278,7 @@ impl RaceReport {
             photo: Some(PhotoReport::sample()),
             pursuit: None,
             retry: Default::default(),
+            rival_page: None,
         }
     }
 
@@ -299,6 +305,7 @@ impl RaceReport {
             photo: Some(PhotoReport::sample()),
             pursuit: None,
             retry: Default::default(),
+            rival_page: None,
         }
     }
 }

@@ -9,6 +9,7 @@ use blackbox_minimap::Calibration;
 use blackbox_text::label_hash;
 use nfsmw_data::gameplay::BountyJump;
 
+use super::common::write;
 use super::milestones::render_xy;
 use super::{Ask, Page, Status, pin};
 use crate::career::{CareerHandle, JumpPoint};
@@ -18,6 +19,8 @@ use crate::ui::Text;
 
 /// Objects of `SafeHouseBounty.fng` by name hash: the header (and its shadow) and the description.
 const HEADER: [u32; 2] = [0xCFA2_3A2D, 0x2D90_7846];
+/// The header of the in-game twin: a group with the text and its shadow.
+const HEADER_IN_GAME: u32 = 0xB511_7FDE;
 const DESCRIPTION: u32 = 0x0280_49D6;
 /// The medal block of the package (times, cash rewards and the medal line) belongs to the challenge series and is hidden.
 const MEDALS: [u32; 11] = [
@@ -33,6 +36,10 @@ const MEDALS: [u32; 11] = [
     0x7AF6_7920,
     0xEBD7_F926,
 ];
+
+/// Every object of the in-game twin the page writes.
+#[cfg(test)]
+pub(super) const USED_IN_GAME: [u32; 2] = [HEADER_IN_GAME, DESCRIPTION];
 
 /// Every object of the package the page names.
 #[cfg(test)]
@@ -151,10 +158,10 @@ impl Page for BountyPage {
     fn fill(&self, cx: &mut Cx, at: usize) {
         let Some(row) = self.rows.get(at) else { return };
         let title = game_text(place_key(row.number, ""));
-        for name in HEADER {
-            cx.text_object(name, &title);
+        for name in HEADER.into_iter().chain([HEADER_IN_GAME]) {
+            write(cx, name, &title);
         }
-        cx.text_object(DESCRIPTION, &game_text(place_key(row.number, "_DESC")));
+        write(cx, DESCRIPTION, &game_text(place_key(row.number, "_DESC")));
         for hidden in MEDALS {
             cx.hide(hidden, true);
         }

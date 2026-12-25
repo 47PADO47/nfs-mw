@@ -3,7 +3,7 @@
 
 use crate::infraction::Infraction;
 
-/// Closing speed (m/s) above which a deliberate hit on traffic counts as hit and run.
+/// Closing speed (m/s) above which a hit on another car counts at all.
 pub const HIT_AND_RUN_CLOSING: f32 = 4.0;
 /// Distance (m) to the nearest cop within which a hit counts while the cops see the player.
 pub const COP_NEAR: f32 = 25.0;
@@ -25,14 +25,10 @@ pub enum Target {
     Breakable,
 }
 
-/// A contact of the player's car with something, and the state of the chase at that moment.
+/// A hit the player meant (its car closed in faster than the other thing did), and the chase at that moment.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Contact {
     pub target: Target,
-    /// The player meant the hit. The caller decides this (see the spec's open questions).
-    pub deliberate: bool,
-    /// Relative speed along the contact normal, m/s.
-    pub closing_speed: f32,
     /// A chase is on.
     pub in_pursuit: bool,
     /// The nearest cop can see the player.
@@ -44,17 +40,15 @@ pub struct Contact {
 }
 
 /// The infraction a contact is, if any. A cop hit is assault; traffic and breakables need the cops to see the
-/// player, the nearest cop to be close, and (for traffic) a closing speed above [`HIT_AND_RUN_CLOSING`].
+/// player and the nearest cop to be close. Traffic and cops hit at up to [`HIT_AND_RUN_CLOSING`] are no contact.
 pub fn contact_infraction(contact: &Contact) -> Option<Infraction> {
-    if !contact.deliberate || !contact.in_pursuit {
+    if !contact.in_pursuit {
         return None;
     }
     match contact.target {
         Target::Cop if contact.first_damage => Some(Infraction::Assault),
         Target::Cop => None,
-        Target::Traffic if contact.closing_speed > HIT_AND_RUN_CLOSING && watched(contact) => {
-            Some(Infraction::HitAndRun)
-        }
+        Target::Traffic if watched(contact) => Some(Infraction::HitAndRun),
         Target::Traffic => None,
         Target::Breakable if watched(contact) => Some(Infraction::DamageToProperty),
         Target::Breakable => None,
@@ -65,9 +59,33 @@ fn watched(contact: &Contact) -> bool {
     contact.cop_sees && contact.nearest_cop < COP_NEAR
 }
 
-/// Speeding: the player's speed (m/s, either direction) is over the limit.
-pub fn speeding(speed: f32, limit: f32) -> bool {
-    speed.abs() > limit
+/// The speeds (m/s) over which a chased player commits each speeding infraction.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpeedLimits {
+    /// [`Infraction::Racing`], which the game words as plain speeding.
+    pub racing: f32,
+    /// [`Infraction::Speeding`], which the game words as excessive speeding.
+    pub speeding: f32,
+    /// [`Infraction::RecklessDriving`].
+    pub reckless: f32,
+}
+
+impl Default for SpeedLimits {
+    fn default() -> Self {
+        Self { racing: 67.0, speeding: 80.5, reckless: 89.4 }
+    }
+}
+
+/// The speeding infractions of this moment, slowest first: each limit the player's speed (m/s, either direction) is
+/// over, while the nearest cop is close. The cops need not see the player.
+pub fn speeding(speed: f32, nearest_cop: f32, limits: &SpeedLimits) -> impl Iterator<Item = Infraction> + use<> {
+    let kinds = [
+        (limits.racing, Infraction::Racing),
+        (limits.speeding, Infraction::Speeding),
+        (limits.reckless, Infraction::RecklessDriving),
+    ];
+    let near = nearest_cop < COP_NEAR;
+    kinds.into_iter().filter(move |(limit, _)| near && speed.abs() > *limit).map(|(_, infraction)| infraction)
 }
 
 /// Off road: the player is not on a legal road, the cops see it, and the nearest cop is close.
@@ -85,15 +103,7 @@ mod tests {
     use super::*;
 
     fn contact(target: Target) -> Contact {
-        Contact {
-            target,
-            deliberate: true,
-            closing_speed: 10.0,
-            in_pursuit: true,
-            cop_sees: true,
-            nearest_cop: 10.0,
-            first_damage: true,
-        }
+        Contact { target, in_pursuit: true, cop_sees: true, nearest_cop: 10.0, first_damage: true }
     }
 
     #[test]
@@ -104,10 +114,8 @@ mod tests {
     }
 
     #[test]
-    fn traffic_hit_needs_closing_speed_and_a_watching_cop() {
+    fn traffic_hit_needs_a_watching_cop() {
         assert_eq!(contact_infraction(&contact(Target::Traffic)), Some(Infraction::HitAndRun));
-        let slow = Contact { closing_speed: HIT_AND_RUN_CLOSING, ..contact(Target::Traffic) };
-        assert_eq!(contact_infraction(&slow), None, "the threshold is strict");
         let unseen = Contact { cop_sees: false, ..contact(Target::Traffic) };
         assert_eq!(contact_infraction(&unseen), None);
         let far = Contact { nearest_cop: COP_NEAR, ..contact(Target::Traffic) };
@@ -117,23 +125,25 @@ mod tests {
     #[test]
     fn breakables_need_only_the_watching_cop() {
         assert_eq!(contact_infraction(&contact(Target::Breakable)), Some(Infraction::DamageToProperty));
-        let speed_irrelevant = Contact { closing_speed: 0.0, ..contact(Target::Breakable) };
-        assert_eq!(contact_infraction(&speed_irrelevant), Some(Infraction::DamageToProperty));
+        let unseen = Contact { cop_sees: false, ..contact(Target::Breakable) };
+        assert_eq!(contact_infraction(&unseen), None);
     }
 
     #[test]
-    fn accidents_and_contacts_outside_a_chase_are_not_infractions() {
-        let accident = Contact { deliberate: false, ..contact(Target::Cop) };
-        assert_eq!(contact_infraction(&accident), None);
+    fn contacts_outside_a_chase_are_not_infractions() {
         let no_chase = Contact { in_pursuit: false, ..contact(Target::Traffic) };
         assert_eq!(contact_infraction(&no_chase), None);
     }
 
     #[test]
-    fn speeding_is_strictly_over_the_limit_either_way() {
-        assert!(speeding(30.0, 29.06));
-        assert!(!speeding(29.06, 29.06));
-        assert!(speeding(-30.0, 29.06), "reverse counts");
+    fn each_speeding_infraction_has_its_own_strict_limit_and_needs_a_cop_near() {
+        use Infraction::{Racing, RecklessDriving, Speeding};
+        let at = |speed, cop| speeding(speed, cop, &SpeedLimits::default()).collect::<Vec<_>>();
+        assert_eq!(at(67.0, 10.0), []);
+        assert_eq!(at(67.1, 10.0), [Racing]);
+        assert_eq!(at(-81.0, 10.0), [Racing, Speeding], "reverse counts");
+        assert_eq!(at(90.0, 24.9), [Racing, Speeding, RecklessDriving]);
+        assert_eq!(at(90.0, COP_NEAR), [], "no cop close by");
     }
 
     #[test]

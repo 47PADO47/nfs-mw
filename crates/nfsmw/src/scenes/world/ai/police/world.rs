@@ -83,7 +83,7 @@ impl super::super::TrafficWorld {
             unit_random: self.rng.police.next_f32(),
             on_road: self.near_road(at),
             nearest_cop: self.nearest_cop(at),
-            hit_traffic: self.sighting(level).recent_hit,
+            hit_traffic: strikes.traffic,
             struck_cop: strikes.cop,
             struck_property: strikes.property,
             hidden: self.police.hiding.latch.hidden(),

@@ -141,15 +141,16 @@ adjustments share that progress. Without a usable road, project onto the checkpo
 
 ## 7. Lap knockout
 
-On every lap finish the status does this **[exe]** (`FUN_00611850`, for a race of type 3): count the racers whose
+On every lap finish, the last lap included, the status does this **[exe]** (`FUN_00611850`, for a race of type 3): count the racers whose
 completed laps are at least the lap just finished. If that count equals
 `(opponent_count + 1) - KnockoutsPerLap * lap` (the number of racers still allowed after this lap), every racer
-that has not completed the lap, and is not a human racer, is knocked out. (`opponent_count` is the length of the
+that has not completed the lap and is not already out is knocked out, the player too. (`opponent_count` is the length of the
 race's `Opponents`; the player makes the `+ 1`.) With 4 racers and `KnockoutsPerLap 1` the last of the 4 is out
 when 3 have crossed the line at the end of lap 1, the last of the remaining 3 at the end of lap 2, and so on.
 `KnockoutRacer(car)` totals the car's progress, takes it out of the ranking, and the car stops racing (its goal is
-cleared). A human racer who falls behind is not knocked out by this rule **[exe]** (the check skips human
-racers); the post-race flow decides his loss when the race ends **[unconfirmed]**.
+cleared). A player who is last at the end of a lap is out and has lost: once no human racer is left the race is over
+**[verified]** (the script of the knock-out message). On the last lap the winner's crossing knocks out the other
+remaining racer. Its car stays in the world then **[ours]**. Between networked players the server applies the rule.
 
 ## 8. Drag races
 
@@ -204,18 +205,20 @@ racers); the post-race flow decides his loss when the race ends **[unconfirmed]*
 ## 9. Speed traps
 
 A speed-trap race (31 races) has a `SpeedTrapList` of 4 to 10 triggers **[verified]**, ranks by points
-(`RankPlayersByPoints`), and has a time limit with overtime penalty `OvertimePenaltyPerSec 10`.
+(`RankPlayersByPoints`), and has an overtime penalty (`OvertimePenaltyPerSec 10`).
 
 - A speed trap is a **sphere** (class `radiustrigger`: `Position`, `Radius` 20 to 30 m) with a `ThreshholdSpeed` in km/h
   (88 in `1.5.3`), not a box **[verified]**.
 - A speed trap fires when the racer enters its sphere. `NotifySpeedTrapTriggered(racer, trap, speed_kmh)` converts
   the speed to m/s with the factor 0.27778, stores it in the racer's slot for that trap (the trap's index in the
   `SpeedTrapList`), and, for the human racer, flashes `+%0.0f` with the unit on the HUD **[exe]**.
-- A trap pays only when the speed beats both its `ThreshholdSpeed` and the racer's previous best at that trap
+- A trap pays only when the speed reaches its `ThreshholdSpeed` and beats the racer's previous best at that trap
   ([career-scripts-events.md](career-scripts-events.md) section 1.3).
-- A racer's points are the sum of its trap speeds; the largest sum ranks first. Points are in the unit the HUD
-  prints (km/h or mph) **[unconfirmed]**.
-- Going over the time limit costs `OvertimePenaltyPerSec` points per second **[unconfirmed]**.
+- A racer's points are the sum of its trap speeds in km/h, less what overtime took; the largest score ranks first
+  **[verified]**. The HUD and the post-race pages show this one score, in km/h or converted to mph.
+- **Overtime [verified].** From the first racer's finish on, every racer still in the race loses `OvertimePenaltyPerSec`
+  points (km/h) at each whole second of the race clock. A score never goes below zero. A racer that has finished
+  loses nothing more. A LAN race has no overtime **[ours]**.
 - The career's per-bin speed traps (the 39 milestone traps) are a different thing: they are free-roam
   challenges ([career-milestones.md](career-milestones.md)).
 
@@ -230,6 +233,8 @@ The race HUD is the package's own (`hud/race.rs`, `HudState::race`) **[exe]** na
   `LAP 2/4` (`%d/%d`) for every other race type, a circuit and a knockout **[exe]** (`docs/provenance/race-leaderboard.md`
   section 5). The lap group of the package is the tollbooth milestone group: not bound, hidden (the tollbooth's own branch of
   the original, which hides the place group, is not done).
+- **Places on the grid [verified].** The progress along the road is measured during the countdown too, clamped to 0..100, so the
+  car that stands further ahead is listed first; cars that tie (all behind the start) keep the player first.
 - **The leaderboard** (`LeaderBoardGroup`, `hud/leaders.rs`, `hud/leaderboard.rs`; `HudState::leaders`) **[exe]**: four rows at
   the top right under the clock, in `HUD_SingleRace.fng` only (a drag race has none, nor has a race of one racer). The rows are
   the four best placed racers, first place first; the place number is in each row. Their value text swaps every 90 HUD updates

@@ -84,9 +84,15 @@ pub(super) fn wants_background(name: &str, in_game: bool) -> bool {
     }
     in_game
         || is_pause_page(name)
-        || [screen::IN_GAME_REPUTATION_OVERVIEW, screen::IN_GAME_MILESTONES]
-            .iter()
-            .any(|package| name.eq_ignore_ascii_case(package))
+        || [
+            screen::IN_GAME_REPUTATION_OVERVIEW,
+            screen::IN_GAME_RACE_SHEET,
+            screen::IN_GAME_MILESTONES,
+            screen::IN_GAME_BOUNTY,
+            screen::IN_GAME_RIVAL_CHALLENGE,
+        ]
+        .iter()
+        .any(|package| name.eq_ignore_ascii_case(package))
 }
 
 /// Stretches the dim panel across a window wider than 4:3, as the original draws its whole 640 x 480 front end stretched
