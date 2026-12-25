@@ -100,7 +100,9 @@ impl WorldScene {
             return;
         }
         let quiet = self.career.palmont.quiet.get_or_insert(pace.arrival);
-        if self.career.phone.is_waiting() || self.career.phone.call_active || !self.career.requests.is_empty() {
+        let phone = &self.career.phone;
+        let waiting = self.career.handle.with(|career| phone.is_waiting(&career.settings.sms)).unwrap_or_default();
+        if waiting || phone.call_active || !self.career.requests.is_empty() {
             *quiet = pace.career;
             return;
         }

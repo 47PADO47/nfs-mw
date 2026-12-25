@@ -126,8 +126,8 @@ pub(super) fn popup_request(flush: &FlushOutcome) -> CareerRequest {
 
 impl PhoneState {
     /// Whether a message or a call of the career still has to arrive.
-    pub fn is_waiting(&self) -> bool {
-        !self.queue.pending().is_empty() || !self.calls.is_empty()
+    pub fn is_waiting(&self, inbox: &SmsInbox) -> bool {
+        !inbox.pending().is_empty() || !self.calls.is_empty()
     }
 
     /// `EAddSMS(id)`: delivers an immediate id at once (its call waits in the call list) or queues the id.
