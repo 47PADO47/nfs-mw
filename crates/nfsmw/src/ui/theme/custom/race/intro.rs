@@ -13,7 +13,7 @@ use crate::i18n::t;
 
 use super::super::layout::Anchor;
 use super::super::parts::{Parts, centred, edges, left};
-use super::super::shape::{Shape, ease_out};
+use super::super::shape::{Shape, ease_out, leaned};
 use super::super::text::Label;
 use super::super::tokens::{Motion, keys};
 use super::super::words::race_type;
@@ -28,6 +28,9 @@ const LINE: f32 = 15.0;
 const NAME_EXTRA: f32 = 13.0;
 const NAME_SIZE: f32 = 17.0;
 const LINE_SIZE: f32 = 12.0;
+/// The gap between the type's tile and the lines' panel, and the room beside the lines.
+const PANEL_GAP: f32 = 2.5;
+const LINE_PAD: f32 = 10.0;
 /// How long after one line the next arrives, seconds.
 const STAGGER: f32 = 0.07;
 /// The countdown's box at scale 1, and how far down from the safe area's top its centre sits (the upper third).
@@ -57,16 +60,19 @@ pub fn intro_lines(intro: &RaceIntro) -> Vec<String> {
     lines
 }
 
-/// The intro card at `top` units down the top-left column, `age` seconds into the intro: the type on a leaning slab in
-/// the accent, then the other lines straight on the world, each arriving a moment after the one above.
+/// The intro card at `top` units down the top-left column, `age` seconds into the intro: the type on a tile of the accent,
+/// then the other lines on a panel under it, each arriving a moment after the one above.
 pub fn intro_card(parts: &mut Parts<'_>, intro: &RaceIntro, top: f32, age: f32, motion: &Motion) {
     let (s, t) = (parts.scale(), parts.sizing().text_size);
     let mut lines = intro_lines(intro).into_iter();
     let Some(kind) = lines.next() else { return };
     let rows: Vec<String> = lines.collect();
-    let height = (TYPE_ROW + LINE * rows.len() as f32 + NAME_EXTRA) * t;
+    let name_extra = match rows.is_empty() {
+        true => 0.0,
+        false => NAME_EXTRA,
+    };
+    let height = (TYPE_ROW + LINE * rows.len() as f32 + name_extra) * t;
     let ground = parts.place(Anchor::TopLeft, (0.0, top), (WIDTH, height));
-    parts.shade(ground);
     let arrive = |i: usize| ease_out(age - i as f32 * STAGGER, 2.0 * motion.slide);
     let shift = |i: usize| -3.0 * motion.slide_distance * (1.0 - arrive(i)) * s;
     let label = Label::stencil(kind, TYPE_SIZE).colour(keys::ON_ACCENT).justify(centred());
@@ -77,18 +83,23 @@ pub fn intro_card(parts: &mut Parts<'_>, intro: &RaceIntro, top: f32, age: f32, 
         width,
         TYPE_ROW * t * s,
     );
-    let accent = parts.colour(keys::ACCENT, 1.0);
-    parts.shape(Shape::new().slab(slab, accent));
+    parts.tile(slab, keys::ACCENT);
     parts.text(label, slab);
-    let mut y = slab.max_y() + 5.0 * s;
+    let mut y = slab.max_y() + PANEL_GAP * s;
+    let body = edges(ground.min_x(), y, ground.max_x(), ground.max_y().max(y));
+    let x = body.x + shift(1);
+    if !rows.is_empty() {
+        parts.dim(arrive(1), |parts| parts.panel(leaned(Rect { x, ..body }, slab.y)));
+    }
     for (i, line) in rows.into_iter().enumerate() {
         let (label, row) = match i {
-            0 => (Label::display(line.to_uppercase(), NAME_SIZE), LINE + NAME_EXTRA - 5.0),
+            0 => (Label::display(line.to_uppercase(), NAME_SIZE), LINE + NAME_EXTRA - 6.0),
             _ => (Label::label(line, LINE_SIZE).colour(keys::TEXT_SECONDARY), LINE),
         };
-        let cell = edges(ground.min_x() + shift(i + 1), y, ground.max_x() + shift(i + 1), y + row * t * s);
+        let (from, to) = (ground.min_x() + LINE_PAD * s, ground.max_x() - LINE_PAD * s);
+        let cell = leaned(edges(from + shift(i + 1), y, to + shift(i + 1), y + row * t * s), slab.y);
         let label = parts.fitted(label.justify(left()), cell.w);
-        parts.dim(arrive(i + 1), |parts| parts.bare(label, cell));
+        parts.dim(arrive(i + 1), |parts| parts.text(label, cell));
         y = cell.max_y();
     }
 }

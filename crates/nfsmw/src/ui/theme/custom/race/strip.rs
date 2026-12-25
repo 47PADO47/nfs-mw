@@ -1,11 +1,11 @@
 //! The race status (`docs/specs/custom-hud/race.md` section 3), slot `RaceStatus`, at the head of the top-left column:
-//! the place, very large, and beside and under it only what the race computes.
+//! the place, very large on a tile of the accent, and on panels beside and under it only what the race computes.
 //!
 //! ```text
-//!  2/6   LAP   TO GO
-//!        2/3   4.2 KM
-//!  ▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱
-//!  ^ 1.42 s AHEAD  VALDEZ
+//! ▟███▛ ▟ LAP   TO GO  ▛
+//! ▟2/6▛ ▟ 2/3   4.2 KM ▛
+//! ▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱
+//! ▟ ^ 1.42 s AHEAD  VALDEZ ▛
 //! ```
 //!
 //! [`StripModel`] picks the fields from the frame (each present only where the race computes it); [`RaceStrip`] lays
@@ -17,13 +17,13 @@ use glam::Vec2;
 use nfsmw_data::gameplay::RaceType;
 
 use super::super::feed::{CustomFeed, CustomFeedCell};
-use super::super::layout::{Anchor, HudBox};
+use super::super::layout::Anchor;
 use super::super::map::cue;
 use super::super::memory::Frame;
 use super::super::mode::{Detail, HudMode};
 use super::super::parts::{Drawn, Parts, centred, edges, left};
-use super::super::shape::{Shape, ease_out};
-use super::super::text::{Label, size};
+use super::super::shape::{Shape, ease_out, leaned};
+use super::super::text::Label;
 use super::super::tokens::{Motion, keys, ramp};
 use super::super::words::{clock, distance_long};
 use super::gap::{Side, gap_words};
@@ -107,22 +107,29 @@ fn figure_of(hud: &HudState, kind: Option<RaceType>) -> Option<Figure> {
     }
 }
 
-/// The block at scale 1: its width, the place's row and its size, the count's size, the cells beside it, the progress
-/// bar, and the rival's line.
-const WIDTH: f32 = 150.0;
-const PLACE_ROW: f32 = 28.0;
-const PLACE_SIZE: f32 = 42.0;
-const COUNT_SIZE: f32 = 16.0;
-const CELLS_GAP: f32 = 13.0;
-const CELL_GAP: f32 = 11.0;
-const CELL_VALUE: f32 = 14.0;
-const BAR_GAP: f32 = 6.0;
-const BAR: f32 = 3.0;
-const RIVAL_ROW: f32 = 13.0;
-const RIVAL_GAP: f32 = 4.0;
-const RIVAL_SIZE: f32 = 12.0;
+/// The block at scale 1: the row of the place and the cells, the place's tile (its least width and the room at its sides),
+/// its sizes, the gaps between tile and cells and between two cells, the room at the sides of the cells' panel, the
+/// progress bar, and the rival's line.
+const ROW: f32 = 38.0;
+const TILE: f32 = 49.0;
+const TILE_PAD: f32 = 7.0;
+const PLACE_SIZE: f32 = 38.0;
+const COUNT_SIZE: f32 = 12.0;
+const TILE_GAP: f32 = 2.0;
+const CELL_GAP: f32 = 16.0;
+const CELL_PAD: f32 = 11.0;
+const CELL_VALUE: f32 = 17.0;
+const HEADING_SIZE: f32 = 8.5;
+const BAR_GAP: f32 = 2.5;
+const BAR: f32 = 3.5;
+const RIVAL_ROW: f32 = 15.0;
+const RIVAL_GAP: f32 = 2.5;
+const RIVAL_SIZE: f32 = 11.0;
+const RIVAL_PAD: f32 = 8.0;
+/// The most the whole block takes across: the room beside the on-screen map.
+const WIDTH: f32 = 178.0;
 /// How far the position value grows at the start of its pulse.
-const PULSE_GROWTH: f32 = 0.35;
+const PULSE_GROWTH: f32 = 0.3;
 
 /// The Custom `RaceStatus` component.
 pub struct RaceStrip {
@@ -149,19 +156,6 @@ impl Component for RaceStrip {
     }
 }
 
-/// The block's height at scale 1 for `model` at text size `t`.
-fn height(model: &StripModel, t: f32) -> f32 {
-    let bar = match model.bar {
-        Some(_) => BAR_GAP + BAR,
-        None => 0.0,
-    };
-    let rival = match model.rival {
-        Some(_) => RIVAL_GAP + RIVAL_ROW * t,
-        None => 0.0,
-    };
-    PLACE_ROW * t + bar + rival
-}
-
 /// The block of the frame: in `Racing`, with `race_info` on.
 fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let motion = Motion::for_settings(&feed.settings);
@@ -170,7 +164,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         return Drawn::default();
     }
     let Some(model) = StripModel::of(&feed.hud, Detail::of(&feed.settings)) else { return Drawn::default() };
-    let mut parts = Parts::new(cx, HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
+    let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     parts.fade(fade);
     let (s, t) = (parts.scale(), feed.settings.text_size);
     // It slides in from the edge as the race starts.
@@ -178,54 +172,85 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         true => 1.0 - ease_out(frame.clock.age(frame.now), 2.0 * motion.slide),
         false => 0.0,
     };
-    let offset = (-2.0 * motion.slide_distance * arriving, cue::taken(&feed.hud));
-    let rect = parts.place(Anchor::TopLeft, offset, (WIDTH, height(&model, t)));
-    parts.shade(rect);
-    let row = edges(rect.min_x(), rect.min_y(), rect.max_x(), rect.min_y() + PLACE_ROW * t * s);
-    let after = place_value(&mut parts, row, &model, frame, &motion);
-    let mut x = after + CELLS_GAP * s;
-    for (heading, value) in cells(&model, feed.units) {
-        x = cell(&mut parts, row, x, heading, value) + CELL_GAP * s;
-    }
+    let offset = (-3.0 * motion.slide_distance * arriving, cue::taken(&feed.hud));
+    let row = parts.place(Anchor::TopLeft, offset, (WIDTH, ROW * t));
+    let tile = place_tile(&mut parts, row, &model, frame, &motion);
+    let end = cells_panel(&mut parts, tile, &cells(&model, feed.units));
     let mut top = row.max_y();
     if let Some(done) = model.bar {
         top += BAR_GAP * s;
-        parts.gauge(edges(rect.min_x(), top, rect.max_x(), top + BAR * s), done, keys::ACCENT, 0.25);
-        top += BAR * s;
+        let bar = edges(tile.min_x(), top, end, top + BAR * s);
+        parts.gauge(leaned(bar, row.y), done, keys::ACCENT);
+        top = bar.max_y();
     }
     if let Some(gap) = &model.rival {
         top += RIVAL_GAP * s;
-        rival_line(&mut parts, edges(rect.min_x(), top, rect.max_x(), top + RIVAL_ROW * t * s), gap);
+        let line = edges(tile.min_x(), top, row.max_x(), top + RIVAL_ROW * t * s);
+        rival_line(&mut parts, leaned(line, row.y), gap);
     }
     parts.finish()
 }
 
-/// The place, very large, and how many race beside its foot. The place grows and settles once when it changes. Returns
-/// where the row goes on, canvas units.
-fn place_value(parts: &mut Parts<'_>, row: Rect, model: &StripModel, frame: &Frame, motion: &Motion) -> f32 {
-    // The pulse: a held highlight, which also grows and settles unless motion is reduced.
+/// The place, very large, and how many race beside its foot, on a tile at the head of `row`. The tile flashes white and the
+/// place grows and settles once when it changes. Returns the tile.
+fn place_tile(parts: &mut Parts<'_>, row: Rect, model: &StripModel, frame: &Frame, motion: &Motion) -> Rect {
     let pulse = frame.marks.place.filter(|mark| mark.previous.is_some()).map(|mark| frame.age(mark.since));
     let t = pulse.map_or(1.0, |age| ramp(age, 1.5 * motion.pulse));
-    let colour = match t < 1.0 {
-        true => keys::ACCENT,
-        false => keys::TEXT,
-    };
     let grow = match motion.pulse_moves {
         true => 1.0 + PULSE_GROWTH * (1.0 - t).powi(2),
         false => 1.0,
     };
     let s = parts.scale();
-    let still = parts.width(&Label::stencil(model.place.to_string(), PLACE_SIZE));
-    let glow = parts.colour(keys::ACCENT, 0.5 * (1.0 - t));
-    parts.shape(Shape::new().light((row.min_x() + still / 2.0, row.y), (1.6 * row.h, 1.2 * row.h), glow));
-    let place = Label::stencil(model.place.to_string(), PLACE_SIZE * grow).colour(colour).justify(centred());
-    parts.bare(place, Rect::new(row.min_x() + still / 2.0, row.y, 2.0 * still, row.h));
-    let count = Label::stencil(format!("/{}", model.racers), COUNT_SIZE).colour(keys::TEXT_SECONDARY);
-    let width = parts.width(&count);
-    let left_edge = row.min_x() + still + 3.0 * s;
-    let foot = COUNT_SIZE / PLACE_SIZE * row.h;
-    parts.bare(count.justify(left()), edges(left_edge, row.max_y() - foot, left_edge + width, row.max_y()));
-    left_edge + width
+    let place = |size: f32| Label::stencil(model.place.to_string(), size).colour(keys::ON_ACCENT).justify(centred());
+    let count = Label::stencil(format!("/{}", model.racers), COUNT_SIZE).colour(keys::ON_ACCENT).justify(left());
+    let (still, beside) = (parts.width(&place(PLACE_SIZE)), parts.width(&count));
+    let words = still + 2.0 * s + beside;
+    let width = (words + 2.0 * TILE_PAD * s).max(TILE * s);
+    let tile = edges(row.min_x(), row.min_y(), row.min_x() + width, row.max_y());
+    parts.tile(tile, keys::ACCENT);
+    let flash = parts.colour(keys::TEXT, 1.0 - t);
+    parts.shape(Shape::new().slab(tile, flash));
+    let from = tile.x - words / 2.0;
+    let middle = Rect::new(from + still / 2.0, tile.y, 2.0 * still, tile.h);
+    parts.text(place(PLACE_SIZE * grow), middle);
+    // The count stands on the place's foot, which is as far under the middle as half the digits' height.
+    let foot = tile.y + 0.36 * PLACE_SIZE / ROW * tile.h;
+    let low = Rect::new(from + words - beside / 2.0, foot - 0.36 * COUNT_SIZE / ROW * tile.h, beside, tile.h);
+    parts.text(count, leaned(low, tile.y));
+    tile
+}
+
+/// The headed values on a panel beside `tile`. Returns where the row ends; the tile's own end without any value.
+fn cells_panel(parts: &mut Parts<'_>, tile: Rect, cells: &[(String, String)]) -> f32 {
+    if cells.is_empty() {
+        return tile.max_x();
+    }
+    let s = parts.scale();
+    let labels: Vec<(Label, Label, f32)> = cells
+        .iter()
+        .map(|(heading, value)| {
+            let heading = Label::heading(heading.to_uppercase(), HEADING_SIZE).justify(left());
+            let value = Label::stencil(value.to_uppercase(), CELL_VALUE).justify(left());
+            let width = parts.width(&heading).max(parts.width(&value));
+            (heading, value, width)
+        })
+        .collect();
+    let gaps = CELL_GAP * (labels.len() - 1) as f32 * s;
+    let words = labels.iter().map(|(.., width)| width).sum::<f32>() + gaps;
+    let from = tile.max_x() + TILE_GAP * s;
+    let panel = edges(from, tile.min_y(), from + words + 2.0 * CELL_PAD * s, tile.max_y());
+    parts.panel(panel);
+    let mut x = panel.min_x() + CELL_PAD * s;
+    for (heading, value, width) in labels {
+        let row = |from: f32, to: f32| {
+            let top = panel.min_y();
+            leaned(edges(x, top + from * panel.h, x + width, top + to * panel.h), panel.y)
+        };
+        parts.text(heading, row(0.12, 0.40));
+        parts.text(value, row(0.40, 0.92));
+        x += width + CELL_GAP * s;
+    }
+    panel.max_x()
 }
 
 /// The headed values beside the place: the lap or checkpoint, the way left, and the figure a race ranks by.
@@ -243,31 +268,22 @@ fn cells(model: &StripModel, units: SpeedUnits) -> Vec<(String, String)> {
     [progress, remaining, figure].into_iter().flatten().collect()
 }
 
-/// A value under its heading at `x` in `row`. Returns the cell's right edge.
-fn cell(parts: &mut Parts<'_>, row: Rect, x: f32, heading: String, value: String) -> f32 {
-    let heading = Label::heading(heading.to_uppercase(), size::HEADING).justify(left());
-    let value = Label::numeric(value.to_uppercase(), CELL_VALUE).justify(left());
-    let right_edge = x + parts.width(&heading).max(parts.width(&value));
-    let split = row.min_y() + 0.42 * row.h;
-    parts.bare(heading, edges(x, row.min_y(), right_edge, split));
-    parts.bare(value, edges(x, split, right_edge, row.max_y()));
-    right_edge
-}
-
-/// The rival: the side's chevron, the gap in words and the name.
+/// The rival on a panel at the head of `row`: the side's chevron, the gap in words and the name.
 fn rival_line(parts: &mut Parts<'_>, row: Rect, gap: &RivalGap) {
     let s = parts.scale();
-    let side = Side::of(gap);
-    if let Some(points) = chevron(Rect::new(row.min_x() + 4.0 * s, row.y, 8.0 * s, row.h), side, s) {
-        parts.stroke(points, 2.0, keys::TEXT);
-    }
     let words = Label::numeric(gap_words(gap), RIVAL_SIZE).justify(left());
-    let x = row.min_x() + 13.0 * s;
-    let after = x + parts.width(&words) + 6.0 * s;
-    parts.bare(words, edges(x, row.min_y(), after, row.max_y()));
+    let sign = row.min_x() + RIVAL_PAD * s;
+    let from = sign + 12.0 * s;
+    let after = from + parts.width(&words) + 7.0 * s;
     let name = Label::label(gap.name.to_uppercase(), RIVAL_SIZE).colour(keys::TEXT_SECONDARY).justify(left());
-    let name = parts.fitted(name, row.max_x() - after);
-    parts.bare(name, edges(after, row.min_y(), row.max_x(), row.max_y()));
+    let name = parts.fitted(name, row.max_x() - RIVAL_PAD * s - after);
+    let end = after + parts.width(&name);
+    parts.panel(edges(row.min_x(), row.min_y(), end + RIVAL_PAD * s, row.max_y()));
+    if let Some(points) = chevron(Rect::new(sign + 3.0 * s, row.y, 8.0 * s, row.h), Side::of(gap), s) {
+        parts.stroke(points, 2.0, keys::ACCENT);
+    }
+    parts.text(words, edges(from, row.min_y(), after, row.max_y()));
+    parts.text(name, edges(after, row.min_y(), end, row.max_y()));
 }
 
 /// An up chevron for ahead, a down one for behind, in the middle of `cell`; none when level.

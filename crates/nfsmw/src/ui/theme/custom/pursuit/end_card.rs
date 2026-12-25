@@ -22,7 +22,7 @@ use crate::i18n::t;
 pub const CARD_SECS: f32 = 3.0;
 /// The card at scale 1: its size, the title's share of the height, and the text sizes; and how much larger the title
 /// starts before it stamps down.
-const CARD: (f32, f32) = (350.0, 58.0);
+const CARD: (f32, f32) = (330.0, 58.0);
 const TITLE_SHARE: f32 = 0.7;
 const TITLE_SIZE: f32 = 42.0;
 const LINE_SIZE: f32 = 12.0;
@@ -55,7 +55,7 @@ pub fn card_opacity(since_end: f32, motion: &Motion) -> f32 {
     shown.min(leaving)
 }
 
-/// Draws the card for `end` in the upper third, where the countdown would be: the word stamped across a band, and the
+/// Draws the card for `end` in the upper third, where the countdown would be: the word stamped on a panel, and the
 /// chase in one line under it.
 pub fn draw(parts: &mut Parts<'_>, end: &PursuitEndCard, kind: EndKind, bounty: Option<u32>, motion: &Motion) {
     let (key, title) = match kind {
@@ -77,12 +77,12 @@ pub fn draw(parts: &mut Parts<'_>, end: &PursuitEndCard, kind: EndKind, bounty: 
         EndKind::Busted => band.max_y(),
     };
     let title = Label::stencil(title.to_uppercase(), TITLE_SIZE * grow).colour(key).justify(centred());
-    parts.bare(title, edges(band.min_x(), band.min_y(), band.max_x(), split));
+    parts.text(title, edges(band.min_x(), band.min_y(), band.max_x(), split));
     if kind != EndKind::Escaped {
         return;
     }
     let line = Label::label(escape_line(end, bounty), LINE_SIZE).justify(centred());
-    parts.bare(line, edges(band.min_x(), split - 2.0 * parts.scale(), band.max_x(), band.max_y()));
+    parts.text(line, edges(band.min_x(), split - 2.0 * parts.scale(), band.max_x(), band.max_y()));
 }
 
 /// The escape card's second line: the chase's length, the cops wrecked and, in career mode, the bounty earned.

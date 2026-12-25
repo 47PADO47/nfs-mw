@@ -16,6 +16,7 @@
 //! (`docs/specs/custom-hud/notifications.md` section 5). The phase changes have no entry: they change the HUD's layout
 //! instead.
 
+use blackbox_pursuit::Infraction;
 use blackbox_ui::notify::{Dedupe, Notice, Priority};
 
 use crate::hud::{HudEvent, PursuitPhase};
@@ -24,6 +25,8 @@ use crate::hud::{HudEvent, PursuitPhase};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NoticeId {
     HeatUp,
+    /// Each kind of infraction is told by itself, so that two at once both show.
+    Infraction(Infraction),
     Roadblock,
     Helicopter,
     ContactLost,
@@ -165,6 +168,10 @@ pub fn spec(event: &HudEvent) -> Option<NoticeSpec> {
             haptic: Some(Haptic::Light),
             text: None,
             ..entry(Id::HeatUp, Pursuit, High, "", "heat", 3.0)
+        },
+        HudEvent::Infraction(infraction) => NoticeSpec {
+            max_wait: Some(4.0),
+            ..entry(Id::Infraction(infraction), Pursuit, Medium, "hud-notify-infraction", "infraction", 2.4)
         },
         HudEvent::RoadblockReported => NoticeSpec {
             secondary: Some("hud-notify-roadblock-detail"),

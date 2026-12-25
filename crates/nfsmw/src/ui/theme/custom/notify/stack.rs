@@ -4,8 +4,8 @@
 //!
 //! - **Order.** Top down, the most urgent first, then the oldest (the view's order): a Critical notice is the top
 //!   card.
-//! - **Look.** A slim leaning tick and the icon in the notice's colour, and light words on a dark ground that runs out
-//!   towards the road. Critical is `critical` on a deeper ground, at least `SAFETY_OPACITY` whatever `opacity` says. High
+//! - **Look.** The icon on a solid tile in the notice's colour, and light words on a dark leaning ground. Critical is
+//!   `critical` on a solid ground, at least `SAFETY_OPACITY` whatever `opacity` says. High
 //!   is in `caution`; Medium and below in the category's colour. Every card has its icon and its text, so no notice is
 //!   told by colour alone.
 //! - **Motion.** A notice slides in from the edge over `slide`, passing its place a little, and fades in over `fade_in`,
@@ -32,11 +32,11 @@ pub const STACK_TOP: f32 = 0.40;
 /// A card at scale 1, in HUD units: its width (the left quarter of a 16:9 box, clear of the road ahead), the icon's tab,
 /// the room over and under its text, between its two lines and between cards, and the icon's side.
 pub const WIDTH: f32 = 176.0;
-const TAB: f32 = 19.0;
+const TAB: f32 = 25.0;
 const PAD: f32 = 4.5;
 const LINE_GAP: f32 = 1.0;
 const GAP: f32 = 4.0;
-const ICON: f32 = 12.0;
+const ICON: f32 = 14.0;
 /// The title's size at scale 1.
 const TITLE_SIZE: f32 = 13.0;
 /// How far a notice travels in, as slide distances, and how long the light over an urgent one takes, seconds.

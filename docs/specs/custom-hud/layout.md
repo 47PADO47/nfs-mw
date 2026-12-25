@@ -36,8 +36,8 @@ the safe area.
 
 | Anchor | Zone contents | Notes |
 |---|---|---|
-| Top-left | race status, or outside a race the turn cue, the radio card and the discovery chip; the race intro card | |
-| Top-centre | the on-screen map (Centered and Expanded); the banner (countdown, escape and busted cards) and the calls | the map is lines without a ground, so nothing makes room for it ([map.md](map.md)) |
+| Top-left (under the performance readout when that stands there) | race status, or outside a race the turn cue, the radio card and the discovery chip; the race intro card | |
+| Top-centre | the on-screen map (Centered and Expanded); the banner (countdown, escape and busted cards) and the calls | the map is a faded overlay without a ground, so nothing makes room for it ([map.md](map.md)) |
 | Top-right | pursuit panel and bounty row; the race leaderboard | in a race with a pursuit the pursuit panel stacks under the leaderboard |
 | Left-middle | the notification stack (up to 3), growing downwards from 36% of the box height | left of the road, clear of the cluster |
 | Bottom-left | the minimap (Compact); the vehicle condition stacks over it | |
@@ -81,15 +81,15 @@ The existing slots Custom claims:
 
 | Slot | Id | Custom component | PR |
 |---|---|---|---|
-| `Tachometer` | 1 | the dial's rev arc | 6 |
-| `Speedometer` | 2 | the speed, its unit and the gear tag, in the dial | 6 |
-| `GearIndicator` | 3 | `Empty` (the gear tag is part of the speedometer) | 6 |
+| `Tachometer` | 1 | `Empty` (the revs are part of the speedometer) | 6 |
+| `Speedometer` | 2 | the whole cluster: revs, speed, gear, nitrous, speedbreaker | 6 |
+| `GearIndicator` | 3 | `Empty` | 6 |
 | `Minimap` | 4 | the map in its current mode | 7b |
 | `Blips` | 5 | `Empty` (the map draws its own marks) | 7b |
 | `PursuitMeter` | 6 | the pursuit panel | 8 |
-| `Nitrous` | 7 | the nitrous arc | 6 |
-| `Turbo` | 8 | the boost figure | 6 |
-| `Speedbreaker` | 9 | the speedbreaker arc | 6 |
+| `Nitrous` | 7 | `Empty` | 6 |
+| `Turbo` | 8 | `Empty` | 6 |
+| `Speedbreaker` | 9 | `Empty` | 6 |
 | `RadioCard` | 10 | the radio card, restyled | 11b |
 | `PoliceRadar` | 12 | `Empty` in Custom; threat direction comes from the map and edge arrows under fair knowledge | 8 |
 | menus 20 to 33, 40 | | the Custom menus ([menus.md](menus.md)) | 11a, 11b |

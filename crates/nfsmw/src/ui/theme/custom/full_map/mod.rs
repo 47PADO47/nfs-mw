@@ -195,7 +195,7 @@ fn route(
     let clip = Clip::Rect(window);
     let reach = Vec2::new(window.w, window.h).length();
     let scale = frame.scale() * MARK_SCALE;
-    let stage = Stage { view: &view, clip, band: 0.0, route_band: 0.0, inner: clip, reach, scale };
+    let stage = Stage { view: &view, clip, lines: clip, band: 0.0, route_band: 0.0, inner: clip, reach, scale };
     let ahead = fade(colour(cx, token_keys::GUIDE), open);
     // Without the player's place the whole route is ahead: it is split at its start.
     let car = match map.player_mark {

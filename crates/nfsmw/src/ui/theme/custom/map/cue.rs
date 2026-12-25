@@ -4,7 +4,7 @@
 //! The distance to the turn follows `speed_units`: rounded to 10 m in metric; in imperial to 50 ft below 1000 ft and to
 //! 0.1 mi above.
 
-use blackbox_ui::{LayoutCx, LineCap, LineJoin, Polyline, Rect};
+use blackbox_ui::{DEFAULT_Z, LayoutCx, LineCap, LineJoin, Polyline};
 use glam::Vec2;
 
 use super::route::{length, split_route};
@@ -14,21 +14,21 @@ use crate::settings::SpeedUnits;
 use crate::ui::theme::custom::feed::CustomFeed;
 use crate::ui::theme::custom::layout::{Anchor, HudBox};
 use crate::ui::theme::custom::markers;
-use crate::ui::theme::custom::parts::{Drawn, Parts, edges, left};
-use crate::ui::theme::custom::shape::Shape;
+use crate::ui::theme::custom::parts::{Card, Drawn, Parts, edges, left};
+use crate::ui::theme::custom::shape::leaned;
 use crate::ui::theme::custom::text::Label;
 use crate::ui::theme::custom::tokens::keys;
 
 /// The line's size at scale 1: the tab, the room beside it, and the text column.
-const SIZE: (f32, f32) = (150.0, 26.0);
-const TAB: f32 = 26.0;
+const SIZE: (f32, f32) = (168.0, 32.0);
+const TAB: f32 = 32.0;
 const TAB_GAP: f32 = 9.0;
 /// The two lines: how much of the height the first takes, and their sizes.
 const FIRST_SHARE: f32 = 0.62;
-const TURN_SIZE: f32 = 17.0;
+const TURN_SIZE: f32 = 18.0;
 const TOTAL_SIZE: f32 = 9.5;
 /// What the line takes of the top-left column at scale 1, the gap under it included.
-pub const TAKEN: f32 = SIZE.1 + 10.0;
+pub const TAKEN: f32 = SIZE.1 + 7.0;
 /// The glyph's stroke at scale 1.
 const GLYPH_WIDTH: f32 = 2.4;
 const FEET_PER_METRE: f32 = 3.280_84;
@@ -57,11 +57,10 @@ pub fn cue(route: &NavRoute, car: Option<MapPosition>, feed: &CustomFeed, frame:
     let mut parts = Parts::new(cx, frame, &feed.settings);
     let s = parts.scale();
     let rect = parts.place(Anchor::TopLeft, (0.0, 0.0), SIZE);
-    parts.shade(rect);
-    let tab = edges(rect.min_x(), rect.min_y(), rect.min_x() + TAB * s, rect.max_y());
-    parts.shape(Shape::new().slab(tab, parts.colour(keys::NAV, 1.0)));
+    let faces = parts.card(rect, Card { tab: TAB, key: keys::ACCENT, solid: false, z: DEFAULT_Z });
     let way = route.next_turn.map_or(TurnDirection::Straight, |turn| turn.direction);
-    for line in glyph(way, Vec2::new(tab.x, tab.y), 0.27 * tab.h, GLYPH_WIDTH * s, parts.colour(keys::INK, 1.0)) {
+    let (tab, ink) = (faces.tab, parts.colour(faces.icon, 1.0));
+    for line in glyph(way, Vec2::new(tab.x, tab.y), 0.27 * tab.h, GLYPH_WIDTH * s, ink) {
         parts.push(line);
     }
     let text = edges(tab.max_x() + TAB_GAP * s, rect.min_y(), rect.max_x(), rect.max_y());
@@ -73,9 +72,9 @@ pub fn cue(route: &NavRoute, car: Option<MapPosition>, feed: &CustomFeed, frame:
     let split = text.min_y() + FIRST_SHARE * text.h;
     let next = route.next_turn.map_or_else(|| total.clone(), |turn| distance_text(turn.distance_m, feed.units));
     let first = Label::stencil(next.to_uppercase(), TURN_SIZE).justify(left());
-    parts.bare(first, edges(text.min_x(), text.min_y() - s, text.max_x(), split));
+    parts.text(first, leaned(edges(text.min_x(), text.min_y() + 2.0 * s, text.max_x(), split), text.y));
     let second = Label::heading(t!("hud-map-waypoint", distance = total.to_uppercase()), TOTAL_SIZE).justify(left());
-    parts.bare(second.colour(keys::TEXT), Rect::new(text.x, (split + text.max_y()) / 2.0 + s, text.w, TOTAL_SIZE * s));
+    parts.text(second, leaned(edges(text.min_x(), split, text.max_x(), text.max_y() - 2.0 * s), text.y));
     parts.finish()
 }
 

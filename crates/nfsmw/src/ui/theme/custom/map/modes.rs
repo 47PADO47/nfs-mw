@@ -2,8 +2,8 @@
 //! that change them.
 //!
 //! - **Off:** nothing.
-//! - **Compact:** the minimap: a small round map in the bottom-left corner.
-//! - **Centered:** the on-screen map: faint lines over the upper middle of the view, the road ahead of the car. The name
+//! - **Compact:** the minimap: a leaning panel in the bottom-left corner.
+//! - **Centered:** the on-screen map: the same map faded over the upper middle of the view, the road ahead of the car. The name
 //!   is kept for the setting (`map_mode = "centered"`).
 //! - **Expanded:** the on-screen map, larger and brighter, that shows farther, with the paths and the stretch of the
 //!   route already driven.
@@ -21,19 +21,19 @@ use crate::settings::{MinimapMode, Settings};
 /// A zoom key multiplies or divides `map_zoom` by this.
 pub const ZOOM_STEP: f32 = 1.25;
 /// Half the overlays' width and height, as fractions of the content box's height.
-pub const COMPACT_HALF: [f32; 2] = [0.14, 0.14];
+pub const COMPACT_HALF: [f32; 2] = [73.0 / 480.0, 49.0 / 480.0];
 pub const CENTERED_HALF: [f32; 2] = [0.44, 0.235];
 pub const EXPANDED_HALF: [f32; 2] = [0.60, 0.30];
 /// The world radius, metres, the overlay's half width shows at zoom 1.
-pub const COMPACT_BASE_M: f32 = 320.0;
+pub const COMPACT_BASE_M: f32 = 470.0;
 pub const CENTERED_BASE_M: f32 = 860.0;
 pub const EXPANDED_BASE_M: f32 = 1700.0;
 /// How far below the middle the car sits with heading-up, as a share of the half height.
-pub const COMPACT_DROP: f32 = 0.36;
+pub const COMPACT_DROP: f32 = 0.45;
 pub const CENTERED_DROP: f32 = 0.86;
 pub const EXPANDED_DROP: f32 = 0.55;
 /// The minimap's roads are this much more opaque than `map_opacity`: small lines need more to read.
-pub const COMPACT_OPACITY_GAIN: f32 = 0.2;
+pub const COMPACT_OPACITY_GAIN: f32 = 0.6;
 /// How far the Expanded map raises the roads' opacity over `map_opacity`, and the most it raises it to.
 pub const EXPANDED_OPACITY_GAIN: f32 = 0.25;
 pub const EXPANDED_OPACITY_CAP: f32 = 0.85;

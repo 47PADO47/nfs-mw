@@ -6,7 +6,7 @@
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::super::feed::{CustomFeed, CustomFeedCell};
-use super::super::layout::{Anchor, HudBox};
+use super::super::layout::Anchor;
 use super::super::map::cue;
 use super::super::memory::Frame;
 use super::super::mode::HudMode;
@@ -21,6 +21,8 @@ use crate::i18n::t;
 /// The most room the line may take at scale 1, and the gap between its values.
 const WIDTH: f32 = 260.0;
 const VALUE_GAP: f32 = 12.0;
+/// The room at both ends of the line's panel.
+const PAD: f32 = 9.0;
 
 /// The cash's size at scale 1.
 const CASH_SIZE: f32 = 15.0;
@@ -86,7 +88,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     if fade <= 0.0 {
         return Drawn::default();
     }
-    let mut parts = Parts::new(cx, HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
+    let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     parts.fade(fade);
     let size = (WIDTH, EXTRAS_HEIGHT * feed.settings.text_size);
     let rect = parts.place(Anchor::TopLeft, (0.0, cue::taken(&feed.hud)), size);
@@ -96,11 +98,12 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let labels: Vec<Label> = [cash, bounty].into_iter().flatten().map(|label| label.justify(left())).collect();
     let gap = VALUE_GAP * parts.scale();
     let length = labels.iter().map(|label| parts.width(label) + gap).sum::<f32>() - gap;
-    parts.shade(edges(rect.min_x(), rect.min_y(), rect.min_x() + length, rect.max_y()));
-    let mut x = rect.min_x();
+    let pad = PAD * parts.scale();
+    parts.panel(edges(rect.min_x(), rect.min_y(), rect.min_x() + length + 2.0 * pad, rect.max_y()));
+    let mut x = rect.min_x() + pad;
     for label in labels {
         let width = parts.width(&label);
-        parts.bare(label, edges(x, rect.min_y(), x + width, rect.max_y()));
+        parts.text(label, edges(x, rect.min_y(), x + width, rect.max_y()));
         x += width + gap;
     }
     parts.finish()

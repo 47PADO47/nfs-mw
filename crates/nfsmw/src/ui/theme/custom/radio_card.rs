@@ -18,7 +18,6 @@ use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::condition;
 use super::feed::{CustomFeed, CustomFeedCell};
-use super::layout::HudBox;
 use super::map::place;
 use super::parts::{Card, Drawn, Parts, edges, left, right};
 use super::radio_feed::{RadioFeed, RadioFeedCell};
@@ -76,7 +75,7 @@ fn parts(radio: &RadioFeed, feed: &CustomFeed, raise: f32, cx: &LayoutCx<'_>) ->
     if opacity <= 0.0 {
         return Drawn::default();
     }
-    let frame = place::cleared(HudBox::new(feed.screen, settings.scale), settings);
+    let frame = place::cleared(feed.frame(), settings);
     let mut parts = Parts::new(cx, frame, settings);
     parts.fade(opacity);
     let slide = -(1.0 - ease_out(radio.age, 2.0 * motion.slide)) * 3.0 * motion.slide_distance;

@@ -14,7 +14,7 @@ use super::{Align, Parts};
 use crate::ui::theme::MenuStyle;
 use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::parts::edges;
-use crate::ui::theme::custom::shape::{Rgba, Shape, clear, ease_back, ease_out, mix};
+use crate::ui::theme::custom::shape::{Rgba, Shape, clear, deep, ease_back, ease_out, mix};
 use crate::ui::theme::custom::text::{Label, size};
 use crate::ui::theme::custom::tokens::{fade, keys};
 
@@ -44,12 +44,6 @@ const LEAD_GAP: f32 = 3.0;
 /// The light that passes over a slab when it lands: how long it takes and how wide it is.
 const GLINT_SECS: f32 = 0.42;
 const GLINT: f32 = 30.0;
-
-/// The accent as it darkens along a slab: the hue leans towards red, the way a street light does into the dark.
-pub(super) fn deep([r, g, b, a]: Rgba) -> Rgba {
-    let part = |c: u8, share: f32| (f32::from(c) * share).round() as u8;
-    [part(r, 0.98), part(g, 0.74), part(b, 0.72), a]
-}
 
 impl Parts<'_, '_> {
     /// The shade behind a list whose rows end at `right` and have values or not (`wide`), in a menu of `style`.

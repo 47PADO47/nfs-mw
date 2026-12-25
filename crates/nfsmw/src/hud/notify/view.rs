@@ -70,6 +70,7 @@ fn chip_view(chip: &Chip, now: f32, units: SpeedUnits, count_up: bool) -> Option
 /// The values of `event`'s text (the Fluent variables of its catalogue message).
 fn args(event: &HudEvent, units: SpeedUnits) -> Args {
     match *event {
+        HudEvent::Infraction(infraction) => Args::new().with("name", crate::hud::infraction_name(infraction)),
         HudEvent::Lap { lap, laps } => Args::new().with("lap", lap).with("laps", laps),
         HudEvent::SpeedTrap { kmh, .. } => {
             let (speed, unit) = speed(kmh, units);

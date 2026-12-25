@@ -46,6 +46,12 @@ const ROADBLOCK: &[Stroke] = &[
 const BUSTED: &[Stroke] = &[Stroke::Line(&[(-0.8, -0.8), (0.8, 0.8)]), Stroke::Line(&[(0.8, -0.8), (-0.8, 0.8)])];
 const HEAT: &[Stroke] =
     &[Stroke::Line(&[(-0.8, 0.1), (0.0, -0.6), (0.8, 0.1)]), Stroke::Line(&[(-0.8, 0.8), (0.0, 0.1), (0.8, 0.8)])];
+/// A police badge.
+const BADGE: &[Stroke] = &[
+    Stroke::Line(&[(0.0, -0.95), (0.8, -0.65), (0.75, 0.15), (0.0, 0.95), (-0.75, 0.15), (-0.8, -0.65), (0.0, -0.95)]),
+    Stroke::Line(&[(0.0, -0.4), (0.0, 0.1)]),
+    Stroke::Line(&[(0.0, 0.3), (0.0, 0.42)]),
+];
 const HELICOPTER: &[Stroke] = &[
     Stroke::Line(&[(-0.95, -0.7), (0.95, -0.7)]),
     Stroke::Line(&[(0.0, -0.7), (0.0, -0.3)]),
@@ -76,6 +82,29 @@ const TIMER: &[Stroke] = &[
 const ESCAPED: &[Stroke] =
     &[Stroke::Line(&[(-0.9, 0.0), (0.8, 0.0)]), Stroke::Line(&[(0.3, -0.5), (0.85, 0.0), (0.3, 0.5)])];
 const CHECK: &[Stroke] = &[Stroke::Line(&[(-0.8, 0.0), (-0.25, 0.6), (0.85, -0.6)])];
+const HOUSE: &[Stroke] = &[
+    Stroke::Line(&[(-0.95, 0.0), (0.0, -0.85), (0.95, 0.0)]),
+    Stroke::Line(&[(-0.65, -0.1), (-0.65, 0.85), (0.65, 0.85), (0.65, -0.1)]),
+];
+const WRENCH: &[Stroke] = &[
+    Stroke::Line(&[(-0.75, 0.8), (0.15, -0.15)]),
+    Stroke::Arc { centre: (0.45, -0.45), radius: 0.45, from: -30.0, to: 210.0 },
+];
+const CAR: &[Stroke] = &[
+    Stroke::Line(&[
+        (-0.95, 0.4),
+        (-0.95, -0.05),
+        (-0.55, -0.1),
+        (-0.3, -0.55),
+        (0.35, -0.55),
+        (0.6, -0.1),
+        (0.95, 0.0),
+        (0.95, 0.4),
+        (-0.95, 0.4),
+    ]),
+    circle((-0.5, 0.45), 0.2),
+    circle((0.5, 0.45), 0.2),
+];
 const WRONG_WAY: &[Stroke] = &[
     Stroke::Line(&[(0.5, 0.9), (0.5, -0.3), (0.3, -0.7), (0.0, -0.85), (-0.3, -0.7), (-0.5, -0.3), (-0.5, 0.6)]),
     Stroke::Line(&[(-0.85, 0.25), (-0.5, 0.7), (-0.15, 0.25)]),
@@ -106,6 +135,7 @@ const DOT: &[Stroke] = &[circle((0.0, 0.0), 0.8), circle((0.0, 0.0), 0.15)];
 fn strokes(id: &str) -> Option<&'static [Stroke]> {
     Some(match id {
         "warning" | "damage" => WARNING,
+        "infraction" => BADGE,
         "roadblock" => ROADBLOCK,
         "busted" => BUSTED,
         "heat" => HEAT,
@@ -115,6 +145,9 @@ fn strokes(id: &str) -> Option<&'static [Stroke]> {
         "escaped" => ESCAPED,
         "checkpoint" => CHECK,
         "wrong-way" => WRONG_WAY,
+        "house" => HOUSE,
+        "wrench" => WRENCH,
+        "car" => CAR,
         "lap" => FLAG,
         "position" => UP,
         "near-miss" => NEAR_MISS,

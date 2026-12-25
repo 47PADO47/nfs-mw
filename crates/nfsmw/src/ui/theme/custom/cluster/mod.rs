@@ -1,7 +1,7 @@
-//! The Custom drive cluster, in the bottom-right corner of the content box: one round dial. The speed stands in its
-//! middle, the rev ring swells round it towards the red line, the gear hangs on a tag over its open lower right, and the
-//! nitrous and the speedbreaker are two arcs outside the ring. In order of what the eye needs at speed: speed, then gear
-//! and revs, then what there is left to spend. The boost is in the advanced row only.
+//! The Custom drive cluster, in the bottom-right corner of the content box: one leaning panel. The revs run along its top
+//! and swell towards the red line, the speed stands under them with the gear on a tile beside it, and what the player
+//! spends lies along the foot: the nitrous, then the speedbreaker. In order of what the eye needs at speed: speed, then
+//! gear and revs, then what there is left to spend. The boost is in the advanced row only.
 //!
 //! One component, [`Cluster`], draws all of it from the `Speedometer` slot; the theme claims the tachometer, gear,
 //! nitrous, turbo and speedbreaker slots with nothing, so the Original pieces do not draw under it.
@@ -12,15 +12,15 @@
 //!
 //! Submodules:
 //!
-//! - [`frame`]: the dial's place on screen and its units.
+//! - [`frame`]: the panel's place on screen and its units.
 //! - [`memory`]: the springs, the pulses and the speedbreaker's rest, kept between frames.
 //! - [`speed`]: the digits, the unit and the gear with its shift cue.
-//! - [`revs`]: the face, the rev ring and when to change gear.
-//! - [`arcs`]: the nitrous and the speedbreaker.
+//! - [`revs`]: the rev ticks and when to change gear.
+//! - [`charges`]: the nitrous and the speedbreaker.
 //! - [`advanced`]: the advanced row.
 
 mod advanced;
-mod arcs;
+mod charges;
 mod frame;
 #[cfg(test)]
 mod logic_tests;
@@ -33,11 +33,11 @@ mod tests;
 pub use frame::height;
 pub use memory::ClusterMemory;
 
-use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
+use blackbox_ui::{Component, DEFAULT_Z, DrawList, LayoutCx, Rect};
 
 use super::feed::{CustomFeed, CustomFeedCell};
-use super::layout::HudBox;
 use super::parts::{Drawn, Parts};
+use super::tokens::keys;
 use frame::Frame;
 
 /// The Custom cluster component. Built per resolve from the shared feed; its memory lives in the feed cell.
@@ -69,13 +69,15 @@ fn draw(feed: &CustomFeed, memory: &ClusterMemory, cx: &LayoutCx<'_>) -> Drawn {
     let hud = &feed.hud;
     let cue = revs::shift_cue(hud, feed.transmission);
     let presented = memory.step(feed, cue);
-    let hud_box = HudBox::new(feed.screen, feed.settings.scale);
+    let hud_box = feed.frame();
     let frame = Frame::new(hud_box, feed.settings.text_size);
     let mut parts = Parts::new(cx, hud_box, &feed.settings);
-    revs::face(&mut parts, &frame);
+    let panel = frame.panel();
+    parts.panel(panel);
+    parts.slash(panel, 1.0, keys::ACCENT, DEFAULT_Z);
     revs::draw(&mut parts, &frame, hud, &presented);
-    for arc in [arcs::nitrous(hud, &presented), arcs::speedbreaker(hud, &presented)].into_iter().flatten() {
-        arcs::draw(&mut parts, &frame, &arc);
+    for charge in charges::nitrous(hud, &presented).into_iter().chain([charges::speedbreaker(hud, &presented)]) {
+        charges::draw(&mut parts, &frame, &charge);
     }
     speed::draw(&mut parts, &frame, hud, feed.units);
     speed::gear(&mut parts, &frame, hud, cue.then_some(presented.cue_pulse));

@@ -14,7 +14,7 @@ use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::feed::{CustomFeed, CustomFeedCell};
 use super::free_roam::chips;
-use super::layout::{Anchor, HudBox};
+use super::layout::Anchor;
 use super::map::cue;
 use super::memory::Frame;
 use super::mode::HudMode;
@@ -32,6 +32,8 @@ const CALL_BOX: (f32, f32) = (340.0, 24.0);
 const CALL_LINE: f32 = 13.0;
 const CALL_LINE_SIZE: f32 = 11.5;
 const CALL_DOWN: f32 = 6.0;
+/// The room beside the words on their panel.
+const CALL_PAD: f32 = 22.0;
 const CALL_SIZE: f32 = 18.0;
 const BIG_SIZE: f32 = 23.0;
 /// The longest call the stencil sets: more words than this are read, not glanced at, and take the plain face.
@@ -68,7 +70,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         return Drawn::default();
     }
     let motion = Motion::for_settings(&feed.settings);
-    let mut parts = Parts::new(cx, HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
+    let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     let hud = &feed.hud;
     let count = hud.race.and_then(|race| race.count);
     // The top-left column: the intro card until the countdown starts, else the discovery chips.
@@ -112,7 +114,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     parts.finish()
 }
 
-/// A call across the top centre at `down` units under the safe area's top: the words on a band that opens from the middle.
+/// A call across the top centre at `down` units under the safe area's top: the words on a panel that opens from the middle.
 /// `look` is the words' size, their colour and the mark's. A line break (the game's own text has one before a combo's
 /// bounty) starts a second, smaller line. Returns the call's height at scale 1.
 fn call(
@@ -135,14 +137,14 @@ fn call(
     let whole = parts.place(Anchor::TopCentre, (0.0, down), (CALL_BOX.0, height));
     let label = headline(&first, size).colour(key).justify(centred());
     let label = parts.fitted(label, 0.86 * whole.w);
-    let width = (parts.width(&label) * 1.9).clamp(0.45 * whole.w, whole.w);
+    let width = (parts.width(&label) + 2.0 * CALL_PAD * parts.scale()).clamp(0.3 * whole.w, whole.w);
     parts.band(Rect { w: width * (0.3 + 0.7 * open), ..whole }, mark);
     let split = whole.min_y() + CALL_BOX.1 * parts.scale();
-    parts.bare(label, edges(whole.min_x(), whole.min_y(), whole.max_x(), split));
+    parts.text(label, edges(whole.min_x(), whole.min_y(), whole.max_x(), split));
     if !second.is_empty() {
         let label = Label::heading(second.to_uppercase(), CALL_LINE_SIZE).colour(keys::TEXT).justify(centred());
         let label = parts.fitted(label, 0.86 * whole.w);
-        parts.bare(label, edges(whole.min_x(), split - 4.0 * parts.scale(), whole.max_x(), whole.max_y()));
+        parts.text(label, edges(whole.min_x(), split - 4.0 * parts.scale(), whole.max_x(), whole.max_y()));
     }
     height
 }

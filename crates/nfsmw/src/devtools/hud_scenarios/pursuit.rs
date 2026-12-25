@@ -2,7 +2,7 @@
 //! (`hud/state/police.rs`): the cops in sight, the helicopter while it sees the player, the roadblocks once reported, and
 //! where the police last saw the player.
 
-use blackbox_pursuit::EndReason;
+use blackbox_pursuit::{EndReason, Infraction};
 
 use super::common::{HEADING, at, car, career};
 use crate::hud::{
@@ -49,6 +49,7 @@ pub fn active(viewport: [f32; 2]) -> HudState {
         events: vec![
             HudEvent::PhaseChanged { from: PursuitPhase::None, to: PursuitPhase::Active },
             HudEvent::HeatUp { level: HEAT },
+            HudEvent::Infraction(Infraction::Assault),
             HudEvent::HelicopterTracking,
             HudEvent::RoadblockReported,
         ],

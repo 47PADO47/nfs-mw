@@ -17,21 +17,22 @@ use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::notify::icon::icon;
 use crate::ui::theme::custom::tokens::fade;
 
-/// The player's arrowhead across at scale 1, on the on-screen map and on the small round one, and how much larger the dark
+/// The player's arrowhead across at scale 1, on the on-screen map and on the panel, and how much larger the dark
 /// edge round it is.
 pub const ARROW_SIZE: f32 = 19.0;
-pub const SMALL_ARROW_SIZE: f32 = 13.0;
+pub const SMALL_ARROW_SIZE: f32 = 16.0;
 const ARROW_EDGE: f32 = 1.22;
 /// A hollow mark's stroke at scale 1, and the points of its ring.
 const RING_WIDTH: f32 = 1.5;
 const RING_POINTS: usize = 16;
 
-/// What every shape of one frame shares: the projection, the clip with the roads' and the route's soft edges, the region a
-/// pinned mark is held in, and the HUD scale.
+/// What every shape of one frame shares: the projection, the map's shape and what its strokes stay inside, with the roads'
+/// and the route's soft edges, the region a pinned mark is held in, and the HUD scale.
 #[derive(Clone, Copy, Debug)]
 pub struct Stage<'a> {
     pub view: &'a MapView,
     pub clip: Clip,
+    pub lines: Clip,
     pub band: f32,
     pub route_band: f32,
     pub inner: Clip,

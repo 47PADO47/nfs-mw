@@ -1,19 +1,18 @@
-//! The Custom map (`docs/specs/custom-hud-map-impl.md`): thin, faded lines over the upper middle of the view with the
-//! route in the guide colour, or the same as a small round minimap in the bottom-left corner. It has no plate or frame:
-//! the world shows through. It fills the `Minimap` slot; the `Blips` slot is left empty, since the map draws its own
+//! The Custom map (`docs/specs/custom-hud-map-impl.md`): the game's own map redrawn in the look, with the route in the
+//! accent, on a panel in the bottom-left corner or faded over the upper middle of the view. It fills the `Minimap` slot; the `Blips` slot is left empty, since the map draws its own
 //! marks, with the game's own icons.
 //!
 //! `layout` does the frame's work: it reads the feed (`CustomFeedCell`), moves the mode change and the zoom spring on,
-//! and projects the roads of the loaded network, the race and GPS routes, the marks and the player's arrowhead into
-//! canvas units, clipped to the map's soft edge. `build` emits what `layout` made. Without a road network the map falls
-//! back on the game's map picture.
+//! and projects the map's tiles, the race and GPS routes, the marks and the player's arrowhead into canvas units, clipped
+//! to the map's edge. `build` emits what `layout` made. Until the redrawn map is there the roads of the loaded network
+//! stand in as lines.
 //!
-//! - [`backdrop`]: the faint ground behind the lines.
+//! - [`backdrop`]: what the map lies on.
 //! - [`modes`]: the four modes, the change from one to the next, and the map's keys.
 //! - [`memory`]: what the map keeps between frames (the local set, the zoom spring, the mode change).
 //! - [`place`]: where the map sits, its shape, and the corner the minimap takes.
 //! - [`view`]: the projection (north-up or heading-up) and holding a mark at the edge.
-//! - [`picture`]: the game's map tiles, cut into cells that fade at the edge.
+//! - [`picture`]: the map's tiles.
 //! - [`icons`]: the game's icons for the marks, found in the HUD package.
 //! - [`roads`]: the local set's cache rule and the road strokes.
 //! - [`route`]: the GPS and race routes and their dots.
@@ -55,7 +54,6 @@ use self::roads::{RoadLook, road_lines};
 use self::route::{RouteLook, race_route_lines, route_lines};
 use self::view::MapView;
 use super::feed::{CustomFeed, CustomFeedCell};
-use super::layout::HudBox;
 use super::pursuit::end_card::end_kind;
 use super::tokens::{Motion, fade};
 use crate::ui::theme::original::{FengSource, FrameCell};
@@ -76,9 +74,6 @@ pub const COVERED_SHARE: f32 = 0.2;
 pub const UNDER_SHARE: f32 = 0.55;
 /// The side roads' alpha as a share of the main roads'.
 pub const SIDE_SHARE: f32 = 0.6;
-/// How much farther the overlay shows with the game's picture than with the roads, at the same zoom: the picture is
-/// 6.5 m to a texel, so it needs a wider view than vector roads to stay crisp.
-pub const PICTURE_SPAN: f32 = 2.4;
 
 /// The Custom map component. Built per resolve from the shared feed; its state between frames is the feed cell's
 /// map memory.
@@ -146,7 +141,7 @@ pub fn compose(
     let from = Overlay::of(memory.mode.previous(), settings.map_opacity);
     let to = Overlay::of(memory.mode.current(), settings.map_opacity);
     let overlay = transition(from, to, progress, settings.motion_reduction);
-    let frame = HudBox::new(feed.screen, settings.scale);
+    let frame = feed.frame();
     if let Some(route) = &hud.route {
         parts.push(Box::new(cue::cue(route, hud.map_car.or(hud.minimap), feed, frame, cx)));
     }
@@ -166,33 +161,28 @@ pub fn compose(
     };
     let alpha = stand_back * overlay.shown * memory.zoom.crossfade(feed.elapsed_s, motion.map_zoom, reduced);
     let area = Area::of(&overlay, &frame, heading_up);
-    // The picture stands in only where there is no network to draw.
-    let picture = hud.map_picture.as_deref().filter(|_| hud.map_roads.is_none());
-    let span = match picture {
-        Some(_) => PICTURE_SPAN,
-        None => 1.0,
-    };
-    let view_radius = overlay.base_m * span / zoom.max(0.01);
+    let view_radius = overlay.base_m / zoom.max(0.01);
     let view = MapView::new(car.position, car.heading, heading_up, area.half.x / view_radius, area.car);
     let stage = Stage {
         view: &view,
         clip: area.clip,
+        lines: area.lines,
         band: area.band,
         route_band: area.route_band,
         inner: area.inner,
         reach: area.reach(),
         scale: frame.scale(),
     };
-    parts.push(Box::new(backdrop::ground(&area, overlay.spot, settings.high_contrast, alpha, cx)));
+    backdrop::ground(&area, (overlay.spot, alpha), (frame, settings), cx, parts);
     let roads_opacity = overlay.road_opacity * alpha;
-    if let Some(picture) = picture {
+    if let Some(picture) = &hud.map_picture {
         let tint = fade(colour(cx, token_keys::LINE), roads_opacity);
-        picture::picture_parts(picture, &stage, (tint, ROAD_Z), cx, parts);
+        parts.extend(picture::picture_part(picture, &stage, (tint, ROAD_Z)));
     }
-    if let Some(roads) = &hud.map_roads {
+    if let Some(roads) = hud.map_roads.as_ref().filter(|_| hud.map_picture.is_none()) {
         memory.local.refresh(roads, car.position, stage.reach / view.scale);
         let look = road_look(cx, settings.high_contrast, (roads_opacity, overlay.detail), stage.scale);
-        road_lines(roads, &memory.local, &view, (stage.clip, stage.band), &look, ROAD_Z, lines);
+        road_lines(roads, &memory.local, &view, (stage.lines, stage.band), &look, ROAD_Z, lines);
     }
     let ahead = fade(colour(cx, token_keys::GUIDE), (overlay.road_opacity + ROUTE_GAIN).min(1.0) * alpha);
     let look = RouteLook {

@@ -1,45 +1,35 @@
-//! The rev ring: [`SEGMENTS`] ticks round the dial from its lower left over the top, from 0 to `max_rpm`, and when the
-//! shift cue shows.
+//! The revs: [`SEGMENTS`] ticks along the panel's top, from 0 to `max_rpm`, and when the shift cue shows.
 //!
-//! - **Shape.** A tick grows longer towards the red line, so the ring swells the way the engine does, and the part past
-//!   the shift point (`shift_up_rpm`, or [`HOT_OF_RED_LINE`] of the red line when the gearbox reports none) steps out once
-//!   more. Past the red line a tick is in `danger`. So the bands read by shape, not by colour alone.
-//! - **Face.** The ring and the digits stand on their own dark disc with a worn edge, so nothing on the road runs through
-//!   them.
+//! - **Shape.** A tick grows taller towards the red line, so the row swells the way the engine does, and the part past the
+//!   shift point (`shift_up_rpm`, or [`HOT_OF_RED_LINE`] of the red line when the gearbox reports none) steps out once
+//!   more, in the accent. Past the red line a tick is in `danger`. So the bands read by shape, not by colour alone.
 //! - **Shift cue:** when the gearbox wants the next gear (`shift_light`), or the player drives a manual box and the revs
-//!   reached `shift_up_rpm`. The gear shows it (`speed.rs`); the ring flashes white once as it starts.
+//!   reached `shift_up_rpm`. The gear shows it (`speed.rs`); the row flashes white once as it starts.
 
-use blackbox_ui::Rect;
-use glam::Vec2;
-
-use super::super::art;
 use super::super::parts::Parts;
 use super::super::shape::{Shape, mix};
 use super::super::tokens::keys;
-use super::frame::{Frame, RING};
+use super::frame::{Frame, PANEL};
 use super::memory::Presented;
 use crate::hud::HudState;
 use crate::settings::Transmission;
 
-/// The ticks of the ring, where the first starts (degrees clockwise from three o'clock) and how far they run.
-pub const SEGMENTS: usize = 46;
-const FROM: f32 = 126.0;
-const SWEEP: f32 = 222.0;
-/// How much of its place a tick fills.
-const TICK: f32 = 0.66;
-/// The first tick's length and what the last one adds, in dial units; the growth is held back to the end of the ring.
-const SHORT: f32 = 3.0;
-const GROWS: f32 = 6.0;
-const GROWTH: f32 = 1.7;
-/// How strong the dial's face is, and with high contrast.
-const FACE: f32 = 0.72;
-const FACE_CONTRAST: f32 = 0.94;
+/// The ticks of the row, the room at both its ends, and how much of its place a tick fills.
+pub const SEGMENTS: usize = 32;
+const INSET: f32 = 7.0;
+const TICK: f32 = 0.7;
+/// The height all ticks stand on, from the panel's top, the first tick's height and what the last one adds, in panel units;
+/// the growth is held back to the end of the row.
+const FOOT: f32 = 22.0;
+const SHORT: f32 = 4.5;
+const GROWS: f32 = 10.0;
+const GROWTH: f32 = 1.6;
 /// Where the longer band starts without a shift point, as a share of the red line.
 pub const HOT_OF_RED_LINE: f32 = 0.85;
-/// How much longer the ticks past the shift point are.
-pub const TALL: f32 = 1.25;
+/// How much taller the ticks past the shift point are.
+pub const TALL: f32 = 1.2;
 /// An unlit tick's share of its colour: an ordinary one's, and one's past the red line, which marks where it starts.
-const UNLIT: f32 = 0.19;
+const UNLIT: f32 = 0.20;
 const UNLIT_RED: f32 = 0.5;
 
 /// The band a rev segment is in.
@@ -51,7 +41,7 @@ pub enum Band {
 }
 
 impl Band {
-    /// The tick's length over an ordinary one's.
+    /// The tick's height over an ordinary one's.
     pub fn height(self) -> f32 {
         match self {
             Band::Normal => 1.0,
@@ -113,49 +103,28 @@ pub fn shift_cue(hud: &HudState, transmission: Transmission) -> bool {
     hud.telemetry.shift_up_rpm.is_some_and(|up| hud.rpm >= up)
 }
 
-/// The length of tick `index` for `hud`, in dial units.
+/// The height of tick `index` for `hud`, in panel units.
 fn length(index: usize, hud: &HudState) -> f32 {
     let along = (index as f32 + 0.5) / SEGMENTS as f32;
     (SHORT + GROWS * along.powf(GROWTH)) * segment_band(index, hud).height()
 }
 
-/// The square a dial texture is drawn over, so its disc reaches a little past the ring.
-fn disc(frame: &Frame) -> Rect {
-    let side = 2.0 * (RING + 2.0) / art::DIAL_FACE;
-    frame.rect((0.0, 0.0), (side, side))
-}
-
-/// Adds the dial's face.
-pub fn face(parts: &mut Parts<'_>, frame: &Frame) {
-    let strength = match parts.high_contrast() {
-        true => FACE_CONTRAST,
-        false => FACE,
-    };
-    let (ink, dust) = (parts.colour(keys::INK, strength), parts.colour(keys::TEXT, 0.16));
-    let disc = disc(frame);
-    parts.shape(Shape::new().upright().texture(art::DIAL, disc, ink).texture(art::WEAR, disc, dust));
-}
-
-/// Adds the ring for the presented revs.
+/// Adds the row for the presented revs.
 pub fn draw(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState, presented: &Presented) {
-    let (white, red) = (parts.colour(keys::TEXT, 1.0), parts.colour(keys::DANGER, 1.0));
+    let [white, hot, red] = [keys::TEXT, keys::ACCENT, keys::DANGER].map(|key| parts.colour(key, 1.0));
     let (off, off_red) = (parts.colour(keys::TEXT, UNLIT), parts.colour(keys::DANGER, UNLIT_RED));
-    let step = SWEEP / SEGMENTS as f32;
-    let width = step.to_radians() * RING * TICK * frame.unit();
-    let mut shape = Shape::new().upright();
+    let pitch = (PANEL.0 - 2.0 * INSET) / SEGMENTS as f32;
+    let mut shape = Shape::new();
     for index in 0..SEGMENTS {
         let (on, off) = match segment_band(index, hud) {
             Band::Red => (red, off_red),
-            Band::Normal | Band::Hot => (white, off),
+            Band::Hot => (hot, off),
+            Band::Normal => (white, off),
         };
         let on = mix(on, white, presented.cue_pulse);
-        let degrees = FROM + step * (index as f32 + 0.5);
-        let long = length(index, hud);
-        let along = Vec2::from_angle(degrees.to_radians()) * long * frame.unit();
-        let at = frame.around(degrees, RING - long / 2.0);
-        shape = shape.tile(at, along, width, mix(off, on, lit(index, SEGMENTS, presented.revs)));
+        let left = INSET + pitch * (index as f32 + (1.0 - TICK) / 2.0);
+        let tick = frame.cell((left, FOOT - length(index, hud)), (left + pitch * TICK, FOOT));
+        shape = shape.slab(tick, mix(off, on, lit(index, SEGMENTS, presented.revs)));
     }
-    // Chips in the paint.
-    let wear = parts.colour(keys::INK, 0.6);
-    parts.shape(shape.texture(art::WEAR, disc(frame), wear));
+    parts.shape(shape);
 }

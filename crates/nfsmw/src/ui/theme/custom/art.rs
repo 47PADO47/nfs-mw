@@ -22,14 +22,6 @@ pub const LINE: u32 = 0xE0C0_0015;
 /// A solid arrowhead pointing up, notched at the back.
 pub const CHEVRON: u32 = 0xE0C0_0016;
 
-/// A dial's face: a disc [`DIAL_FACE`] of the picture across, a little lighter in the middle, its edge sprayed past the
-/// cut of a stencil.
-pub const DIAL: u32 = 0xE0C0_0017;
-/// The wear on that face: scratches and chips, inside the same disc.
-pub const WEAR: u32 = 0xE0C0_0018;
-
-/// How much of [`DIAL`] and [`WEAR`] the disc takes across.
-pub const DIAL_FACE: f32 = 0.86;
 /// The ring's thickness as a share of its radius.
 pub const RING_WIDTH: f32 = 0.11;
 /// The share of [`LINE`]'s height that reads as the stroke's width: its edges are half clear there.
@@ -45,8 +37,6 @@ pub fn image(key: u32) -> Option<Image> {
         RING => Some(paint(256, 256, |u, v| ring(radius(u, v)))),
         LINE => Some(paint(4, 32, |_, v| smooth(((1.0 - (2.0 * v - 1.0).abs()) * 2.0).min(1.0)))),
         CHEVRON => Some(paint(128, 128, chevron)),
-        DIAL => Some(paint(512, 512, dial)),
-        WEAR => Some(paint(512, 512, wear)),
         _ => None,
     }
 }
@@ -77,25 +67,6 @@ fn glow(r: f32) -> f32 {
 fn ring(r: f32) -> f32 {
     let soft = 0.018;
     edge(1.0 - r, soft) * edge(r - (1.0 - RING_WIDTH), soft)
-}
-
-/// The dial's face. Past its edge the spray thins out in specks.
-fn dial(u: f32, v: f32) -> f32 {
-    let r = radius(u, v) / DIAL_FACE;
-    let body = edge(1.0 - r, 0.012) * (0.90 + 0.10 * smooth(r.min(1.0)));
-    let speck = smooth(((noise(u * 210.0, v * 210.0, 31) - 0.62) * 4.0).clamp(0.0, 1.0));
-    let reach = (1.0 - (r - 1.0) / 0.13).clamp(0.0, 1.0) * edge(r - 0.985, 0.02);
-    body.max(0.62 * speck * reach.powi(2) * noise(u * 14.0, v * 14.0, 32))
-}
-
-/// The dial's wear: slanted scratches in patches, and a few chips.
-fn wear(u: f32, v: f32) -> f32 {
-    let inside = edge(1.0 - radius(u, v) / DIAL_FACE, 0.02);
-    let (along, across) = (u * 0.83 + v * 0.56, v * 0.83 - u * 0.56);
-    let scratch = ((noise(along * 7.0, across * 190.0, 33) - 0.74) * 4.0).clamp(0.0, 1.0);
-    let patch = smooth(((noise(u * 5.0, v * 5.0, 34) - 0.35) * 2.2).clamp(0.0, 1.0));
-    let chip = ((noise(u * 58.0, v * 58.0, 35) - 0.84) * 9.0).clamp(0.0, 1.0);
-    inside * (scratch * patch).max(chip)
 }
 
 /// The arrowhead: between two straight edges from the tip to the back corners and the two of the notch.
@@ -173,7 +144,7 @@ mod tests {
 
     #[test]
     fn every_key_paints_a_picture_and_no_other_key_does() {
-        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, DIAL, WEAR] {
+        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON] {
             let image = image(key).expect("one of the look's textures");
             assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
             assert!(image.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0), "{key:#x} shows something");
@@ -183,7 +154,7 @@ mod tests {
 
     #[test]
     fn the_light_and_the_disc_are_full_in_the_middle_and_gone_at_the_corner() {
-        for key in [GLOW, DISC, DIAL] {
+        for key in [GLOW, DISC] {
             let image = image(key).expect("a texture");
             assert!(alpha(&image, 0.5, 0.5) > 220 && alpha(&image, 0.01, 0.01) == 0);
         }

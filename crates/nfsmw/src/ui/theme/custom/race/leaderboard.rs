@@ -7,11 +7,11 @@
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::super::feed::{CustomFeed, CustomFeedCell};
-use super::super::layout::{Anchor, HudBox};
+use super::super::layout::Anchor;
 use super::super::memory::Frame;
 use super::super::mode::{Detail, HudMode};
 use super::super::parts::{Drawn, Parts, Row, left, right};
-use super::super::shape::{LEAN, Shape, ease_out};
+use super::super::shape::{LEAN, ease_out};
 use super::super::text::{Label, size};
 use super::super::tokens::{Motion, keys};
 use super::gap::gap_size;
@@ -20,15 +20,13 @@ use crate::hud::{HudState, LABEL_BUSTED, LABEL_KNOCKED_OUT, Leaders, RivalGap, g
 
 /// The board at scale 1: its width, a row's height and the distance between two, the cells of a row, and its text sizes.
 const WIDTH: f32 = 148.0;
-const ROW_HEIGHT: f32 = 15.0;
-const PITCH: f32 = 16.5;
+const ROW_HEIGHT: f32 = 16.5;
+const PITCH: f32 = 18.0;
 const PLACE_W: f32 = 17.0;
 const NAME_W: f32 = 70.0;
 const STATUS_W: f32 = 49.0;
 const PLACE_SIZE: f32 = 12.5;
 const NAME_SIZE: f32 = 12.0;
-/// The tick on the player's row.
-const TICK: f32 = 3.0;
 /// How long after one row the next slides in, seconds.
 const STAGGER: f32 = 0.05;
 /// The room under the board for what stacks there, at scale 1.
@@ -127,7 +125,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         return Drawn::default();
     }
     let rows = rows_of(&feed.hud, Detail::of(&feed.settings), feed.settings.race_info);
-    let mut parts = Parts::new(cx, HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
+    let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     parts.fade(fade);
     let age = frame.clock.age(frame.now);
     for (i, board_row) in rows.iter().enumerate() {
@@ -143,25 +141,18 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     parts.finish()
 }
 
-/// One row in `rect`, on a dark ground that runs out to the left: the player's has a tick and its place in the accent, and
-/// is the brighter one.
+/// One row in `rect`: the player's on a tile of the accent, the others on panels.
 fn draw_row(parts: &mut Parts<'_>, rect: Rect, board_row: &BoardRow) {
-    let (place_key, text, quiet, depth) = match board_row.player {
-        true => (keys::ACCENT, keys::TEXT, keys::TEXT, 0.78),
-        false => (keys::TEXT_SECONDARY, keys::TEXT_SECONDARY, keys::TEXT_SECONDARY, 0.5),
+    let (place_key, text, quiet) = match board_row.player {
+        true => (keys::ON_ACCENT, keys::ON_ACCENT, keys::ON_ACCENT),
+        false => (keys::TEXT_SECONDARY, keys::TEXT, keys::TEXT_SECONDARY),
     };
-    let ground = match parts.high_contrast() {
-        true => [parts.colour(keys::SURFACE, 1.0); 2],
-        false => [parts.colour(keys::INK, 0.35 * depth), parts.colour(keys::INK, depth)],
-    };
-    let mut shape = Shape::new().shaded(rect, ground);
-    if board_row.player {
-        let tick = Rect::new(rect.min_x(), rect.y, TICK * parts.scale(), rect.h);
-        shape = shape.slab(tick, parts.colour(keys::ACCENT, 1.0));
+    match board_row.player {
+        true => parts.tile(rect, keys::ACCENT),
+        false => parts.panel(rect),
     }
-    parts.shape(shape);
     let mut row = Row::new(rect.min_x(), rect.min_y(), rect.h, parts.scale());
-    row.skip(6.0);
+    row.skip(8.0);
     let place = Label::stencil(board_row.place.to_string(), PLACE_SIZE).colour(place_key).justify(left());
     parts.text(place, row.cell(PLACE_W));
     let cell = row.cell(NAME_W);

@@ -1,9 +1,9 @@
 # Custom HUD: the drive cluster as built
 
-The dial at the bottom right of the Custom HUD, in `crates/nfsmw/src/ui/theme/custom/cluster/`. The design rules are in
-[../HUD_DESIGN_SYSTEM.md](../HUD_DESIGN_SYSTEM.md), the data in [custom-hud/telemetry.md](custom-hud/telemetry.md). It
-replaced a horizontal cluster of plates and bars, which was large, had no character and put five gauges side by side
-that differed by their labels only. Evidence: everything here is **[ours]**.
+The speed panel at the bottom right of the Custom HUD, in `crates/nfsmw/src/ui/theme/custom/cluster/`. The design rules
+are in [../HUD_DESIGN_SYSTEM.md](../HUD_DESIGN_SYSTEM.md), the data in
+[custom-hud/telemetry.md](custom-hud/telemetry.md). It replaced a round dial, which looked like another game's next to the
+slabs of the menus. Evidence: everything here is **[ours]**.
 
 ## 1. Slots
 
@@ -14,29 +14,31 @@ too.
 
 ## 2. Shape
 
-One dial in dial units (`cluster/frame.rs`): the rev ring has a radius of 46, the arcs reach 55. A dial unit is a HUD
-unit at scale 1 and text size 1, and the dial grows with both as one piece. It is about 103 high (232 px at 1080p) and
-stands on its own dark disc with a worn edge (`art::GRIT`), so nothing on the road runs through the figures.
+One leaning panel of 164 by 86 panel units (`cluster/frame.rs`), with a slash at its outer side. A panel unit is a HUD
+unit at scale 1 and text size 1, and the panel grows with both as one piece (194 px high at 1080p). It is solid, so
+nothing on the road runs through the figures. Its rows, from the top: the revs, the speed with the gear beside it, and
+what there is to spend.
 
 | Part | File | What it shows |
 |---|---|---|
 | the speed | `speed.rs` | the raw speed, floored, in the stencil, with the unit under it |
-| the rev ring | `revs.rs` | 46 ticks from 126 degrees over 222: white, longer towards the red line, longer again past the shift point, `danger` past the red line |
-| the gear | `speed.rs` | `R`, `N` or the number on a leaning tag over the ring's open end |
-| nitrous, speedbreaker | `arcs.rs` | two arcs outside the ring, each with its own colour, side and end |
-| the advanced row | `advanced.rs` | rpm, boost, engine load, lateral g and the tyres, over the dial |
+| the revs | `revs.rs` | 32 ticks: white, taller towards the red line, taller again and in the accent past the shift point, `danger` past the red line |
+| the gear | `speed.rs` | `R`, `N` or the number on a tile |
+| nitrous, speedbreaker | `charges.rs` | along the foot: one solid bar, and five beats |
+| the advanced row | `advanced.rs` | rpm, boost, engine load, lateral g and the tyres, on a panel of its own over the first |
 
 The boost has no gauge of its own: it is a number in the advanced row, only with `has_turbo`.
 
 ## 3. What it answers to
 
-- **Shift point.** `shift_light`, or a manual box with rpm at or past `shift_up_rpm`: the gear's tag fills with the
-  accent and the ring flashes white once.
+- **Shift point.** `shift_light`, or a manual box with rpm at or past `shift_up_rpm`: the gear's tile turns red
+  and the row flashes white once.
 - **Red line.** The last ticks are `danger`; unlit they stay faintly red, so the place of the red line is always
   visible.
-- **Nitrous.** Hidden without `has_nos`. Its arc drains as it burns, and its light lies behind the figure meanwhile.
-- **Speedbreaker.** The same on the other side, in violet. In free roam it hides after resting full and unused for 3 s
-  and returns as soon as it is used or drains.
+- **Nitrous.** Hidden without `has_nos`; the beats then take the whole foot. The bar burns white-hot, thicker and with a
+  light while it drains, and refills dimmed behind a bright end.
+- **Speedbreaker.** The same in violet. In free roam it dims after resting full and unused for 3 s and is back at full
+  strength as soon as it is used or drains. It is not taken away: that would leave a hole in the panel.
 
 ## 4. State
 
@@ -53,5 +55,5 @@ the feed cell carries and every clone shares. It steps once per frame, keyed on 
 
 `cluster/logic_tests.rs`: the spring, the pulses, the memory's step per frame, the speedbreaker's rest, the rev bands
 with and without a shift point, the shift cue for automatic and manual, the gear letters, the digits in both units, the
-advanced row's missing fields. `cluster/tests.rs`: the parts drawn per state, the ring's colours and lengths, the arcs
-with and without the part, the dial's place on the safe area.
+advanced row's missing fields. `cluster/tests.rs`: the parts drawn per state, the ticks' colours and heights, the
+nitrous with and without the part, the panel's place on the safe area.

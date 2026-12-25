@@ -1,3 +1,5 @@
+use blackbox_pursuit::Infraction;
+
 use super::catalog::{AudioCue, Category};
 use super::*;
 use crate::hud::RaceHud;
@@ -8,6 +10,7 @@ fn every_event() -> Vec<HudEvent> {
     vec![
         HudEvent::PhaseChanged { from: P::Active, to: P::Search },
         HudEvent::HeatUp { level: 4 },
+        HudEvent::Infraction(Infraction::Assault),
         HudEvent::RoadblockReported,
         HudEvent::HelicopterTracking,
         HudEvent::ContactLost,
@@ -78,6 +81,17 @@ fn a_phase_change_has_no_notice_and_the_nitrous_only_feedback() {
     let mut notifications = HudNotifications::default();
     notifications.take_events(&frame(1, vec![HudEvent::NitrousOn]), NotificationLevel::All);
     assert!(visible(&notifications).is_empty());
+}
+
+#[test]
+fn two_infractions_at_once_are_two_notices_in_the_games_words() {
+    let mut notifications = HudNotifications::default();
+    let both = vec![HudEvent::Infraction(Infraction::Racing), HudEvent::Infraction(Infraction::Assault)];
+    notifications.take_events(&frame(1, both), NotificationLevel::Important);
+    notifications.tick(1.0 / 60.0, true);
+    let view = notifications.view(crate::settings::SpeedUnits::Metric, true);
+    let texts: Vec<&str> = view.notices.iter().map(|notice| notice.text.as_str()).collect();
+    assert_eq!(texts, ["Speeding", "Ramming a Police Vehicle"]);
 }
 
 #[test]

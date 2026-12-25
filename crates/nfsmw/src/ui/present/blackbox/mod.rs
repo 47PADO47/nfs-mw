@@ -2,6 +2,7 @@
 //! textures they need as UI texture patches.
 
 mod colours;
+mod cut;
 mod fallback;
 mod mirror;
 mod raster_cache;
@@ -12,7 +13,8 @@ use std::collections::{HashMap, HashSet};
 
 use blackbox_feng::{NodeKind, UiNode, UiTree, font::TextStyle};
 use blackbox_gfx::{UiLayer, UiMesh, UiTextureComposition, UiTextureId, UiVertex};
-use glam::{Vec3, Vec4};
+use blackbox_ui::Leaning;
+use glam::{Vec2, Vec3, Vec4};
 
 use self::mirror::{MIRROR_BEZEL, faded_alpha, mirror_picture};
 use self::raster_cache::RasterCache;
@@ -116,11 +118,7 @@ impl MeshBuilder {
         scale: f32,
         origin: [f32; 2],
     ) {
-        let needs_new = self.meshes.last().is_none_or(|m| m.texture != texture);
-        if needs_new {
-            self.meshes.push(UiMesh { vertices: Vec::new(), indices: Vec::new(), texture, clip: self.clip });
-        }
-        let mesh = self.meshes.last_mut().expect("a mesh was just pushed");
+        let mesh = self.mesh(texture);
         let base = mesh.vertices.len() as u32;
         for ((c, uv), colour) in corners.iter().zip(uvs).zip(colours) {
             mesh.vertices.push(UiVertex {
@@ -130,6 +128,38 @@ impl MeshBuilder {
             });
         }
         mesh.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+
+    /// The mesh `texture`'s quads go into: the last one, or a new one when that has another texture.
+    fn mesh(&mut self, texture: UiTextureId) -> &mut UiMesh {
+        if self.meshes.last().is_none_or(|m| m.texture != texture) {
+            self.meshes.push(UiMesh { vertices: Vec::new(), indices: Vec::new(), texture, clip: self.clip });
+        }
+        self.meshes.last_mut().expect("a mesh was just pushed")
+    }
+
+    /// The part of a quad inside `shape`, as a fan.
+    fn cut_quad(
+        &mut self,
+        texture: UiTextureId,
+        corners: [cut::Corner; 4],
+        shape: &Leaning,
+        scale: f32,
+        origin: [f32; 2],
+    ) {
+        let left = cut::cut(corners, shape);
+        if left.len() < 3 {
+            return;
+        }
+        let mesh = self.mesh(texture);
+        let base = mesh.vertices.len() as u32;
+        mesh.vertices.extend(left.iter().map(|corner| UiVertex {
+            position: [origin[0] + corner.at.x * scale, origin[1] + corner.at.y * scale],
+            uv: corner.uv,
+            color_rgba: corner.colour.map(|c| c.round().clamp(0.0, 255.0) as u8),
+        }));
+        let last = left.len() as u32 - 1;
+        mesh.indices.extend((1..last).flat_map(|i| [base, base + i, base + i + 1]));
     }
 }
 
@@ -331,7 +361,17 @@ impl BlackboxPresenter {
         if node.name_hash == MIRROR_BEZEL {
             colour[3] = faded_alpha(colour[3]);
         }
-        builder.quad(id, corners, uvs, colours::for_rect(node, colour, additive, [0.0, 0.0, 1.0, 1.0]), scale, origin);
+        let colours = colours::for_rect(node, colour, additive, [0.0, 0.0, 1.0, 1.0]);
+        let Some(shape) = &node.clip else {
+            builder.quad(id, corners, uvs, colours, scale, origin);
+            return;
+        };
+        let corners = std::array::from_fn(|i| cut::Corner {
+            at: Vec2::new(corners[i].x, corners[i].y),
+            uv: uvs[i],
+            colour: colours[i].map(f32::from),
+        });
+        builder.cut_quad(id, corners, shape, scale, origin);
     }
 
     #[allow(clippy::too_many_arguments)]

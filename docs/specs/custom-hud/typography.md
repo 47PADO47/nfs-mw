@@ -20,9 +20,9 @@ A size is the height of the text in HUD units at scale 1 (the 480-unit-high canv
 
 | Element | Role | Size |
 |---|---|---|
-| Speed | stencil | 35 |
-| Place in the race | stencil | 42 |
-| Heat | stencil | 32 |
+| Speed | stencil | 44 |
+| Place in the race | stencil | 38 |
+| Heat | stencil | 29 |
 | A call / a longer one | stencil / display | 23 / 18 |
 | Menu title | stencil | 46 |
 | Menu entry | display | 22 |

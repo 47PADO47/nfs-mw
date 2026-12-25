@@ -8,16 +8,17 @@
 //!   controller shows what the player has to press. A prompt that is only information (a locked race) shows the
 //!   world's line as it is. It fades with the world's own timing.
 
-use blackbox_ui::Rect;
+use blackbox_ui::{DEFAULT_Z, Rect};
 
 use super::super::feed::CustomFeed;
 use super::super::layout::Anchor;
 use super::super::map::cue;
 use super::super::memory::Frame;
 use super::super::mode::{Detail, HudMode};
-use super::super::parts::{Parts, centred, edges, left};
-use super::super::shape::{Shape, ease_out};
-use super::super::text::{Label, size};
+use super::super::notify::icon::icon;
+use super::super::parts::{Card, Parts, centred, edges, left};
+use super::super::shape::{ease_out, leaned};
+use super::super::text::Label;
 use super::super::tokens::{Motion, keys, ramp};
 use super::super::words::{distance_near, place, race_type, track_name};
 use super::GAP;
@@ -26,12 +27,15 @@ use super::extras;
 use crate::hud::{EntryAction, NavMarkerKind};
 use crate::i18n::t;
 
-/// A discovery chip's size at scale 1, and its name's.
-const CHIP: (f32, f32) = (166.0, 27.0);
-const CHIP_NAME: f32 = 14.0;
+/// A discovery chip at scale 1: its size, its icon's tile and the icon, and the sizes of the name and of the line under it.
+const CHIP: (f32, f32) = (168.0, 28.0);
+const CHIP_TILE: f32 = 26.0;
+const CHIP_ICON: f32 = 14.0;
+const CHIP_NAME: f32 = 13.0;
+const CHIP_LINE: f32 = 9.5;
 /// The entry prompt at scale 1: its size, how far up it sits, its title's and its line's sizes, the key cap's height and
 /// the room after it.
-const PROMPT: (f32, f32) = (310.0, 42.0);
+const PROMPT: (f32, f32) = (290.0, 44.0);
 const PROMPT_RAISE: f32 = 30.0;
 const PROMPT_SIZE: f32 = 19.0;
 const LINE_SIZE: f32 = 13.0;
@@ -87,11 +91,11 @@ pub fn entry(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &M
     let split = rect.min_y() + 0.54 * rect.h;
     let title = Label::display(entry.title.to_uppercase(), PROMPT_SIZE).justify(centred());
     let title = parts.fitted(title, 0.8 * rect.w);
-    parts.bare(title, edges(rect.min_x(), rect.min_y(), rect.max_x(), split));
+    parts.text(title, edges(rect.min_x(), rect.min_y(), rect.max_x(), split));
     let line = edges(rect.min_x(), split - s, rect.max_x(), rect.max_y() - 3.0 * s);
     let (Some(action), Some(key)) = (entry.action, feed.interact.as_ref()) else {
         let label = Label::label(entry.line.clone(), LINE_SIZE).colour(keys::TEXT_SECONDARY).justify(centred());
-        parts.bare(label, line);
+        parts.text(label, line);
         return;
     };
     let word = match action {
@@ -104,27 +108,39 @@ pub fn entry(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &M
     let start = line.x - (cap + KEY_GAP * s + word_width) / 2.0;
     parts.key(key, Rect::new(start + cap / 2.0, line.y, cap, KEY * s));
     let x = start + cap + KEY_GAP * s;
-    parts.bare(word, edges(x, line.min_y(), x + word_width, line.max_y()));
+    parts.text(word, edges(x, line.min_y(), x + word_width, line.max_y()));
 }
 
-/// A discovery chip in `rect`: a leaning mark, the kind over the name, and the distance beside the kind.
+/// A discovery chip in `rect`: the place's icon on a tile, its name, and under it the kind and the distance.
 fn chip_card(parts: &mut Parts<'_>, rect: Rect, chip: &Chip, feed: &CustomFeed) {
     let s = parts.scale();
-    parts.shade(rect);
-    let mark = Rect::new(rect.min_x() + 1.5 * s, rect.y, 3.0 * s, rect.h);
-    parts.shape(Shape::new().slab(mark, parts.colour(keys::ACCENT, 1.0)));
+    let faces = parts.card(rect, Card { tab: CHIP_TILE, key: keys::ACCENT, solid: false, z: DEFAULT_Z });
+    let ink = parts.colour(faces.icon, 1.0);
+    let side = CHIP_ICON * s;
+    parts.push(icon(chip_icon(chip.kind), Rect::new(faces.tab.x, faces.tab.y, side, side), ink, DEFAULT_Z));
     let (heading, name) = chip_words(chip);
-    let split = rect.min_y() + 0.4 * rect.h;
-    let x = mark.max_x() + 7.0 * s;
-    let distance = distance_near(chip.distance_m, feed.units);
-    let heading = format!("{}  {distance}", heading.to_uppercase());
-    let heading = Label::heading(heading, size::HEADING).justify(left());
-    parts.bare(heading, edges(x, rect.min_y(), rect.max_x(), split));
-    let name = parts.fitted(Label::display(name.to_uppercase(), CHIP_NAME).justify(left()), rect.max_x() - x);
-    parts.bare(name, edges(x, split, rect.max_x(), rect.max_y()));
+    let row = |from: f32, to: f32| {
+        let (text, top) = (faces.text, rect.min_y());
+        leaned(edges(text.min_x(), top + from * rect.h, text.max_x(), top + to * rect.h), rect.y)
+    };
+    let name = Label::display(name.to_uppercase(), CHIP_NAME).justify(left());
+    let name = parts.fitted(name, faces.text.w);
+    parts.text(name, row(0.08, 0.58));
+    let line = format!("{heading}  \u{b7}  {}", distance_near(chip.distance_m, feed.units));
+    parts.text(Label::label(line, CHIP_LINE).colour(keys::TEXT_SECONDARY).justify(left()), row(0.52, 0.94));
 }
 
-/// The words of a chip: a race's type over its track's name, or `Nearby` over the kind of place.
+/// The icon of a kind of place (`notify/icon.rs`).
+fn chip_icon(kind: NavMarkerKind) -> &'static str {
+    match kind {
+        NavMarkerKind::Race(_) => "lap",
+        NavMarkerKind::SafeHouse => "house",
+        NavMarkerKind::AutoShop => "wrench",
+        NavMarkerKind::CarLot => "car",
+    }
+}
+
+/// The words of a chip: a race's type and its track's name, or `Nearby` and the kind of place.
 pub fn chip_words(chip: &Chip) -> (String, String) {
     match (chip.kind, &chip.name) {
         (NavMarkerKind::Race(kind), Some(event)) => (race_type(kind), track_name(event)),

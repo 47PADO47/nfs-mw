@@ -9,12 +9,13 @@ brief gives are marked *(brief)*; the rest are starting points to be checked on 
 
 ## 1. Design rules
 
-The look itself is in [the design system](../../HUD_DESIGN_SYSTEM.md): the shade without edges, the leaning tick, the two
+The look itself is in [the design system](../../HUD_DESIGN_SYSTEM.md): the leaning panel, the tile, the slash, the two
 faces and what each colour means. Rules every component follows:
 
 1. **The road stays visible.** No element sits in the central road view except the translucent map, the world markers and
    a call that is gone within seconds.
-2. **No permanent decoration.** No outlines, borders, glow or panels. Paint and grain belong to the menus.
+2. **No permanent decoration.** No outlines, borders or glow. A panel is only as large as what stands on it, and the dust
+   in it is faint. Brush strokes belong to the menus.
 3. **No flashing.** Escalation is shown by contrast, weight and size, and by a one-shot pulse at most. Nothing turns the
    whole screen red.
 4. **Never colour alone.** Every state that has a colour also has a word, an icon, a length or a place. This makes the
@@ -31,7 +32,7 @@ Custom components read, under the `custom.*` prefix, merged into the skin like t
 | Token | Use |
 |---|---|
 | `text`, `text_secondary` | information, and what supports it |
-| `ink`, `surface`, `surface_raised` | the shade behind text, a plate, a raised plate |
+| `ink`, `surface`, `surface_raised` | the panel behind text, a plate, a raised plate |
 | `rule` | tracks, empty segments |
 | `accent`, `on_accent` | the player's own: the selected row, their place and progress; and the text on it |
 | `nav` | the route, the active checkpoint, the turn cue |
@@ -44,7 +45,7 @@ Custom components read, under the `custom.*` prefix, merged into the skin like t
 **Accent family.** The existing `ui_theme` setting keeps choosing the accent (the `secondary` colour of
 `ui/theme/custom/palette.rs`). Only `accent` follows it; the others keep their meaning in either family.
 
-**Critical is distinct by treatment.** A critical warning has the deepest ground, an icon and the tick in `critical`;
+**Critical is distinct by treatment.** A critical warning has a solid ground and its icon on a tile in `critical`;
 it is never drawn below 0.8 alpha.
 
 ## 3. High contrast

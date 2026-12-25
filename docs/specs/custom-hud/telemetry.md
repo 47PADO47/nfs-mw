@@ -1,6 +1,6 @@
 # Custom HUD: the telemetry cluster
 
-The dial in the bottom-right of the content box: speed, gear, revs, nitrous and speedbreaker, and an optional advanced
+The panel in the bottom-right of the content box: speed, gear, revs, nitrous and speedbreaker, and an optional advanced
 row. Its shape, and how each part looks, is [custom-hud-cluster.md](../custom-hud-cluster.md)
 (`crates/nfsmw/src/ui/theme/custom/cluster/`); this page has the data and the rules. Index: [README.md](README.md).
 
@@ -31,13 +31,13 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 
 - **Digits:** the stencil, tabular ([typography.md](typography.md) section 5). The value is the raw speed floored,
   exactly as `display_speed` does, so the digits never lag.
-- **Unit:** `KM/H` or `MPH` from the catalogue (`hud.ftl`), under the digits.
+- **Unit:** `KM/H` or `MPH` from the catalogue (`hud.ftl`), beside the digits.
 - **Unit conversion** follows the existing `SpeedUnits` rules.
 
 ## 4. Revs and gear
 
-- **Rev ring:** ticks from 0 to `max_rpm`. A tick past the shift point (`shift_up_rpm`, or 0.85 of `red_line` without
-  one) is longer; past `red_line` it is `danger` as well. So the bands read by shape, not by colour alone.
+- **Revs:** a row of ticks from 0 to `max_rpm`. A tick past the shift point (`shift_up_rpm`, or 0.85 of `red_line` without
+  one) is taller and in the accent; past `red_line` it is `danger` as well. So the bands read by shape, not by colour alone.
 - **Gear:** `R`, `N` or the number. While `shifting` the digit is dimmed.
 - **Shift cue:** shown when the gearbox wants the next gear (`shift_light`), or the player drives a manual box
   (`Transmission::Manual`) and rpm is at or past `shift_up_rpm`. It is steady while the condition holds (no blinking)
@@ -45,16 +45,16 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 
 ## 5. Nitrous
 
-- An arc in `nitrous`, hidden entirely when the car has none (`!has_nos`).
+- A bar in `nitrous`, hidden entirely when the car has none (`!has_nos`).
 - Charge changes animate with the `speed_spring` spring, so refills and burns glide.
-- **Activation:** one `pulse` on the rising edge of `nos_burning`. While the burn continues the arc shows depletion
+- **Activation:** one `pulse` on the rising edge of `nos_burning`. While the burn continues the bar shows depletion
   only; the pulse does not repeat until `nos_burning` has been false. With motion reduction the pulse is a static
   highlight of the same length.
 
 ## 6. Speedbreaker
 
-An arc in `speedbreaker` on the other side of the dial. In free roam it hides 3 s after it is full and not active, and
-returns as soon as it is used; in races and pursuits it stays. **[ours]**
+Five beats in `speedbreaker` beside the nitrous. In free roam they dim 3 s after it is full and not active, and are back
+as soon as it is used; in races and pursuits they stay bright. **[ours]**
 
 ## 7. Boost
 

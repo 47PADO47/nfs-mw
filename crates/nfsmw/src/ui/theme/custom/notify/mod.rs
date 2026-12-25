@@ -19,7 +19,6 @@ mod tests;
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::feed::{CustomFeed, CustomFeedCell};
-use super::layout::HudBox;
 use super::parts::{Drawn, Parts};
 use super::tokens::Motion;
 
@@ -50,7 +49,7 @@ impl Component for Notifications {
 /// Every part of the stack and the lane for `feed`, laid out against `cx`.
 fn draw(feed: &CustomFeed, cx: &LayoutCx<'_>) -> Drawn {
     let Some(view) = &feed.notifications else { return Drawn::default() };
-    let frame = HudBox::new(feed.screen, feed.settings.scale);
+    let frame = feed.frame();
     let motion = Motion::for_settings(&feed.settings);
     let mut parts = Parts::new(cx, frame, &feed.settings);
     stack::draw(&mut parts, &view.notices, &frame, motion);

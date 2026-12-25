@@ -12,8 +12,9 @@ use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::shape::Shape;
 use crate::ui::theme::custom::tokens::fade;
 
-/// The route's width at scale 1, HUD units.
+/// The route's width at scale 1, HUD units, and how much wider the dark line under it is.
 pub const ROUTE_WIDTH: f32 = 3.6;
+const UNDER_EXTRA: f32 = 2.6;
 /// A bend's dot and the dark ring round it, across, at scale 1, and the least room between two dots.
 const DOT: f32 = 7.0;
 const DOT_EDGE: f32 = 9.6;
@@ -21,7 +22,7 @@ const DOT_ROOM: f32 = 20.0;
 /// How far the simplified route may leave the real one, canvas units at scale 1: a smaller bend gets no dot.
 const BEND: f32 = 5.0;
 
-/// The colours of a route: the stretch ahead, the stretch behind, and the dots' dark ring.
+/// The colours of a route: the stretch ahead, the stretch behind, and the dark edge of the line and its dots.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RouteLook {
     pub ahead: [u8; 4],
@@ -104,7 +105,7 @@ pub fn route_lines(
     lines: &mut Polylines,
 ) -> Shape {
     let (driven, to_go) = split_route(&route.path, car);
-    push_route([(&driven, look.behind), (&to_go, look.ahead)], stage, z, lines);
+    push_route([(&driven, look.behind), (&to_go, look.ahead)], stage, (look.edge, z), lines);
     dots(&route.path, to_go.len(), stage, look, z)
 }
 
@@ -123,21 +124,30 @@ pub fn race_route_lines(
         Some(along) => route.split(along),
         None => (Vec::new(), route.points().to_vec()),
     };
-    push_route([(&behind, look.behind), (&to_go, look.ahead)], stage, z, lines);
+    push_route([(&behind, look.behind), (&to_go, look.ahead)], stage, (look.edge, z), lines);
     dots(route.points(), to_go.len(), stage, look, z)
 }
 
-/// Pushes route stretches (render-space points and a colour) as [`ROUTE_WIDTH`] strokes; a transparent or one-point
-/// stretch is skipped.
-fn push_route(stretches: [(&[[f32; 2]], [u8; 4]); 2], stage: &Stage<'_>, z: f32, lines: &mut Polylines) {
-    let width = ROUTE_WIDTH * stage.scale / art::LINE_BODY;
+/// Pushes route stretches (render-space points and a colour) as [`ROUTE_WIDTH`] strokes on a dark line in `edge`; a
+/// transparent or one-point stretch is skipped.
+fn push_route(
+    stretches: [(&[[f32; 2]], [u8; 4]); 2],
+    stage: &Stage<'_>,
+    (edge, z): ([u8; 4], f32),
+    lines: &mut Polylines,
+) {
     for (points, colour) in stretches {
         if colour[3] == 0 || points.len() < 2 {
             continue;
         }
-        let points = points.iter().map(|p| stage.view.to_screen(*p)).collect();
-        let line = Polyline::new(points, width, colour).with_join(LineJoin::Mitre { limit: 2.0 });
-        lines.push(line.with_texture(art::LINE).with_clip(stage.clip, stage.route_band).with_z(z));
+        let points: Vec<_> = points.iter().map(|p| stage.view.to_screen(*p)).collect();
+        let under = fade(edge, f32::from(colour[3]) / f32::from(u8::MAX));
+        for (width, colour, z) in [(ROUTE_WIDTH + UNDER_EXTRA, under, z + 0.4), (ROUTE_WIDTH, colour, z)] {
+            let line = Polyline::new(points.clone(), width * stage.scale / art::LINE_BODY, colour)
+                .with_join(LineJoin::Mitre { limit: 2.0 })
+                .with_texture(art::LINE);
+            lines.push(line.with_clip(stage.lines, stage.route_band).with_z(z));
+        }
     }
 }
 
@@ -156,7 +166,7 @@ fn dots(path: &[[f32; 2]], ahead: usize, stage: &Stage<'_>, look: RouteLook, z: 
             continue;
         }
         last = Some(at);
-        let shown = stage.clip.fade(at, stage.route_band);
+        let shown = stage.lines.fade(at, stage.route_band);
         if shown <= 0.0 {
             continue;
         }

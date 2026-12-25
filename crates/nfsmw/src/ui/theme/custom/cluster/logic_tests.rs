@@ -1,5 +1,5 @@
 //! Tests for the cluster's logic that needs no drawing: the spring and the pulses, the memory between frames, the rev
-//! bands and the shift cue, the units, the arcs' states and the advanced row's fields. They run on a `HudState` set by
+//! bands and the shift cue, the units, the charges' states and the advanced row's fields. They run on a `HudState` set by
 //! hand, with no game data and no GPU.
 
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::super::feed::CustomFeed;
 use super::super::tokens::Motion;
 use super::advanced::{Field, fields, load_percent, rpm_text};
-use super::arcs::{nitrous, speedbreaker};
+use super::charges::{nitrous, speedbreaker};
 use super::memory::{Memory, Pulse, SPEEDBREAKER_HIDE_S, Spring};
 use super::revs::{Band, HOT_OF_RED_LINE, SEGMENTS, band, hot_start, lit, rev_fraction, segment_band, shift_cue};
 use super::speed::{digits, gear_text, unit};
@@ -149,7 +149,7 @@ fn the_memory_steps_once_per_frame() {
 }
 
 #[test]
-fn the_speedbreaker_hides_after_resting_full_in_free_roam_only() {
+fn the_speedbreaker_rests_after_a_while_full_in_free_roam_only() {
     let settings = HudSettings::default();
     let full = HudState { speedbreaker: 1.0, ..HudState::default() };
     let mut memory = Memory::default();
@@ -172,8 +172,8 @@ fn the_rev_bands_start_at_the_shift_point_and_turn_red_past_the_red_line() {
     assert_eq!(band(5990.0, 6000.0, 7000.0), Band::Normal, "just below the shift point");
     assert_eq!(band(6500.0, 6000.0, 7000.0), Band::Hot, "past it");
     assert_eq!(band(7100.0, 6000.0, 7000.0), Band::Red, "past the red line");
-    // The ticks are 174 rpm each: the shift point falls in the 35th, the red line in the 41st.
-    assert_eq!([0, 33, 35, 39, 41, SEGMENTS - 1].map(|index| segment_band(index, &hud)), {
+    // The ticks are 250 rpm each: the 25th is the first to reach past the shift point, the 29th past the red line.
+    assert_eq!([0, 23, 24, 27, 28, SEGMENTS - 1].map(|index| segment_band(index, &hud)), {
         [Band::Normal, Band::Normal, Band::Hot, Band::Hot, Band::Red, Band::Red]
     });
 }
@@ -227,7 +227,7 @@ fn the_digits_follow_the_unit() {
 }
 
 #[test]
-fn an_arc_burns_while_its_part_is_used_and_shows_that_it_refills() {
+fn a_charge_burns_while_its_part_is_used_and_shows_that_it_refills() {
     let settings = HudSettings::default();
     let car = |nos: f32, burning: bool| HudState {
         has_nos: true,
@@ -237,24 +237,24 @@ fn an_arc_burns_while_its_part_is_used_and_shows_that_it_refills() {
     };
     let mut memory = Memory::default();
     memory.step(&frame(&car(1.0, false), 0.0, settings), false);
-    let rest = nitrous(&car(1.0, false), &memory.step(&frame(&car(1.0, false), 0.1, settings), false)).expect("an arc");
+    let rest = nitrous(&car(1.0, false), &memory.step(&frame(&car(1.0, false), 0.1, settings), false)).expect("a bar");
     assert!(rest.heat == 0.0 && !rest.refilling);
     let burning = car(0.5, true);
-    let used = nitrous(&burning, &memory.step(&frame(&burning, 0.2, settings), false)).expect("an arc");
+    let used = nitrous(&burning, &memory.step(&frame(&burning, 0.2, settings), false)).expect("a bar");
     assert!(used.heat > 0.0);
     memory.step(&frame(&car(0.5, false), 3.0, settings), false);
     let after = car(0.8, false);
-    let refill = nitrous(&after, &memory.step(&frame(&after, 3.02, settings), false)).expect("an arc");
+    let refill = nitrous(&after, &memory.step(&frame(&after, 3.02, settings), false)).expect("a bar");
     assert!(refill.refilling && refill.heat == 0.0);
     assert!(nitrous(&HudState::default(), &memory.step(&frame(&after, 3.04, settings), false)).is_none(), "no part");
 }
 
 #[test]
-fn the_two_arcs_differ_by_more_than_their_colour() {
+fn the_two_charges_differ_by_more_than_their_colour() {
     let hud = HudState { has_nos: true, nos: 1.0, speedbreaker: 0.5, ..HudState::default() };
     let presented = Memory::default().step(&frame(&hud, 0.0, HudSettings::default()), false);
-    let (ice, time) = (nitrous(&hud, &presented).expect("an arc"), speedbreaker(&hud, &presented).expect("an arc"));
-    assert_ne!(ice.sign, time.sign);
+    let (ice, time) = (nitrous(&hud, &presented).expect("a bar"), speedbreaker(&hud, &presented));
+    assert_ne!(ice.beats, time.beats);
     assert_ne!(ice.key, time.key);
 }
 

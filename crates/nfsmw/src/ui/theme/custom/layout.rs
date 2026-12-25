@@ -90,6 +90,8 @@ pub struct HudBox {
     scale: f32,
     /// How far up the corner minimap takes the bottom left, in canvas units.
     corner_clearance: f32,
+    /// How far down the performance readout takes the top left, in canvas units.
+    top_clearance: f32,
 }
 
 impl HudBox {
@@ -104,17 +106,19 @@ impl HudBox {
             false => 1.0,
         };
         let narrow = (aspect / MAX_ASPECT).clamp(NARROW_SCALE_FLOOR, 1.0);
-        Self { content, safe, scale: hud_scale * narrow, corner_clearance: 0.0 }
+        Self { content, safe, scale: hud_scale * narrow, corner_clearance: 0.0, top_clearance: 0.0 }
     }
 
     /// This frame with the bottom-left corner cleared up by `units` canvas units (the corner minimap and the gap over it):
     /// [`HudBox::place`] moves a bottom-left element up by it. A negative or non-finite value counts as none.
     pub fn with_corner_clearance(self, units: f32) -> Self {
-        let corner_clearance = match units.is_finite() && units > 0.0 {
-            true => units,
-            false => 0.0,
-        };
-        Self { corner_clearance, ..self }
+        Self { corner_clearance: room(units), ..self }
+    }
+
+    /// This frame with the top-left corner cleared down by `units` canvas units (the performance readout), as
+    /// [`HudBox::with_corner_clearance`] does for the bottom left.
+    pub fn with_top_clearance(self, units: f32) -> Self {
+        Self { top_clearance: room(units), ..self }
     }
 
     /// The content box: the window, or its central 16:9 part on a wider window.
@@ -149,19 +153,28 @@ impl HudBox {
     /// `offset` units at scale 1 (x right, y down). The side of the element that faces the anchor's side lands on the
     /// anchor (its right edge on a right anchor, its centre on a centre one), and both the size and the offset are
     /// multiplied by the scale, so the element grows about its anchor. A bottom-left element is moved up by the frame's
-    /// corner clearance (the minimap under it).
+    /// corner clearance (the minimap under it), a top-left one down by its top clearance.
     pub fn place(&self, anchor: Anchor, offset: (f32, f32), size: (f32, f32)) -> Rect {
         let (sx, sy) = anchor.sides();
         let (px, py) = self.point(anchor);
         let (w, h) = (size.0 * self.scale, size.1 * self.scale);
         let lift = match anchor {
             Anchor::BottomLeft => self.corner_clearance,
+            Anchor::TopLeft => -self.top_clearance,
             _ => 0.0,
         };
         // The element's centre: the anchor point, moved in by half the element on a side anchor, then by the offset.
         let x = px - sx * w / 2.0 + offset.0 * self.scale;
         let y = py - sy * h / 2.0 + offset.1 * self.scale - lift;
         Rect::new(x, y, w, h)
+    }
+}
+
+/// `units` of room, or none for a negative or non-finite value.
+fn room(units: f32) -> f32 {
+    match units.is_finite() {
+        true => units.max(0.0),
+        false => 0.0,
     }
 }
 

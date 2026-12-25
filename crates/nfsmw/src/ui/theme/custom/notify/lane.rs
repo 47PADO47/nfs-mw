@@ -20,10 +20,10 @@ use crate::hud::ChipKind;
 use crate::settings::hud::HudSettings;
 
 /// The room between the cluster and the chip, and the chip's size, at scale 1.
-pub const LANE_GAP: f32 = 12.0;
+pub const LANE_GAP: f32 = 8.0;
 pub const CHIP_WIDTH: f32 = 140.0;
-pub const CHIP_HEIGHT: f32 = 19.0;
-const TAB: f32 = 19.0;
+pub const CHIP_HEIGHT: f32 = 21.0;
+const TAB: f32 = 22.0;
 const TEXT_SIZE: f32 = 13.0;
 
 const Z: f32 = 0.42;
@@ -53,7 +53,7 @@ pub fn draw(parts: &mut Parts<'_>, chip: Option<&ChipView>, feed: &CustomFeed, m
     }
     parts.fade(fade);
     let s = parts.scale();
-    let place = rect(&HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
+    let place = rect(&feed.frame(), &feed.settings);
     let place = Rect { y: place.y + rise(chip.age, motion, s), ..place };
     let faces = parts.card(place, Card { tab: TAB, key: keys::ACCENT, solid: false, z: Z });
     let ink = parts.colour(faces.icon, 1.0);

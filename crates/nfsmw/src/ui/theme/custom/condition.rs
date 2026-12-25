@@ -15,7 +15,7 @@ use blackbox_ui::{Component, DEFAULT_Z, DrawList, LayoutCx, Rect};
 use glam::Vec2;
 
 use super::feed::{CustomFeed, CustomFeedCell};
-use super::layout::{Anchor, HudBox};
+use super::layout::Anchor;
 use super::map::place;
 use super::memory::Frame;
 use super::mode::HudMode;
@@ -114,7 +114,7 @@ fn wheel_name(wheel: usize) -> Option<String> {
 }
 
 /// The card at scale 1: its size compact and expanded, the icon's tab and the icon's side.
-const COMPACT: (f32, f32) = (112.0, 22.0);
+const COMPACT: (f32, f32) = (118.0, 24.0);
 const EXPANDED: (f32, f32) = (206.0, 24.0);
 const TAB: f32 = 28.0;
 const ICON: f32 = 16.0;
@@ -160,7 +160,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     if fade <= 0.0 {
         return Drawn::default();
     }
-    let area = place::cleared(HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
+    let area = place::cleared(feed.frame(), &feed.settings);
     let mut parts = Parts::new(cx, area, &feed.settings);
     parts.fade(fade);
     let (size, solid, words) = match frame.condition {

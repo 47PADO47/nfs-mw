@@ -1,5 +1,5 @@
-//! Tests for the cluster as drawn: what it writes, the rev ring's colours, the hidden arcs, the pulse, the parts per state
-//! and the place in the content box. They build the cluster through the theme's `Speedometer` slot from a feed set by
+//! Tests for the cluster as drawn: what it writes, the rev row's colours, the charges, the parts per state and the place in
+//! the content box. They build the cluster through the theme's `Speedometer` slot from a feed set by
 //! hand, with no game data and no GPU.
 
 use std::sync::Arc;
@@ -67,14 +67,14 @@ fn text<'a>(nodes: &'a [UiNode], text: &str) -> &'a UiNode {
     nodes.iter().rev().find(|node| node.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("no {text:?} drawn"))
 }
 
-/// The ticks of the rev ring in order: the only turned quads with no texture and one colour (their soft sides fade).
+/// The ticks of the rev row in order: the only narrow quads with no texture and one colour (their soft sides fade).
 fn segments(nodes: &[UiNode]) -> Vec<&UiNode> {
-    let turned = |node: &&UiNode| node.world.x_axis.y.abs() > 1e-3 && node.world.x_axis.x.abs() > 1e-3;
+    let narrow = |node: &&UiNode| (1.8..4.0).contains(&node.world.x_axis.truncate().length());
     let plain = |node: &&UiNode| {
         let even = node.corner_colours.is_none_or(|corners| corners.iter().all(|corner| *corner == corners[0]));
         even && matches!(node.kind, NodeKind::Image { texture: 0, .. })
     };
-    nodes.iter().filter(plain).filter(turned).collect()
+    nodes.iter().filter(plain).filter(narrow).collect()
 }
 
 fn cruising() -> HudState {
@@ -107,7 +107,7 @@ fn every_state_draws_its_parts() {
     let count = |hud, settings| built(hud, settings).len();
     let idle = count(HudState::default(), opaque());
     let cruise = count(cruising(), opaque());
-    assert!(cruise > idle, "the nitrous and the boost");
+    assert!(cruise > idle, "the nitrous");
     let cue = count(HudState { shift_light: true, ..cruising() }, opaque());
     assert!(cue != cruise, "the shift cue lights the gear");
     let tires = [TireCondition::Sound, TireCondition::Punctured, TireCondition::Blown, TireCondition::Sound];
@@ -134,26 +134,26 @@ fn the_cluster_shows_the_digits_the_unit_and_the_gear() {
 }
 
 #[test]
-fn a_car_without_nitrous_has_no_arc_for_it() {
+fn a_car_without_nitrous_has_no_bar_for_it() {
     let ice = |hud: HudState| built(hud, opaque()).iter().filter(|node| node.colour[..3] == C.nitrous[..3]).count();
     assert_eq!(ice(HudState::default()), 0);
     assert!(ice(cruising()) > 0);
 }
 
 #[test]
-fn the_rev_ring_is_white_and_red_past_the_red_line() {
+fn the_rev_row_is_white_and_red_past_the_red_line() {
     let nodes = built(revving(8000.0), opaque());
-    let ring = segments(&nodes);
-    assert_eq!(ring.len(), SEGMENTS);
-    assert_eq!(ring[0].colour, C.text, "it starts white");
-    assert_eq!(ring[SEGMENTS - 1].colour, C.danger, "red past the red line");
+    let row = segments(&nodes);
+    assert_eq!(row.len(), SEGMENTS);
+    assert_eq!(row[0].colour, C.text, "it starts white");
+    assert_eq!(row[SEGMENTS - 1].colour, C.danger, "red past the red line");
     let long =
-        |index: usize| ring[index].world.y_axis.truncate().length().max(ring[index].world.x_axis.truncate().length());
+        |index: usize| row[index].world.y_axis.truncate().length().max(row[index].world.x_axis.truncate().length());
     assert!(long(SEGMENTS - 1) > long(SEGMENTS / 2) && long(SEGMENTS / 2) > long(0), "and the ticks grow");
 }
 
 #[test]
-fn the_rev_ring_glides_to_new_revs_while_the_digits_jump() {
+fn the_revs_glide_to_new_ones_while_the_digits_jump() {
     let cell = CustomFeedCell::new();
     let lit = |nodes: &[UiNode]| segments(nodes).iter().filter(|node| node.colour[3] == 255).count();
     built_in(&cell, feed(revving(0.0), opaque(), 0.0));
@@ -168,14 +168,14 @@ fn the_rev_ring_glides_to_new_revs_while_the_digits_jump() {
 }
 
 #[test]
-fn the_shift_cue_turns_the_gear_tag_red_and_shifting_dims_it() {
+fn the_shift_cue_turns_the_gear_tile_red_and_shifting_dims_it() {
     let red = |hud: HudState| {
         let nodes = built(HudState { gear: 2, ..hud }, opaque());
-        let ring = segments(&nodes).len();
-        nodes.iter().filter(|node| node.colour == C.danger).count() * usize::from(ring > 0)
+        let row = segments(&nodes).len();
+        nodes.iter().filter(|node| node.colour == C.danger).count() * usize::from(row > 0)
     };
     let calm = red(HudState::default());
-    assert!(red(HudState { shift_light: true, ..HudState::default() }) > calm, "the tag is red for the cue");
+    assert!(red(HudState { shift_light: true, ..HudState::default() }) > calm, "the tile is red for the cue");
     let gear = |hud: HudState| text(&built(HudState { gear: 2, ..hud }, opaque()), "2").colour;
     let shifting = gear(HudState { shifting: true, ..HudState::default() });
     assert_eq!(shifting[3], (255.0_f32 * super::speed::SHIFTING_ALPHA).round() as u8, "dimmed while shifting");
@@ -199,7 +199,7 @@ fn the_cluster_sits_in_the_bottom_right_of_the_content_box() {
     let (edge, foot) = (480.0 * 16.0 / 9.0 / 2.0 - inset, 240.0 - inset);
     for tick in segments(&nodes) {
         let at = tick.world.w_axis;
-        assert!(at.x < edge && at.x > edge - 130.0, "in the right corner: {at}");
+        assert!(at.x < edge && at.x > edge - 190.0, "in the right corner: {at}");
         assert!(at.y < foot && at.y > foot - 130.0, "above the safe area's foot: {at}");
     }
 }

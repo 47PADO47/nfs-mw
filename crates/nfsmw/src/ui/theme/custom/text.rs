@@ -19,7 +19,7 @@ use crate::ui::raster_text::{
 
 /// The sizes of the type hierarchy at scale 1, in HUD units (the height of the text).
 pub mod size {
-    pub const SPEED: f32 = 35.0;
+    pub const SPEED: f32 = 44.0;
     /// The speed unit and short headings (`POS`, `LAP`, `HEAT`).
     pub const HEADING: f32 = 10.0;
     pub const NOTIFICATION_TITLE: f32 = 14.0;

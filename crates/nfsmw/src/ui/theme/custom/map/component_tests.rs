@@ -145,13 +145,16 @@ fn tile_nodes(nodes: &[UiNode]) -> usize {
 }
 
 #[test]
-fn the_games_picture_is_drawn_from_its_tiles_where_there_are_no_roads() {
+fn the_games_picture_is_drawn_from_its_tiles_in_place_of_the_roads() {
     let through = vec![vec![[-100.0, 0.0], [100.0, 0.0]]];
     let both = HudState { map_picture: Some(picture()), ..on_map(Some(roads(through))) };
-    assert_eq!(tile_nodes(&built(&CustomFeedCell::new(), feed(both, MapMode::Centered))), 0, "the roads win");
     let pictured = HudState { map_picture: Some(picture()), ..on_map(None) };
-    let nodes = built(&CustomFeedCell::new(), feed(pictured, MapMode::Centered));
-    assert!(tile_nodes(&nodes) > 0, "the tiles under the car draw");
+    for mode in [MapMode::Centered, MapMode::Compact] {
+        let nodes = built(&CustomFeedCell::new(), feed(pictured.clone(), mode));
+        assert!(tile_nodes(&nodes) > 0, "the tiles under the car draw");
+        let with_roads = built(&CustomFeedCell::new(), feed(both.clone(), mode));
+        assert_eq!(with_roads.len(), nodes.len(), "and the road lines do not");
+    }
     let hidden = HudState { map_picture: Some(picture()), ..on_map(None) };
     assert_eq!(tile_nodes(&built(&CustomFeedCell::new(), feed(hidden, MapMode::Off))), 0, "off draws nothing");
 }

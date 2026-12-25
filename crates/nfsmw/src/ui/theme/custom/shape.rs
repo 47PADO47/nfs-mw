@@ -52,11 +52,6 @@ impl Shape {
         Self { lean: 0.0, ..self }
     }
 
-    /// The shapes added after this lean by `lean` of their height: steeper than the look's own angle for a small bar.
-    pub fn leaning(self, lean: f32) -> Self {
-        Self { lean, ..self }
-    }
-
     /// The shapes added after this are at depth `z`. A lower `z` draws on top.
     pub fn at_depth(self, z: f32) -> Self {
         Self { z, ..self }
@@ -123,19 +118,6 @@ impl Shape {
         let drawn = Self { lean: 0.0, ..self };
         let lit = drawn.texture(art::GLOW, Rect::new(at.0, at.1, 2.0 * reach.0, 2.0 * reach.1), colour);
         Self { lean, ..lit }
-    }
-
-    /// `rect` in `colour`, running out to nothing over `reach` canvas units at the sides and above and below: a ground with
-    /// no edge. It is the round light in nine parts, its middle stretched over `rect`.
-    pub fn soft(mut self, rect: Rect, reach: (f32, f32), colour: Rgba) -> Self {
-        let columns = nine(rect.x, rect.w, reach.0);
-        let rows = nine(rect.y, rect.h, reach.1);
-        for (x, w, u) in columns {
-            for (y, h, v) in rows {
-                self.piece(Rect::new(x, y, w, h), [colour; 4], art::GLOW, [u[0], v[0], u[1], v[1]]);
-            }
-        }
-        self
     }
 
     /// A chevron `height` high centred on `at`, its arms `stroke` thick, pointing right (`way` 1) or left (`way` -1).
@@ -220,11 +202,10 @@ impl Shape {
 /// A whole texture.
 const FULL: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 
-/// The three parts of a soft ground along one axis: each part's middle, its length, and where it is in the light. The
-/// core is the light's very middle.
-fn nine(middle: f32, length: f32, reach: f32) -> [(f32, f32, [f32; 2]); 3] {
-    let out = (length + reach) / 2.0;
-    [(middle - out, reach, [0.0, 0.5]), (middle, length, [0.5, 0.5]), (middle + out, reach, [0.5, 1.0])]
+/// `rect` moved along its row to where it lies in a leaning shape whose middle is at the height `about`: a part laid out
+/// upright inside a panel, put in its place on it.
+pub fn leaned(rect: Rect, about: f32) -> Rect {
+    Rect { x: rect.x + LEAN * (about - rect.y), ..rect }
 }
 
 /// `colour` with no alpha: what an edge fades to, so the fade does not darken on its way out.
@@ -260,6 +241,12 @@ fn node(world: Mat4, z: f32, corners: [Rgba; 4], texture: u32, uv: [f32; 4]) -> 
         visible: true,
         ..UiNode::default()
     }
+}
+
+/// The accent as it darkens along a slab: the hue leans towards red, the way a street light does into the dark.
+pub fn deep([r, g, b, a]: Rgba) -> Rgba {
+    let part = |c: u8, share: f32| (f32::from(c) * share).round() as u8;
+    [part(r, 0.98), part(g, 0.74), part(b, 0.72), a]
 }
 
 /// `a` moved towards `b` by `t` (0 to 1), channel by channel, alpha included.
@@ -312,14 +299,6 @@ mod tests {
         assert_eq!(drawn(&Shape::new().upright().slab(Rect::new(0.0, 0.0, 9.0, 9.0), RED)).len(), 1);
         assert!(Shape::new().slab(Rect::new(0.0, 0.0, 0.0, 9.0), RED).is_empty());
         assert!(Shape::new().slab(Rect::new(0.0, 0.0, 9.0, 9.0), clear(RED)).is_empty());
-    }
-
-    #[test]
-    fn a_soft_ground_covers_its_rectangle_and_runs_out_past_it() {
-        let nodes = drawn(&Shape::new().soft(Rect::new(0.0, 0.0, 100.0, 20.0), (30.0, 10.0), [0, 0, 0, 90]));
-        assert_eq!(nodes.len(), 9);
-        let left = nodes.iter().map(|node| node.world.w_axis.x - node.world.x_axis.x / 2.0).fold(0.0, f32::min);
-        assert_eq!(left, -80.0, "half the rectangle and the reach");
     }
 
     #[test]

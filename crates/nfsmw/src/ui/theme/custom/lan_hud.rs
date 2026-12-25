@@ -2,7 +2,7 @@
 //! HUD is made of (`parts.rs`), placed from the content box's anchors (`layout.rs`) at `[custom_hud] scale`, `text_size`
 //! and `opacity`.
 //!
-//! - **Feed.** The chat and the session notices straight on the world at the bottom left, above the vehicle condition,
+//! - **Feed.** The chat and the session notices on a panel at the bottom left, above the vehicle condition,
 //!   the newest line lowest, each led by a small bar in its kind's colour. Each line keeps the fade the LAN front end
 //!   gives it; a notice is in the secondary colour.
 //! - **Countdown and vote.** The countdown in the upper third, centred; a vote on a band of its own under it.
@@ -44,6 +44,8 @@ const SPECTATOR_WIDTH: f32 = 220.0;
 const HEADING_ROW: f32 = 13.0;
 const NAME_SIZE: f32 = 20.0;
 const NAME_ROW: f32 = 24.0;
+/// The room round what stands on a panel, at scale 1.
+const PAD: f32 = 10.0;
 
 /// The Custom component of the `LanHud` slot.
 pub struct LanHudParts {
@@ -83,8 +85,10 @@ fn drawn(cx: &LayoutCx<'_>, hud: &LanHud, settings: &HudSettings) -> Drawn {
     feed(&mut parts, hud);
     if let Some(countdown) = &hud.countdown {
         let rect = parts.place(Anchor::TopCentre, (0.0, COUNTDOWN_DROP), COUNTDOWN);
-        parts.shade(rect.inset(0.2 * rect.w, 0.0));
-        parts.bare(Label::stencil(countdown.clone(), COUNTDOWN_SIZE).justify(centred()), rect);
+        let label = Label::stencil(countdown.clone(), COUNTDOWN_SIZE).justify(centred());
+        let width = parts.width(&label) + 2.0 * PAD * parts.scale();
+        parts.band(Rect { w: width.min(rect.w), ..rect }, keys::ACCENT);
+        parts.text(label, rect);
     }
     if let Some(vote) = &hud.vote {
         let rect = parts.place(Anchor::TopCentre, (0.0, VOTE_DROP), VOTE);
@@ -105,10 +109,10 @@ fn feed(parts: &mut Parts<'_>, hud: &LanHud) {
     }
     let s = parts.scale();
     let height = LINE_PITCH * parts.sizing().text_size * hud.feed.len() as f32;
-    let place = parts.place(Anchor::BottomLeft, (0.0, -FEED_RAISE), (FEED_WIDTH, height));
+    let place = parts.place(Anchor::BottomLeft, (PAD, -FEED_RAISE), (FEED_WIDTH, height));
     let pitch = place.h / hud.feed.len() as f32;
     let brightest = hud.feed.iter().map(|line| line.opacity).fold(0.0, f32::max);
-    parts.dim(brightest.clamp(0.0, 1.0), |parts| parts.shade(place));
+    parts.dim(brightest.clamp(0.0, 1.0), |parts| parts.panel(place.inset(-PAD * s, -3.0 * s)));
     for (i, line) in hud.feed.iter().enumerate() {
         let (text, bar) = match line.kind {
             LanLineKind::Chat => (keys::TEXT, keys::ACCENT),
@@ -120,7 +124,7 @@ fn feed(parts: &mut Parts<'_>, hud: &LanHud) {
             let colour = parts.colour(bar, 1.0);
             let lead = Rect::new(place.min_x() + BAR.0 * s / 2.0, y, BAR.0 * s, BAR.1 * s);
             parts.shape(Shape::new().slab(lead, colour));
-            parts.bare(Label::label(line.text.clone(), LINE_SIZE).colour(text).justify(left()), row);
+            parts.text(Label::label(line.text.clone(), LINE_SIZE).colour(text).justify(left()), row);
         });
     }
 }
@@ -130,19 +134,19 @@ fn spectator(parts: &mut Parts<'_>, spectator: &LanSpectator) {
     let s = parts.scale();
     let t = parts.sizing().text_size;
     let rows = LINE_PITCH * spectator.board.len() as f32;
-    let place = parts.place(Anchor::TopRight, (0.0, 0.0), (SPECTATOR_WIDTH, (HEADING_ROW + NAME_ROW + rows) * t));
-    parts.shade(place);
+    let place = parts.place(Anchor::TopRight, (-PAD, 3.0), (SPECTATOR_WIDTH, (HEADING_ROW + NAME_ROW + rows) * t));
+    parts.panel(place.inset(-PAD * s, -3.0 * s));
     let row = |top: f32, height: f32| {
         let top = place.min_y() + top * t * s;
         edges(place.min_x(), top, place.max_x(), top + height * t * s)
     };
     let heading = Label::heading(t!("lan-hud-spectating").to_uppercase(), size::HEADING);
-    parts.bare(heading.justify(right()), row(0.0, HEADING_ROW));
+    parts.text(heading.justify(right()), row(0.0, HEADING_ROW));
     let name = Label::display(spectator.following.clone(), NAME_SIZE).justify(right());
     let name = parts.fitted(name, place.w);
-    parts.bare(name, row(HEADING_ROW, NAME_ROW));
+    parts.text(name, row(HEADING_ROW, NAME_ROW));
     for (i, line) in spectator.board.iter().enumerate() {
         let label = Label::numeric(line.clone(), LINE_SIZE).colour(keys::TEXT_SECONDARY).justify(right());
-        parts.bare(label, row(HEADING_ROW + NAME_ROW + LINE_PITCH * i as f32, LINE_PITCH));
+        parts.text(label, row(HEADING_ROW + NAME_ROW + LINE_PITCH * i as f32, LINE_PITCH));
     }
 }

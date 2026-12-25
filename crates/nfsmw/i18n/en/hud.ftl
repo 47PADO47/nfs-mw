@@ -60,6 +60,8 @@ hud-cluster-lateral-g = { $g } g
 
 ## The Custom HUD's notifications (hud/notify/catalog.rs)
 
+# An infraction new to the chase, in the game's own words
+hud-notify-infraction = { $name }
 hud-notify-roadblock = Roadblock reported
 hud-notify-roadblock-detail = Dispatch has a roadblock up
 hud-notify-helicopter = Helicopter tracking you

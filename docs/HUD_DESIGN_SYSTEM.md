@@ -10,8 +10,8 @@ user-facing options in [hud-settings.md](hud-settings.md).
 Most Wanted's own mood (a grey city, paint on concrete, a police light at the edge of the picture) with the calm and
 the speed of a modern racing game:
 
-- **The road has the screen.** Everything sits in the corners or along the edges, small, on a shade that has no edge of
-  its own. Nothing is a panel that hides the world, apart from a page the player opened.
+- **The road has the screen.** Everything sits in the corners or along the edges, small, on solid leaning panels cut from
+  the same sheet as the menus. Nothing hides the road, apart from a page the player opened.
 - **One look for one glance.** What is read while driving is large, short and always in the same place. What is read
   standing still is set in the reading face.
 - **The situation decides what is loud.** Free roam is nearly empty, a race adds the place, a pursuit adds the police.
@@ -34,11 +34,10 @@ component names a colour.
 | ice blue | `nitrous` | nitrous |
 | violet | `speedbreaker` | speedbreaker |
 | green | `success` | it went well: escaped, a rival beaten |
-| near black | `ink`, `surface` | the shade under text |
+| near black | `ink`, `surface` | the panels under text |
 
 `accent` is the colour of the chosen HUD theme (Options, HUD theme): amber in the built-in one. No state is told by
-colour alone: nitrous and speedbreaker also have their own places and their own ends of the dial, the red zone its
-taller ticks, a warning its icon. High contrast, the colour-vision palettes and the opacity limits are in
+colour alone: nitrous is one bar and the speedbreaker five beats, each in its own place, the red zone has taller ticks, a warning its icon. High contrast, the colour-vision palettes and the opacity limits are in
 [specs/custom-hud/visual-identity.md](specs/custom-hud/visual-identity.md).
 
 **The map's colours are the theme's.** The map draws in the active theme's tokens (`theme.line`, `guide`, `success`,
@@ -60,26 +59,30 @@ it is drawn, so it is sharp at any resolution. Sizes are named by the height of 
 
 - **The lean.** Ticks, slabs and gauges lean by 0.18 of their height, the way the original's lettering does. It is the
   only slant in the interface.
-- **The tick.** A short leaning bar before a card, a notice or a row says what it is about by its colour. It takes the
-  place of frames, top rules and boxes.
-- **The shade.** Text stands on a dark gradient that runs out to nothing (`Parts::shade`, `Parts::band`,
-  `Parts::card`). Text with no ground of its own has a soft double shadow (`Parts::bare`).
+- **The panel.** What is read stands on a solid, near black, leaning panel with a little dust in it (`Parts::panel`). It
+  has a clean edge and no frame.
+- **The tile.** The one thing to see first (the place, the gear, the heat, a card's icon) stands on a solid tile of its
+  colour with worn ink in it (`Parts::tile`), with dark figures on the accent.
+- **The slash.** A thin leaning bar of the accent beside a panel closes a group (`Parts::slash`, `Parts::band`).
+- **Over the world.** A text with no panel, a countdown for example, has a soft double shadow (`Parts::bare`).
 - **Paint.** A page's title has one brush stroke under it, drawn from left to right as the page opens
   (`custom/art.rs` paints it in code). Grain lies in the dark of a menu, never over the world.
-- **The slab.** The selected row is the one solid block of the accent on a page.
+- **The slab.** The selected row is the one solid block of the accent on a menu page.
 
 ## 5. The driving HUD
 
-- **The dial** (bottom right): an open arc of ticks for the revs around the speed, small, with the gear in a tag. The
-  ticks light in white, longer from the shift point on and longer again past the red line, where they are red. Nitrous and
-  speedbreaker are two thin arcs at either side of it. The shift point brightens the gear tag; nitrous and speedbreaker
-  tint the light behind the figure while they run. Details: [specs/custom-hud-cluster.md](specs/custom-hud-cluster.md).
-- **The map**: an overlay at the top centre without a frame, roads drawn as smooth lines that fade out at the edge, or
-  a tilted minimap at the bottom left. A dark casing under each road keeps it readable on a bright sky.
-- **The race**: the place, large, with the lap and the distance beside it; the leaderboard with the player's row marked.
-- **The pursuit**: the heat, the time and the state at the top right, the cost while it rises, and the
-  BUSTED/ESCAPING meter at the bottom centre: ticks that grow outwards from a white middle.
-- **Calls and notices**: a call is one line in the upper middle for a moment; notices are at most two slim plates.
+- **The cluster** (bottom right): one panel with the revs as a row of ticks that swells towards the red line, the speed
+  large under it, the gear on a tile, and along the foot what there is to spend: a bar of nitrous and five beats of
+  speedbreaker. The shift point turns the gear's tile red. Details:
+  [specs/custom-hud-cluster.md](specs/custom-hud-cluster.md).
+- **The map**: the game's own map, redrawn in the theme's colours, on a leaning panel at the bottom left with a slash at
+  its side, or as a faded overlay at the top centre.
+- **The race**: the place on a tile of the accent with the lap and the distance on a panel beside it and the progress
+  under them; the leaderboard, where the player's row is the tile.
+- **The pursuit**: a police light bar over the state, the time and the bounty, with the heat on a tile; the cost while it
+  rises, and the BUSTED/ESCAPING meter at the bottom centre: ticks that grow outwards from a white middle.
+- **Calls and notices**: a call is one line in the upper middle for a moment, between two slashes; notices are at most two
+  slim cards with their icon on a tile.
 
 ## 6. The menus
 

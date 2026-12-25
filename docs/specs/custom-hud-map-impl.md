@@ -86,12 +86,13 @@ and draw a plain crossing. The turning ones are dropped.
 | Mode | Draws |
 |---|---|
 | Off | nothing |
-| Compact | the minimap: a circle of 14% of the box height in the bottom-left corner for 320 m, 0.2 more opaque than `map_opacity` |
+| Compact | the minimap: a leaning panel of 15.2% by 10.2% of the box height (half sizes) in the bottom-left corner for 470 m, 0.6 more opaque than `map_opacity` |
 | Centered | the on-screen map: a soft field of 44% by 23.5% of the box height (half sizes) for 860 m, at `map_opacity` |
 | Expanded | 60% by 30% for 1700 m, at `max(map_opacity, min(map_opacity + 0.25, 0.85))`, plus paths and the stretch of the route already driven (at half the route's alpha) |
 
 **Placement** (`map/place.rs`). An `Area` holds the centre, the half sizes, the car's place, the clip (a rectangle on the
-screen, a circle in the corner) and the soft edges of the roads and of the route. The on-screen map hangs from the safe
+screen, `Clip::Leaning` in the corner), the clip of the strokes' middles, which keeps their width inside, and the soft
+edges of the roads and of the route. The on-screen map hangs from the safe
 area's top; its half width is held back by `SIDE_RESERVE` (178 units at scale 1) for the top columns, down to 90 units.
 `cleared(frame, settings)` returns the frame with the bottom-left corner moved up by the minimap's height
 (`HudBox::with_corner_clearance`), which the vehicle condition stacks on. The settings name `centered` is kept.
@@ -108,7 +109,8 @@ area's top; its half width is held back by `SIDE_RESERVE` (178 units at scale 1)
 
 ## 5. Layers and marks
 
-Back to front, depths far behind the HUD's other elements (`DEFAULT_Z` is 1): roads (60), route (59), marks (58), the
+Back to front, depths far behind the HUD's other elements (`DEFAULT_Z` is 1): the ground (61), the picture or the roads
+(60), route (59), the panel's outline (58.6), marks (58), the
 player's arrow (57). Line widths are in HUD units times the HUD scale, the same on screen at every zoom.
 
 - **Route:** `HudState::route.path`, `guide`, 3.6 units, the stretch ahead of the car at the roads' opacity plus 0.4.
@@ -131,8 +133,8 @@ player's arrow (57). Line widths are in HUD units times the HUD scale, the same 
   skin lacks the key); no colour is fixed in `map/` or `full_map/` (a test scans the sources). `UiThemes::refresh_skin`
   passes the theme's roles through `custom/tokens/roles.rs`, so the colour-vision palette and high contrast apply on
   top. Main and side roads lie on a dark under-stroke (`overlay`) 1.8 units wider, full with high contrast.
-- **Ground:** a soft light of the theme's `scrim` behind the roads (`map/backdrop.rs`, depth 61): 92% of its alpha under
-  the minimap, 4% on the screen, 98% with high contrast.
+- **Ground** (`map/backdrop.rs`): `Parts::panel_at` with a slash and a fine outline in the corner; a soft light of the
+  theme's `scrim` on the screen, with high contrast only.
 
 ## 6. Keys
 
@@ -184,24 +186,21 @@ reset when the map closes). This replaces the single `surface` ground at 0.92 of
 
 ## 9. The game's picture and icons
 
-The map draws the road network as lines and the marks with the game's own icons. The game's minimap picture is the
-fallback for a scene without a road network ([map.md](custom-hud/map.md) section 4a).
+The map draws the game's own map picture and the marks with the game's own icons. The road network drawn as lines is the
+fallback until the picture is ready, or without one ([map.md](custom-hud/map.md) section 4a).
 
-- **Handover.** `hud::MapPicture` holds the texture keys of the 64 tiles of the minimap file in use (`<stem>_CHOP<n>`)
-  and its calibration. The HUD plugin builds one when the file changes (`MinimapBinding::picture`) and copies the
-  handle into `HudState::map_picture` every frame; `None` when the install has no minimap, and the map draws the roads.
-  The file is the one the Original and Remastered minimaps show: the stage's, a pursuit race's region, or a race's own
-  event map (with its route baked in).
-- **Cells.** `map/picture.rs` finds the blocks under the circle that holds the ellipse (the picture is 64 blocks
-  wide), keeps those the ellipse reaches, draws the ones well inside as one `Image` each and cuts the ones the soft edge
-  crosses into up to 12 x 12 cells, each tinted by the fade at its middle. The cells are one component (one box per
-  frame). A block is an upright square of the picture turned by the view's heading-up turn.
-- **Why cells and not the game's mask.** The game fades its minimap through a mask texture that moves per object; the
-  presenter keeps a slot per masked object, which does not fit a thousand cells. A tint per cell does the same on an
-  additive texture.
+- **Handover.** The other HUD looks show the tiles of the minimap file in use (`<stem>_CHOP<n>`), a mod's or the joined
+  pictures of two cities included. `hud/map_ink` reads the same tiles on a worker thread and registers a redrawn copy of
+  each: a light grey, so that the player's arrow and the route stand out on it, with the roads' strength as alpha.
+  `HudState::map_picture` holds their keys and the calibration, under the Custom style only; `None` until they are
+  ready. The stage's file is used in a race as well.
+- **On the panel** (`map/picture.rs`, `on_panel`) each tile the panel reaches is one image with `UiNode::clip` set to the
+  panel's `Leaning`; the presenter cuts the turned quad along it (`ui/present/blackbox/cut.rs`), so the edge is exact at
+  every heading.
+- **On the screen** (`on_screen`) the picture is drawn in blocks, and the ones the soft edge crosses in cells tinted by
+  the fade at their middle.
 - **Icons.** `map/icons.rs` finds the object by its name hash in the frame's HUD tree (`FrameCell`, the source the
   Original minimap reads) and takes its texture, its size on the HUD and its colour. `draw.rs` places it at the mark's
   projected place, turned to the mark's heading when the HUD state has one (the racers); an icon that is missing draws
   the shape. A mod theme that declares tokens draws the picture and the shapes: it has no frame cell.
-- **Cost.** About a thousand quads in the Centered view (the ellipse's area over the cell, and a block for the interior).
-  Measured: **to be measured** (see section 7).
+- **Cost.** At most a handful of quads for the panel; about a thousand for the on-screen map.

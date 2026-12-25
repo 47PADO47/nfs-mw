@@ -48,25 +48,25 @@ produce a second transition.
 
 ## 2. The panel
 
-Top-right, without a plate. It shows only while the phase is not `None` and `[custom_hud] pursuit_info` is on (with it
+Top-right, on a panel. It shows only while the phase is not `None` and `[custom_hud] pursuit_info` is on (with it
 off only the status and the cooldown remain: the minimum needed to play). A police light bar, red and blue, runs over
 it; its halves breathe in turn while a cop has the player in sight and rest when contact is lost.
 
 ```
- ▰▰▰▰ red ▰▰▰▰▰▰▰ blue ▰▰▰▰
- PURSUIT             HEAT 3
- 02:14  +12,500     ▮▮▮▯▯
+  ▰▰▰▰ red ▰▰▰▰▰▰▰ blue ▰▰▰▰
+ ▟ PURSUIT           ▛▟HEAT▛
+ ▟ 02:14  +12,500    ▛▟  3 ▛
 ```
 
 Which way the chase is going is not in the panel but at the bottom centre, under the road the player watches
-(`pursuit/meter.rs`): two runs of leaning ticks from a white middle. The left one fills outward in `danger` as a bust
+(`pursuit/meter.rs`): a panel with two runs of leaning ticks from a white middle. The left one fills outward in `danger` as a bust
 nears, the right one as the cooldown runs (`nav`) or a hiding spot takes the player in (`success`), and the word of
 the side that fills (`BUSTED`, `ESCAPING`, `HIDING`) stands at its end. The ticks grow outward, so the shape says how
 close it is.
 
 | Field | Source | Shown |
 |---|---|---|
-| heat | the vehicle's heat (`HudState::vehicle_heat`): the integer level and a 5-segment bar | every running phase |
+| heat | the vehicle's heat (`HudState::vehicle_heat`): the integer level on a tile, red while a cop has the player in sight and white in the search | every running phase |
 | duration | `PursuitHud::secs`, `mm:ss` | Balanced and Advanced |
 | status | the phase: `ACTIVE`, `SEARCH`, `COOLDOWN` | every running phase |
 | bounty earned in this chase | the bounty row (`BountyRow` slot), from the career (PR 3b) | career only, Balanced and Advanced |
