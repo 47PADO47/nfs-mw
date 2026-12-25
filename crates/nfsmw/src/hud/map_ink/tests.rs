@@ -63,6 +63,26 @@ fn a_road_turns_light_on_a_dark_edge_over_clear_ground() {
 }
 
 #[test]
+fn a_wide_dark_sea_does_not_pass_for_the_ground() {
+    // An upscaled pack's sea is so dark that it is nearly grey.
+    let island = |x: u32, y: u32| match (x, y) {
+        (_, 80..) => [0, 11, 23],
+        (_, 60..=67) => [100; 3],
+        (_, 57..=70) => [0; 3],
+        (10..=60, 10..=56) => [50; 3],
+        _ => [30; 3],
+    };
+    let first = source().tile(0, 0);
+    let redrawn = drawn(|key| {
+        let land = Some(key) == first;
+        Some(painted(|x, y| if land { island(x, y) } else { [0, 11, 23] }))
+    });
+    let tile = &redrawn.textures[0];
+    assert_eq!(at(tile, 64, 63)[3], 255, "the road");
+    assert!(at(tile, 20, 54)[0] < 40, "a hill beside the road is no road");
+}
+
+#[test]
 fn every_tile_keeps_its_place_and_an_empty_one_has_no_texture() {
     let first = source().tile(0, 0);
     let redrawn = drawn(|key| Some(key).filter(|key| Some(*key) == first).map(|_| painted(landscape)));
