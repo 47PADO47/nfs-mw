@@ -8,10 +8,25 @@ menus-control-options = Control Options
 menus-end-coop = End Co-op
 # The option category of the installed mods' settings.
 menus-mods = Mods
+# The word on the loading screens of the Custom look, in capitals.
+menus-loading = Loading
 # The option category of the Custom HUD's options.
 menus-hud = HUD
 # The safe house's entry for one Blacklist rival's stage; $stage is its number, 15 down to 1.
 menus-blacklist-stage = Blacklist { $stage }
+
+## The lists of races and the inbox in the Custom look (ui/theme/custom/menu/tracks.rs, letter.rs), in capitals.
+
+# A challenge that was won.
+menus-won = Won
+# The inbox without a message on the open tab.
+menus-inbox-empty = No messages.
+# On the rap sheet: a total of the fines, and whether a ranking counts one pursuit or the whole career.
+menus-rap-fines-paid = Fines paid
+menus-rap-one-pursuit = One pursuit
+menus-rap-career = Career
+# The track list of a region without a race of the kind that was chosen.
+menus-tracks-empty = No races here.
 
 ## One line about each entry of the icon menus, at the foot of the page in the Custom look (frontend/icon_about.rs):
 ## what the entry opens, or why it is greyed out. Short, a single sentence.

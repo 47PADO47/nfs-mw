@@ -31,16 +31,20 @@ impl Palette {
     }
 
     pub(super) fn family_label(&self) -> String {
+        self.finish_label(self.family, &self.handle.model())
+    }
+
+    /// The name of the finish `at`. Rims have one finish of their own.
+    pub(super) fn finish_label(&self, at: usize, model: &crate::garage::Model) -> String {
         if self.color() == 1 {
             return crate::ui::Text::Game(0xb310_0a3e).resolve().unwrap_or_else(|| "Powder Coat".into());
         }
-        let family = &self.families[self.family];
+        let family = &self.families[at];
         if family == "CUSTOM" {
             return crate::i18n::text("options-custom", &crate::i18n::Args::new());
         }
         let label = (self.color() == 0 && matches!(family.as_str(), "GLOSS" | "METAL" | "PEARL"))
             .then(|| {
-                let model = self.handle.model();
                 let catalog = model.selected()?.parts.as_ref()?;
                 let choice = catalog.choices[Part::Paint as usize]
                     .iter()

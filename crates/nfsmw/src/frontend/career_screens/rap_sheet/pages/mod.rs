@@ -7,12 +7,12 @@
 pub(super) mod common;
 mod cost;
 mod infractions;
-mod pursuit_detail;
-mod ranking_detail;
-mod rankings;
+pub(super) mod pursuit_detail;
+pub(super) mod ranking_detail;
+pub(super) mod rankings;
 mod summary;
 mod top_pursuits;
-mod vehicles;
+pub(super) mod vehicles;
 
 use crate::frontend::ids::screen;
 use crate::frontend::logic::{Args, ScreenLogic};

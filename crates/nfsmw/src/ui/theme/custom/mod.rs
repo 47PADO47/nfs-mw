@@ -62,7 +62,7 @@ pub mod palette;
 mod parts;
 pub mod plate;
 mod pursuit;
-mod race;
+pub(crate) mod race;
 mod radio_card;
 mod radio_feed;
 mod radio_placement;

@@ -4,6 +4,7 @@ use super::super::leaders::{LeaderRow, Leaders};
 use super::super::race::RaceHud;
 use super::super::state::RaceInfo;
 use super::*;
+use crate::settings::Partial;
 
 fn racing(clock: f32, percent: [f32; 2]) -> HudState {
     let row = |percent| LeaderRow { name: String::new(), percent, points: 0.0, out: false, busted: false };
@@ -105,4 +106,18 @@ fn each_switch_hides_its_own_part() {
     let strip = drag(PlayerRows { gauges: false, ..shown });
     assert!(!hides(&strip, ElementId::Speedometer) && hides(&strip, ElementId::Tachometer));
     assert_eq!(after(PlayerRows { leaderboard: false, ..shown }).leaders, None);
+}
+
+#[test]
+fn the_custom_strip_with_the_gap_makes_the_line_needless() {
+    let mut state = racing(11.5, [26.0, 25.0]);
+    let mut settings = Settings { ui_style: UiStyle::Custom, ..Settings::from(Partial::default()) };
+    assert!(!gap_is_on_strip(&settings, &state), "no rival is close enough for a gap");
+    state.race_info.as_mut().unwrap().rival_gap =
+        Some(crate::hud::RivalGap { name: "Valdez".into(), ahead: true, seconds: 1.4 });
+    assert!(gap_is_on_strip(&settings, &state));
+    settings.player_rows.race_information = false;
+    assert!(!gap_is_on_strip(&settings, &state), "the player hid the strip");
+    let original = Settings { ui_style: UiStyle::Original, ..settings };
+    assert!(!gap_is_on_strip(&original, &state));
 }

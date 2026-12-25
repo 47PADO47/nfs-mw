@@ -266,9 +266,9 @@ impl Screens {
         }
         // Host logic owns pending transitions as well as the package's authored input switches.
         self.give_control();
-        let mask = match self.stack.last().is_some_and(|top| top.logic.rotate_pad()) {
-            true => vertical::vertical_pad(mask),
-            false => mask,
+        let mask = match self.stack.last().filter(|top| top.logic.rotate_pad()) {
+            Some(top) => vertical::vertical_pad(mask, top.logic.sideways_filters()),
+            None => mask,
         };
         let mask = if self.top_accepts_input() { mask } else { 0 };
         if let Some(trace) = self.trace.as_mut() {

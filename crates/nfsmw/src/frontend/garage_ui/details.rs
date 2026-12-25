@@ -87,25 +87,50 @@ pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, basel
             .is_some_and(|(view, entity, level)| view.is_new(entity, level));
     status(cx, installed, in_cart, locked, new);
 
-    let Some(car) = model.selected() else { return };
-    // A slot of the vehicle's own components is named by its components: the original's package texts are the 2005 cars'.
-    let own = crate::garage::menu_slots::label(model, row).is_some();
-    let details = match row {
-        Row::Performance(_) if own => None,
-        Row::Performance(category) => car.performance_details.packages[category as usize].get(option),
-        Row::Junkman(category) => Some(&car.performance_details.junkman[category as usize]),
-        _ => None,
-    };
-    if let Some(details) = details {
-        performance(cx, &reward_details(model, row, *details));
+    if model.selected().is_none() {
+        return;
     }
-    if own && matches!(row, Row::Performance(_)) {
+    let details = package(model, Some(row), Some(option));
+    if let Some(details) = &details {
+        performance(cx, details);
+    }
+    if matches!(row, Row::Performance(_)) && crate::garage::menu_slots::label(model, row).is_some() {
         no_package_texts(cx);
     }
     if let Some((labels, _)) = details.is_none().then(|| row.options(model)) {
         cx.text_object(0x5e7b_09c9, labels.get(option).map_or("", String::as_str));
     }
     comparison_bars(cx, model, baseline);
+}
+
+/// What the original says of the package `option` of a performance `row`. A slot of the vehicle's own components is named
+/// by its components: the original's package texts are the 2005 cars'.
+pub(super) fn package(model: &Model, row: Option<Row>, option: Option<usize>) -> Option<PackageDetails> {
+    let (row, car) = (row?, model.selected()?);
+    let details = match row {
+        Row::Performance(category) if crate::garage::menu_slots::label(model, row).is_none() => {
+            car.performance_details.packages[category as usize].get(option?)?
+        }
+        Row::Junkman(category) => &car.performance_details.junkman[category as usize],
+        _ => return None,
+    };
+    Some(reward_details(model, row, *details))
+}
+
+/// The lines of the package's description, as the language has them.
+pub(super) fn lines(model: &Model, row: Option<Row>, option: Option<usize>) -> Vec<String> {
+    let Some(details) = package(model, row, option) else { return Vec::new() };
+    details.descriptions.into_iter().filter(|text| *text != 0).filter_map(|text| Text::Game(text).resolve()).collect()
+}
+
+/// The car's bars with the shown parts, and as it is (`[top speed, handling, acceleration]`).
+pub(super) fn ratings(model: &Model, baseline: &Selection) -> Option<([f32; 3], [f32; 3])> {
+    let ratings = model.selected()?.performance_ratings?;
+    let as_it_is = match baseline.car == model.draft.car {
+        true => baseline.performance,
+        false => model.draft.performance,
+    };
+    Some((ratings.rating(model.draft.performance), ratings.rating(as_it_is)))
 }
 
 /// The status markers of the focused choice: installed or in the cart on one marker, locked or new on the other
@@ -184,7 +209,8 @@ pub(super) fn color_status(
     status(cx, installed, in_cart, model.selection_locked, false);
 }
 
-fn color_matches(row: Row, rgb: [u8; 3], hash: Option<u32>, selection: &Selection) -> bool {
+/// Whether `selection` has the colour `rgb` (the palette's entry `hash`) in `row`.
+pub(super) fn color_matches(row: Row, rgb: [u8; 3], hash: Option<u32>, selection: &Selection) -> bool {
     let selected_hash = match row {
         Row::Color(index @ 2..=4) => selection.parts.vinyl_color_parts[index - 2],
         Row::Color(index @ 5..=7) => selection.gauges.color_parts[index - 5],
@@ -261,14 +287,7 @@ pub(super) fn bars(cx: &mut Cx, model: &Model) {
 }
 
 pub(super) fn comparison_bars(cx: &mut Cx, model: &Model, baseline: &Selection) {
-    let ratings = model.selected().and_then(|car| car.performance_ratings);
-    let selected = ratings.map(|ratings| ratings.rating(model.draft.performance));
-    let installed = ratings.map(|ratings| {
-        ratings.rating(match baseline.car == model.draft.car {
-            true => baseline.performance,
-            false => model.draft.performance,
-        })
-    });
+    let (selected, installed) = ratings(model, baseline).unzip();
     crate::frontend::stat_bars::apply(cx.rt, cx.package, selected, installed);
 }
 

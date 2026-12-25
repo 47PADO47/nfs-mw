@@ -13,6 +13,7 @@ pub use blackbox_ui::menu::EntryFlags;
 
 use crate::input::Action;
 use crate::ui::prompts::Prompt;
+use crate::ui::theme::{CarCard, PartRow};
 
 /// What an entry of a settings page shows to the right of its label.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -25,6 +26,8 @@ pub enum MenuValue {
     Choice { text: String, arrows: bool },
     /// A level from 0 to 100.
     Slider(u8),
+    /// A level from -5 to 5 round a middle.
+    Balance(i8),
     /// Two keys, one per column, as the key list shows a control: what is bound, and which of the two has the focus (only
     /// the selected row has one). A column waiting for a key reads as the caller's prompt.
     Keys { primary: String, secondary: String, focus: Option<usize> },
@@ -34,6 +37,10 @@ pub enum MenuValue {
     Headline(Headline),
     /// A line of a results page: the entry's label is what the line is about (a racer, a statistic).
     Result(ResultLine),
+    /// The car a car select shows: the entry's label is the car's name.
+    Car(Box<CarCard>),
+    /// A page of the garage, or a part: how it stands with the car.
+    Part(PartRow),
 }
 
 /// What a results page says first: the place or the time, and a few facts beside it.
@@ -171,6 +178,21 @@ pub enum MenuStyle {
     Report,
     /// One rival's bio: a single `MenuValue::Rival` entry, with `message` the bio's text.
     Rival,
+    /// A car select: a single `MenuValue::Car` entry, with `message` what an empty list says.
+    Showroom,
+    /// A page of the garage: `MenuValue::Part` entries, the selected one with the card about it.
+    Shop,
+    /// A paint page of the garage: the same entries, each with its colour and no label.
+    Palette,
+    /// The inbox's open message: `title` the subject, a single entry with the sender, `message` the text, and `scroll` the
+    /// lines it is scrolled down.
+    Letter,
+    /// A list of races: `MenuValue::Part` entries, the selected one with the card that has the race's map.
+    Tracks,
+    /// The rap sheet: `MenuValue::Part` entries, the selected one with the card that has the page's table.
+    RapSheet,
+    /// A loading screen: `title` the word, a single entry with a tip's title and picture, and `message` its text.
+    Loading,
 }
 
 /// A menu as a theme draws it.
@@ -196,9 +218,10 @@ pub struct MenuList {
 }
 
 impl MenuList {
-    /// Whether the entries carry values, as a settings page's do: the rows are wider and the values sit in a column.
+    /// Whether the entries carry values, as a settings page's do: the rows are wider and the values sit in a column. The
+    /// marks of a garage page stand in the row itself.
     pub fn has_values(&self) -> bool {
-        self.entries.iter().any(|entry| entry.value != MenuValue::None)
+        self.entries.iter().any(|entry| !matches!(entry.value, MenuValue::None | MenuValue::Part(_)))
     }
 }
 

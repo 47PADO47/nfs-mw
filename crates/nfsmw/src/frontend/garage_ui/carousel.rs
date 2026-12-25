@@ -4,8 +4,9 @@ use super::{GarageUi, Page, Request, backroom, choices, chrome};
 use crate::frontend::{
     icon_strip::{Face, Hit, IconStrip, WHITE},
     ids,
-    logic::{Cx, Footer, ScreenLogic},
+    logic::{Cx, Footer, Pick, ScreenLogic},
 };
+use crate::ui::{UiAssets, theme::MenuList};
 use blackbox_feng::ids::{BUTTON_PRESSED, PAD_ACCEPT, PAD_BACK, PAD_LEFT, PAD_RIGHT, PAD_START};
 use glam::Vec2;
 use nfsmw_data::car::customization::Category as Part;
@@ -13,6 +14,8 @@ use nfsmw_data::car::customization::Category as Part;
 mod accept;
 mod filters;
 mod names;
+mod opening;
+mod page;
 
 pub(super) struct Carousel {
     handle: GarageUi,
@@ -25,6 +28,8 @@ pub(super) struct Carousel {
     filter_cursors: [usize; 4],
     failure: u64,
     decal_black: bool,
+    /// The page as a list, and what it was made from, while the look in use draws it (`page.rs`).
+    shown: Option<(page::Seen, MenuList)>,
     /// The backroom's warning is up: whether its answer opens the door.
     door_opens: Option<bool>,
 }
@@ -63,11 +68,13 @@ impl Carousel {
             filter_cursors: [0; 4],
             failure,
             decal_black,
+            shown: None,
             door_opens: None,
         }
     }
 
-    fn refresh(&self, cx: &mut Cx) {
+    fn refresh(&mut self, cx: &mut Cx) {
+        self.refresh_list(cx);
         self.handle.header(cx, self.page);
         // A choice the vehicle's own rules refuse says why, in the place the shop's other refusals use.
         if let Some(reason) = self.entries.get(self.picked).and_then(|item| item.blocked.as_deref()) {
@@ -230,20 +237,7 @@ impl ScreenLogic for Carousel {
         _: u32,
         cue: Option<i32>,
     ) -> Option<i32> {
-        use crate::garage::menu_rows::Row;
-        use nfsmw_data::car::physics::PerformanceCategory::*;
-        let Page::Choices { row: Row::Performance(category), .. } = self.page else { return cue };
-        if cue != Some(4) {
-            return cue;
-        }
-        Some(match category {
-            Engine => 49,
-            Transmission => 53,
-            Chassis | Brakes => 50,
-            Nitrous => 52,
-            Tires => 54,
-            Induction => 51,
-        })
+        opening::cue(self.page, cue)
     }
 
     fn accepts_input(&self) -> bool {
@@ -281,22 +275,7 @@ impl ScreenLogic for Carousel {
             }
         }
         if matches!(self.page, Page::RimBrands { .. } | Page::VinylGroups { .. }) {
-            let model = self.handle.model();
-            let catalog = model.selected().and_then(|car| car.parts.as_ref());
-            let wheel = model.draft.parts.parts[Part::Wheels as usize]
-                .and_then(|hash| catalog?.rim_metadata.get(&hash))
-                .map(|(brand, _)| *brand);
-            let vinyl =
-                model.draft.parts.parts[Part::Vinyl as usize].and_then(|hash| catalog?.part_groups.get(&hash)).copied();
-            self.picked = self
-                .entries
-                .iter()
-                .position(|item| match item.next {
-                    Some(Page::Rims { brand, .. }) => wheel == Some(brand),
-                    Some(Page::Vinyls { group, .. }) => vinyl == Some(group),
-                    _ => false,
-                })
-                .unwrap_or(0);
+            self.picked = opening::group(&self.entries, &self.handle.model());
         }
         self.picked = self.picked.min(self.entries.len().saturating_sub(1));
         self.strip.open(cx, self.strip.first() + self.picked);
@@ -422,6 +401,26 @@ impl ScreenLogic for Carousel {
                 },
             );
         }
+    }
+
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        self.shown.as_ref().map(|(_, list)| list.clone())
+    }
+
+    fn vertical(&self) -> bool {
+        self.shown.is_some()
+    }
+
+    fn rotate_pad(&self) -> bool {
+        self.shown.is_some()
+    }
+
+    fn sideways_filters(&self) -> bool {
+        true
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.pick(cx, row, pick);
     }
 
     fn footer(&self) -> Footer {

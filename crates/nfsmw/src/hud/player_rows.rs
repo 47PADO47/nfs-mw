@@ -8,8 +8,10 @@ use blackbox_ui::UiTree;
 use super::race::{Count, Message, MessageKind};
 use super::split_time::{Moment, Split, SplitTimer};
 use super::state::HudState;
-use crate::settings::Settings;
 use crate::settings::player_rows::{PlayerRows, SplitTime};
+use crate::settings::{Settings, UiStyle};
+use crate::ui::theme::custom::mode::Detail;
+use crate::ui::theme::custom::race::strip::StripModel;
 use crate::ui::theme::{ElementId, UiThemes, hud_layer_without};
 
 /// The line's caption (`SPLIT TIME`).
@@ -29,7 +31,20 @@ pub(super) struct Splits {
 
 /// Applies the player's switches to this frame's state. Runs after the scene's state is taken over.
 pub(super) fn apply(settings: Res<Settings>, time: Res<Time>, mut state: ResMut<HudState>, mut splits: Local<Splits>) {
-    splits.apply(&mut state, settings.player_rows, time.delta_secs());
+    let mut rows = settings.player_rows;
+    if gap_is_on_strip(&settings, &state) {
+        rows.split_time = SplitTime::Off;
+    }
+    splits.apply(&mut state, rows, time.delta_secs());
+}
+
+/// Whether the Custom race strip shows the gap to the rival all the time (`docs/specs/custom-hud/race.md`): the Split Time
+/// line would say the same in the middle of the screen. Without the strip or its gap the line stays.
+fn gap_is_on_strip(settings: &Settings, state: &HudState) -> bool {
+    let strip = settings.ui_style == UiStyle::Custom && settings.hud_options.race_info;
+    strip
+        && settings.player_rows.race_information
+        && StripModel::of(state, Detail::of(&settings.hud_options)).is_some_and(|strip| strip.rival.is_some())
 }
 
 fn hide(state: &mut HudState, rows: PlayerRows) {

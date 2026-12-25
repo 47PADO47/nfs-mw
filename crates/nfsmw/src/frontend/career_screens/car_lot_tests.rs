@@ -324,3 +324,43 @@ fn expanded_mod_allows_25_and_disabling_it_keeps_existing_records() {
     assert!(buy_refusal(&state, &owned_garage(25), &car, &garage_limits(1, true)).is_some());
     assert_eq!(garage_limits(2, false), Limits::COOP);
 }
+
+#[test]
+fn the_showroom_page_marks_a_price_above_the_cash_and_offers_the_other_list() {
+    use crate::frontend::career_screens::car_lot_card::{Place, lot_page};
+    use crate::ui::theme::MenuValue;
+    let bin = |number| nfsmw_career::blacklist::BinDef {
+        number,
+        races: Vec::new(),
+        races_needed: 0,
+        challenges_needed: 0,
+        bounty_needed: 0,
+        rival_events: Vec::new(),
+    };
+    let data = crate::career::CareerData {
+        bins: (1..=15).map(bin).collect(),
+        milestones: Vec::new(),
+        traps: Vec::new(),
+        cars: vec![lot("tt", 10, 35_000)],
+        heat: None,
+        ranks: None,
+        gameplay: Default::default(),
+        shop_awards: Vec::new(),
+    };
+    let Ok(mut career) = Career::new("lot", std::sync::Arc::new(data), &Default::default()) else {
+        panic!("a career with one car for sale")
+    };
+    let card = |career: &Career, place: Place| match lot_page(career, place).entries.remove(0).value {
+        MenuValue::Car(card) => *card,
+        other => panic!("no car: {other:?}"),
+    };
+    let place = Place { tab: Tab::Lot, cursor: 0, lists: true, first_car: false };
+    career.settings.cash = 34_999;
+    let dear = card(&career, place);
+    assert_eq!(dear.facts.iter().map(|fact| fact.short).collect::<Vec<_>>(), [true, false]);
+    assert_eq!((dear.tabs.len(), dear.tab), (2, 0));
+    career.settings.cash = 35_000;
+    let road = card(&career, Place { lists: false, ..place });
+    assert!(road.facts.iter().all(|fact| !fact.short) && road.tabs.is_empty());
+    assert_eq!(card(&career, Place { tab: Tab::Owned, ..place }).count, 0, "no car owned");
+}

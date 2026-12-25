@@ -3,6 +3,8 @@
 //! change the region. A track the career has not opened shows what unlocks it, and Accept is refused. Accept on an open
 //! track plays the package's leave script and opens the options. Spec: `docs/specs/custom-race.md` section 3.
 
+mod page;
+
 use std::sync::Arc;
 
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BACK, PAD_LEFT, PAD_LTRIGGER, PAD_RIGHT, PAD_RTRIGGER};
@@ -17,12 +19,14 @@ use super::tracks::{self, Listed, Standing};
 use crate::career::CareerHandle;
 use crate::frontend::challenge_series::{Crop, Maps, Zoom};
 use crate::frontend::ids::{self, screen};
-use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic, Sub};
+use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic, Sub};
 use crate::frontend::quick_play::pool::PROLOGUE_STAGE;
 use crate::frontend::quick_play::text;
 use crate::frontend::quick_race::{self, Board, Track};
 use crate::settings::SpeedUnits;
-use crate::ui::Text;
+use crate::ui::theme::remastered::menu::layout::window_start;
+use crate::ui::theme::{CarFact, MenuList};
+use crate::ui::{Text, UiAssets};
 
 /// The objects of the package, by name hash.
 const MAP: u32 = 0x0F36_5871;
@@ -62,6 +66,12 @@ pub struct TrackSelect {
     zoom: Zoom,
     /// Accept was pressed: the leave script runs and `EXIT_COMPLETE` opens the options.
     leaving: bool,
+    /// The look in use draws the list itself (`page.rs`): the names of the listed tracks, the facts about the shown one,
+    /// and the first row of the window.
+    listed: bool,
+    names: Vec<String>,
+    facts: Vec<CarFact>,
+    first: usize,
 }
 
 impl Default for TrackSelect {
@@ -74,6 +84,10 @@ impl Default for TrackSelect {
             maps: Maps::default(),
             zoom: Zoom::at(Crop::WHOLE),
             leaving: false,
+            listed: false,
+            names: Vec::new(),
+            facts: Vec::new(),
+            first: 0,
         }
     }
 }
@@ -112,6 +126,7 @@ impl TrackSelect {
         self.at = keep
             .and_then(|name| self.list.iter().position(|listed| board.tracks[listed.index].name == name))
             .unwrap_or(0);
+        self.names = self.list.iter().map(|listed| track_name(&board.tracks[listed.index])).collect();
         self.shown = None;
         self.refresh(cx);
     }
@@ -158,6 +173,7 @@ impl TrackSelect {
         if let Some(o) = cx.object(MODE_ICON) {
             cx.rt.set_texture(o, mode.icon());
         }
+        self.first = window_start(self.first, self.at, self.list.len());
         let number = if self.list.is_empty() { 0 } else { self.at + 1 };
         cx.text_object(NUMBER, &number.to_string());
         cx.text_object(NUMBER_OF, &self.list.len().to_string());
@@ -176,6 +192,7 @@ impl TrackSelect {
         let none = Text::Game(NO_RECORD).resolve().unwrap_or_default();
         cx.text_object(RECORD, &none);
         cx.hide(LOCKED_PANEL, true);
+        self.facts.clear();
         self.shown = None;
     }
 
@@ -185,16 +202,17 @@ impl TrackSelect {
             let sentence = unlock_sentence(track);
             cx.text_object(LOCKED_TEXT, &sentence);
         }
-        let name = Text::Game(label_hash(&text::track_label_key(&track.event))).resolve();
-        let name = name.or_else(|| crate::palmont::track_name(&track.event));
+        let name = track_name(track);
         for object in TRACK_NAME {
-            cx.text_object(object, name.as_deref().unwrap_or(&track.event));
+            cx.text_object(object, &name);
         }
         let metric = cx.settings.speed_units == SpeedUnits::Metric;
         let unit = Text::Game(text::unit_label(metric)).resolve().unwrap_or_default();
-        cx.text_object(LENGTH, &text::length_text(track.brief_length(), metric, &unit));
+        let length = text::length_text(track.brief_length(), metric, &unit);
+        cx.text_object(LENGTH, &length);
         let record = record_text(mode, metric, &track.event);
         cx.text_object(RECORD, &record);
+        self.facts = page::facts(mode, length, record);
         if let Some(label) = mode.record_label()
             && let Some(o) = cx.object(RECORD_LABEL)
         {
@@ -225,6 +243,10 @@ impl TrackSelect {
         }
         state::with(|s| s.set_event(Some(track)));
         self.leaving = true;
+        // The package fades its own objects out first; a page this look draws has nothing to wait for.
+        if self.listed {
+            return self.after_accept(cx);
+        }
         cx.script(ids::EVENT_HANDLER, ids::SCRIPT_FORWARD);
     }
 
@@ -243,6 +265,12 @@ impl TrackSelect {
         self.maps.release(cx.assets);
         cx.send(Command::Switch(screen.into(), args));
     }
+}
+
+/// The name of a track: the game's, Palmont's, or the event id when neither has one.
+fn track_name(track: &Track) -> String {
+    let name = Text::Game(label_hash(&text::track_label_key(&track.event))).resolve();
+    name.or_else(|| crate::palmont::track_name(&track.event)).unwrap_or_else(|| track.event.clone())
 }
 
 /// `Unlock this track by beating <alias>, Blacklist member <bin>.`, `None`-safe: the sentence of a track with no bin is empty.
@@ -273,6 +301,7 @@ impl ScreenLogic for TrackSelect {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Tracks);
         self.take_board(cx);
         self.refresh(cx);
     }
@@ -282,6 +311,7 @@ impl ScreenLogic for TrackSelect {
     }
 
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
+        self.listed = cx.screen_list_look(ListScreen::Tracks);
         // The track list is read in the background, so the first frames may have none.
         if self.board.is_none() {
             return self.take_board(cx);
@@ -323,6 +353,34 @@ impl ScreenLogic for TrackSelect {
             }
             ids::EXIT_COMPLETE if self.leaving => self.after_accept(cx),
             _ => {}
+        }
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn rotate_pad(&self) -> bool {
+        self.listed
+    }
+
+    fn sideways_filters(&self) -> bool {
+        true
+    }
+
+    fn list(&self, assets: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.page(assets))
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        if !self.leaving {
+            self.pick(cx, row, pick);
+        }
+    }
+
+    fn scroll(&mut self, cx: &mut Cx, steps: i32) {
+        if self.listed && !self.leaving {
+            self.step(cx, -steps as isize);
         }
     }
 

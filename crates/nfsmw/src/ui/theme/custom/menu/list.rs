@@ -11,12 +11,12 @@ use blackbox_ui::Rect;
 
 use super::dialog::wrap;
 use super::layout;
-use super::{Align, Parts, picture};
+use super::{Align, Parts, picture, shop};
 use crate::ui::theme::custom::plate::RULE_WIDTH;
 use crate::ui::theme::custom::shape::{Shape, clear, ease_out};
 use crate::ui::theme::custom::text::{Label, size};
 use crate::ui::theme::custom::tokens::{fade, keys};
-use crate::ui::theme::{MenuEntry, MenuList};
+use crate::ui::theme::{MenuEntry, MenuList, MenuValue};
 
 /// A disabled row's alpha, and an idle row's.
 pub(super) const DISABLED: f32 = 0.40;
@@ -42,11 +42,10 @@ const CARD_LEAST: f32 = 170.0;
 const CARD_PAD: f32 = 14.0;
 
 /// The colour key and alpha of a row's text: the accent's own text colour on the selected slab, else the primary colour,
-/// dimmed when disabled.
+/// dimmed when disabled. A disabled row stays dark on the slab: its lock tells it.
 pub(super) fn row_colour(entry: &MenuEntry, selected: bool) -> (&'static str, f32) {
     match (entry.enabled, selected) {
-        (true, true) => (keys::ON_ACCENT, 1.0),
-        (false, true) => (keys::ON_ACCENT, 0.62),
+        (_, true) => (keys::ON_ACCENT, 1.0),
         (true, false) => (keys::TEXT, IDLE),
         (false, false) => (keys::TEXT, DISABLED),
     }
@@ -64,8 +63,8 @@ impl Parts<'_, '_> {
         self.backdrop(list.style, frame.row_right(wide), wide);
         self.title(&list.title);
         self.counter(list, wide);
-        if wide {
-            self.slats(list, first, shown);
+        if wide || shop::sells(list) {
+            self.slats(list, (first, shown), wide);
         }
         if let Some(row) = self.pace().left.and_then(|row| row.checked_sub(first)).filter(|row| *row < shown) {
             self.afterglow(frame.row_rect(frame.row_y(row), wide));
@@ -108,8 +107,8 @@ impl Parts<'_, '_> {
         ease_out(self.pace().open - 0.03 - i as f32 * ROW_STAGGER, ROW_SECS)
     }
 
-    /// The dark slat under every settings row, so a row reads across to its value.
-    fn slats(&mut self, list: &MenuList, first: usize, shown: usize) {
+    /// The dark slat under every row of settings or of parts, so a row reads across to its value or its mark.
+    fn slats(&mut self, list: &MenuList, (first, shown): (usize, usize), wide: bool) {
         let frame = self.frame();
         let ink = self.colour(keys::INK, SLAT);
         let mut slats = Shape::new();
@@ -117,7 +116,7 @@ impl Parts<'_, '_> {
             if !entry.flags.highlightable {
                 continue;
             }
-            let rect = frame.row_rect(frame.row_y(i), true);
+            let rect = frame.row_rect(frame.row_y(i), wide);
             slats = slats.shaded(rect, [fade(ink, self.arrived(i)), fade(ink, 0.7 * self.arrived(i))]);
         }
         self.shape(slats);
@@ -158,8 +157,11 @@ impl Parts<'_, '_> {
         if pictures > 0.0 {
             self.picture(entry, selected, (frame.text_left() + travel + step, y), come);
         }
-        let room = (frame.label_room(wide) - pictures - STEP * s).max(0.0);
+        let room = (frame.label_room(wide) - pictures - STEP * s - shop::mark_room(entry, sizing, s)).max(0.0);
         self.text(label.fitted(room, sizing), (frame.text_left() + pictures + travel + step, y), Align::Left);
+        if let MenuValue::Part(part) = &entry.value {
+            self.part_mark(entry, part, selected, y, come);
+        }
         if !wide {
             return;
         }

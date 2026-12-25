@@ -25,23 +25,7 @@ impl Help {
             return;
         }
         self.first = 0;
-        let turbo = model.selected().is_none_or(|car| car.performance_details.turbo);
-        let active = Row::Tuning(TuningCategory::ALL[picked]).enabled(model);
-        let title = TITLE[picked];
-        let mut text = match active {
-            true => ACTIVE[picked],
-            false => INACTIVE[picked],
-        };
-        if picked == 6 && !turbo {
-            text = match active {
-                true => 0xd70f_7468,
-                false => 0xe3f5_77af,
-            };
-        }
-        let title = match picked == 6 && !turbo {
-            true => 0xe3a9_32e0,
-            false => title,
-        };
+        let (title, text) = words(model, picked);
         for hash in [0x0db2_1da1, 0xc849_2960] {
             if let Some(object) = cx.object(hash) {
                 cx.rt.set_label(object, title);
@@ -61,6 +45,18 @@ impl Help {
         for line in 0..7 {
             cx.text_object(0x46be_6be4 + line as u32, self.lines.get(self.first + line).map_or("", String::as_str));
         }
+    }
+}
+
+/// The labels of a slider's name and of what it does, or of what the car lacks for it.
+pub(super) fn words(model: &Model, picked: usize) -> (u32, u32) {
+    let active = Row::Tuning(TuningCategory::ALL[picked]).enabled(model);
+    let turbo = model.selected().is_none_or(|car| car.performance_details.turbo);
+    match (picked == 6 && !turbo, active) {
+        (true, true) => (0xe3a9_32e0, 0xd70f_7468),
+        (true, false) => (0xe3a9_32e0, 0xe3f5_77af),
+        (false, true) => (TITLE[picked], ACTIVE[picked]),
+        (false, false) => (TITLE[picked], INACTIVE[picked]),
     }
 }
 

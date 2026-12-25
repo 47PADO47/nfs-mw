@@ -27,4 +27,7 @@ behind. A line that already shows goes first, and the gap waits until it is gone
 
 On, Lap Record, Best Lap, Last Lap and Off. The original treats the first four alike; only Off changes anything.
 
+The Custom HUD leaves the line out while its race strip shows the gap to the nearest rival, which says the same all the
+time ([race.md](custom-hud/race.md)). Without that gap (the Minimal preset, a hidden strip) the line shows.
+
 Not covered: the two HUDs of a split-screen race.

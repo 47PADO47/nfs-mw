@@ -274,3 +274,29 @@ fn sale_refuses_the_last_driveable_car_and_an_impounded_car() {
     assert_eq!(sell_start(&c, HANDLE), Start::Refused(Text::Game(blackbox_text::label_hash("CL_LAST_CAR"))));
     assert_eq!(sell_start(&c, 8), Start::Refused(Text::Game(blackbox_text::label_hash("CS_NO_DELETE_IMPOUNDED_CAR"))));
 }
+
+#[test]
+fn the_showroom_page_says_what_the_record_of_the_car_says() {
+    use crate::frontend::career_screens::car_lot::{Tab, items};
+    use crate::frontend::career_screens::car_select_card::select_page;
+    use crate::ui::theme::{CarCard, MenuStyle, MenuValue};
+    let card = |career: &Career| -> CarCard {
+        let page = select_page(career, &items(career, Tab::Owned), 0, "Car select".into());
+        assert_eq!((page.style, page.title.as_str()), (MenuStyle::Showroom, "Car select"));
+        match &page.entries[0].value {
+            MenuValue::Car(card) => (**card).clone(),
+            other => panic!("no car: {other:?}"),
+        }
+    };
+    let mut career = career();
+    career.stable.careers[0].strikes = 2;
+    let free = card(&career);
+    assert_eq!((free.place, free.count), (1, 1));
+    assert_eq!(free.strikes, Some((2, 3)));
+    assert!(!free.impounded && free.locked.is_none() && free.tabs.is_empty());
+    assert_eq!(free.facts.len(), 2, "the bounty and the fines");
+    assert_eq!(free.heat.map(|heat| heat.level), Some(1));
+
+    let none = select_page(&career, &[], 0, String::new());
+    assert!(matches!(&none.entries[0].value, MenuValue::Car(card) if card.count == 0));
+}

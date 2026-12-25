@@ -46,7 +46,7 @@ impl MenuScene {
             hash.params(&frame);
             hash.instances(parts);
         }
-        if let Some(pose) = camera.or_else(|| self.rig.pose().filter(|_| self.look.camera_intro().is_some())) {
+        if let Some(pose) = camera.or_else(|| self.rig.pose_in(aspect).filter(|_| self.look.camera_intro().is_some())) {
             let lens = pose.lens(aspect);
             hash.mat4(&lens.view);
             hash.projection(&lens.projection);

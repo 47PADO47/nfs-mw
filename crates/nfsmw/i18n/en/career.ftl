@@ -43,3 +43,44 @@ career-race-kind-knockout = Circuit - K.O.
 career-race-kind-tollbooth = Tollbooth
 career-race-kind-speedtrap = Speedtrap
 career-race-kind-race = Race
+
+## The car selects in the Custom look (ui/theme/custom/menu/showroom.rs): the titles and the names of the facts are shown in capitals.
+
+car-select-title = Car select
+car-select-add = Add a car
+# The list of the cars the player owns, beside the car lot's.
+car-select-owned = Your cars
+# What the lot pays for one of the player's cars.
+car-select-sale = Sells for
+car-select-strikes = Impound strikes
+car-select-strike-markers = Strike markers
+car-select-release-markers = Release markers
+car-select-heat = Heat
+car-select-impounded = Impounded
+# Whose car it is: a rival's place on the Blacklist, before the rival's alias.
+car-select-rival = Blacklist { $rank }
+# Above the bars of a car for sale: the marks on them are the player's own car.
+car-select-against = Marked: your { $car }
+
+## The garage in the Custom look (ui/theme/custom/menu/shop.rs): all of it is shown in capitals.
+
+# How a part stands with the car.
+garage-installed = Installed
+garage-in-cart = In cart
+garage-locked = Locked
+# A part the career has just unlocked. It stands at the end of a row, so keep it short.
+garage-new = New
+# The player's cash, and what the parts in the cart come to.
+garage-cash = Cash
+# The title of the page with the sliders that tune the car.
+garage-tuning = Performance tuning
+# The title of the garage's first page.
+garage-customize = Customize
+garage-cart = Cart
+# The only row of a cart with nothing in it.
+garage-cart-empty = Your cart is empty.
+garage-price = Price
+# What the shop takes off for the part that comes off the car.
+garage-trade-in = Trade-in
+# The markers that pay for a part in the backroom.
+garage-markers = Markers

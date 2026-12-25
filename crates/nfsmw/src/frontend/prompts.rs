@@ -184,6 +184,7 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         | Footer::RivalResult
         | Footer::RewardCards { .. }
         | Footer::RivalBioContinue
+        | Footer::Loading { .. }
         | Footer::RacePhoto { .. }
         | Footer::RaceResults { .. }
         | Footer::PursuitResults { .. }
@@ -196,6 +197,7 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         | Footer::GarageSelect
         | Footer::GarageCart { .. }
         | Footer::GarageTuning
+        | Footer::GarageTuningPage
         | Footer::GarageTuningHelp
         | Footer::GarageNumbers
         | Footer::SmsInbox { .. }

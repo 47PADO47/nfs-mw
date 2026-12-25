@@ -54,15 +54,17 @@ The first matching row wins. "Name" is the package file name, any case.
 | `SafeHouseMenu` (25) | `MainMenu_Sub.fng` | `args.safehouse` | `career_screens::safehouse_menu::make` → `Kind::SafeHouse` |
 | `Blacklist` (40) | `SafeHouseRivalChallenge.fng`, `SafeHouseRivalBio.fng` | none | `blacklist::make` |
 | `CarLot` (41) | `Car_Select.fng` | none | `car_lot::make` |
-| `RapSheet` (42) | the 11 `RapSheet*.fng` of `rap_sheet::SCREENS` | none (see note) | `rap_sheet::make` |
+| `RapSheet` (42) | the 11 `RapSheet*.fng` of `rap_sheet::SCREENS` | a page that publishes a list (see note) | `rap_sheet::make` |
 | `RegionUnlock` (43) | `SafehouseRegionUnlock.fng` | none | `region_unlock::make` |
 | `MemoryCard` (44) | `MC_Main.fng`, `MC_List.fng` | none | `save::make` |
-| `Sms` (45) | `SMS_Mailboxes.fng`, `SMS_Message.fng` | none | `sms::make` |
+| `Sms` (45) | `SMS_Mailboxes.fng`, `SMS_Message.fng` | a page that publishes a list | `sms::make` |
+| `Garage` (46) | the garage's pages of parts, with and without `_BACKROOM` | a page that publishes a list, or the Original look | `garage_ui::{Carousel, Palette}`, `garage_ui::table` |
+| `Loading` (47) | `WS_Loading.fng`, `Loading_Tips.fng` | a page that publishes a list | `LoadingTips` |
 | `Categories` (21) | `MainMenu_Sub.fng` | not `safehouse` | `IconMenu` `Kind::Categories { pause: false }` |
 | `Categories` (21) | `Pause_Main.fng` | `args.options` | `IconMenu` `Kind::Categories { pause: true }` |
 | `PauseMenu` (22) | `Pause_Main.fng` | not `options` | `IconMenu` `Kind::Pause` |
 | `OptionTable` (23) | `Options.fng`, `Pause_Options.fng` | none | `WidgetMenu` |
-| `TrackSelect` (24) | `Track_Select.fng` | none | `TrackSelect` |
+| `TrackSelect` (24) | `Track_Select.fng`, `ChallengeSeries.fng` | a page that publishes a list | `TrackSelect`, `ChallengeSeries` |
 
 - **Shared packages.** `MainMenu_Sub.fng` serves `SafeHouseMenu` (with `safehouse`) and `Categories`. `Pause_Main.fng`
   serves `PauseMenu` and `Categories` (with `options`). The `Args` test is the only thing that tells them apart, so T12

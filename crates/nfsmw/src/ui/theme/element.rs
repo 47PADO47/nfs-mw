@@ -107,11 +107,15 @@ catalogue! {
     LanHud = 32,
     // The results of a race and of a pursuit (`frontend/post_race`, `frontend/pursuit_results.rs`).
     RaceResults = 33,
-    // Career screens (`frontend/career_screens/`). Numbers 40 to 45.
+    // Career screens (`frontend/career_screens/`). Numbers 40 to 46.
     Blacklist = 40,
     CarLot = 41,
     RapSheet = 42,
     RegionUnlock = 43,
     MemoryCard = 44,
     Sms = 45,
+    // The garage's pages of parts (`frontend/garage_ui/carousel`).
+    Garage = 46,
+    // The loading screens (`frontend/loading_tips.rs`).
+    Loading = 47,
 }

@@ -9,6 +9,7 @@ use game_install::GameDir;
 use glam::Mat3;
 use nfsmw_data::frontend_camera::PoseBook;
 
+use super::camera_board::BoardWalk;
 use super::camera_move::CameraMove;
 use super::camera_pose::CameraPose;
 use super::stage::Stage;
@@ -39,6 +40,9 @@ struct State {
     /// Whether a list at the left wants room, and how much of it the camera has made, 0 to 1.
     wants_room: bool,
     room: f32,
+    /// The walk to the board on the safe house's wall, and whether that board shows the career's own list.
+    walk: BoardWalk,
+    own_board: bool,
 }
 
 /// A handle on the camera. Clones share one camera.
@@ -170,11 +174,30 @@ impl CameraRig {
         }
     }
 
+    /// Whether the safe house's board shows the career's own list, and whether the camera stands in front of it.
+    pub(super) fn face_board(&self, own_board: bool, wanted: bool) {
+        let mut state = self.state();
+        state.own_board = own_board;
+        let at_once = state.settled;
+        state.walk.want(own_board && wanted, at_once);
+    }
+
+    /// Whether the board shows the career's own list ([`Self::face_board`]).
+    pub(super) fn own_board(&self) -> bool {
+        self.state().own_board
+    }
+
+    /// The light over the board while the camera is there or on its way.
+    pub(super) fn board_lamp(&self) -> Option<blackbox_gfx::LocalLight> {
+        self.state().walk.lamp()
+    }
+
     /// Lets `dt` seconds go by. Whether the camera has a pose to show.
     pub fn advance(&self, dt: f32) -> bool {
         let mut state = self.state();
         let goal = f32::from(u8::from(state.wants_room));
         state.room += (goal - state.room) * (1.0 - (-dt / ROOM_SECS).exp());
+        state.walk.advance(dt);
         let Some(motion) = &mut state.motion else { return false };
         motion.advance(dt);
         if motion.finished() {
@@ -193,6 +216,12 @@ impl CameraRig {
         let state = self.state();
         let pose = state.motion.as_ref().map(CameraMove::pose)?;
         Some(aside(pose, ROOM_DEGREES * state.room))
+    }
+
+    /// Where the camera is in a window of `aspect`: on its way to the board as well ([`Self::face_board`]).
+    pub(super) fn pose_in(&self, aspect: f32) -> Option<CameraPose> {
+        let pose = self.pose()?;
+        Some(self.state().walk.pose(pose, aspect))
     }
 }
 

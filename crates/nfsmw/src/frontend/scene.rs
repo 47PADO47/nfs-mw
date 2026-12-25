@@ -10,6 +10,7 @@ use glam::{Mat4, Vec3};
 
 use game_install::GameDir;
 
+use super::blackboard::Blackboard;
 use super::camera_rig::CameraRig;
 use super::look::Look;
 use super::room::Room;
@@ -50,6 +51,8 @@ pub struct MenuScene {
     shading: CarShading,
     /// The stage's room, when the install has it (`room.rs`).
     room: Option<Room>,
+    /// The safe house's board with the career's own list (`blackboard/`).
+    board: Option<Blackboard>,
     /// The room's authored particles (`room_fx.rs`), and the last frame's camera position and direction they face.
     fx: Option<RoomFx>,
     eye: Option<(Vec3, Vec3)>,
@@ -121,6 +124,14 @@ impl MenuScene {
     fn update_fx(&mut self, renderer: &mut dyn RenderBackend, dt: f32) {
         let Some((fx, (camera, forward))) = self.fx.as_mut().zip(self.eye) else { return };
         fx.update(renderer, camera, forward, dt);
+    }
+
+    /// Keeps the safe house's board on the career's own list, under the look that draws it.
+    fn update_board(&mut self, renderer: &mut dyn RenderBackend) {
+        let Some(board) = &mut self.board else { return };
+        let list = self.rig.own_board().then(super::career_screens::blacklist::board_lines).flatten();
+        board.update(renderer, list);
+        renderer.set_local_lights(self.rig.board_lamp().as_slice());
     }
 
     fn update_car(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
@@ -214,6 +225,10 @@ impl Scene for MenuScene {
         if let Some(mut car) = self.car.take() {
             car.close(renderer);
         }
+        if let Some(board) = self.board.take() {
+            board.release(renderer);
+            renderer.set_local_lights(&[]);
+        }
         if let Some(room) = self.room.take() {
             room.destroy(renderer);
         }
@@ -233,6 +248,7 @@ impl Scene for MenuScene {
 
     fn update(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
         self.advance(renderer);
+        self.update_board(renderer);
         self.update_reflections(renderer);
         self.update_car(renderer, input, dt);
         self.update_fx(renderer, dt);
@@ -278,7 +294,7 @@ impl Scene for MenuScene {
             Some(car) => car.frame(aspect),
             None => (flat_frame(), &[] as &[Instance]),
         };
-        let posed = rig.pose().filter(|_| look.camera_intro().is_some());
+        let posed = rig.pose_in(aspect).filter(|_| look.camera_intro().is_some());
         let room_shown = has_car || (*room_first && posed.is_some());
         if let Some(pose) = posed {
             let lens = pose.lens(aspect);

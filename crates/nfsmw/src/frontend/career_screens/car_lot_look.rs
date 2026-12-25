@@ -76,10 +76,15 @@ pub(super) fn draw(cx: &mut Cx, shown: &Shown<'_>) {
     set_bars(cx, shown.ratings);
     let locked = shown.row.is_some_and(|row| row.locked);
     cx.script(LOCKED_GROUP, if locked { SCRIPT_SHOW } else { SCRIPT_HIDE });
-    let sentence = shown.row.filter(|row| row.locked).and_then(|row| row.unlock_by).and_then(unlock_sentence);
+    let sentence = shown.row.and_then(lock_sentence);
     cx.text_object(LOCKED_TEXT, &sentence.unwrap_or_default());
     set_text(cx, COST_VALUE, shown.row.map(|row| grouped(i64::from(row.price))).unwrap_or_default());
     set_text(cx, FUNDS_VALUE, grouped(i64::from(shown.cash)));
+}
+
+/// What opens the locked car of `row`. `None` for a car that can be bought.
+pub(super) fn lock_sentence(row: &Item) -> Option<String> {
+    unlock_sentence(row.unlock_by.filter(|_| row.locked)?)
 }
 
 /// The locked notice of a car opened by beating Blacklist member `member`: the language table's `Unlock this car by beating

@@ -19,6 +19,11 @@ impl Screens {
         top.map(|s| s.logic.nearby_looks()).unwrap_or_default()
     }
 
+    /// Whether the screen on top wants the camera at the safe house's board.
+    pub fn faces_board(&self) -> bool {
+        self.stack.last().is_some_and(|s| s.logic.faces_board())
+    }
+
     /// The pose collection the camera goes to: the topmost screen that asks for one (`factory::pose_for`). A screen that
     /// closes gives it back to the one below.
     pub fn pose(&self) -> Option<&'static str> {

@@ -81,6 +81,12 @@ saved to the config file (the old `quick_race` config key and its four rows are 
 - **Accept** on an open track stores it for the mode and plays the package's leave script (`EVENT_HANDLER` forward); on
   `EXIT_COMPLETE` the options open. **Back** clears the pick and returns to the mode select.
 
+**In the Custom look [ours]** (`track_select/page.rs`, `MenuStyle::Tracks`) the tracks are a list with the regions over it.
+Up and Down step through the tracks, Left and Right through the regions, and the pointer picks either. The map of the
+selected track stands on a tall sheet beside the list with the view moving as above, its name, length and record over the
+foot of the map. A locked track has a padlock on its row and over its dimmed map, and says what opens it. A region without a
+race of the kind says so. Accept opens the options at once, since there is no package to fade out.
+
 ## 4. The options (`Track_Options.fng`)
 
 The rows run on the settings list widget; their values are `custom_race/settings.rs`. Rows per mode, in the exe's order **[exe]**

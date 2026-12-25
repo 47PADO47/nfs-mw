@@ -2,11 +2,13 @@
 
 mod layout;
 mod names;
+mod page;
 mod rows;
 
 use super::super::{GarageUi, Page, Request, chrome};
-use crate::frontend::logic::{Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Cx, Footer, Pick, ScreenLogic};
 use crate::garage::menu_rows::Row;
+use crate::ui::{UiAssets, theme::MenuList};
 use blackbox_feng::{ObjectRef, ids::*};
 use glam::Vec2;
 
@@ -19,6 +21,8 @@ pub(super) struct Cart {
     submitted: bool,
     disabled: Vec<Row>,
     failure: u64,
+    /// Whether the look in use draws the cart itself (`page.rs`).
+    listed: bool,
 }
 
 impl Cart {
@@ -33,6 +37,7 @@ impl Cart {
             submitted: false,
             disabled: Vec::new(),
             failure,
+            listed: false,
         }
     }
 
@@ -204,8 +209,18 @@ impl ScreenLogic for Cart {
         true
     }
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = Self::takes_list(cx);
         self.objects = (1..=25).filter_map(|index| cx.named(&format!("PART_NAME_{index}"))).collect();
         self.refresh(cx);
+    }
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.cart_page())
+    }
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.pick_item(cx, row, pick);
     }
     fn message(&mut self, cx: &mut Cx, message: u32) {
         if self.handle.model().preview_loading && matches!(message, PAD_ACCEPT | BUTTON_PRESSED | PAD_START) {

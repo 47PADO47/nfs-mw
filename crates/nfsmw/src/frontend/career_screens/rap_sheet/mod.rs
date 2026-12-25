@@ -2,6 +2,7 @@
 //! page in `pages.rs`. The screens open from the safe house menu's Rap Sheet item, which exists only when the career
 //! has the rap sheet (settings flag bit 4). The rules are in `nfsmw_career::rapsheet`.
 
+mod desk;
 mod login;
 mod main_page;
 mod pages;
@@ -45,6 +46,15 @@ pub fn make(name: &str, args: Args) -> Option<Box<dyn ScreenLogic>> {
     if !unlocked() {
         return None;
     }
+    let logic = own_logic(name, args)?;
+    Some(match desk::Desk::of(name) {
+        Some(desk) => Box::new(desk.over(logic)),
+        None => logic,
+    })
+}
+
+/// The logic of the screen `name` over its package.
+fn own_logic(name: &str, args: Args) -> Option<Box<dyn ScreenLogic>> {
     if name == screen::RAP_SHEET_LOGIN.to_ascii_lowercase() {
         return Some(Box::new(login::LoginScreen::first()));
     }
@@ -83,6 +93,11 @@ pub fn page_file(page: Page) -> &'static str {
         Page::RankingDetail(_) => screen::RAP_SHEET_RANKINGS_DETAIL,
         Page::SafeHouseMenu => screen::MAIN_MENU_SUB,
     }
+}
+
+/// Whether `name` (lower case) is the file of `page`.
+fn is_file(name: &str, page: Page) -> bool {
+    name == page_file(page).to_ascii_lowercase()
 }
 
 /// The command that opens a page from the rap sheet. Every screen of the rap sheet is opened from the safe house, so

@@ -79,9 +79,10 @@ fn offers_accept(list: &MenuList, footer: Footer) -> bool {
         && matches!(footer, Footer::Standard | Footer::BackOnly)
 }
 
-/// The pad a vertical menu sees: Up and Down do what Left and Right do on the icon row, and Left and Right nothing. The
-/// runtime then repeats a held direction and plays the menu's sounds as it always did.
-pub(super) fn vertical_pad(mask: u32) -> u32 {
+/// The pad a vertical menu sees: Up and Down do what Left and Right do on the icon row, and Left and Right
+/// nothing, or what the triggers do on a page with `filters`. The runtime then repeats a held direction and plays the
+/// menu's sounds as it always did.
+pub(super) fn vertical_pad(mask: u32, filters: bool) -> u32 {
     use blackbox_feng::runtime::pad;
     let mut out = mask & !(pad::UP | pad::DOWN | pad::LEFT | pad::RIGHT);
     if mask & pad::UP != 0 {
@@ -89,6 +90,12 @@ pub(super) fn vertical_pad(mask: u32) -> u32 {
     }
     if mask & pad::DOWN != 0 {
         out |= pad::RIGHT;
+    }
+    if filters && mask & pad::LEFT != 0 {
+        out |= pad::LTRIGGER;
+    }
+    if filters && mask & pad::RIGHT != 0 {
+        out |= pad::RTRIGGER;
     }
     out
 }
@@ -100,9 +107,11 @@ mod tests {
 
     #[test]
     fn up_and_down_become_left_and_right_and_the_sideways_keys_do_nothing() {
-        assert_eq!(vertical_pad(pad::UP), pad::LEFT);
-        assert_eq!(vertical_pad(pad::DOWN), pad::RIGHT);
-        assert_eq!(vertical_pad(pad::LEFT | pad::RIGHT), 0, "a vertical list has no sideways");
-        assert_eq!(vertical_pad(pad::ACCEPT | pad::DOWN), pad::ACCEPT | pad::RIGHT, "the other buttons pass");
+        assert_eq!(vertical_pad(pad::UP, false), pad::LEFT);
+        assert_eq!(vertical_pad(pad::DOWN, false), pad::RIGHT);
+        assert_eq!(vertical_pad(pad::LEFT | pad::RIGHT, false), 0, "a vertical list has no sideways");
+        assert_eq!(vertical_pad(pad::ACCEPT | pad::DOWN, false), pad::ACCEPT | pad::RIGHT, "the other buttons pass");
+        assert_eq!(vertical_pad(pad::LEFT, true), pad::LTRIGGER, "a page with filters steps through them");
+        assert_eq!(vertical_pad(pad::RIGHT | pad::UP, true), pad::RTRIGGER | pad::LEFT);
     }
 }

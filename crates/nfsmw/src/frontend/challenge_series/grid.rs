@@ -85,6 +85,17 @@ impl Grid {
         true
     }
 
+    /// Moves the selection `by` items along the list, from one end to the other past it: how a look that shows the events
+    /// as one column steps **[ours]**. Returns whether it changed.
+    pub fn along(&mut self, by: isize) -> bool {
+        if self.count < 2 {
+            return false;
+        }
+        let before = self.current;
+        self.select((before as isize + by).rem_euclid(self.count as isize) as usize);
+        self.current != before
+    }
+
     /// The scrollbar's numbers for the window.
     pub fn bar(&self) -> Bar {
         Bar {
@@ -226,6 +237,18 @@ mod tests {
         assert_eq!(g.bar(), Bar { view_rows: 3, rows: 18, top_row: 1 });
         g.select(40);
         assert_eq!(g.bar().top_row, 9);
+    }
+
+    #[test]
+    fn along_the_list_goes_past_the_rows_and_round_the_ends() {
+        let mut g = grid(70);
+        g.select(3);
+        assert!(g.along(1));
+        assert_eq!((g.current, g.slot()), (4, Some(4)), "past the end of the row");
+        g.select(0);
+        assert!(g.along(-1));
+        assert_eq!((g.current, g.slot().is_some()), (69, true), "the window follows");
+        assert!(!grid(1).along(1));
     }
 
     #[test]

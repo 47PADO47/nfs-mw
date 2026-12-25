@@ -55,10 +55,12 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 | `Blacklist` (40) | `Blacklist` | 11b |
 | `LanMenu` (31), `LanHud` (32) | `LanMenu`, `LanHud` | 11b |
 | `RaceResults` (33) | the results of a race (`PostRace_Results.fng`) and of a pursuit (`PostRace_Pursuit.fng`), `menu/report.rs`. Remastered leaves both to the package | |
+| `CarLot` (41) | the car selects on `Car_Select.fng`: the career's, the car lot, the custom race's (also in split screen and for the LAN lobby) and the garage's Add Car, `menu/showroom.rs` ([car-select.md](car-select.md)). Remastered leaves them to the package | |
+| `Garage` (46) | the garage's pages of parts, `menu/shop.rs` ([garage.md](garage.md)). Remastered leaves them to the packages | |
 | `WorldMapChrome` (26) | a Custom full-screen map: the game's world-map picture and icon textures (as Remastered draws them) with Custom chrome and the GPS route | 11b |
 | `RadioCard` (10) | the radio card, rewritten in the new style | 11b |
 
-`TrackSelect` (24) and the career screens other than the Blacklist (41 to 45) keep falling back to Original until a
+`TrackSelect` (24) and the career screens other than the Blacklist and the car selects (42 to 45) keep falling back to Original until a
 later change claims them. With PR 11b the old Custom `map_legend.rs` (the legend over the recoloured FEng world map) is
 retired.
 

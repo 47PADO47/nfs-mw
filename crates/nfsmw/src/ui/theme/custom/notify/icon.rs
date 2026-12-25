@@ -46,6 +46,45 @@ const ROADBLOCK: &[Stroke] = &[
 const BUSTED: &[Stroke] = &[Stroke::Line(&[(-0.8, -0.8), (0.8, 0.8)]), Stroke::Line(&[(0.8, -0.8), (-0.8, 0.8)])];
 const HEAT: &[Stroke] =
     &[Stroke::Line(&[(-0.8, 0.1), (0.0, -0.6), (0.8, 0.1)]), Stroke::Line(&[(-0.8, 0.8), (0.0, 0.1), (0.8, 0.8)])];
+/// The Blacklist: ranked lines, the last one struck through.
+const LIST: &[Stroke] = &[
+    Stroke::Line(&[(-0.95, -0.7), (-0.7, -0.85), (-0.7, -0.35)]),
+    Stroke::Line(&[(-0.25, -0.6), (0.95, -0.6)]),
+    Stroke::Line(&[(-0.9, 0.05), (-0.65, 0.05)]),
+    Stroke::Line(&[(-0.25, 0.05), (0.95, 0.05)]),
+    Stroke::Line(&[(-0.9, 0.7), (-0.65, 0.7)]),
+    Stroke::Line(&[(-0.25, 0.7), (0.95, 0.7)]),
+    Stroke::Line(&[(-0.05, 0.95), (0.75, 0.45)]),
+];
+/// A speech bubble with two lines of text.
+const MESSAGE: &[Stroke] = &[
+    Stroke::Line(&[
+        (-0.9, -0.75),
+        (0.9, -0.75),
+        (0.9, 0.4),
+        (-0.1, 0.4),
+        (-0.55, 0.9),
+        (-0.55, 0.4),
+        (-0.9, 0.4),
+        (-0.9, -0.75),
+    ]),
+    Stroke::Line(&[(-0.45, -0.35), (0.45, -0.35)]),
+    Stroke::Line(&[(-0.45, 0.0), (0.2, 0.0)]),
+];
+/// A shopping cart.
+const CART: &[Stroke] = &[
+    Stroke::Line(&[(-0.95, -0.75), (-0.6, -0.75), (-0.3, 0.35), (0.65, 0.35), (0.9, -0.4), (-0.5, -0.4)]),
+    circle((-0.2, 0.75), 0.13),
+    circle((0.55, 0.75), 0.13),
+];
+/// A closed padlock.
+const PADLOCK: &[Stroke] = &[
+    Stroke::Line(&[(-0.7, -0.1), (0.7, -0.1), (0.7, 0.85), (-0.7, 0.85), (-0.7, -0.1)]),
+    Stroke::Line(&[(-0.42, -0.1), (-0.42, -0.45)]),
+    Stroke::Arc { centre: (0.0, -0.45), radius: 0.42, from: 180.0, to: 360.0 },
+    Stroke::Line(&[(0.42, -0.45), (0.42, -0.1)]),
+    Stroke::Line(&[(0.0, 0.25), (0.0, 0.5)]),
+];
 /// A police badge.
 const BADGE: &[Stroke] = &[
     Stroke::Line(&[(0.0, -0.95), (0.8, -0.65), (0.75, 0.15), (0.0, 0.95), (-0.75, 0.15), (-0.8, -0.65), (0.0, -0.95)]),
@@ -136,6 +175,10 @@ fn strokes(id: &str) -> Option<&'static [Stroke]> {
     Some(match id {
         "warning" | "damage" => WARNING,
         "infraction" => BADGE,
+        "list" => LIST,
+        "cart" => CART,
+        "message" => MESSAGE,
+        "locked" => PADLOCK,
         "roadblock" => ROADBLOCK,
         "busted" => BUSTED,
         "heat" => HEAT,

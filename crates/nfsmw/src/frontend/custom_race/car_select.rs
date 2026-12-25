@@ -5,11 +5,11 @@
 
 use std::sync::Arc;
 
+mod card;
 mod lan;
 mod players;
 
 use blackbox_feng::ids::{BUTTON_PRESSED, PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
-use blackbox_text::label_hash;
 use nfsmw_career::carlot;
 use nfsmw_career::settings::Flags;
 use nfsmw_career::stable::CarRecord;
@@ -21,13 +21,13 @@ use crate::career::CareerHandle;
 use crate::frontend::career_screens::car_lot::{ratings, set_bars};
 use crate::frontend::confirm::{Confirm, Look as DialogLook};
 use crate::frontend::ids::{self, screen};
-use crate::frontend::logic::{Args, Command, CustomStart, Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Args, Command, CustomStart, Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::frontend::look::{CarLook, Look};
 use crate::frontend::quick_play::fill::logo_textures;
 use crate::frontend::quick_play::pool::{self, CarPool, PROLOGUE_STAGE};
-use crate::frontend::quick_play::text::{self, Unlock};
 use crate::settings::Transmission;
-use crate::ui::Text;
+use crate::ui::theme::MenuList;
+use crate::ui::{Text, UiAssets};
 
 /// Posted to the package when it opens in the quick race: it shows the list header, the counter and the arrows.
 const QUICK_RACE_MODE: u32 = 0xDE51_1657;
@@ -85,6 +85,8 @@ pub struct CarSelect {
     player: usize,
     /// Opened by the LAN lobby: the pick goes back to it (`car_select/lan.rs`).
     lan: bool,
+    /// Whether the look in use draws the screen itself (`ListScreen::Cars`).
+    listed: bool,
 }
 
 /// The Blacklist position, the career's win and the developer's switch, which open the cars.
@@ -125,7 +127,16 @@ pub(crate) fn progress() -> Progress {
 impl CarSelect {
     pub fn new(args: Args) -> Self {
         let player = usize::from(args.player.min(1));
-        Self { pool: None, list: List::Stock, entries: Vec::new(), at: 0, leaving: None, player, lan: args.lan }
+        Self {
+            pool: None,
+            list: List::Stock,
+            entries: Vec::new(),
+            at: 0,
+            leaving: None,
+            player,
+            lan: args.lan,
+            listed: false,
+        }
     }
 
     /// Takes the cars once they were read (in the background when the front end started), and shows the car chosen last (the
@@ -227,15 +238,7 @@ impl CarSelect {
 
     /// The locked notice: shown with its sentence for a locked car, hidden otherwise (the group's own scripts).
     fn show_unlock(&self, cx: &mut Cx, entry: &Entry) {
-        let sentence = match (entry.locked, entry.unlock) {
-            (false, _) | (true, Unlock::None) => None,
-            (true, Unlock::Label(label)) => Text::Game(label).resolve(),
-            (true, Unlock::Rival(member)) => {
-                let template = Text::Game(text::RIVAL_LABEL).resolve();
-                let alias = Text::Game(label_hash(&text::alias_key(member))).resolve();
-                template.zip(alias).map(|(template, alias)| text::fill_sentence(&template, &alias, member))
-            }
-        };
+        let sentence = Some(entry).filter(|entry| entry.locked).and_then(card::unlock_sentence);
         let script = if entry.locked { SCRIPT_SHOW } else { SCRIPT_HIDE };
         cx.script(LOCKED_GROUP, script);
         cx.text_object(LOCKED_TEXT, &sentence.unwrap_or_default());
@@ -322,6 +325,7 @@ impl CarSelect {
 
 impl ScreenLogic for CarSelect {
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Cars);
         match self.is_split() {
             true => self.show_player(cx),
             false => cx.rt.post_to_package(cx.package, QUICK_RACE_MODE),
@@ -361,6 +365,18 @@ impl ScreenLogic for CarSelect {
             SHOWCASE_BUTTON => self.showcase(cx),
             _ => {}
         }
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.page())
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.press_part(cx, row, pick);
     }
 
     fn footer(&self) -> Footer {

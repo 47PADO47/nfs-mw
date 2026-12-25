@@ -32,8 +32,9 @@ fn option_tables_share_the_option_table_slot() {
 }
 
 #[test]
-fn track_select_is_its_own_slot() {
+fn the_lists_of_races_share_the_track_select_slot() {
     assert_eq!(slot_for("Track_Select.fng", &plain()), Some(ElementId::TrackSelect));
+    assert_eq!(slot_for("ChallengeSeries.fng", &plain()), Some(ElementId::TrackSelect));
 }
 
 #[test]
@@ -78,6 +79,25 @@ fn the_dialog_the_key_list_the_playlist_and_the_credits_have_their_own_slots() {
     assert_eq!(slot_for("Credits.fng", &plain()), Some(ElementId::Credits));
     assert_eq!(slot_for("PostRace_Results.fng", &plain()), Some(ElementId::RaceResults));
     assert_eq!(slot_for("PostRace_Pursuit.fng", &plain()), Some(ElementId::RaceResults));
+}
+
+#[test]
+fn the_pages_of_parts_share_the_garages_slot() {
+    for name in [
+        "CustomizeMain.fng",
+        "MyCarsManager.fng",
+        "Paint_BACKROOM.fng",
+        "ShoppingCart_QR.fng",
+        "ShoppingCart_BACKROOM.fng",
+        "Rims.fng",
+        "Spoilers_BACKROOM.fng",
+        "CustomizePerformance_BACKROOM.fng",
+    ] {
+        assert_eq!(slot_for(name, &plain()), Some(ElementId::Garage), "{name}");
+    }
+    for name in ["CustomHUD.fng", "Numbers.fng", "Showcase.fng"] {
+        assert_eq!(slot_for(name, &plain()), None, "{name}");
+    }
 }
 
 #[test]

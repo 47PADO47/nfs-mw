@@ -1,13 +1,15 @@
 //! Original seven sliders and three tuning profiles, backed by native selections.
 
 use super::super::{GarageUi, Page, Request};
-use crate::frontend::logic::{Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::garage::{MenuEvent, Selection, menu_rows::Row};
+use crate::ui::{UiAssets, theme::MenuList};
 use blackbox_feng::{ObjectRef, ids::*};
 use glam::Vec2;
 use nfsmw_data::car::physics::tuning::TuningCategory;
 
 mod help;
+mod page;
 
 pub(super) struct Tuning {
     handle: GarageUi,
@@ -18,6 +20,8 @@ pub(super) struct Tuning {
     pending: Option<Request>,
     help: help::Help,
     failure: u64,
+    /// Whether the look in use draws the page itself (`page.rs`).
+    listed: bool,
 }
 
 impl Tuning {
@@ -31,6 +35,7 @@ impl Tuning {
             done: false,
             pending: None,
             help: help::Help::default(),
+            listed: false,
         }
     }
 
@@ -108,7 +113,17 @@ impl ScreenLogic for Tuning {
     fn covers_screens(&self) -> bool {
         true
     }
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.tuning_page())
+    }
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.pick_slider(cx, row, pick);
+    }
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Garage);
         self.names = (1..=7).filter_map(|index| cx.named(&format!("OPTION_NAME_{index}"))).collect();
         self.refresh(cx);
     }
@@ -186,7 +201,7 @@ impl ScreenLogic for Tuning {
         }
     }
     fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
-        if self.done {
+        if self.done || self.listed {
             return;
         }
         if bits & (blackbox_feng::runtime::pad::BUTTON0 << 5) != 0 {
@@ -204,9 +219,10 @@ impl ScreenLogic for Tuning {
         crate::frontend::logic::wheel_as_rows(self, cx, steps);
     }
     fn footer(&self) -> Footer {
-        match self.help.open {
-            true => Footer::GarageTuningHelp,
-            false => Footer::GarageTuning,
+        match (self.listed, self.help.open) {
+            (true, _) => Footer::GarageTuningPage,
+            (false, true) => Footer::GarageTuningHelp,
+            (false, false) => Footer::GarageTuning,
         }
     }
 }

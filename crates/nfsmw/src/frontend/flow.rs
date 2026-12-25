@@ -428,6 +428,8 @@ impl Frontend {
     pub(super) fn frame_backdrop(&mut self, host: &mut Host, style: UiStyle) {
         self.sync_backdrop(host);
         self.camera.make_room(self.look == Look::Main && style == UiStyle::Custom);
+        let own_board = style == UiStyle::Custom && self.look.stage() == super::stage::Stage::SafeHouse;
+        self.camera.face_board(own_board, self.screens.faces_board());
     }
 
     /// Opens the pause menu over the frozen game.

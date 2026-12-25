@@ -23,6 +23,7 @@ use nfsmw_career::settings::{FIRST_RIVAL_STAGE, Flags};
 
 use super::{RIVAL_CONTENT_START, RIVAL_LIST_READY, RIVAL_OPENED_CAREER, RIVAL_OPENED_PLAIN, post_opening};
 use crate::career::CareerHandle;
+use crate::frontend::blackboard::{Line, State};
 use crate::frontend::disabled;
 use crate::frontend::ids::screen;
 use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
@@ -148,6 +149,30 @@ pub(super) fn current_bin() -> Option<u8> {
 /// The rows of the career's Blacklist, or nothing without a career.
 pub(super) fn career_rows() -> Vec<RivalRow> {
     CareerHandle::shared().with(|career| rival_rows(&career.blacklist, career.settings.flags)).unwrap_or_default()
+}
+
+/// The career's Blacklist as it is chalked on the safe house's wall (`frontend/blackboard`), 1 first; nothing without a
+/// career or without the rivals' names.
+pub fn board_lines() -> Option<Vec<Line>> {
+    let current = current_bin()?;
+    let mut rows = career_rows();
+    rows.sort_by_key(|row| row.bin);
+    let lines: Vec<Line> = rows.iter().filter_map(|row| board_line(row, current)).collect();
+    (!lines.is_empty()).then_some(lines)
+}
+
+/// One rival's line: the name, the street name in quotes and the car.
+fn board_line(row: &RivalRow, current: u8) -> Option<Line> {
+    let text = |suffix| Some(game_text(&rival_key(row.bin, suffix)).trim().to_owned()).filter(|text| !text.is_empty());
+    let name = text("NAME")?;
+    let alias = text("AKA").map(|aka| format!(" \"{}\"", aka.trim_matches(['"', '\'', '“', '”']).to_uppercase()));
+    let car = text("CAR").map(|car| format!(" - {car}"));
+    let state = match row.state {
+        RivalState::Beaten => State::Beaten,
+        _ if row.bin == current => State::Next,
+        _ => State::Waiting,
+    };
+    Some(Line { rank: row.bin, text: [name, alias.unwrap_or_default(), car.unwrap_or_default()].concat(), state })
 }
 
 /// The rank title ("blacklist %d") with the bin number.
@@ -313,6 +338,10 @@ impl ChallengeLogic {
 }
 
 impl ScreenLogic for ChallengeLogic {
+    fn faces_board(&self) -> bool {
+        self.args.safehouse && self.vertical
+    }
+
     fn footer(&self) -> Footer {
         match (self.args.sequence, self.overview) {
             (true, _) => Footer::RivalResult,

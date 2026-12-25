@@ -29,6 +29,11 @@ const CHEVRON: (f32, f32) = (9.0, 2.2);
 const IDLE_VALUE: f32 = 0.78;
 const IDLE_CHEVRON: f32 = 0.30;
 
+/// A balance: how many steps it has to each side, its height, and where its bar lies along the window.
+const STEPS: i8 = 5;
+const BALANCE_HEIGHT: f32 = 10.0;
+const BALANCE: (f32, f32) = (0.07, 0.78);
+
 /// How a value is drawn: whether its row is selected, whether it can be changed, and how far the row has come in.
 #[derive(Clone, Copy)]
 struct Shown {
@@ -62,13 +67,19 @@ impl Parts<'_, '_> {
             self.shape(Shape::new().slab(window, ink));
         }
         match &entry.value {
-            MenuValue::None | MenuValue::Rival(_) | MenuValue::Headline(_) | MenuValue::Result(_) => {}
+            MenuValue::None
+            | MenuValue::Rival(_)
+            | MenuValue::Headline(_)
+            | MenuValue::Result(_)
+            | MenuValue::Car(_)
+            | MenuValue::Part(_) => {}
             MenuValue::Choice { text, arrows: true } => self.choice(text, column, shown, nudge),
             MenuValue::Choice { text, arrows: false } => {
                 let right = column.max_x() - PAD * self.frame().scale();
                 self.text(value_text(text).opacity(shown.text()), (right, y), Align::Right);
             }
             MenuValue::Slider(level) => self.slider(*level, column, shown),
+            MenuValue::Balance(level) => self.balance(*level, column, shown),
             MenuValue::Keys { primary, secondary, focus } => {
                 let focus = selected.then_some(*focus).flatten();
                 self.key_caps([primary.as_str(), secondary.as_str()], column, entry.enabled, focus, come);
@@ -131,6 +142,46 @@ impl Parts<'_, '_> {
     }
 }
 
+impl Parts<'_, '_> {
+    /// A level round a middle: the steps from the middle to the level are lit, and a mark stands on the middle.
+    fn balance(&mut self, level: i8, column: Rect, shown: Shown) {
+        let s = self.frame().scale();
+        let (from, to) = (column.min_x() + BALANCE.0 * column.w, column.min_x() + BALANCE.1 * column.w);
+        let pitch = (to - from) / f32::from(2 * STEPS);
+        let on = match shown.selected && shown.enabled {
+            true => self.colour(keys::ACCENT, shown.come),
+            false => self.colour(keys::TEXT, 0.8 * shown.text()),
+        };
+        let off = self.colour(keys::TEXT, 0.16 * shown.come);
+        let mut bar = Shape::new();
+        for i in 0..2 * STEPS {
+            let step = i - STEPS;
+            let lit = (level.min(0)..level.max(0)).contains(&step);
+            let x = from + (f32::from(i) + 0.5) * pitch;
+            let rect = Rect::new(x, column.y, pitch - SEGMENT_GAP * s, BALANCE_HEIGHT * s);
+            bar = bar.slab(rect, [off, on][usize::from(lit)]);
+        }
+        let middle = Rect::new((from + to) / 2.0, column.y, 1.6 * s, (BALANCE_HEIGHT + 6.0) * s);
+        self.shape(bar.slab(middle, self.colour(keys::TEXT, 0.9 * shown.text())));
+        let number = match level {
+            0 => "0".into(),
+            level => format!("{level:+}"),
+        };
+        let number = Label::numeric(number, size::SETTING_ROW).opacity(shown.text());
+        self.text(number, (column.max_x() - PAD * s, column.y), Align::Right);
+    }
+}
+
+/// The level of a balance under a point `along` its window, or `None` beside its bar.
+pub fn balance_at(along: f32) -> Option<i8> {
+    let (from, to) = BALANCE;
+    let at = (along - from) / (to - from);
+    (-0.05..=1.05)
+        .contains(&at)
+        .then(|| (at * f32::from(2 * STEPS)).round() as i8 - STEPS)
+        .map(|l| l.clamp(-STEPS, STEPS))
+}
+
 /// A value's text: capitals in the primary colour.
 fn value_text(text: &str) -> Label {
     Label::label(text.to_uppercase(), size::SETTING_ROW).colour(keys::TEXT)
@@ -144,6 +195,14 @@ pub(super) fn filled_segments(level: u8) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_on_a_balance_sets_the_nearest_step() {
+        assert_eq!(balance_at(BALANCE.0), Some(-STEPS));
+        assert_eq!(balance_at((BALANCE.0 + BALANCE.1) / 2.0), Some(0));
+        assert_eq!(balance_at(BALANCE.1), Some(STEPS));
+        assert_eq!(balance_at(0.95), None, "the number");
+    }
 
     #[test]
     fn a_level_fills_the_nearest_number_of_segments() {
