@@ -45,6 +45,11 @@ impl Lightning {
     const PATIENCE: f32 = 2.5;
 
     fn hear(&mut self, clap: Thunderclap, dt: f32) -> Option<Thunderclap> {
+        if clap.number == 0 {
+            // Nothing has struck yet in this world, whatever was heard in the one before.
+            *self = Self::default();
+            return None;
+        }
         if clap.number != self.heard {
             self.heard = clap.number;
             self.due = Some((clap, 0.0));
@@ -206,6 +211,17 @@ mod tests {
         let next = Thunderclap { number: 2, ..clap };
         let tries = (0..100).filter(|_| lightning.hear(next, 0.1).is_some()).count();
         assert!((20..30).contains(&tries), "{tries}");
+    }
+    #[test]
+    fn a_world_without_a_strike_yet_is_silent_and_its_first_strike_is_heard() {
+        let none = Thunderclap::default();
+        let first = Thunderclap { number: 1, close: false, gain: 0.5 };
+        let mut lightning = Lightning::default();
+        assert_eq!(lightning.hear(none, 0.1), None);
+        assert_eq!(lightning.hear(first, 0.1), Some(first));
+        // Another world starts to count again.
+        assert_eq!(lightning.hear(none, 0.1), None, "no silent thunder that holds the channel");
+        assert_eq!(lightning.hear(first, 0.1), Some(first));
     }
     #[test]
     #[ignore = "requires the installed original moment streams"]

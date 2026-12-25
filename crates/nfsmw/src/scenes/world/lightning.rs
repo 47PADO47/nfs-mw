@@ -4,6 +4,7 @@ use glam::Vec3;
 
 use super::WorldScene;
 use crate::audio::Thunderclap;
+use crate::settings::{EnhancedWeather, WeatherMode};
 use crate::weather::lightning::{BASE, Channel, Lightning, Strike, storms};
 
 /// The bolt is drawn at most this far away, smaller, so what stands in front of the horizon still hides it.
@@ -21,6 +22,22 @@ pub(super) struct Storm {
 }
 
 impl Storm {
+    /// The original's weather keeps its own thunder and has no lightning; only a strike by command shows there.
+    fn step(&mut self, options: EnhancedWeather, rain: f32, forward: Vec3, dt: f32) {
+        let enabled = options.lightning && options.mode != WeatherMode::Original;
+        if !options.lightning || (self.enabled && !enabled) {
+            self.lightning.clear();
+        }
+        self.enabled = enabled;
+        self.calm = options.reduced_flashes;
+        let rain = if enabled { rain } else { 0.0 };
+        let thunder = self.lightning.step(rain, forward, dt).filter(|_| enabled);
+        if let Some(thunder) = thunder {
+            let number = self.clap.number.wrapping_add(1);
+            self.clap = Thunderclap { number, close: thunder.close, gain: thunder.gain };
+        }
+    }
+
     /// The brightest strike of the moment and its level, 0 to 1.
     fn flash(&self) -> Option<(&Strike, f32)> {
         let lit = self.lightning.shown().map(|strike| (strike, strike.level(self.calm)));
@@ -113,18 +130,8 @@ impl Line {
 
 impl WorldScene {
     pub(super) fn step_lightning(&mut self, forward: Vec3, dt: f32) {
-        let options = self.tuning.weather;
-        self.storm.enabled = options.lightning;
-        self.storm.calm = options.reduced_flashes;
         self.storm.covered = self.wet_road.sheltered;
-        if !options.lightning {
-            self.storm.lightning.clear();
-            return;
-        }
-        if let Some(thunder) = self.storm.lightning.step(self.rain.visible_intensity(), forward, dt) {
-            let number = self.storm.clap.number.wrapping_add(1);
-            self.storm.clap = Thunderclap { number, close: thunder.close, gain: thunder.gain };
-        }
+        self.storm.step(self.tuning.weather, self.rain.visible_intensity(), forward, dt);
     }
 
     /// A strike now, straight ahead of the camera.
@@ -141,6 +148,28 @@ impl WorldScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_originals_weather_has_no_lightning_and_keeps_its_own_thunder() {
+        let mut options = EnhancedWeather { mode: WeatherMode::Original, lightning: true, ..Default::default() };
+        let mut storm = Storm::default();
+        let mut struck = |storm: &mut Storm, options, seconds: usize| {
+            (0..seconds * 10).any(|_| {
+                storm.step(options, 1.0, Vec3::X, 0.1);
+                storm.striking()
+            })
+        };
+        assert!(!struck(&mut storm, options, 600));
+        assert_eq!((storm.thunder(1.0), storm.clap.number), (None, 0));
+        storm.lightning.strike_ahead(Vec3::X);
+        assert!(struck(&mut storm, options, 1), "a strike by command still shows");
+        options.mode = WeatherMode::Storm;
+        assert!(struck(&mut storm, options, 600));
+        assert!(storm.thunder(1.0).is_some_and(|clap| clap.number > 0));
+        options.mode = WeatherMode::Original;
+        assert!(!struck(&mut storm, options, 600), "going back to the original ends it at once");
+        assert_eq!(storm.thunder(1.0), None);
+    }
 
     #[test]
     fn a_strike_lights_the_scene_and_draws_a_bolt_then_leaves_everything_as_it_was() {
