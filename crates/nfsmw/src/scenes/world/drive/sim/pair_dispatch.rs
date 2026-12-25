@@ -17,17 +17,17 @@ impl CarSim {
         a.x < b.x && a.z < b.z
     }
 
-    /// Keep player-side gameplay callbacks in their usual order even when the cop is the outer body.
-    pub(in crate::scenes::world) fn collide_player_with_each(
+    /// Keep the caller’s side first even when the grid puts the other body first.
+    pub(in crate::scenes::world) fn collide_road_with_each(
         &mut self,
         other: &mut CarSim,
         mut emit: impl FnMut(CarHit, &CarSim, &CarSim),
     ) -> bool {
-        if other.collision_role.cop && other.precedes_on_both_axes(self) {
-            return other.collide_with_each(self, |mut hit, cop, player| {
+        if (self.collision_role.cop || other.collision_role.cop) && other.precedes_on_both_axes(self) {
+            return other.collide_with_each(self, |mut hit, outer, inner| {
                 hit.damage.swap(0, 1);
                 hit.pair.reverse();
-                emit(hit, player, cop);
+                emit(hit, inner, outer);
             });
         }
         self.collide_with_each(other, emit)

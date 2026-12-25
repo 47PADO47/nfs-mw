@@ -36,3 +36,8 @@ The rewrite matched the impulse and then pushed the car about another 14 cm
 by processing a second overlap with the player's cached shape. Ordering the
 two bodies matters even when no second impulse is emitted. A second placement
 nearer the wall and a slower strike reproduced the extra separation.
+
+The sweep orders endpoints before vehicle class checks. This also applies
+when neither body belongs to the player. A synthetic compound contact
+checks both registration orders and the side reported for each damage
+event. No matched three-car crash or ambiguous-axis result is inferred.
