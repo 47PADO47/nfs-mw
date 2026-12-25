@@ -104,11 +104,13 @@ impl CareerHandle {
     /// Loads `career` as the player's profile, replacing the one before. It is not played yet ([`Self::begin_play`]).
     pub fn load(&self, career: Career) {
         *self.lock() = Profile { career: Some(career), ..Profile::default() };
+        crate::palmont::progress::career_replaced();
     }
 
     /// Starts playing `career`, replacing the one before.
     pub fn set(&self, career: Career) {
         *self.lock() = Profile { career: Some(career), playing: true, prelude: false };
+        crate::palmont::progress::career_replaced();
     }
 
     /// Plays the loaded profile. Nothing happens when none is loaded.
@@ -137,6 +139,7 @@ impl CareerHandle {
     /// Unloads the profile.
     pub fn clear(&self) {
         *self.lock() = Profile::default();
+        crate::palmont::progress::career_replaced();
     }
 
     /// True while a career is being played.

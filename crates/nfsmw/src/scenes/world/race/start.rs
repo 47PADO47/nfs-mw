@@ -152,6 +152,9 @@ impl WorldScene {
         }
         let seed = race.key ^ self.rules.name_seed();
         super::names::name_opponents(&mut plan, &self.dir, seed);
+        if let (Some((_, duel)), Some(rival)) = (options.duel, plan.get_mut(1)) {
+            rival.name.clone_from(&duel.name);
+        }
         if let Some(setup) = &split {
             if plan.len() < 2 {
                 return Err("a split-screen race needs the road network of the track".into());

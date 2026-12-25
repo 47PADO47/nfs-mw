@@ -25,7 +25,7 @@ impl WorldScene {
                 photo.kind,
                 session.options.career && race.story.boss_race,
             );
-            if !session.options.career {
+            if !session.options.career && !crate::palmont::is_ours(&session.event) {
                 photo.cash = 0;
             }
         }

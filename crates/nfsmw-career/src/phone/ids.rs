@@ -76,9 +76,9 @@ pub const fn is_immediate(id: u32) -> bool {
 
 /// The story / non-story split: ids 110, 111, 120 to 130 and 132 to 137 are non-story (tutorial tips, impound
 /// notices and extra texts); everything else is a story message. Non-story messages have their own inbox tab and
-/// no voice line.
+/// no voice line. An id above the 150 slots is not a message of the game and has no voice either.
 pub const fn is_story(id: u32) -> bool {
-    !matches!(id, 110 | 111 | 120..=130 | 132..=137)
+    !matches!(id, 110 | 111 | 120..=130 | 132..=137 | 150..)
 }
 
 /// The language-table label of the message body: `SMS_MESSAGE_<n>`.

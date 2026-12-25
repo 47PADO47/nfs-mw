@@ -13,16 +13,17 @@
 use std::sync::Mutex;
 
 use blackbox_feng::ids::{PAD_BACK, PAD_BUTTON0, PAD_LEFT, PAD_RIGHT};
-use blackbox_text::label_hash;
-use nfsmw_career::phone::{InboxTab, ListEntry, OpenEffect, subject_label_for};
+use nfsmw_career::phone::{InboxTab, ListEntry, OpenEffect};
 use nfsmw_career::settings::SmsInbox;
 
+use super::sms_message::{set_text, subject};
 use crate::audio::cell_call;
 use crate::career::CareerHandle;
 use crate::frontend::confirm::Confirm;
 use crate::frontend::ids::{INIT_COMPLETE, INPUT_ENABLE, screen};
 use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
 use crate::frontend::scroll_bar::{self, Span};
+use crate::palmont::mail;
 use crate::ui::Text;
 
 /// The pad buttons of the message screen (`docs/specs/career-phone.md` 4.3, `docs/specs/story-flow-2.md` F-28): button 4
@@ -158,6 +159,9 @@ pub fn delete_message(inbox: &mut SmsInbox, id: u32) -> bool {
 
 /// Opens message `id` as the player does: it is marked read, and an unread story message asks for its voice.
 pub fn open_message(id: u32) {
+    if mail::open(id) {
+        return;
+    }
     let effect = CareerHandle::shared().with(|career| mark_read(&mut career.settings.sms, id)).flatten();
     if effect.is_some_and(|effect| effect.play_voice.is_some()) {
         cell_call::request(id);
@@ -174,23 +178,15 @@ pub fn replay_voice(id: u32) {
 
 /// Deletes message `id` from the career's inbox.
 pub fn delete(id: u32) {
+    if mail::delete(id) {
+        return;
+    }
     CareerHandle::shared().with(|career| delete_message(&mut career.settings.sms, id));
-}
-
-/// The language table's text for `label`, or the original's default-string error text when no language has it.
-pub(super) fn lookup(label: &str) -> String {
-    Text::Game(label_hash(label)).show()
 }
 
 pub(super) fn show_object(cx: &mut Cx, guid: u32, shown: bool) {
     if let Some(o) = cx.guid(guid) {
         cx.rt.set_hidden(o, !shown);
-    }
-}
-
-pub(super) fn set_text(cx: &mut Cx, guid: u32, text: String) {
-    if let Some(o) = cx.guid(guid) {
-        cx.rt.set_text(o, text);
     }
 }
 
@@ -210,7 +206,7 @@ fn show_row(cx: &mut Cx, slot: usize, entry: Option<ListEntry>) {
         return;
     };
     show_object(cx, ROW_BUTTONS[slot], true);
-    set_text(cx, ROW_TEXTS[slot], lookup(&subject_label_for(entry.id)));
+    set_text(cx, ROW_TEXTS[slot], subject(entry.id));
     show_object(cx, ROW_NEW[slot], entry.unread);
 }
 
@@ -284,10 +280,12 @@ impl InboxLogic {
     /// The career's inbox: the entries of the tab and whether each tab has an unread message.
     fn read(&self) -> (Vec<ListEntry>, bool, bool) {
         let tab = self.tab;
+        let (mut list, own_unread) = mail::list(tab);
         CareerHandle::shared()
             .with(|career| {
                 let sms = &career.settings.sms;
-                (sms.list(tab), sms.has_unread(InboxTab::Story), sms.has_unread(InboxTab::Tips))
+                list.extend(sms.list(tab));
+                (list, sms.has_unread(InboxTab::Story), sms.has_unread(InboxTab::Tips) || own_unread)
             })
             .unwrap_or_default()
     }

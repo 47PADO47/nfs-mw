@@ -6,6 +6,7 @@ use glam::Vec3;
 use nfsmw_data::gameplay::{BoxTrigger, Character, GameplayData, Placement, Race, RaceType, world_heading};
 
 use super::names;
+use crate::palmont::story::Duel;
 
 /// The length of the countdown board, seconds **[unconfirmed]**.
 pub const COUNTDOWN_SECS: f32 = 3.0;
@@ -34,6 +35,8 @@ pub struct RaceOptions {
     /// Started from a menu with a load of the world, not engaged in the world: the original's startup race, which
     /// decides the cop lockout and the 911 call of the race (`docs/specs/ai-pursuit-context.md`, "Start").
     pub from_menu: bool,
+    /// The one driver to race, with the chapter of Palmont's story it belongs to.
+    pub duel: Option<(&'static str, &'static Duel)>,
 }
 
 /// The gate of a stored box trigger (physics space, y up): its first extent lies along its heading, the second across.
@@ -150,7 +153,9 @@ pub fn opponents_of(
                 (true, true, Some(generic)) => generic,
                 _ => character,
             };
-            let car = character.preset_ride.as_deref().and_then(resolve_preset).or_else(|| character.car_type.clone());
+            let listed =
+                character.preset_ride.as_deref().and_then(resolve_preset).or_else(|| character.car_type.clone());
+            let car = options.duel.map(|(_, duel)| duel.car.clone()).or(listed);
             Some(Opponent {
                 name: character.name.clone(),
                 name_label: names::fixed_label(options.career, boss_bin, character.racer_name.as_deref()),

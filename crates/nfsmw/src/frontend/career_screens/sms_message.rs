@@ -6,15 +6,16 @@
 //! bottom; a body longer than ten lines scrolls one line per press of the package's up and down arrows (or the wheel).
 
 use blackbox_feng::ids::{PAD_DOWN, PAD_UP};
+use blackbox_text::label_hash;
 use nfsmw_career::phone::{from_label_for, is_story, label_for, subject_label_for};
 
-use super::sms::{
-    DELETE, REPLAY, delete_question, leave, leave_command, lookup, open_message, opened, replay_voice, set_text,
-};
+use super::sms::{DELETE, REPLAY, delete_question, leave, leave_command, open_message, opened, replay_voice};
 use crate::frontend::ids::{EXIT_COMPLETE, INIT_COMPLETE};
 use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
 use crate::frontend::scroll_bar::{self, Span};
 use crate::frontend::text_wrap::wrap;
+use crate::palmont::mail;
+use crate::ui::Text;
 
 /// The body's lines, top to bottom.
 pub const BODY_LINES: [u32; 10] = [
@@ -36,6 +37,30 @@ const SUBJECT: u32 = 0x000E_5A97;
 const SCROLL_BAR: [u32; 2] = [0x3FBB_7A4E, 0x688A_1551];
 const SHOW: u32 = 0x001C_A7C0;
 const HIDE: u32 = 0x0016_A259;
+
+/// The language table's text for `label`, or the original's default-string error text when no language has it.
+fn lookup(label: &str) -> String {
+    Text::Game(label_hash(label)).show()
+}
+
+pub(super) fn set_text(cx: &mut Cx, guid: u32, text: String) {
+    if let Some(o) = cx.guid(guid) {
+        cx.rt.set_text(o, text);
+    }
+}
+
+/// Who sent message `id`, what it is about and what it says: from the language table, or from Palmont's story.
+fn sender(id: u32) -> String {
+    mail::sender(id).unwrap_or_else(|| lookup(&from_label_for(id)))
+}
+
+pub(super) fn subject(id: u32) -> String {
+    mail::subject(id).unwrap_or_else(|| lookup(&subject_label_for(id)))
+}
+
+fn body(id: u32) -> String {
+    mail::body(id).unwrap_or_else(|| lookup(&label_for(id)))
+}
 
 /// The first line shown after scrolling `delta` lines (negative is up), kept so that the ten lines stay full.
 pub fn scrolled_line(first: usize, delta: i32, lines: usize) -> usize {
@@ -63,13 +88,13 @@ impl MessageView {
     pub fn show(&mut self, cx: &mut Cx) {
         crate::audio::cell_call::message_screen(true);
         self.shown = true;
-        let body = lookup(&label_for(self.id));
+        let body = body(self.id);
         self.lines = wrap(cx, cx.guid(BODY_LINES[0]), &body);
         self.first = 0;
         self.fill(cx);
         self.scroll_bar(cx);
-        set_text(cx, FROM, lookup(&from_label_for(self.id)));
-        set_text(cx, SUBJECT, lookup(&subject_label_for(self.id)));
+        set_text(cx, FROM, sender(self.id));
+        set_text(cx, SUBJECT, subject(self.id));
     }
 
     fn fill(&self, cx: &mut Cx) {

@@ -50,6 +50,7 @@
 !/crates/*/Cargo.toml
 !/crates/*/src/**/*.rs
 !/crates/*/src/**/*.wgsl
+!/crates/nfsmw/src/palmont/story.toml
 # The look of a new profile (settings/look.rs).
 !/crates/nfsmw/src/settings/standard_look.toml
 !/crates/*/tests/**/*.rs

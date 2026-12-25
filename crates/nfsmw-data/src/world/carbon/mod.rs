@@ -37,6 +37,11 @@ pub use track::CarbonCity;
 /// How far Palmont lies from where its files put it, metres in map space (x, y, height).
 pub const OFFSET: [f32; 3] = [-9500.0, 0.0, 0.0];
 
+/// Whether `place` (x, y of the map) is in the city, when the city is joined.
+pub fn is_in_city(place: [f32; 2]) -> bool {
+    part::Part::City.holds([place[0] - OFFSET[0], place[1] - OFFSET[1]])
+}
+
 /// Everything west of this is Carbon's; Rockport ends well before it.
 const BORDER: f32 = -3000.0;
 /// What Palmont's places are moved by to look up this game's maps of the weather, so that it lies over Rockport.

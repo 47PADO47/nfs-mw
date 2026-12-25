@@ -157,16 +157,18 @@ impl WorldScene {
         let (map_blips, race_starts, entry_zones, gameplay) = match gameplay {
             // A second world has no races, shops or interiors of the city.
             None => (Vec::new(), Vec::new(), entry_zones::EntryZones::default(), None),
-            Some(Ok(data)) => (
-                super::hud::interior_blips(&data),
-                super::hud::race_start_blips(&data),
-                entry_zones::EntryZones::from_data(&data),
-                // The blips and the zones are the career's; the races of Palmont are for the race menu.
-                Some(match crate::carbon_city::joined() {
+            Some(Ok(data)) => {
+                let data = match crate::carbon_city::joined() {
                     true => crate::palmont::with_races(data),
                     false => data,
-                }),
-            ),
+                };
+                (
+                    super::hud::interior_blips(&data),
+                    super::hud::race_start_blips(&data),
+                    entry_zones::EntryZones::from_data(&data),
+                    Some(data),
+                )
+            }
             Some(Err(e)) => {
                 log::warn!("race and interior blips, entry zones and races are off: {e:#}");
                 (Vec::new(), Vec::new(), entry_zones::EntryZones::default(), None)

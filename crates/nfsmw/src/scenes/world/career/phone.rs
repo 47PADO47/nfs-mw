@@ -130,6 +130,11 @@ pub(super) fn popup_request(flush: &FlushOutcome) -> CareerRequest {
 }
 
 impl PhoneState {
+    /// Whether a message or a call of the career still has to arrive.
+    pub fn is_waiting(&self) -> bool {
+        !self.queue.pending().is_empty() || !self.calls.is_empty()
+    }
+
     /// `EAddSMS(id)`: delivers an immediate id at once (its call waits in the call list) or queues the id.
     pub fn add_sms(&mut self, inbox: &mut SmsInbox, id: u32) -> AddOutcome {
         let outcome = self.queue.add_sms(inbox, id);
@@ -214,7 +219,7 @@ impl WorldScene {
     }
 
     /// The world facts the flush test reads this frame.
-    fn phone_facts(&self) -> PhoneFacts {
+    pub(super) fn phone_facts(&self) -> PhoneFacts {
         PhoneFacts {
             call_active: self.career.phone.call_active,
             pursuing: self.traffic.as_ref().is_some_and(|traffic| traffic.is_pursuing()),

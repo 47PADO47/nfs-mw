@@ -10,6 +10,10 @@ use nfsmw_data::world::carbon::{CityRaces, REGION, SPEC, open_install};
 use crate::carbon_city::CarbonCity;
 use crate::i18n::{self, Args};
 
+pub mod mail;
+pub mod progress;
+pub mod story;
+
 /// Whether the next world that loads is meant to have the city in it.
 pub fn wanted() -> bool {
     std::env::var_os(SPEC.env_var).is_some_and(|folder| !folder.is_empty()) || CarbonCity::load().install().is_some()
@@ -29,6 +33,11 @@ pub fn with_races(data: Arc<GameplayData>) -> Arc<GameplayData> {
 
 fn read() -> Result<Option<Arc<CityRaces>>> {
     open_install(CarbonCity::load().install().as_deref())?.map(|dir| CityRaces::cached(&dir)).transpose()
+}
+
+/// Whether the race with this event id is one of Palmont's.
+pub fn is_ours(event: &str) -> bool {
+    event.strip_prefix(REGION).is_some_and(|rest| rest.starts_with('.'))
 }
 
 /// The name of the race with this event id (`palmont.2.1.1`); `None` for the game's own races and those without a name.
