@@ -8,6 +8,7 @@
 //!   the original (Turn Signals, Cop Health Bars).
 //! - **Picture**, **Effects**, **Display** and **Extras**, on the Advanced page of Video (`video_rows.rs`), after its quality
 //!   choices.
+//! - **Upscaling**, **Ray Tracing**, **Picture** and **More**, on the Video page, after the presets and the window.
 //! - **RIDE 6**, on the Gameplay page: the rider rows (the gear switch and the gear a mod offers, the riding styles, the
 //!   fingers on the levers), which only matter on RIDE 6 bikes.
 //! - Then one section for each title the options mods declared (`bb.settings`, `mod_options::gameplay_rows`), after those,
@@ -45,6 +46,9 @@ impl Row {
 pub(super) enum Group {
     Experimental,
     Ride6,
+    Upscaling,
+    RayTracing,
+    More,
     Picture,
     Effects,
     Display,
@@ -57,6 +61,9 @@ impl Group {
         Title::Key(match self {
             Group::Experimental => "options-section-experimental",
             Group::Ride6 => "options-section-ride6",
+            Group::Upscaling => "options-section-upscaling",
+            Group::RayTracing => "options-section-ray-tracing",
+            Group::More => "options-section-more",
             Group::Picture => "options-section-picture",
             Group::Effects => "options-section-effects",
             Group::Display => "options-section-display",
@@ -68,6 +75,7 @@ impl Group {
     fn of_page(category: Category) -> &'static [Group] {
         match category {
             Category::Gameplay => &[Group::Experimental, Group::Ride6],
+            Category::Video => &[Group::Upscaling, Group::RayTracing, Group::Picture, Group::More],
             Category::VideoAdvanced => &[Group::Picture, Group::Effects, Group::Display, Group::Extras],
             _ => &[],
         }
@@ -82,6 +90,7 @@ pub(super) fn group_of(category: Category, setting: Setting) -> Option<Group> {
             Setting::TrafficLights | Setting::TurnSignals | Setting::CopHealthBars | Setting::AirControl,
         ) => Some(Group::Experimental),
         (Category::Gameplay, Setting::RiderGear | Setting::Rider(_)) => Some(Group::Ride6),
+        (Category::Video, setting) => super::video_rows::first_group_of(setting),
         (Category::VideoAdvanced, setting) => super::video_rows::group_of(setting),
         _ => None,
     }

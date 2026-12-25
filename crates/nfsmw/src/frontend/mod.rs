@@ -29,6 +29,7 @@ mod feature_presets;
 mod flow;
 pub(crate) mod graphics_options;
 pub(crate) mod graphics_page;
+pub(crate) mod graphics_switches;
 mod icon_about;
 mod icon_items;
 mod icon_menu;

@@ -6,6 +6,7 @@ use super::sections::Group;
 use super::{Row, Setting, Title, row};
 use crate::frontend::graphics_options::GraphicsSetting;
 use crate::frontend::graphics_page::PageSetting;
+use crate::frontend::graphics_switches::Switch;
 use crate::frontend::post_options::PostSetting;
 use crate::frontend::renderer_options::RendererSetting;
 use crate::settings::levels::Group as Quality;
@@ -16,6 +17,10 @@ fn graphics(setting: GraphicsSetting) -> Row {
 
 fn page(setting: PageSetting) -> Row {
     row(Setting::Page(setting), setting.title())
+}
+
+fn switch(switch: Switch) -> Row {
+    page(PageSetting::Switch(switch))
 }
 
 fn renderer(setting: RendererSetting) -> Row {
@@ -33,7 +38,7 @@ fn offered(rows: Vec<Row>, caps: &Capabilities) -> Vec<Row> {
     rows.into_iter().filter(shown).collect()
 }
 
-/// The first page.
+/// The first page: the presets and the window, then the sections of [`first_group_of`].
 pub(super) fn first(caps: &Capabilities) -> Vec<Row> {
     // The Bevy renderer has its own levels of ray tracing.
     let rays = match caps.renderer {
@@ -50,16 +55,27 @@ pub(super) fn first(caps: &Capabilities) -> Vec<Row> {
         row(Setting::Upscaler, Title::Key("options-upscaler")),
         renderer(RendererSetting::UpscaleQuality),
         renderer(RendererSetting::FrameGeneration),
+        switch(Switch::RayReconstruction),
+        row(Setting::RenderScale, Title::Key("options-render-scale")),
+        row(Setting::UpscaleSharpness, Title::Key("options-sharpening")),
+        row(Setting::Post(PostSetting::Aa), PostSetting::Aa.title()),
+        page(PageSetting::DlssModel),
+        page(PageSetting::Reflex),
         rays,
+        switch(Switch::RayReflections),
+        switch(Switch::RayShadows),
+        switch(Switch::BounceLight),
+        switch(Switch::RayTextures),
         graphics(GraphicsSetting::Hdr),
         page(PageSetting::MotionBlur),
+        switch(Switch::SunShafts),
         page(PageSetting::NightBrightness),
         row(Setting::AdvancedGraphics, Title::Key("options-advanced-graphics")),
     ];
     offered(rows, caps)
 }
 
-/// The Advanced page: the quality choices, then the sections of [`group_of`].
+/// The Advanced page: the quality choices and what is beside them, then the sections of [`group_of`].
 pub(super) fn advanced(caps: &Capabilities) -> Vec<Row> {
     let levels = [
         Quality::Shadows,
@@ -72,13 +88,20 @@ pub(super) fn advanced(caps: &Capabilities) -> Vec<Row> {
     ];
     let mut rows: Vec<Row> = levels.map(|group| page(PageSetting::Level(group))).into();
     rows.extend([
+        switch(Switch::DrawDistance),
         row(Setting::TrafficPreset, Title::Key("options-traffic-range-preset")),
+        graphics(GraphicsSetting::TextureFiltering),
+        switch(Switch::SoftShadows),
+        switch(Switch::ContactShadows),
+        switch(Switch::WetRoads),
+        switch(Switch::RoadReflections),
         page(PageSetting::Colours),
         page(PageSetting::ColourStrength),
         page(PageSetting::Glow),
         page(PageSetting::Vignette),
         page(PageSetting::Wear),
         page(PageSetting::RainOnLens),
+        switch(Switch::LitFog),
         row(Setting::TireSmoke, Title::Key("options-tire-smoke")),
         row(Setting::SmokeQuality, Title::Key("options-smoke-quality")),
         row(Setting::SmokeColorMode, Title::Key("options-smoke-color-mode")),
@@ -92,11 +115,6 @@ pub(super) fn advanced(caps: &Capabilities) -> Vec<Row> {
         page(PageSetting::Monitor),
         renderer(RendererSetting::GraphicsApi),
         renderer(RendererSetting::Renderer),
-        row(Setting::Post(PostSetting::Aa), PostSetting::Aa.title()),
-        row(Setting::RenderScale, Title::Key("options-render-scale")),
-        row(Setting::UpscaleSharpness, Title::Key("options-sharpening")),
-        page(PageSetting::DlssModel),
-        page(PageSetting::Reflex),
         page(PageSetting::HdrBrightness),
         row(Setting::CustomFonts, Title::Key("options-custom-fonts")),
         row(Setting::Hd(HdSetting::Fonts), HdSetting::Fonts.title()),
@@ -108,10 +126,37 @@ pub(super) fn advanced(caps: &Capabilities) -> Vec<Row> {
     offered(rows, caps)
 }
 
+/// The section of the first page a row is in; `None` for the presets and the window at its top.
+pub(super) fn first_group_of(setting: Setting) -> Option<Group> {
+    match setting {
+        Setting::Graphics(GraphicsSetting::Quality)
+        | Setting::Page(PageSetting::Look | PageSetting::Resolution)
+        | Setting::WindowMode
+        | Setting::MaxFps
+        | Setting::Vsync => None,
+        Setting::Page(
+            PageSetting::RayTracing
+            | PageSetting::Switch(
+                Switch::RayReflections | Switch::RayShadows | Switch::BounceLight | Switch::RayTextures,
+            ),
+        )
+        | Setting::Renderer(RendererSetting::RayTracing) => Some(Group::RayTracing),
+        Setting::Graphics(GraphicsSetting::Hdr)
+        | Setting::Page(
+            PageSetting::MotionBlur | PageSetting::NightBrightness | PageSetting::Switch(Switch::SunShafts),
+        ) => Some(Group::Picture),
+        Setting::AdvancedGraphics => Some(Group::More),
+        _ => Some(Group::Upscaling),
+    }
+}
+
 /// The section of the Advanced page a row is in; `None` for the quality choices at its top.
 pub(super) fn group_of(setting: Setting) -> Option<Group> {
     match setting {
-        Setting::Page(PageSetting::Level(_)) | Setting::TrafficPreset => None,
+        Setting::Page(PageSetting::Switch(Switch::LitFog)) => Some(Group::Picture),
+        Setting::Page(PageSetting::Level(_) | PageSetting::Switch(_))
+        | Setting::TrafficPreset
+        | Setting::Graphics(GraphicsSetting::TextureFiltering) => None,
         Setting::Page(
             PageSetting::Colours
             | PageSetting::ColourStrength

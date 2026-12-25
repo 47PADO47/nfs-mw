@@ -7,8 +7,8 @@ fn defaults() -> Settings {
 }
 
 #[test]
-fn the_advanced_page_keeps_the_scale_and_its_sharpening_together() {
-    let rows = rows(Category::VideoAdvanced, &crate::settings::test_caps::native());
+fn the_video_page_keeps_the_scale_and_its_sharpening_together() {
+    let rows = rows(Category::Video, &crate::settings::test_caps::native());
     let titles: Vec<_> = rows.iter().map(|r| r.title).collect();
     let first = titles.iter().position(|t| *t == Title::Key("options-render-scale")).expect("render scale row");
     assert_eq!(titles[first + 1], Title::Key("options-sharpening"), "the fine controls sit together");

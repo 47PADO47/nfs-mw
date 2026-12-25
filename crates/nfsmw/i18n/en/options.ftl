@@ -28,7 +28,10 @@ options-unavailable = Unavailable
 # The title of a group of rows on an option page, centred between the rows (`frontend/options_sections.rs`). The first group of a
 # page has no title. Experimental rows are the rewrite's own additions that are off by default or still being tuned.
 options-section-experimental = Experimental
-# The sections of the Advanced Graphics page.
+# The sections of the Video page and the Advanced Graphics page.
+options-section-upscaling = Upscaling
+options-section-ray-tracing = Ray Tracing
+options-section-more = More
 options-section-picture = Picture
 options-section-effects = Effects
 options-section-display = Display

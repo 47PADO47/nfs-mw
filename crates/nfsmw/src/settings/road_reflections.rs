@@ -18,6 +18,15 @@ names!(
     ]
 );
 impl RoadReflections {
+    /// What a plain switch chooses. The original's own mirror is blurred; `enhanced` wet roads blur it themselves.
+    pub const fn switched(on: bool, enhanced: bool) -> Self {
+        match (on, enhanced) {
+            (false, _) => Self::Off,
+            (true, true) => Self::Vehicles,
+            (true, false) => Self::Blurred,
+        }
+    }
+
     pub const ALL: [Self; 4] = [Self::Off, Self::World, Self::Vehicles, Self::Blurred];
     /// The reflection detail's English name, for the F8 graphics lab (which stays in English).
     pub const fn label(self) -> &'static str {

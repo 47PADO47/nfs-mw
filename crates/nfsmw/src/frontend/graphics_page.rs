@@ -8,6 +8,7 @@ use blackbox_gfx::{Capabilities, ReflexMode};
 use blackbox_render::RaySession;
 
 use super::graphics_options::GraphicsSetting;
+use super::graphics_switches::Switch;
 use super::ids::{LABEL_OFF, LABEL_ON};
 use super::options::{Data, Title, message};
 use super::post_options::pick;
@@ -39,6 +40,8 @@ pub enum PageSetting {
     Reflex,
     DlssModel,
     HdrBrightness,
+    /// One value of its own (`graphics_switches.rs`).
+    Switch(Switch),
     /// Opens the F8 panel.
     AllSettings,
 }
@@ -50,7 +53,7 @@ const SIZES: [(u32, u32); 7] =
 static TUNED: Mutex<Option<Settings>> = Mutex::new(None);
 
 /// `value` a step of `by` up or down, on whole steps and between the ends. A value past an end can only come back.
-fn nudge(value: f32, by: f32, forward: bool, (low, high): (f32, f32)) -> f32 {
+pub(super) fn nudge(value: f32, by: f32, forward: bool, (low, high): (f32, f32)) -> f32 {
     let step = match forward {
         true => 1.0,
         false => -1.0,
@@ -59,7 +62,7 @@ fn nudge(value: f32, by: f32, forward: bool, (low, high): (f32, f32)) -> f32 {
     ((next * 1000.0).round() / 1000.0).clamp(low, high.max(if forward { value } else { high }))
 }
 
-fn percent(share: f32) -> Data {
+pub(super) fn percent(share: f32) -> Data {
     match (share * 100.0).round() as i64 {
         0 => Data::Label(LABEL_OFF),
         share => Data::Text(crate::i18n::fmt::percent(share)),
@@ -95,6 +98,7 @@ impl PageSetting {
             Self::Reflex => "options-reflex",
             Self::DlssModel => "options-dlss-model",
             Self::HdrBrightness => "options-hdr-brightness",
+            Self::Switch(switch) => switch.title(),
             Self::AllSettings => "options-all-graphics",
         })
     }
@@ -118,6 +122,8 @@ impl PageSetting {
             Self::Level(group) => Self::plain(group).map_or(native, |row| row.shown(caps)),
             Self::Look | Self::NightBrightness | Self::Glow | Self::Wear => native,
             Self::Colours | Self::ColourStrength => caps.scene_treatment,
+            Self::DlssModel => caps.upscalers.contains(blackbox_gfx::Upscaler::Dlss),
+            Self::Switch(switch) => switch.shown(caps),
             _ => true,
         }
     }
@@ -133,6 +139,7 @@ impl PageSetting {
             Self::DlssModel => s.upscaler == UpscaleMode::Dlss,
             Self::Reflex => s.frame_generation.0 == 0,
             Self::HdrBrightness => s.appearance.display.mode != DisplayMode::Off,
+            Self::Switch(switch) => switch.enabled(s, blackbox_render::ray_session()),
             _ => true,
         }
     }
@@ -183,6 +190,7 @@ impl PageSetting {
                 model => Data::Text(model.to_string()),
             },
             Self::HdrBrightness => Data::Text(format!("{:.0} nits", look.display.scene_white_nits)),
+            Self::Switch(switch) => switch.data(s),
             Self::AllSettings => message("options-open-f8"),
         }
     }
@@ -195,6 +203,7 @@ impl PageSetting {
         let before = *s;
         match self {
             Self::AllSettings => return false,
+            Self::Switch(switch) => switch.step(s, changed, forward),
             Self::Level(group) if !s.has_levels() => {
                 return Self::plain(group).is_some_and(|row| row.step(s, changed, forward));
             }

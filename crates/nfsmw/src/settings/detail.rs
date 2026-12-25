@@ -120,7 +120,42 @@ pub struct DetailSettings {
     pub car: CarGeometry,
     pub highest_player: bool,
 }
+/// How far scenery is drawn in full: the models and the small things as far as the original, farther, or always.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DrawDistance {
+    Range(DetailRange),
+    Full,
+}
+impl DrawDistance {
+    pub const ALL: [Self; 4] = [
+        Self::Range(DetailRange::Original),
+        Self::Range(DetailRange::Extended),
+        Self::Range(DetailRange::Double),
+        Self::Full,
+    ];
+}
 impl DetailSettings {
+    /// The draw distance these come to; `None` for a mix of one's own.
+    pub fn draw_distance(&self) -> Option<DrawDistance> {
+        match (self.highest_world && !self.world.coarse(), self.geometry_range == self.visibility_range) {
+            (true, _) => Some(DrawDistance::Full),
+            (false, true) => Some(DrawDistance::Range(self.geometry_range)),
+            (false, false) => None,
+        }
+    }
+    pub fn set_draw_distance(&mut self, distance: DrawDistance) {
+        match distance {
+            DrawDistance::Full => {
+                self.world = WorldDetail::Maximum;
+                self.highest_world = true;
+            }
+            DrawDistance::Range(range) => {
+                self.geometry_range = range;
+                self.visibility_range = range;
+                self.highest_world = false;
+            }
+        }
+    }
     pub(crate) fn read(value: &toml::Value, origin: &str) -> Option<Self> {
         match value.clone().try_into() {
             Ok(v) => Some(v),

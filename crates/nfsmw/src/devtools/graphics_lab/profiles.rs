@@ -18,8 +18,8 @@ macro_rules! tabs {
 tabs!(
     #[default]
     Overview,
-    Advanced,
     Video,
+    Advanced,
     Look,
     Lighting,
     Shadows,
@@ -38,7 +38,7 @@ impl Tab {
     }
 
     /// How many pages everyone sees; the ones after them hold every single value.
-    pub(super) const SIMPLE: usize = 2;
+    pub(super) const SIMPLE: usize = 3;
 
     pub(super) fn for_developers(self) -> bool {
         self as usize >= Self::SIMPLE
