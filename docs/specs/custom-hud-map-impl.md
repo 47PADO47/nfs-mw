@@ -138,7 +138,7 @@ player's arrow (57). Line widths are in HUD units times the HUD scale, the same 
 
 ## 6. Keys
 
-`MapMode` (U, D-pad down) cycles off, compact, centered, expanded, then off. `MapExpand` (T) opens Expanded and goes
+`MapMode` (U) cycles off, compact, centered, expanded, then off. `MapExpand` (T) opens Expanded and goes
 back to the mode it was opened from (Centered when Expanded was reached by the cycle). `MapZoomIn` / `MapZoomOut`
 (I, K) multiply or divide `map_zoom` by 1.25 within 0.5 to 2. `MapOrientation` (O) flips `minimap` between
 fixed and rotating (off becomes rotating). `ToggleHud` (F1) flips the `hud` setting. Tab and D-pad right are the phone's

@@ -19,7 +19,7 @@ impl Frontend {
 
     /// The inbox key (d-pad right, Tab) in free roam: the phone's inbox opens over the frozen game, as the original HUD's
     /// right pad action does outside races (`docs/specs/fe-package-footer.md` section 4). Its Back resumes the game.
-    pub(in crate::frontend) fn poll_inbox(
+    pub(super) fn poll_inbox(
         &mut self,
         driving: bool,
         actions: &crate::input::ActionState,

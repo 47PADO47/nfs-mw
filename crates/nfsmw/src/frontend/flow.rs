@@ -51,6 +51,8 @@ mod flow_garage;
 mod flow_loading;
 #[cfg(test)]
 pub(super) use flow_loading::free_roam_options;
+#[path = "flow_blacklist.rs"]
+mod flow_blacklist;
 #[path = "flow_movie.rs"]
 pub(super) mod flow_movie;
 #[path = "flow_prologue.rs"]

@@ -186,3 +186,12 @@ fn accept_on_an_inactive_challenge_button_sends_nothing() {
     let rows = rival_rows(&bl, Flags(0));
     assert_eq!(challenge_command(row(&rows, 14)), None, "the current rival is locked and has no boss race open");
 }
+
+#[test]
+fn the_pages_opened_by_the_key_go_back_to_the_game_and_the_others_to_their_menu() {
+    let from_key = Args { safehouse: true, pause: true, from_world: true, ..Args::default() };
+    assert!(matches!(home(from_key), Command::Resume));
+    assert!(matches!(home(carry(from_key, 12, true)), Command::Resume), "a page further in keeps the way back");
+    let from_pause = Args { safehouse: true, pause: true, ..Args::default() };
+    assert!(matches!(home(from_pause), Command::Switch(name, args) if name == screen::PAUSE_MENU && args.pause));
+}

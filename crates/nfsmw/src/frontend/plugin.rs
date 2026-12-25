@@ -335,7 +335,7 @@ fn update(
             if playing && !pause && !console_had_it && map_key {
                 control::open(fe, &mut map.overlay, host, &mut env);
             }
-            fe.poll_inbox(playing && !pause && !console_had_it && !map_key, &actions, script_key, host, &mut env);
+            fe.poll_hud_keys(playing && !pause && !console_had_it && !map_key, &actions, script_key, host, &mut env);
         }
         Stage::Map if dialog_over_map => {
             // The GPS Yes/No dialog is over the map: it takes the input (handled above), the map stays frozen behind.

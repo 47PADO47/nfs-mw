@@ -252,8 +252,7 @@ impl Overview {
             let args = super::blacklist::carry(self.args, self.shown, false);
             return cx.send(Command::Switch(screen::SAFE_HOUSE_RIVAL_CHALLENGE.to_string(), args));
         }
-        let (next, args) = super::blacklist::home(self.args);
-        cx.send(Command::Switch(next.to_string(), args));
+        cx.send(super::blacklist::home(self.args));
     }
 
     fn step_rival(&mut self, cx: &mut Cx, up: bool) {
