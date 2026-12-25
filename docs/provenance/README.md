@@ -113,6 +113,7 @@ Loose prop scenery contacts: [prop-world-barriers.md](prop-world-barriers.md).
 | [Mod world content](mod-world-content.md) | [specs/mod-world-content.md](../specs/mod-world-content.md) | `speed.exe` chunk loaders, dispatcher and car-part name builder (Ghidra, read only); installed world data (read only) |
 | [Player driving parity](player-driving-parity.md) | [specs/player-driving-parity.md](../specs/player-driving-parity.md) | Original PC steering consumers and isolated selected-executable vectors; gameplay-profile calibration |
 | [Player launch](player-launch.md) | [specs/player-launch.md](../specs/player-launch.md) | Original PC band, staging, timer and torque behavior; isolated numeric execution |
+| [Drag race chassis and engine](drag-chassis.md) | [specs/drag-chassis.md](../specs/drag-chassis.md) | Original PC drag-style branches of both chassis, the tire assists and the event engine; one recorded opponent start |
 | [Tire capture corrections](vehicle-tire-capture-corrections.md) | [specs/vehicle-tire-capture-corrections.md](../specs/vehicle-tire-capture-corrections.md) | Exact original tire-call inputs and isolated reduced numeric vectors |
 | [Player timestep](player-timestep.md) | [specs/player-timestep.md](../specs/player-timestep.md) | Explicit CarSim delta and body-probe adapter corrections; no scheduler change |
 | [Shared physics clock](shared-physics-clock.md) | [specs/shared-physics-clock.md](../specs/shared-physics-clock.md) | Real-time shared cadence and scaled per-tick integration; observed original clock contract |

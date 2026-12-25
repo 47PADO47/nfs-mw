@@ -198,6 +198,7 @@ remaining clock, geometry, context and live-comparison limits.
 ## Vehicles
 
 - [player-launch.md](player-launch.md): configurable player race staging, launch-band strength, timed peak torque and traction assistance.
+- [drag-chassis.md](drag-chassis.md): fixed grip, traction, downforce and yaw rules of every car in a drag race, and the engine of a computer driver.
 - [vehicle-tire-capture-corrections.md](vehicle-tire-capture-corrections.md): near-zero patch friction and locked-wheel direction history from exact tire-call replay.
 - [player-timestep.md](player-timestep.md): explicit per-car integration delta and body-probe timing, prerequisites for the shared clock.
 - [shared-physics-clock.md](shared-physics-clock.md): steady 60/144 Hz offline cadence, per-tick Speedbreaker deltas and network 60-Hz isolation.

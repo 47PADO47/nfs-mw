@@ -30,6 +30,10 @@ impl Vehicle {
     pub(super) fn update_drift(&mut self, dt: f32, speed: f32, angular_velocity: glam::Vec3) {
         let d = &mut self.drift;
         d.speed = speed;
+        if self.straight_line.is_some() {
+            *d = Drift { speed, ..Default::default() };
+            return;
+        }
         let change = match d.phase {
             Phase::In | Phase::Enter => 8.0,
             Phase::Out | Phase::Exit => -2.0,

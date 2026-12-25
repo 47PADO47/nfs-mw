@@ -1,6 +1,6 @@
 //! Human race staging and GO, from docs/specs/player-launch.md.
 
-use blackbox_vehicle::LaunchConfig;
+use blackbox_vehicle::{LaunchConfig, StraightLineConfig};
 
 use super::CarSim;
 
@@ -52,6 +52,7 @@ impl CarSim {
     /// Called after a human car is placed, including restarts and resets. AI stays unconfigured.
     pub(in crate::scenes::world::drive) fn configure_player_launch(&mut self, cancel_on_shift: bool) {
         self.vehicle.set_drag_shifts(cancel_on_shift);
+        self.set_drag_chassis(cancel_on_shift);
         self.vehicle.set_launch_config(Some(LaunchConfig {
             band_fraction: 0.25,
             redline_margin: 500.0,
@@ -61,6 +62,23 @@ impl CarSim {
             staging_traction_scale: 0.25,
             cancel_on_shift,
         }));
+    }
+
+    /// Every car of a drag race, driven by a person or not (`docs/specs/drag-chassis.md`).
+    pub(in crate::scenes::world) fn set_drag_chassis(&mut self, drag: bool) {
+        self.vehicle.set_straight_line(drag.then_some(StraightLineConfig {
+            lateral_grip: 3.0,
+            traction: 1.1,
+            min_downforce: 1.5,
+            yaw_assist: 0.1,
+            yaw_torque: 1.6,
+        }));
+    }
+
+    /// A computer racer has the same drag chassis and engine; shift scores and heat belong to a person.
+    pub(in crate::scenes::world) fn set_computer_drag(&mut self, drag: bool) {
+        self.set_drag_chassis(drag);
+        self.vehicle.set_computer_drag(drag);
     }
 
     pub(in crate::scenes::world) fn set_race_staging(&mut self, held: bool) {

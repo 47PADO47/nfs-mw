@@ -27,6 +27,7 @@ mod spec;
 mod staging;
 mod state;
 mod step;
+mod straight_line;
 mod summary;
 mod suspension_model;
 mod tyre_model;
@@ -46,6 +47,7 @@ pub use rolling_chassis::RollingChassisConfig;
 pub use simple_chassis::SimpleChassisConfig;
 pub use spec::{Tunings, VehicleSpec};
 pub use state::{SKID_RANGE, SMOKE_RANGE, WheelState};
+pub use straight_line::StraightLineConfig;
 pub use summary::{DriveLayout, VehicleSummary};
 pub use tyre_model::integration_takes_model;
 pub use wall_steering::WallSteeringConfig;
@@ -79,6 +81,7 @@ pub struct Vehicle {
     force_scales: ForceScales,
     retirement: retirement::Retirement,
     launch: crate::launch::LaunchState,
+    straight_line: Option<StraightLineConfig>,
     /// Calibration hook: hold the front wheels at these angles instead of steering (a replay of a
     /// recorded drive). `None` in play.
     pub forced_wheel_angles: Option<crate::steering::WheelAngles>,
@@ -161,6 +164,7 @@ impl Vehicle {
             force_scales: ForceScales::default(),
             retirement: Default::default(),
             launch: Default::default(),
+            straight_line: None,
             forced_wheel_angles: None,
             disabled: false,
             can_recharge_nos: true,
