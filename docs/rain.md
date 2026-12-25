@@ -46,6 +46,14 @@ Original PC uses the authored wet-road reflection capture. The native Enhanced
 renderer adds [wet materials](specs/enhanced-wet-surfaces.md) and optional
 [puddle contours and rain rings](puddle-ripples.md).
 
+### Falling rain
+
+With the enhanced wet surfaces, the falling rain is an own model too (`weather/shower.rs`); without them the original's 350
+drops fall in the seven metres around the camera. The enhanced drops stand in the world in three layers, up to 50 m away,
+and the camera drives through them. A streak is what a drop passes while a shutter is open, so it leans with the car's
+speed. Drizzle has fewer and finer drops. None fall under an authored tunnel, overpass or garage, but those beyond its
+mouth stay visible. At night the street lamps and the player's headlights light them.
+
 ### Rain on cars
 
 With the enhanced wet surfaces, rain also lands on cars. This is an addition: the original has none of it. Turn it off
@@ -53,16 +61,16 @@ with F8 > Rain and puddles > **Rain on cars**, or `set car_rain off`; cars are t
 
 - Water stands on paint and glass as beads from about 1 to 20 mm (`car_rain.wgsl`). A dry car is covered within seconds
   of heavy rain; light rain leaves gaps. Afterwards it dries in under a minute, sooner in the wind of driving.
-- Drops run down doors and windows, and from about 30 km/h back over the panels, at a pace that follows the car's speed.
+- Drops run down doors and windows, and from about 30 km/h back over the panels. Their pace rises with the car's speed
+  up to about 100 km/h and then levels off, so that single drops can be followed at any speed.
   Each wipes the beads off its path. Towards 200 km/h the large drops are gone and the water lies in long threads.
 - A drop bends the light on the paint below it, shows the surroundings upside down on glass, and mirrors street lamps.
 - Drops that get smaller than a pixel turn into a soft blur of the reflection instead of flickering. A dry car skips all
   of this.
 - On the player's car, drops break up on the panels that face the rain. A height map of the assembled car gives the
   places, so body kits, scoops and spoilers count. At speed the bonnet and the windscreen take more, the rear window less.
-- Above about 30 km/h the air tears water off the rear edge of the roof and of the body.
 - The water takes the light around it: the sky by day, street lamps and the car's own rear lamps at night.
-- Splashes and spray stop where the falling rain stops, below the authored tunnel and overpass zones. The car crosses
+- Splashes stop where the falling rain stops, below the authored tunnel and overpass zones. The car crosses
   such an edge front first.
 
 The setting is kept in the `[enhanced_weather]` table of `config.toml`.

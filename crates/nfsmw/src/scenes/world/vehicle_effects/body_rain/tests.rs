@@ -5,7 +5,7 @@ fn car() -> Surface {
     let cells =
         (0..80).flat_map(|x| (0..36).map(move |y| Vec3::new(x as f32 * 0.05 - 2.0, y as f32 * 0.05 - 0.9, 1.0)));
     let top = cells.map(|at| Point { at, normal: Vec3::Z }).collect();
-    Surface { top, edges: vec![Vec3::new(-2.0, 0.0, 1.0)] }
+    Surface { top }
 }
 
 fn run(rain: &mut BodyRain, on: RainOnCar, seconds: f32) {
@@ -36,18 +36,7 @@ fn a_bridge_over_the_front_keeps_only_the_front_dry() {
     assert!(!rain.splashes.is_empty());
     assert!(rain.splashes.iter().all(|splash| splash.at.x < 0.0));
     run(&mut rain, RainOnCar { open: [0.0; 3], ..POURING }, 0.5);
-    assert!(rain.splashes.is_empty() && rain.veils.is_empty());
-}
-
-#[test]
-fn water_leaves_the_rear_edge_only_at_speed_and_goes_back() {
-    let edge = |rain: &BodyRain| rain.veils.iter().filter(|veil| veil.from.x == -2.0 && veil.from.z == 1.0).count();
-    let mut rain = BodyRain::default();
-    run(&mut rain, POURING, 1.0);
-    assert_eq!(edge(&rain), 0);
-    run(&mut rain, RainOnCar { speed: 40.0, ..POURING }, 1.0);
-    assert!(edge(&rain) > 10, "{}", edge(&rain));
-    assert!(rain.veils.len() <= MAX_VEILS);
+    assert!(rain.splashes.is_empty());
 }
 
 #[test]
@@ -65,6 +54,6 @@ fn quads_carry_the_seed_bands_of_the_shader() {
     run(&mut rain, RainOnCar { speed: 30.0, ..POURING }, 0.5);
     let mut out = Vec::new();
     rain.draw(Mat4::IDENTITY, Vec3::new(-6.0, 0.0, 2.0), |_, _| Vec3::ONE, &mut out);
-    assert_eq!(out.len(), 6 * (rain.splashes.len() + rain.veils.len()));
+    assert_eq!(out.len(), 6 * rain.splashes.len());
     assert!(out.iter().all(|vertex| vertex.detail[1] <= -SPLASH_SEED && (0.0..=1.0).contains(&vertex.detail[0])));
 }

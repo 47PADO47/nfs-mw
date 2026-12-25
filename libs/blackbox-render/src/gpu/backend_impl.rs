@@ -146,8 +146,7 @@ impl RenderBackend for Renderer {
         }
     }
     fn set_surface_water(&mut self, water: blackbox_gfx::SurfaceWater) {
-        self.touch_scene();
-        self.surface_water = water.sanitized();
+        self.take_surface_water(water.sanitized());
     }
     fn ray_reflections_enabled(&self) -> bool {
         self.ray_reflections.is_some()
@@ -362,6 +361,10 @@ impl RenderBackend for Renderer {
             self.touch_scene();
             self.road_looks = *looks;
         }
+    }
+
+    fn set_sheltered_roads(&mut self, roads: &[blackbox_gfx::ShelteredRoad]) {
+        self.sheltered_roads = roads.to_vec();
     }
 
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle {

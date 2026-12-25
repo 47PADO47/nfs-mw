@@ -38,6 +38,8 @@ pub struct WorldIndex {
     /// `smackable` collections another game's city adds, by key: what [`crate::car::physics::PhysicsData`] and the
     /// [`super::PropCatalog`] read beside the install's own (`docs/specs/carbon-breakers.md`).
     pub joined_props: HashMap<u32, std::sync::Arc<super::PropDynamics>>,
+    /// The roads of another game's city that lie under a roof, where no rain falls.
+    pub sheltered_roads: Vec<blackbox_gfx::ShelteredRoad>,
     /// Track position markers another game's city adds, in this world's places, by name hash (`super::moment`).
     pub joined_markers: std::collections::BTreeMap<u32, Vec<super::moment::Marker>>,
     /// The helicopter's floor over another game's city, which fills in as its sections load.
@@ -97,6 +99,7 @@ impl WorldIndex {
             scenery_overrides,
             stream_file: format!("TRACKS/STREAM{track}.BUN"),
             joined_props: HashMap::new(),
+            sheltered_roads: Vec::new(),
             joined_markers: Default::default(),
             joined_heights: None,
         })
@@ -122,6 +125,7 @@ impl WorldIndex {
         self.scenery_groups.clear();
         self.override_groups.clear();
         self.scenery_overrides.clear();
+        self.sheltered_roads.clear();
         self
     }
 

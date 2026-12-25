@@ -191,6 +191,10 @@ pub trait RenderBackend {
     /// the options' own.
     fn set_road_looks(&mut self, _looks: &[crate::RoadLook; crate::MAX_ROAD_LOOKS]) {}
 
+    /// The pieces of road under a roof near the camera, which stay dry with `RenderExperiments::enhanced_wet_surfaces`. At
+    /// most [`crate::MAX_SHELTERED_ROADS`] count; none by default.
+    fn set_sheltered_roads(&mut self, _roads: &[crate::ShelteredRoad]) {}
+
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle;
     fn destroy_mesh(&mut self, handle: MeshHandle);
 

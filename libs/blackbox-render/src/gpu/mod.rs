@@ -148,6 +148,7 @@ pub struct Renderer {
     surface_water: blackbox_gfx::SurfaceWater,
     experiments: blackbox_gfx::RenderExperiments,
     road_looks: [blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS],
+    sheltered_roads: Vec<blackbox_gfx::ShelteredRoad>,
     experiment_stats: blackbox_gfx::ExperimentStats,
     shadows: Option<shadows::Shadows>,
     local_shadows: Option<shadows::local::Local>,

@@ -310,3 +310,51 @@ fn the_paused_finish_camera_advances_and_invalidates_the_frozen_frame() {
     scene.update(&mut renderer, &ActionState::default(), 1.0 / 60.0);
     assert_eq!(ticks.load(Ordering::Relaxed), 2, "loading must not consume finish presentation");
 }
+
+/// Rain as the world leaves it in the renderer: the last frame's water, for good.
+struct Downpour;
+impl Scene for Downpour {
+    fn title(&self) -> String {
+        String::new()
+    }
+    fn init(&mut self, _: &mut dyn RenderBackend) -> Result<()> {
+        Ok(())
+    }
+    fn update(&mut self, _: &mut dyn RenderBackend, _: &ActionState, _: f32) {}
+    fn frame(&mut self, _: f32) -> (FrameParams, &[Instance]) {
+        unreachable!()
+    }
+    fn prepare_frame(&mut self, renderer: &mut dyn RenderBackend, _: f32) {
+        renderer.set_surface_water(SOAKED);
+    }
+}
+
+const SOAKED: blackbox_gfx::SurfaceWater = blackbox_gfx::SurfaceWater {
+    dampness: 1.0,
+    pooling: 1.0,
+    time: 40.0,
+    rain: 1.0,
+    car_rain: 1.0,
+    car_wet: 1.0,
+    car_flow: 3.0,
+};
+
+#[test]
+fn every_menu_is_dry_and_the_world_is_wet_again_in_its_first_frame() {
+    let flag = PauseFlag::default();
+    let mut world = Pausable::new(Box::new(Downpour), flag.clone());
+    let mut renderer = crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native());
+    let mut water = |scene: &mut dyn Scene| {
+        scene.prepare_frame(&mut renderer, 1.5);
+        renderer.surface_water
+    };
+    let menus: [Box<dyn Scene>; 2] =
+        [Box::new(MenuScene::default()), Box::new(Pausable::new(Box::new(MenuScene::default()), flag.clone()))];
+    for mut menu in menus {
+        assert_eq!(water(&mut world), SOAKED);
+        assert_eq!(water(menu.as_mut()), Default::default(), "the rain stays outside");
+        assert_eq!(water(&mut world), SOAKED, "wet at once outside");
+    }
+    flag.set(true);
+    assert_eq!(water(&mut world), SOAKED, "a paused world keeps its rain");
+}

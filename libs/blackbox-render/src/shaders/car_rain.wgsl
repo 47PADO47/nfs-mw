@@ -168,11 +168,11 @@ fn car_water(n: vec3<f32>, place: vec3<f32>, local: vec3<f32>, wet: f32, force: 
             stream = tracks(-p.x, p.y, flow, 0.029, 0.38, 0.0052, water * (1.0 - gale), footprint, 53u);
         }
         if gale > 0.0 {
-            let long = tracks(-p.x, p.y + 0.2, flow * 1.5, 0.021, 0.95, 0.0058, water * gale, footprint, 59u);
+            let long = tracks(-p.x, p.y + 0.2, flow * 1.15, 0.021, 0.95, 0.0058, water * gale, footprint, 59u);
             stream = Track(mix(stream.slope, long.slope, long.cover), max(stream.cover, long.cover),
                 max(stream.cleared, long.cleared));
         }
-        let threads = tracks(-p.x, p.y + 0.4, flow * 2.1, 0.0135, 0.27, 0.0030, water * 0.92, footprint, 67u);
+        let threads = tracks(-p.x, p.y + 0.4, flow * 1.3, 0.0135, 0.27, 0.0030, water * 0.92, footprint, 67u);
         let cleared = max(stream.cleared, threads.cleared);
         slope = mix(slope * (1.0 - cleared), vec2<f32>(-threads.slope.x, threads.slope.y), threads.cover);
         slope = mix(slope, vec2<f32>(-stream.slope.x, stream.slope.y), stream.cover);

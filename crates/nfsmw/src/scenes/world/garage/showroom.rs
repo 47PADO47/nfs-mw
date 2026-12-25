@@ -64,6 +64,10 @@ impl WorldScene {
             self.refresh_effects(renderer);
             return Err(error);
         }
+        if new {
+            // The world stands still behind the shop: its particles and the drops on the lens stay out there.
+            renderer.set_effects(&blackbox_gfx::EffectLayer::default());
+        }
         backdrop.show_camera(camera);
         self.garage_backdrop = Some(backdrop);
         Ok(())

@@ -42,6 +42,23 @@ pub struct RoadTraits {
     pub concrete: bool,
 }
 
+/// A straight piece of road under a roof, for the enhanced wet surfaces (`RenderBackend::set_sheltered_roads`): rain never
+/// reaches it, so it dries towards the middle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShelteredRoad {
+    /// Its ends on the road surface, in world space (z up).
+    pub ends: [[f32; 3]; 2],
+    /// How far in from the open each end is along the road, metres.
+    pub depths: [f32; 2],
+    /// How far the road reaches to either side of the line, metres.
+    pub half_width: f32,
+    /// How far above and below its line the shelter counts, metres: a street over a tunnel is out in the rain.
+    pub half_height: f32,
+}
+
+/// How many sheltered pieces of road a backend takes at once.
+pub const MAX_SHELTERED_ROADS: usize = 32;
+
 /// How many looks the roads of a world can have.
 pub const MAX_ROAD_LOOKS: usize = 4;
 

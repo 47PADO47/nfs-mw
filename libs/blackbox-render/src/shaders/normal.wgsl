@@ -12,7 +12,7 @@ struct Offset { value: vec4<f32>, material: vec4<f32>, road: vec4<f32> };
 // parallax: depth in metres (0 off), most samples, fade distance. road: detail strength (0 off), repeats per metre, fade
 // distance, on. paint: on, retroreflection, markers, RT film sky. variation: strength (0 off), 1 / scale, flags, on
 // (`road_surface.wgsl`).
-struct Light { specular: vec4<f32>, reflection: vec4<f32>, water: vec4<f32>, wet_tuning: vec4<f32>, parallax: vec4<f32>, controls: vec4<f32>, road: vec4<f32>, paint: vec4<f32>, variation: vec4<f32>, looks: array<vec4<f32>, 16> };
+struct Light { specular: vec4<f32>, reflection: vec4<f32>, water: vec4<f32>, wet_tuning: vec4<f32>, parallax: vec4<f32>, controls: vec4<f32>, road: vec4<f32>, paint: vec4<f32>, variation: vec4<f32>, looks: array<vec4<f32>, 16>, shelter: vec4<f32>, roofed: array<vec4<f32>, 96> };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var diffuse_texture: texture_2d<f32>;
 @group(1) @binding(1) var normal_texture: texture_2d<f32>;
@@ -166,6 +166,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     if uv_offset.material.y > 2.5 { road_alpha_mask = tex.a; tex.a = mix(0.25, 0.45, tex.a); }
     // Road surface detail, paint and variation (F8, `road_surface.wgsl`): nothing of it runs while all are off.
     road_paint = 0.0;
+    rain_reach = rain_exposure(in.world);
     var road = RoadShading(0.0, 0.0);
     let road_on = road_surface_on();
     if road_on { road = road_surface(in, relief, &tex, &spec_tex, &n); }
@@ -314,9 +315,9 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     local:ptr<function,LocalLights>,local_done:ptr<function,bool>,opaque:bool)->vec3<f32> {
     // Only upward authored reflective receivers. Vertical walls never acquire procedural pools.
     let slope = smoothstep(0.90,0.995,unit(in.normal).z);
-    var damp = light.water.x*slope;
+    var damp = light.water.x*slope*rain_reach;
     let ray_footprint = max(length(dpdx(in.world)),length(dpdy(in.world)));
-    let pool = pooled_coverage(in,puddle_relief(in))*slope;
+    let pool = pooled_coverage(in,puddle_relief(in)-0.35*(1.0-rain_reach))*slope*min(4.0*rain_reach,1.0);
     let drainage = light.wet_tuning.x>1.5 && uv_offset.material.y>0.5;
     if drainage { damp = max(damp,pool); }
     let p = in.world.xy;

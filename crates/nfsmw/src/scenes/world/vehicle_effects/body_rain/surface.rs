@@ -1,4 +1,4 @@
-//! The outside of a car as the rain sees it: a height map from above, and the edges the air leaves the body at.
+//! The outside of a car as the rain sees it: a height map from above.
 use glam::Vec3;
 use nfsmw_data::car::{CarModel, slot};
 
@@ -16,8 +16,6 @@ pub(super) struct Point {
 pub(super) struct Surface {
     /// The highest point of each cell that something of the body covers.
     pub top: Vec<Point>,
-    /// Per column across the car: where the roof ends, and where the body does.
-    pub edges: Vec<Vec3>,
 }
 
 impl Surface {
@@ -46,8 +44,7 @@ impl Surface {
         for triangle in triangles {
             cover(triangle, low, [columns, rows], &mut cells);
         }
-        let edges = (0..rows).flat_map(|row| edges(&cells[row * columns..][..columns], low.z)).collect();
-        Self { top: cells.into_iter().flatten().collect(), edges }
+        Self { top: cells.into_iter().flatten().collect() }
     }
 }
 
@@ -113,16 +110,6 @@ fn cover(triangle: &[Point; 3], low: Vec3, [columns, rows]: [usize; 2], cells: &
     }
 }
 
-/// The rear end of the highest part and of the body in one lengthwise row of cells, which starts at the rear.
-fn edges(row: &[Option<Point>], floor: f32) -> impl Iterator<Item = Vec3> + use<> {
-    let tops = || row.iter().flatten().map(|point| point.at);
-    let height = tops().fold(floor, |height, at| height.max(at.z)) - floor;
-    let above = |share: f32| tops().find(|at| at.z - floor > height * share);
-    let roof = above(0.94);
-    let body = above(0.55).filter(|body| roof.is_none_or(|roof| roof.x - body.x > 0.25));
-    roof.into_iter().chain(body)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,19 +121,16 @@ mod tests {
     }
 
     #[test]
-    fn rain_lands_on_the_highest_panel_and_the_air_leaves_at_the_rear() {
+    fn rain_lands_on_the_highest_panel() {
         let car: Vec<_> = [slab([-2.0, 2.0], 0.1), slab([-2.0, 2.0], 0.9), slab([-0.8, 0.6], 1.3)].concat();
         let surface = Surface::of_triangles(&car);
         assert!((surface.area() - 4.0 * 1.8).abs() < 0.3, "{}", surface.area());
         assert!(surface.top.iter().all(|point| point.at.z > 0.89 && point.normal == Vec3::Z));
-        assert!(surface.edges.iter().any(|at| at.z > 1.29 && (at.x + 0.8).abs() < 0.06), "the roof's rear edge");
-        assert!(surface.edges.iter().any(|at| at.z < 0.91 && (at.x + 2.0).abs() < 0.06), "the boot's rear edge");
-        assert!(surface.edges.iter().all(|at| at.x < 0.0));
     }
 
     #[test]
     fn a_car_without_a_model_has_no_surface() {
         let surface = Surface::of_triangles(&[]);
-        assert!(surface.top.is_empty() && surface.edges.is_empty());
+        assert!(surface.top.is_empty());
     }
 }

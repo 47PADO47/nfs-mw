@@ -10,6 +10,7 @@ mod pop_in_tests;
 #[cfg(test)]
 mod rain_drive_tests;
 mod ray_scene;
+mod roofs;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -24,6 +25,7 @@ impl WorldScene {
     pub(super) fn update_wet_reflections(&mut self, renderer: &mut dyn RenderBackend, aspect: f32) {
         self.update_ray_scene(renderer, aspect);
         renderer.set_surface_water(self.surface_water());
+        renderer.set_sheltered_roads(&self.wet_road.roofs_near(self.gameplay_lens(aspect).position));
         renderer.set_road_looks(&crate::modding::content::roads::looks());
         let options = renderer.render_experiments();
         let active = renderer.capabilities().projected_reflections

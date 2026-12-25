@@ -8,8 +8,10 @@ const DRY: f32 = 55.0;
 const WIND_DRIES: f32 = 0.07;
 /// Below this speed, in metres per second, the drops hold on to the paint.
 const HOLDS: f32 = 6.0;
-/// How fast the water runs back for each metre per second above that.
-const RUNS: f32 = 0.026;
+/// The most the water runs back, in metres per second, and the speed over which it gets there. A drop has to stay slow
+/// enough for the eye to follow, however fast the car is.
+const RUNS: f32 = 0.28;
+const GATHERS: f32 = 16.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(in crate::scenes::world) struct StandingWater {
@@ -32,8 +34,13 @@ impl StandingWater {
         } else {
             self.wet = (self.wet - dt / DRY * (1.0 + WIND_DRIES * speed.abs())).max(full);
         }
-        self.flow = (self.flow + dt * RUNS * (speed - HOLDS).clamp(0.0, 70.0)) % SurfaceWater::CAR_FLOW_WRAP;
+        self.flow = (self.flow + dt * runs(speed)) % SurfaceWater::CAR_FLOW_WRAP;
     }
+}
+
+/// How fast the wind of `speed` drives the water back.
+fn runs(speed: f32) -> f32 {
+    RUNS * (1.0 - (-(speed - HOLDS).max(0.0) / GATHERS).exp())
 }
 
 #[cfg(test)]
@@ -61,10 +68,14 @@ mod tests {
     }
 
     #[test]
-    fn water_holds_on_a_slow_car_and_runs_back_further_the_faster_it_goes() {
+    fn water_holds_on_a_slow_car_and_levels_off_on_a_fast_one() {
         let flow = |speed| after(StandingWater::default(), 1.0, speed, 1.0).flow;
         assert_eq!(flow(0.0), 0.0);
         assert_eq!(flow(-10.0), 0.0);
-        assert!(flow(28.0) > 0.3 && flow(69.0) > 2.0 * flow(28.0));
+        assert!(flow(14.0) > 0.08 && flow(28.0) > 1.5 * flow(14.0));
+        assert!(flow(80.0) < 1.35 * flow(28.0) && flow(80.0) <= RUNS + 1e-3);
+        // The fastest thread of `car_rain.wgsl`, as it slips, against the 270 mm between two of them.
+        let step = RUNS * 1.3 * 1.35 * 1.76 / 60.0;
+        assert!(step < 0.27 / 10.0, "a track moves {step} m a frame");
     }
 }

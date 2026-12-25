@@ -343,7 +343,7 @@ impl WorldScene {
                 panorama_profile: None,
                 rain,
                 wind,
-                wet_road: Default::default(),
+                wet_road: wet_reflections::WetRoad::with_roofs(index.sheltered_roads.clone()),
                 storm: Default::default(),
                 city_weather: Default::default(),
                 weather_settling: 0.0,
