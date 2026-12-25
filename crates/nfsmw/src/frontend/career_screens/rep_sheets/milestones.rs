@@ -270,8 +270,8 @@ fn entry_icon(entry: &Entry) -> u32 {
         return crate::frontend::quick_play::text::mode_icon(nfsmw_data::gameplay::RaceType::SpeedTrap);
     };
     fe_hash_upper(match stat {
-        StatType::PursuitLength => "Milestone_Pursuit_MaxTime",
-        StatType::PursuitEvasionTime => "Milestone_Pursuit_MinTime",
+        StatType::PursuitLength => "Milestone_Pursuit_MinTime",
+        StatType::PursuitEvasionTime => "Milestone_Pursuit_MaxTime",
         StatType::BountyInPursuit => "Milestone_PursuitBounty",
         StatType::CopsDestroyedInPursuit | StatType::CopsDestroyed => "Cops_TakenOut_Icon",
         StatType::CostToStateInPursuit | StatType::CostToState => "Milestone_Cost_To_State",
