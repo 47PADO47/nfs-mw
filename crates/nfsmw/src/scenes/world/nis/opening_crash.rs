@@ -71,6 +71,15 @@ fn orientation(q: Quat) -> Quat {
     Quat::from_mat3(&Mat3::from_cols(physical(q * Vec3::NEG_Y), physical(q * Vec3::Z), physical(q * Vec3::X)))
 }
 
+/// The attached spline's half throttle does not carry into the free chassis.
+fn released_input(braking_racer: bool, (front, rear): (bool, bool)) -> DriveInput {
+    DriveInput {
+        brake: f32::from(braking_racer || front && rear),
+        handbrake: !braking_racer && rear && !front,
+        ..Default::default()
+    }
+}
+
 impl OpeningCrash {
     pub(super) fn mode(&self, target: Target) -> Option<&'static str> {
         let actor = self.actors.iter().find(|a| a.target == target)?;
@@ -87,6 +96,8 @@ impl WorldScene {
         dt: f32,
     ) {
         let camera = self.gameplay_lens(self.physics_aspect).position;
+        let opening = self.nis.playing_name().is_some_and(|s| s.eq_ignore_ascii_case("IntroNisDD"));
+        let player_treads = self.target_treads(Target::Player);
         let Some(traffic) = self.traffic.as_mut() else { return };
         let mut crash = self.nis.car_memory().map(|m| std::mem::take(&mut m.crash)).unwrap_or_default();
         let (collision, props) = self.residency.world_parts();
@@ -150,12 +161,8 @@ impl WorldScene {
             actor.released = !motion.attached;
             let start = if continuous { actor.last } else { spot };
             actor.last = spot;
-            let input = DriveInput {
-                throttle: if motion.burnout != 0.0 { 1.0 } else { 0.5 },
-                brake: f32::from(motion.brake_lock.0 && motion.brake_lock.1),
-                handbrake: motion.brake_lock.1 && !motion.brake_lock.0,
-                ..Default::default()
-            };
+            let racer = target == Target::Player || sim.collision_racer;
+            let input = released_input(opening && racer, motion.brake_lock);
             frame.push((at, slot, start, input));
         }
         let active = frame.iter().any(|&(at, ..)| crash.actors[at].released);
@@ -217,10 +224,13 @@ impl WorldScene {
                 let pose = sim.pose();
                 travel[slot] = pose.wheels.map(|w| w.travel);
                 let mut spot = CarSpot { position: pose.position, rotation: pose.rotation };
-                if let Target::Spawned(i) | Target::Traffic(i) = actor.target
-                    && let Some(base) = traffic.car_pose(i)
-                    && let Some((treads, scale, true)) = traffic.scene_treads(i, base)
-                {
+                let footprint = match actor.target {
+                    Target::Player => player_treads,
+                    Target::Spawned(i) | Target::Traffic(i) => {
+                        traffic.car_pose(i).and_then(|base| traffic.scene_treads(i, base))
+                    }
+                };
+                if let Some((treads, scale, true)) = footprint {
                     super::road_pose::released(&mut spot, &mut travel[slot], treads, scale, |p| {
                         space::ground_below(collision, p.x, p.y, p.z + 0.65, p.z - 0.5)
                     });
@@ -237,6 +247,16 @@ impl WorldScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_restores_driver_pedals_instead_of_spline_throttle() {
+        let racer = released_input(true, (false, true));
+        assert_eq!((racer.throttle, racer.brake, racer.handbrake), (0.0, 1.0, false));
+        let rolling = released_input(false, (false, false));
+        assert_eq!((rolling.throttle, rolling.brake, rolling.handbrake), (0.0, 0.0, false));
+        assert!(released_input(false, (false, true)).handbrake);
+        assert_eq!(released_input(false, (true, true)).brake, 1.0);
+    }
 
     #[test]
     fn opening_crash_preserves_model_forward_and_up_in_physics() {

@@ -15,6 +15,8 @@ fn key(eye: [[f32; 3]; 2], look: [[f32; 3]; 2], sim_speed: u8) -> Key {
         space_eye: Space::Scene,
         space_look: Space::Scene,
         keeps_orientation: false,
+        constrain_world: false,
+        car_lag: false,
         overlay: 0,
         time: 0.0,
         tangent_length: [1.0, 1.0],

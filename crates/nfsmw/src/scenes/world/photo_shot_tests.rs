@@ -11,6 +11,8 @@ fn key(time: f32, eye: [[f32; 3]; 2], look: [[f32; 3]; 2], space: Space) -> Key 
         space_eye: space,
         space_look: space,
         keeps_orientation: false,
+        constrain_world: false,
+        car_lag: false,
         overlay: 0,
         time,
         tangent_length: [1.0, 1.0],
