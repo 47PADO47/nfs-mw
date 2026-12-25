@@ -64,7 +64,18 @@ reveal amount is retained until the next update/cycle. The detector
 clicks once at each restart of the timer, so it clicks faster as the target
 comes nearer (every 0.15 to 1.5 seconds), and not when the target first
 appears **[binary]**. The sound is in [frontend-audio](frontend-audio.md#cues-the-hud-plays).
-Speed-camera target selection remains unimplemented.
+
+A speed camera is a target too, with the same range and cone, and is looked for before the cops
+**[binary]**: in free roam the career's active speed traps, in a speed trap race the traps of the race
+that still count, and in every other race none. The nearest one inside the cone is taken; then a cop
+replaces it only when it is strictly nearer. The detector works in a race as it does in free roam, so the
+race's police reach it. It is silent in a pursuit until the cool-down, cameras included.
+
+For a camera the arrow, its icon and both light strips select the orange script `0xfa44e387`
+(255, 174, 64); for a cop, or nothing, they select `INIT` (194, 242, 66).
+
+The rewrite gathers the cameras in `scenes/world/detector.rs` and picks the target in
+`scenes/world/ai/radar.rs`; `RadarHud::target` tells every look which of the two it is.
 
 ## Radar placement
 

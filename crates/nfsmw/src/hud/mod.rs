@@ -88,7 +88,7 @@ mod pursuit;
 #[cfg(test)]
 mod pursuit_install_tests;
 mod pursuit_meter;
-pub use police::RadarHud;
+pub use police::{RadarHud, RadarTarget};
 mod pursuit_end;
 #[cfg(test)]
 mod pursuit_tests;
@@ -149,7 +149,7 @@ pub use notify::{Category as NoticeCategory, ChipKind, NoticeId};
 pub use plugin::HudPlugin;
 pub use pursuit::PursuitHud;
 pub use pursuit_end::{PursuitEndCard, SHOW_SECS as PURSUIT_END_SECS, show as show_pursuit_end};
-pub use race::{Count, Message, MessageKind, RaceHud, Wreck};
+pub use race::{Count, LABEL_TOO_SLOW, Message, MessageKind, RaceHud, Wreck};
 pub use race_card::{RaceCard, ResultCard, show as show_race_card};
 pub use radio::{Card, RadioHud};
 pub use state::{

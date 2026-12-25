@@ -121,7 +121,7 @@ settings, in this order:
   high contrast". It updates as rows change.
 - The page shows in every style, because the camera, haptics and volume rows apply to every look; the Custom-only rows
   say so in their description when another style is active.
-- The speech volume row elsewhere is relabelled `Police dispatch volume` ([feedback.md](feedback.md) section 2.1).
+- The speech volume row elsewhere is relabelled `Police dispatch volume` ([feedback.md](feedback.md) section 3.1).
 - `view-screen … --options --category hud` renders the page offscreen for checks.
 
 ## 5. Tests (PR 11a, PR 11b)

@@ -43,7 +43,7 @@ pub(super) fn fill(themes: &UiThemes, from: &Sources<'_>) {
         screen: from.screen,
         // The notices and the feedback lane, their text in the current language. Motion reduction shows the bounty
         // delta's sum at once instead of counting it up.
-        notifications: Some(from.notifications.view(from.settings.speed_units, !options.motion_reduction)),
+        notifications: Some(from.notifications.view(!options.motion_reduction)),
         readout: 0.0, // The cell keeps it, and works out how much of the HUD shows.
         shown: 1.0,
         interact: from.bindings.map(|bindings| {

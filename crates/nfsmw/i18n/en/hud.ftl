@@ -74,8 +74,6 @@ hud-notify-wrong-way-detail = Back to the start
 hud-notify-lap = Lap { $lap }/{ $laps }
 hud-notify-near-miss = Near miss
 # $speed is the speed in whole units, $unit the game's word for them (KM/H, MPH).
-hud-notify-speed-trap = Speed trap { $speed } { $unit }
-hud-notify-speed-trap-slow = Speed trap: too slow
 # $bounty is the milestone the bounty passed.
 hud-notify-bounty = Bounty { $bounty }
 hud-notify-tire = Tyre punctured
@@ -166,6 +164,8 @@ hud-pursuit-goal-reached = Reached
 hud-pursuit-hiding = Hiding
 hud-pursuit-escaped-card = Escaped
 hud-pursuit-busted-card = Busted
+# The small line of the card that shows the speed a camera measured.
+hud-camera-title = Speed camera
 # The count badge of a notice or a chip that repeats: $count is how many times it came.
 hud-notify-count = ×{ $count }
 # The feedback lane's bounty chip: $amount is the bounty gained, already written with the language's digit grouping.

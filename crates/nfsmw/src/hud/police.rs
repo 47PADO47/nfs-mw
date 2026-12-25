@@ -9,14 +9,32 @@ mod heat;
 /// Original PC ground detector range, metres (`docs/specs/hud-pursuit-state.md`).
 pub const RADAR_RANGE: f32 = 300.0;
 
+/// What the detector has found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RadarTarget {
+    Cop,
+    /// A speed camera the player can still score on.
+    Camera,
+}
+
+/// The nearest target in the detector's cone and range.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RadarHud {
-    /// Signed angle from the player's heading toward the cop (left positive).
+    pub target: RadarTarget,
+    /// Signed angle from the player's heading toward the target (left positive).
     pub angle: f32,
     pub distance: f32,
 }
 
 impl RadarHud {
+    pub fn cop(angle: f32, distance: f32) -> Self {
+        Self { target: RadarTarget::Cop, angle, distance }
+    }
+
+    pub fn camera(angle: f32, distance: f32) -> Self {
+        Self { target: RadarTarget::Camera, angle, distance }
+    }
+
     pub fn normalized_range(self) -> f32 {
         (self.distance / RADAR_RANGE).clamp(0.0, 1.0)
     }

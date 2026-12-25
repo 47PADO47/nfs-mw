@@ -3,7 +3,9 @@
 use nfsmw_data::gameplay::RaceType;
 
 use super::common::{at, car, career};
-use crate::hud::{HudEvent, HudState, NavMarker, NavMarkerKind, RadarHud, TireCondition, VehicleCondition};
+use crate::hud::{
+    HudEvent, HudState, NavMarker, NavMarkerKind, RadarHud, RadarTarget, TireCondition, VehicleCondition,
+};
 
 /// The frame of `notify-preempt` on which the Critical event arrives, counted from the first frame the HUD is up: half
 /// a second at 60 frames a second, while the three notices of the first frame are still up.
@@ -11,8 +13,18 @@ pub const PREEMPT_FRAME: u64 = 30;
 
 /// How long `detector` shows each of its steps: four seconds at 60 frames a second.
 pub const DETECTOR_FRAMES: u64 = 240;
-/// The steps of `detector`: the cop's bearing, degrees to the right of straight ahead, and its distance in metres.
-const DETECTOR_STEPS: [Option<(f32, f32)>; 4] = [None, Some((5.0, 260.0)), Some((-38.0, 130.0)), Some((12.0, 45.0))];
+/// The steps of `detector`: what it sees, the bearing in degrees to the right of straight ahead, and the distance in metres.
+const DETECTOR_STEPS: [Option<(RadarTarget, f32, f32)>; 5] = [
+    None,
+    Some((RadarTarget::Cop, 5.0, 260.0)),
+    Some((RadarTarget::Cop, -38.0, 130.0)),
+    Some((RadarTarget::Cop, 12.0, 45.0)),
+    Some((RadarTarget::Camera, 21.0, 110.0)),
+];
+
+/// The frames of [`camera_miss`]'s round: when the car is at the camera, and when the round starts again.
+const MISS_FRAME: u64 = 180;
+const MISS_ROUND: u64 = 480;
 
 /// Cruising at 128 km/h in 4th, nitrous half full, no race and no chase, with a race start nearby still to discover
 /// and a safe house on the map.
@@ -24,8 +36,20 @@ pub fn free_roam(viewport: [f32; 2]) -> HudState {
 pub fn detector(frame: u64, viewport: [f32; 2]) -> HudState {
     let step = (frame / DETECTOR_FRAMES) as usize % DETECTOR_STEPS.len();
     // The HUD's angle is positive to the left.
-    let radar = DETECTOR_STEPS[step].map(|(right, distance)| RadarHud { angle: -right.to_radians(), distance });
+    let radar =
+        DETECTOR_STEPS[step].map(|(target, right, distance)| RadarHud { target, angle: -right.to_radians(), distance });
     HudState { radar, ..free_roam(viewport) }
+}
+
+/// Free roam past a career's speed camera, too slow for it, over and over: the detector sees it ahead until then.
+pub fn camera_miss(frame: u64, viewport: [f32; 2]) -> HudState {
+    let at = frame % MISS_ROUND;
+    let missed = HudEvent::SpeedTrap { kmh: 128.0, passed: false };
+    HudState {
+        radar: super::race::camera_ahead(MISS_FRAME.checked_sub(at), 128.0),
+        events: (at == MISS_FRAME).then_some(missed).into_iter().collect(),
+        ..free_roam(viewport)
+    }
 }
 
 /// The places on the free-roam map: an undiscovered race start ahead and to the right, a safe house behind.

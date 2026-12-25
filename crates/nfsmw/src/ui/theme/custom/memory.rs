@@ -8,6 +8,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use super::camera_card::{self, Shot};
 use super::drag::calls::Calls;
 use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
@@ -64,6 +65,8 @@ pub struct Marks {
     pub cooling: Option<Mark<bool>>,
     /// The takedown whose card is up.
     pub takedown: Option<Hit>,
+    /// The last speed camera the player drove past.
+    pub shot: Option<Shot>,
     /// The cop cars wrecked in the running chase.
     pub wrecked: Option<Mark<u32>>,
     /// What the police detector does.
@@ -81,6 +84,7 @@ impl Marks {
         self.calls.update(hud, now);
         self.cooling = mark(self.cooling, hud.pursuit.map(|chase| chase.cooldown_shown()), now);
         self.takedown = takedown::hit(self.takedown, hud.message.as_ref(), now);
+        self.shot = camera_card::shot(self.shot, hud, now);
         self.wrecked = mark(self.wrecked, hud.pursuit.map(|chase| chase.cops_destroyed), now);
         self.radar = mark(self.radar, Some(Detector::of(hud)), now);
         self.goals.update(hud.milestone_board.as_ref(), now);

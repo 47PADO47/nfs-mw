@@ -21,6 +21,7 @@ mod dash_feed;
 mod day;
 pub(crate) use day::DayClock;
 mod detail;
+mod detector;
 #[cfg(test)]
 mod determinism_tests;
 pub(crate) mod drive;
