@@ -16,7 +16,8 @@ pub const CARBON: SolidLayout = SolidLayout {
     },
     vertices_align: 0x10,
     tangents: TangentLayout { effects: &[1, 3], stride: 52, tangent: 36, second_uv: None },
-    normal_last_effects: &[5, 25, 26],
+    normal_last_effects: &[26],
+    uv_first_effects: &[5, 25],
     // The world has none, so none are read as skin until they are checked.
     skinned_effects: &[],
     ..V16
