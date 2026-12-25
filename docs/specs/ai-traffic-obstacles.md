@@ -12,7 +12,7 @@ For the tag meanings, see [evidence tags](../README.md#evidence-tags).
   through the Ghidra project `nfsmw`, program `/speed.exe`, image base `0x00400000`. Symbols are stripped; the
   names below are behaviour names given here. Read-only: no function was created or renamed in the project.
   The port was read for comparison only: `crates/nfsmw/src/scenes/world/ai/traffic.rs`,
-  `car/accident.rs`, `car/hits.rs`, `stop.rs`.
+  `car/accident.rs`, `car/hits.rs`, `manners/`.
 - **Method:** string and xref searches for every behaviour word (lane change, overtake, evade, honk, unstuck,
   reverse, pull over); the vtable of the traffic action; the decompiled think, speed and accident functions; a
   search of every write to the action's state offsets. Anything not reached this way is listed as a lead.

@@ -5,7 +5,6 @@ use glam::Vec2;
 use nfsmw_data::car::physics::SurfaceTable;
 
 use super::car::{AiCar, Ctx};
-use super::stop::Lights;
 use super::{Focus, TrafficWorld, activation, parallel, police::Police};
 #[cfg(test)]
 use crate::scenes::world::drive::STEP;
@@ -114,7 +113,8 @@ impl TrafficWorld {
             self.police.is_jerk(),
             self.step_delta,
         );
-        let lights = self.lights_on.then_some(Lights { controller: &self.signals, time: self.signal_time });
+        self.junctions.observe(props, self.cars.iter().map(AiCar::signalled_side));
+        let lights = self.junctions.lights(vehicle_count);
         let mut aims = std::mem::take(&mut self.aims);
         aims.clear();
         if let Some(player) = target.as_ref() {
@@ -237,7 +237,7 @@ impl TrafficWorld {
         }
         self.step_car_flames(self.step_delta);
         self.watch_cops_against_walls();
-        self.signal_time += self.step_delta;
+        self.junctions.time += self.step_delta;
         self.breaker_zones.step(self.step_delta);
     }
 

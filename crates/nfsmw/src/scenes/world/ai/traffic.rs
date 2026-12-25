@@ -5,8 +5,6 @@ use blackbox_driver::ramp;
 use blackbox_roads::{Body, Neighbour, Occlusion, RandomSource, RoadNav, RoadNetwork, trail_curvature, zone};
 use glam::Vec3;
 
-use super::stop::StopLine;
-
 /// Ten ticks on the shared physics clock (6 Hz at 60 Hz). The original variable task's rate 0.1
 /// counts rendered frames, not seconds; this adapter keeps decisions independent of render rate.
 pub const THINK_STEPS: u32 = 10;
@@ -25,8 +23,8 @@ const HIGHWAY_LANES: usize = 4;
 const TRAFFIC_LATERAL_G: f32 = 0.6;
 const COP_LATERAL_G: f32 = 1.6;
 const GRAVITY: f32 = 9.8;
-/// The speed a car that a traffic light held may always ask for, so that it pulls away on green. Elsewhere the original's
-/// rule stands: a car that has come to a halt stays on the brake until the manager removes it
+/// The speed a car that was parked may always ask for, so that it pulls away. Elsewhere the original's rule stands: a car
+/// that has come to a halt stays on the brake until the manager removes it
 /// (`docs/specs/traffic-race-driving.md`).
 const CREEP_SPEED: f32 = 1.0;
 /// A traffic car never asks for more than this much above its current speed per second.
@@ -78,7 +76,7 @@ pub struct Cruise {
     pub lateral_g: f32,
     /// A cop may accelerate as hard as it likes; traffic never asks for much more than it has.
     pub limit_acceleration: bool,
-    /// Pulls away from a standstill. Traffic of the original stays where it stopped, unless a light held it.
+    /// Pulls away from a standstill. Traffic of the original stays where it stopped.
     pub sets_off: bool,
     /// Scripted cars use a fixed speed and the direction of their target marker at junctions.
     pub scripted_target: Option<Vec3>,
@@ -144,8 +142,6 @@ pub struct CarState {
     /// Physical body mass; the following-distance calculation separately accounts for tractors.
     pub mass: f32,
     pub tractor: bool,
-    /// The next stop line of a signalled junction ahead, when lights are on and the car obeys them.
-    pub stop: Option<StopLine>,
 }
 
 /// The result of a think.
@@ -158,6 +154,8 @@ pub struct Think {
     pub blocked: bool,
     /// Obstacle-search radius retained until the next decision.
     pub avoidable_radius: f32,
+    /// The speed the road alone allows: the posted one, less in a bend, nothing at a dead end.
+    pub free: f32,
 }
 
 /// The stopping distance behind a car ahead: 3 m when slow up to 50 m at the top of the table.
@@ -229,16 +227,12 @@ pub fn think_with_delta(
     let occlusion = steering_occlusion(nav, &car.body, look.max(2.0 * speed), others);
     let target = occlusion.as_ref().map_or(nav.position, |o| o.position);
     let blocked = occlusion.as_ref().is_some_and(|o| o.avoidable != 0);
-    Think {
-        target,
-        speed: compute_speed(net, nav, car, occlusion.as_ref(), cruise, dt),
-        blocked,
-        avoidable_radius: look,
-    }
+    let (speed, free) = compute_speed(net, nav, car, occlusion.as_ref(), cruise, dt);
+    Think { target, speed, free, blocked, avoidable_radius: look }
 }
 
-/// The wanted speed: the posted one, limited by the bends ahead, by the car in front and by a light that
-/// is red (or amber and still stoppable), nothing at a dead end, and never far above the current speed.
+/// The wanted speed: the posted one, limited by the bends ahead and by the car in front, nothing at a dead end, and never far
+/// above the current speed. With it comes the speed the road alone allows.
 fn compute_speed(
     net: &RoadNetwork,
     nav: &RoadNav,
@@ -246,13 +240,14 @@ fn compute_speed(
     occlusion: Option<&Occlusion>,
     cruise: &Cruise,
     dt: f32,
-) -> f32 {
+) -> (f32, f32) {
     if nav.dead_end {
-        return 0.0;
+        return (0.0, 0.0);
     }
     let posted = posted_speed(net, nav, cruise);
     let current = car.body.velocity.length();
     let mut desired = posted;
+    let mut free = posted;
     if cruise.scripted_target.is_none()
         && let (Some(o), Some(trail)) = (occlusion, nav.trail())
     {
@@ -266,6 +261,7 @@ fn compute_speed(
         );
         let a = cruise.lateral_g * GRAVITY;
         desired = desired.min((a / (a / (posted * posted)).max(k.abs())).sqrt());
+        free = desired;
         if o.avoidable != 0 && !o.from_behind {
             let length = 2.0 * car.radius;
             let distance = (o.apex.distance(car.body.position) - length).max(0.0);
@@ -275,22 +271,16 @@ fn compute_speed(
             }
         }
     }
-    // A light that holds the car is an obstacle that stands at the stop line.
-    let light = car.stop.and_then(|stop| stop.speed_limit(current.max(0.0), car.mass));
-    desired = desired.min(light.unwrap_or(desired));
     if !cruise.limit_acceleration {
-        return desired;
+        return (desired, free);
     }
     let cap = current.max(0.0) + ACCELERATION_CAP * dt;
-    // The pedals read anything under 0.5 m/s as "stop", so the cap keeps a stopped car where it is. The original has no
-    // lights; a car at one needs a walking pace to leave, but not beyond what the light allows: at the line it has to stay
-    // on the brake.
-    let floor = match car.stop {
-        Some(_) => CREEP_SPEED.min(light.unwrap_or(CREEP_SPEED)),
-        None if cruise.sets_off => CREEP_SPEED,
-        None => 0.0,
+    // The pedals read anything under 0.5 m/s as "stop", so the cap keeps a stopped car where it is.
+    let floor = match cruise.sets_off {
+        true => CREEP_SPEED,
+        false => 0.0,
     };
-    desired.min(cap.max(floor))
+    (desired.min(cap.max(floor)), free)
 }
 
 #[cfg(test)]

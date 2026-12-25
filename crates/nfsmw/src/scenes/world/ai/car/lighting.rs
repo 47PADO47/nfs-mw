@@ -3,8 +3,7 @@
 use super::AiCar;
 use crate::scenes::world::car_light_flares::FlareView;
 use crate::scenes::world::car_lights::LampState;
-use blackbox_render::{EffectVertex, TexturedEffect};
-use glam::Vec3;
+use blackbox_render::TexturedEffect;
 
 impl AiCar {
     /// The simulation stands still under an animated vehicle. Use the same frame as the drawn body.
@@ -116,8 +115,13 @@ impl AiCar {
         Some((lamps, self.lamp_frame(alpha), state))
     }
 
-    pub fn flares(&self, alpha: f32, view: FlareView, out: &mut Vec<TexturedEffect>) {
-        let state = LampState { time: self.lamp_time(alpha), ..self.lamp_state() };
+    /// `indicators`: the cars show their indicators (the `turn_signals` setting).
+    pub fn flares(&self, alpha: f32, indicators: bool, view: FlareView, out: &mut Vec<TexturedEffect>) {
+        let indicators = match indicators && self.nis_pose.is_none() {
+            true => self.manners.indicator_levels(),
+            false => [0.0; 2],
+        };
+        let state = LampState { time: self.lamp_time(alpha), indicators, ..self.lamp_state() };
         let world = self.lamp_frame(alpha);
         self.rig.flares().draw(self.rig.lights(), world, state, view, out);
         // A cop's nitrous smears its brake flares along its last poses, as the player's does.
@@ -125,7 +129,8 @@ impl AiCar {
             self.rig.flares().draw_trails(self.rig.lights(), &self.tail_trails, world, state, view, out);
         }
         if let Some(trailer) = &self.trailer {
-            trailer.flares(alpha, view, out);
+            let indicators = if trailer.is_hitched() { indicators } else { [0.0; 2] };
+            trailer.flares(alpha, indicators, view, out);
         }
     }
 
@@ -134,18 +139,5 @@ impl AiCar {
             return self.light_phase;
         }
         (self.elapsed - self.step_delta + alpha.clamp(0.0, 1.0) * self.step_delta) + self.light_phase
-    }
-
-    pub fn glows(
-        &self,
-        alpha: f32,
-        time: f32,
-        turn_signals: bool,
-        camera: Vec3,
-        forward: Vec3,
-        out: &mut Vec<EffectVertex>,
-    ) {
-        let state = LampState { steer: self.controls.steer, turn_signals, time, ..self.lamp_state() };
-        self.rig.lights().signal_glows(self.lamp_frame(alpha), state, camera, forward, out);
     }
 }

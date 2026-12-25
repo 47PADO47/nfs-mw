@@ -15,7 +15,7 @@ pub struct WorldTuning {
     pub rear_view_mirror: bool,
     /// Lift the engine's rev limiter (Extra Options `NoRevLimiter`).
     pub no_rev_limiter: bool,
-    /// Show turn signals on cars while steering.
+    /// Traffic cars signal their turns and lane changes.
     pub turn_signals: bool,
     /// Draw the cop health bars (`Settings::cop_health_bars`).
     pub cop_health_bars: bool,

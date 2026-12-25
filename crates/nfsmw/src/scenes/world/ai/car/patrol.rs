@@ -29,8 +29,7 @@ impl AiCar {
         self.sight.without_target();
         self.driver = Driver::police();
         self.patrol = false;
-        self.waiting = false;
-        self.stop_memory = None;
+        self.manners.reset();
         self.arrived = false;
         self.accident = Accident::None;
         self.goal.set(GoalDrive::default());
@@ -202,8 +201,7 @@ impl AiCar {
         self.searching = searching;
         self.cruise = cruise;
         self.arrived = false;
-        self.waiting = false;
-        self.stop_memory = None;
+        self.manners.reset();
         self.goal.set(GoalDrive::default());
         self.target = self.nav.position;
         let speed = self.speed().abs();

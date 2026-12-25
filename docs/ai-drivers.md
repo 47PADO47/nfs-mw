@@ -91,7 +91,7 @@ original's behaviour back. They are not a reading of the game and nothing in the
 
 - **Junctions and approaches** (`blackbox_roads::SignalController`): the nodes joined by decision segments form
   731 junction groups ([road-network](formats/road-network.md#junctions-intersections-without-records)). Every plain
-  segment that can be driven into a junction node is an approach, with a stop line 8 m before the node along the
+  segment that can be driven into a junction node is an approach, with a stop line 3 m before the node along the
   segment (`STOP_LINE_DISTANCE`) and its heading there. A junction with three or more approaches (T and four-way
   junctions) gets signals: 718 of the 731 junctions, 2,560 approaches. The other 13 are left as they are.
 - **Phases:** the approaches whose heading lies within 45 degrees of the first one's axis (either way, so the two
@@ -99,21 +99,10 @@ original's behaviour back. They are not a reading of the game and nothing in the
   2 s before the other phase starts (`GREEN_TIME`, `AMBER_TIME`, `ALL_RED_TIME`). Each junction's cycle is
   shifted by 5.3 s times its index (`OFFSET_PER_JUNCTION`) so that the city does not change in step. The clock is the
   simulated time of `TrafficWorld`.
-- **What a car does** (`world/ai/stop.rs`, `traffic.rs`): it looks for the stop line of the junction it is heading to
-  (the ends of the segment under its cursor, plus the line it last saw) if it points the same way as the approach
-  and is within 80 m. A red light, or an amber the car can still stop for (`stopping_distance`), is a stationary
-  obstacle at the line: the wanted speed is `sqrt(2 * 4.5 * distance)`, so the car brakes at about 4.5 m/s squared
-  and stops with its front at the line, and the walking-pace floor is dropped for the last metre so it stays on
-  the brake. A car already past the line, or too close to stop on amber, drives through. A car held by a light is
-  not counted idle by the 20 s stuck rule. Cops chasing the player ignore the lights; patrol cops obey them.
-- **What it looks like** (`world/ai/lamps.rs`): the map's own signal scenery (`XO_TrafficLight*`, `SGN_Signal_*`,
-  `XS_TrafficSignal*`) is drawn as ordinary props and cannot be recoloured, so each signalled approach gets a marker of
-  its own while the setting is on: a grey post 1 m beyond the kerb with a 0.9 m lamp on top that is green, amber or
-  red as the light, and a white bar across the road at the stop line. They are plain boxes, not models, and sit
-  next to the scenery's signals rather than replacing them (the scenery's own lights stay as they are in the data).
-- **Not modelled:** turn priority and gap acceptance (cars still do not look at cross traffic), a junction jammed
-  by queues (a car enters on green even if the exit is full), right turn on red, pedestrian phases, flashing amber at
-  night, detection loops.
+- **What a car does** (`world/ai/manners/`): it stops at the line, keeps its place in the queue, waits for a clear junction
+  and gives way when it turns left. The lamps are the map's own signal heads, and a junction without a burning head has
+  no lights for the cars either. Races, chases and scenes run without any of it.
+  See [traffic-signals.md](specs/traffic-signals.md).
 
 ## Checked against the install
 
@@ -157,7 +146,6 @@ they do not establish original-game driving parity.
   been separated from the general jam.
 - Trailers can release early about 240 m from the player, probably because the collision data is only partly
   streamed that far out.
-- The traffic lights are plain markers beside the road, not the map's own signal scenery.
 
 ## Deliberate differences
 

@@ -73,7 +73,7 @@ impl QueueRig {
 }
 
 /// A positive result means separated on at least one rectangle axis; otherwise the bodies overlap.
-fn planar_separation(me: &Body, player: &Body) -> f32 {
+pub(super) fn planar_separation(me: &Body, player: &Body) -> f32 {
     let right = |forward: glam::Vec2| glam::Vec2::new(forward.y, -forward.x);
     let delta = glam::Vec2::new(player.position.x - me.position.x, player.position.z - me.position.z);
     let extent = |body: &Body, axis: glam::Vec2| {

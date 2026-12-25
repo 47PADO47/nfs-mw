@@ -41,7 +41,7 @@ pub(super) fn cop(speed: f32) -> CopState {
 }
 
 pub(super) fn state(body: Body) -> CarState {
-    CarState { forward_speed: body.velocity.length(), body, radius: 3.0, mass: 1500.0, tractor: false, stop: None }
+    CarState { forward_speed: body.velocity.length(), body, radius: 3.0, mass: 1500.0, tractor: false }
 }
 
 #[test]

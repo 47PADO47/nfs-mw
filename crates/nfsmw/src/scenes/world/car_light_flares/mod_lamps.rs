@@ -63,7 +63,7 @@ impl ModLamps {
             Kind::Tail | Kind::CentreBrake => lamps.covers(Lit::Tail) || lamps.covers(Lit::Brake),
             Kind::Reverse => lamps.covers(Lit::Reverse),
             Kind::Siren(_) | Kind::SirenBright(_) | Kind::SirenWhite | Kind::SirenOrange => !lamps.bars.is_empty(),
-            Kind::Signal(_) | Kind::Daytime => false,
+            Kind::Daytime => false,
         }
     }
 

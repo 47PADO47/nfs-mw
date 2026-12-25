@@ -29,7 +29,6 @@ fn think(finished: bool) -> (RacerThink, RacerState, Vec3) {
         radius: 2.5,
         mass: 1400.0,
         tractor: false,
-        stop: None,
     };
     let mut rng = SplitMix(1);
     let mut ctx = Ctx {

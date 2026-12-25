@@ -70,6 +70,9 @@ impl RoadNav {
                     {
                         self.path.drain(..at + 1);
                     }
+                    if self.planned_step().is_some() {
+                        self.planned = None;
+                    }
                     let start = self.line.end();
                     let bounds = self.trail().map(|_| self.bound_lines(net).map(|line| line.end()));
                     self.segment = segment;

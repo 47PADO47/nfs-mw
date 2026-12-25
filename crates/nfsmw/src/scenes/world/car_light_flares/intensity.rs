@@ -2,6 +2,9 @@
 use super::emergency;
 use crate::scenes::world::car_lights::{CarLights, Kind, Lamp, LampState};
 
+/// How much of a tail lamp's flare goes while the indicator beside it is lit: the red would drown the amber.
+const TAIL_YIELDS: f32 = 0.85;
+
 pub(in crate::scenes::world) fn samples(
     lamps: &CarLights,
     state: LampState,
@@ -10,50 +13,50 @@ pub(in crate::scenes::world) fn samples(
     let colors = [emergency::RED, emergency::BLUE].map(|mask| f32::from(u8::from(live & mask != 0)));
     let pulse = emergency::colour_pulse(state.time);
     let head = emergency::headlight_wigwag(state.time, state.emergency);
-    lamps.flare_lamps(state.adaptive).iter().filter(|lamp| !matches!(lamp.kind, Kind::Signal(_))).enumerate().scan(
-        colors,
-        move |colors, (ordinal, lamp)| {
-            let intensity = match lamp.kind {
-                Kind::Daytime => {
-                    f32::from(state.optics.daytime == crate::garage::vehicle_lighting::Daytime::Separate)
-                        * state.day_level()
-                        * 0.55
-                }
-                Kind::Head => {
-                    let gain = match lamp.flags {
-                        1 => head[0],
-                        2 => head[1],
-                        _ => 1.0,
-                    };
-                    state.front_level() * gain
-                }
-                Kind::Tail => match state.brake > 0.0 {
-                    true => 1.0,
-                    false if state.adaptive => 0.20 * state.beam_level() + 0.5 * state.nos_glow.clamp(0.0, 2.0),
-                    false => 0.5 + 0.5 * state.nos_glow.clamp(0.0, 2.0),
-                },
-                Kind::CentreBrake => f32::from(u8::from(state.brake > 0.0)),
-                Kind::Reverse => f32::from(u8::from(state.reverse)),
-                Kind::Siren(red) => {
-                    let index = usize::from(!red);
-                    colors[index] *= pulse[index];
-                    colors[index]
-                }
-                Kind::SirenBright(red) => {
-                    let index = usize::from(!red);
-                    colors[index] * pulse[index]
-                }
-                Kind::SirenWhite => emergency::white_intensity(state.time, ordinal, state.emergency, state.broken),
-                Kind::SirenOrange => 1.0,
-                Kind::Signal(_) => 0.0,
-            };
-            let intensity = match lamp.flags & state.broken != 0 || state.dark {
-                true => 0.0,
-                false => intensity,
-            };
-            Some((lamp, intensity))
-        },
-    )
+    lamps.flare_lamps(state.adaptive).iter().enumerate().scan(colors, move |colors, (ordinal, lamp)| {
+        let intensity = match lamp.kind {
+            Kind::Daytime => {
+                f32::from(state.optics.daytime == crate::garage::vehicle_lighting::Daytime::Separate)
+                    * state.day_level()
+                    * 0.55
+            }
+            Kind::Head => {
+                let gain = match lamp.flags {
+                    1 => head[0],
+                    2 => head[1],
+                    _ => 1.0,
+                };
+                state.front_level() * gain
+            }
+            Kind::Tail => match state.brake > 0.0 {
+                true => 1.0,
+                false if state.adaptive => 0.20 * state.beam_level() + 0.5 * state.nos_glow.clamp(0.0, 2.0),
+                false => 0.5 + 0.5 * state.nos_glow.clamp(0.0, 2.0),
+            },
+            Kind::CentreBrake => f32::from(u8::from(state.brake > 0.0)),
+            Kind::Reverse => f32::from(u8::from(state.reverse)),
+            Kind::Siren(red) => {
+                let index = usize::from(!red);
+                colors[index] *= pulse[index];
+                colors[index]
+            }
+            Kind::SirenBright(red) => {
+                let index = usize::from(!red);
+                colors[index] * pulse[index]
+            }
+            Kind::SirenWhite => emergency::white_intensity(state.time, ordinal, state.emergency, state.broken),
+            Kind::SirenOrange => 1.0,
+        };
+        let intensity = match lamp.kind {
+            Kind::Tail => intensity * (1.0 - TAIL_YIELDS * state.indicators[usize::from(lamp.at.y <= 0.0)]),
+            _ => intensity,
+        };
+        let intensity = match lamp.flags & state.broken != 0 || state.dark {
+            true => 0.0,
+            false => intensity,
+        };
+        Some((lamp, intensity))
+    })
 }
 
 #[cfg(test)]
@@ -79,6 +82,17 @@ mod tests {
         let night = LampState { headlights: true, daytime_running: false, ..day };
         assert_eq!(levels(night), [1.0, 0.20, 0.0, 0.0]);
         assert_eq!(levels(LampState { brake: 1.0, ..night }), [1.0, 1.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn the_brake_lamp_beside_a_lit_indicator_yields_to_it() {
+        let tail = |y: f32| Lamp { direction: glam::Vec3::NEG_X, at: glam::Vec3::Y * y, kind: Kind::Tail, flags: 0 };
+        let lamps = CarLights::new(vec![tail(0.7), tail(-0.7)]);
+        let braking = LampState { brake: 1.0, ..Default::default() };
+        let levels = |state| samples(&lamps, state).map(|(_, level)| level).collect::<Vec<_>>();
+        assert_eq!(levels(braking), [1.0, 1.0]);
+        let left = levels(LampState { indicators: [1.0, 0.0], ..braking });
+        assert!(left[0] < 0.2 && left[1] == 1.0, "{left:?}");
     }
 
     #[test]

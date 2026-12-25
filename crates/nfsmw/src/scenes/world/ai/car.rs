@@ -9,8 +9,8 @@ use glam::{Vec2, Vec3};
 
 use super::TrafficModel;
 use super::cop::{self, Target};
+use super::manners::Manners;
 use super::racer;
-use super::stop;
 use super::traffic::{self, Cruise};
 use super::trailer::TrailerCar;
 use crate::scenes::world::drive::{CarPose, CarRig, CarSim, STEP, WorldGround};
@@ -24,6 +24,7 @@ mod glass;
 mod goal_drive;
 mod hits;
 mod lighting;
+mod manners;
 mod net;
 mod original_camera;
 mod patrol;
@@ -120,10 +121,8 @@ pub struct AiCar {
     avoidable_radius: f32,
     /// Seconds the car has been (almost) standing still, not counting the time it waits for a light.
     idle: f32,
-    /// The stop line the car last headed for (an index into the signal controller's approaches).
-    stop_memory: Option<usize>,
-    /// The car is held by a light that is not green.
-    waiting: bool,
+    /// How the car behaves at junctions (`ai/manners`).
+    manners: Manners,
     /// Seconds with no wheel on the ground.
     airborne: f32,
     /// 0..1: hit hard enough to lose control for a moment.
@@ -272,8 +271,7 @@ impl AiCar {
             blocked: false,
             avoidable_radius: traffic::INITIAL_AVOIDABLE_RADIUS,
             idle: 0.0,
-            stop_memory: None,
-            waiting: false,
+            manners: Manners::new(0, model.tractor),
             airborne: 0.0,
             shock: 0.0,
             accident: Accident::None,
@@ -378,40 +376,19 @@ impl AiCar {
             Role::Traffic => {}
         }
         let view = self.sim.driver_view();
-        let mut state = traffic::CarState {
+        let state = traffic::CarState {
             body: self.body(),
             forward_speed: view.forward_speed,
             radius: self.radius,
             mass: self.mass,
             tractor: self.tractor,
-            stop: None,
         };
         if self.searching {
             self.think_search(ctx, &state);
             return;
         }
         match &mut self.role {
-            Role::Traffic => {
-                self.accident.think();
-                // Patrol cops obey the lights too; only a cop in a chase does not.
-                state.stop =
-                    ctx.lights.and_then(|l| stop::find(&l, ctx.net, &self.nav, &state.body, &mut self.stop_memory));
-                self.waiting = state.stop.is_some_and(|s| s.is_holding());
-                let think = traffic::think_with_delta(
-                    self.think_delta,
-                    ctx.net,
-                    &mut self.nav,
-                    &state,
-                    traffic::neighbours(ctx.bodies, ctx.radii, ctx.me, ctx.player),
-                    self.blocked,
-                    ctx.rng,
-                    &self.cruise,
-                );
-                self.target = think.target;
-                self.speed = think.speed;
-                self.blocked = think.blocked;
-                self.avoidable_radius = think.avoidable_radius;
-            }
+            Role::Traffic => self.think_traffic(ctx, &state),
             Role::Racer(_) => self.think_racer(ctx, &state, &view),
             Role::Cop(cop) => {
                 let Some(player) = ctx.player else {

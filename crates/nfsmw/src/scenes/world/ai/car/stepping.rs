@@ -118,6 +118,7 @@ impl AiCar {
                     && self.sim.telemetry().has_nos;
             }
         }
+        self.mind_junction();
         if let Some(controls) = self.accident.controls(self.tractor, held) {
             self.controls = controls;
         }
@@ -228,7 +229,7 @@ impl AiCar {
             true => self.airborne + self.step_delta,
             false => 0.0,
         };
-        self.idle = match self.sim.telemetry().speed_mps.abs() < IDLE_SPEED && !self.waiting {
+        self.idle = match self.sim.telemetry().speed_mps.abs() < IDLE_SPEED && !self.manners.is_waiting() {
             true => self.idle + self.step_delta,
             false => 0.0,
         };

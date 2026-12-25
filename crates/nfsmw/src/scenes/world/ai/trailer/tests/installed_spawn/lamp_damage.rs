@@ -42,7 +42,7 @@ fn installed_destroyed_police_lamps_are_dark_and_not_reclassified_from_panel_dam
     .unwrap();
     let view = front(car.pose(1.0));
     let mut before = Vec::new();
-    car.flares(1.0, view, &mut before);
+    car.flares(1.0, false, view, &mut before);
     assert!(!before.is_empty(), "real headlights must be visible before destruction");
     let sim = car.sims_mut().0;
     sim.events.as_mut().unwrap().damage.impact(0, 6, true);
@@ -50,7 +50,7 @@ fn installed_destroyed_police_lamps_are_dark_and_not_reclassified_from_panel_dam
     assert!(car.destroy_by_breaker(), "use the actual police destruction path");
     assert_eq!(car.sims_mut().0.lamp_damage(), u32::MAX);
     let mut after = Vec::new();
-    car.flares(1.0, view, &mut after);
+    car.flares(1.0, false, view, &mut after);
     assert!(after.is_empty(), "the actor's destroyed state must reach authored lamp output");
 }
 

@@ -1,6 +1,7 @@
 //! Stable raw navigation state for deterministic simulation diagnostics.
 
 use super::RoadNav;
+use super::next::Step;
 
 fn vector(value: glam::Vec3, visit: &mut impl FnMut(u32)) {
     for component in value.to_array() {
@@ -52,6 +53,16 @@ impl RoadNav {
         if let Some((segment, t)) = self.goal {
             visit(u32::from(segment));
             visit(t.to_bits());
+        }
+        // Only when there is one, so a cursor that never looks ahead keeps the state it had.
+        if let Some(planned) = self.planned {
+            visit(u32::from(planned.segment));
+            visit(planned.node_ind as u32);
+            if let Step::To { segment, node_ind, lane } = planned.step {
+                visit(u32::from(segment));
+                visit(node_ind as u32);
+                visit(lane as u32);
+            }
         }
         visit(u32::from(self.trail.is_some()));
         if let Some(trail) = &self.trail {

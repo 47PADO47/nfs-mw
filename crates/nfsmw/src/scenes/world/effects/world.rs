@@ -144,7 +144,6 @@ impl WorldScene {
             self.storm.draw(position, &mut layer.streaks);
             if let Some(traffic) = &self.traffic {
                 traffic.car_flares(flare_view, &mut layer.textured);
-                traffic.car_glows(self.tuning.turn_signals, position, forward, &mut layer.glows);
                 traffic.cop_particles(position, forward, &mut layer.textured);
                 traffic.rain_particles(position, forward, &self.residency.shared.materials, &mut layer);
                 traffic.lamp_glows(position, forward, self.residency.props(), &mut layer.glows);
@@ -247,7 +246,6 @@ impl WorldScene {
         rain.append(layer);
         if let Some(traffic) = &self.traffic {
             traffic.spike_geometry(&mut layer.streaks);
-            traffic.car_glows(self.tuning.turn_signals, position, forward, &mut layer.glows);
             traffic.car_flares(flare_view, &mut layer.textured);
             traffic.cop_particles(position, forward, &mut layer.textured);
             traffic.rain_particles(position, forward, &self.residency.shared.materials, layer);

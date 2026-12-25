@@ -74,7 +74,7 @@ fn installed_named_lightbar_collision_reaches_cargo_flares_and_world_siren_witho
             &mut ordinary,
         );
         let mut enabled = Vec::new();
-        world.cars[0].flares(1.0, view, &mut enabled);
+        world.cars[0].flares(1.0, false, view, &mut enabled);
         if vertices(&enabled) > vertices(&ordinary) {
             witness = Some((pose, view, ordinary));
             break;
@@ -113,7 +113,7 @@ fn installed_named_lightbar_collision_reaches_cargo_flares_and_world_siren_witho
     assert!(!world.cars[0].is_wrecked(), "authored light-bar damage does not destroy the police car");
     assert_eq!(world.cars[0].lamp_state().broken, 0x7000);
     let mut damaged = Vec::new();
-    world.cars[0].flares(1.0, view, &mut damaged);
+    world.cars[0].flares(1.0, false, view, &mut damaged);
     assert_eq!(damaged.len(), ordinary.len());
     for (actual, expected) in damaged.iter().zip(&ordinary) {
         assert_eq!(actual.texture, expected.texture);

@@ -54,13 +54,14 @@ impl AiCar {
         hash.f32(self.controls.handbrake);
         hash.bool(self.controls.nos);
         hash.f32(self.airborne);
+        self.manners.hash_into(hash);
         self.nav.visit_state(&mut |word| hash.u32(word));
         hash.f32(self.idle);
         hash.f32(self.shock);
         hash.f32(self.offscreen);
         for flag in [
             self.blocked,
-            self.waiting,
+            self.manners.is_waiting(),
             self.patrol,
             self.searching,
             self.fleeing,

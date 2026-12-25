@@ -1,0 +1,85 @@
+# Traffic lights and indicators
+
+An extension of the rewrite, not a reading of the original: its traffic never slows for a junction and never signals
+([ai-traffic-world.md §1](ai-traffic-world.md#1-traffic-lights-and-stop-signs)). Every number here is a choice of the rewrite.
+
+| Setting | Key | Default |
+|---|---|---|
+| Traffic Lights | `traffic_lights` | on |
+| Indicators | `turn_signals` | off |
+
+Both are in Extra options, Gameplay, Experimental, and in the F8 panel under World, Traffic.
+
+## 1. What stays as it is
+
+- **Both off.** `Ctx::lights` is `None` and the original driver decides everything. No shared random number is drawn
+  differently and the state hash gets nothing extra.
+- **A race, a chase or a scene** (`JunctionRules::free` is false). Nobody stops for a light and nobody chooses an exit early. A
+  car that stood at a light when the chase began is driven off by the same control until it reaches about 6 m/s and then goes
+  back to the original driver. Without that it would stand there for good: the original's stopped cars stay on the brake.
+- **The amount of traffic** and where it appears. The rules of the manager are unchanged. A car held by a light does not count
+  as idle; a car that a full junction holds at green does, so it is removed when nobody looks.
+- Cops in a chase never look at the lights. Patrol cars behave like traffic.
+
+## 2. The lights
+
+Junctions, approaches and phases are in [ai-drivers.md](../ai-drivers.md#traffic-lights-a-rewrite-extension). The lamps are the
+map's own signal heads ([ai-traffic-world.md §9](ai-traffic-world.md#9-signals-on-real-props)).
+
+**Cars stop only for a light that can be seen.** A junction counts while at least one matched head on it stands and has power
+(`Junctions::observe`). A junction without heads, or with all of them knocked over, is driven as in the original. The colour the
+lamps show and the colour the cars obey come from the same clock. This makes the traffic depend on which scenery is loaded, so a
+recorded run with the setting on repeats only with the same loading; with it off nothing changes.
+
+## 3. The driver at a junction
+
+Code: `scenes/world/ai/manners/`. The original driver still steers and still chooses roads. The manners take over the speed near
+a junction and give it back afterwards.
+
+- **The turn ahead.** The road cursor chooses its exit only when it reaches the junction. `RoadNav::turn_ahead` makes that choice
+  up to 90 m earlier, with the same rules, from the car's own random numbers. One rule
+  is added: a car in an outer lane draws again when it would turn left across the lane beside it.
+- **The speed** is an acceleration, decided at the original's think rate. The lowest of these wins: the free speed of the road,
+  a stop at the line, the car ahead on the route, and a junction that is not clear.
+- **The stop line** is 3 m before the junction node, which lies at the near edge of the painted crossing. The front of the car stops 0.3 to 1.4 m before it.
+- **Amber.** A driver stops when 3 to 4 m/s² is enough, and decides once. A red light stops everyone who can stop with 7 m/s²;
+  a car that appears closer than that drives on.
+- **The car ahead** is found on the route, also round the corner: 1.6 to 3 m behind a standing car, 1.0 to 1.6 s behind a moving
+  one. In a queue the car stays in its lane instead of steering round the car ahead.
+- **A fresh green.** In the first 6 s a car lets the cars of the other road leave the junction before it drives in.
+- **A full junction.** At green a car waits at the line while something stands on its way through or just behind it.
+- **A left turn** gives way. The driver goes when the car is out of the junction 0.7 s before an oncoming car can be there,
+  reckoned from the way through, the speed of the turn and an oncoming car that speeds up. In the first 4 s of green it also waits
+  for cars that still stand at the opposite line. Two left turns pass each other.
+  A car that is past the line when somebody comes on waits inside the junction, short of the lane it crosses.
+  When the light changes it no longer waits for cars that can still stop, so it is gone before the cross traffic starts.
+- **The turn itself** is taken at a sideways 3 m/s², between 4 and 12 m/s, and the car has slowed down to that where the
+  junction begins.
+- **Patience.** A car that is held in the junction by something across its way creeps past after 6 to 10 s, or
+  after 2 to 5 s once the light has changed, so two cars never wait
+  for each other for good.
+- **Differences.** Reaction time (0.35 to 1.2 s), acceleration, braking and gaps come from the car's entity id. Tractors are
+  slower. The pedals are proportional, so the brake lamps are lit exactly while the car brakes or stands on the brake.
+
+Not modelled: right turn on red, give-way rules at junctions without lights, pedestrian phases.
+
+## 4. Indicators
+
+- **When.** 28 to 65 m before a turn, depending on speed, until the car has come round. Also for a lane change of more than 1.6 m
+  on a straight road. At least three flashes. After a crash that stops the car: both sides.
+- **Rate.** 0.62 to 0.76 s per flash, half of it lit, each car on its own clock.
+- **Where.** The models have no marker for them. `car_lights/indicators.rs` looks for an amber lens in the lamp art beside each head
+  and tail lamp marker of a traffic model: an amber patch of at least 20 cm² that is not larger than 45 cm. A model
+  without one flashes the outer end of the lamp. A broken lamp stays dark. A hitched trailer repeats its tractor.
+- **How it looks.** An additive amber lens that reads in sunlight, with a small glow that grows after dark
+  (`car_light_flares/indicators.rs`). While it is lit, the glow of the tail or brake lamp on that side drops to 15%, as on a car
+  with one lamp for both, so the amber reads while the car brakes.
+
+The player's car and racers do not signal.
+
+## 5. Checks
+
+- `turn_ahead` and `signal` tests in `blackbox-roads`: the early choice is the turn the cursor then takes.
+- `ai/manners` tests: stops, gaps, giving way and the flasher as pure functions.
+- `traffic_steering::tests::lights`: a synthetic crossing with the real car simulation. A queue stops and leaves one by one, a
+  chase releases it, and minutes of traffic from four sides pass without contact, without a red light run and without a jam.

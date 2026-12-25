@@ -1,4 +1,6 @@
 use super::*;
+use crate::frontend::logic::Category;
+use crate::settings::Transmission;
 
 #[test]
 fn traffic_range_cycles_in_advanced_video_and_persists_without_adding_player_rows() {
@@ -81,7 +83,7 @@ fn toggles_flip_and_cycle_and_record_the_change() {
 fn every_category_has_rows() {
     assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 8);
     assert!(rows(Category::Video, &crate::settings::test_caps::native()).len() < 40);
-    assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 28);
+    assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 29);
     assert_eq!(rows(Category::Player, &crate::settings::test_caps::native()).len(), 7);
     assert_eq!(rows(Category::Controls, &crate::settings::test_caps::native()).len(), 8);
     assert_eq!(rows(Category::Discord, &crate::settings::test_caps::native()).len(), 3);

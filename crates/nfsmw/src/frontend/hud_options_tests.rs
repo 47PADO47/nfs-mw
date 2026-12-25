@@ -145,7 +145,7 @@ fn the_preview_reads_the_result_in_words() {
 
 #[test]
 fn the_hud_page_lists_every_key_with_the_speed_units_after_the_orientation() {
-    let rows = super::super::rows(super::super::Category::Hud, &crate::settings::test_caps::native());
+    let rows = super::super::rows(crate::frontend::logic::Category::Hud, &crate::settings::test_caps::native());
     assert_eq!(rows.len(), HudSetting::ALL.len() + 1, "every key, the orientation and the speed units");
     let at = |setting| rows.iter().position(|row| row.setting == setting).expect("listed");
     assert_eq!(at(super::super::Setting::CustomHud(HudSetting::Preset)), 0, "the preset comes first");

@@ -65,6 +65,7 @@ impl Setting {
             Setting::CustomFonts => on_off(s.custom_fonts.enabled),
             Setting::BootToMenu => on_off(s.boot_to_menu),
             Setting::TurnSignals => on_off(s.turn_signals),
+            Setting::TrafficLights => on_off(s.traffic_lights),
             Setting::RiderGear => on_off(s.rider_gear),
             Setting::CopHealthBars => on_off(s.cop_health_bars),
             Setting::AirControl => on_off(s.air_control),

@@ -101,6 +101,7 @@ pub(super) fn gameplay() -> Vec<Row> {
         moment_row(MomentKind::Pursuit),
         moment_row(MomentKind::Jumps),
         moment_row(MomentKind::Crashes),
+        row(Setting::TrafficLights, Title::Key("options-traffic-lights")),
         row(Setting::TurnSignals, Title::Key("options-turn-signals")),
         row(Setting::CopHealthBars, Title::Key("options-cop-health-bars")),
         row(Setting::AirControl, Title::Key("options-air-control")),

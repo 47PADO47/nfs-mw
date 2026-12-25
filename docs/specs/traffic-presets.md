@@ -62,8 +62,9 @@ traffic; a race start does. Lower budgets drain through recycling.
 
 While a race session runs, whatever its kind, traffic uses the Reference ranges
 (spawn band, unseen range, offscreen grace, no minimap keeping) and the cars do
-not stop for the traffic lights, which the original does not have. The player's
-range preset and lights setting apply again when the race is released. The
+not stop for the traffic lights or use indicators, which the original does not
+have ([traffic-signals.md](traffic-signals.md)). The player's range preset and
+those two settings apply again when the race is released. The
 density scale, the actor budget and the population tuning stay the player's own.
 The Extended ranges are made for open-world driving: in a race they put new
 cars farther up the course and keep passed cars in the shared budget for

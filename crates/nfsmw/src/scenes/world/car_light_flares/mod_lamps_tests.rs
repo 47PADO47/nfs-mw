@@ -106,7 +106,6 @@ fn a_car_covers_the_kinds_of_lamp_it_gives_sprites_for() {
     assert!(mine.covers(Kind::Head) && mine.covers(Kind::Tail) && mine.covers(Kind::CentreBrake));
     assert!(!mine.covers(Kind::Reverse));
     assert!(mine.covers(Kind::Siren(true)) && mine.covers(Kind::SirenBright(false)) && mine.covers(Kind::SirenWhite));
-    assert!(!mine.covers(Kind::Signal(true)));
     let none = ModLamps::default();
     assert!(!none.covers(Kind::Head) && !none.covers(Kind::Siren(true)));
 }

@@ -133,7 +133,8 @@ class.
 - `car/hits.rs`: `on_hit(traffic && !patrol, tractor)` and the camera distance argument. The gate on the other party's
   class and speed was not read in the caller.
 - `car.rs`: the cops' stuck and reverse code. It is for cops only.
-- `stop.rs`: traffic lights (a rewrite extension, not in the original).
+- `manners/` and `junctions.rs`: traffic lights and indicators (a rewrite extension, not in the original; see
+  [traffic-signals.md](../specs/traffic-signals.md)).
 
 ## Scenery in the traffic corridor
 

@@ -92,6 +92,7 @@ impl AiCar {
     /// Gives the car its entity id as it joins the world (`TrafficWorld::admit`).
     pub(in crate::scenes::world::ai) fn set_entity(&mut self, entity: u32) {
         self.entity = entity;
+        self.manners = super::Manners::new(entity, self.tractor);
     }
 
     /// A roadblock car joins the chase as an ordinary pursuit cop, as the cheat rule recruits it (`AIPursuit` takes the
@@ -135,6 +136,7 @@ impl AiCar {
         nav.half_width = self.half.0;
         self.target = nav.position;
         self.nav = nav;
+        self.manners.reset();
         self.idle = 0.0;
         self.stay = Stay::Drives;
         self.cruise.sets_off = true;
@@ -251,7 +253,7 @@ impl AiCar {
             self.nav.lane,
             self.nav.t,
             if self.blocked { ", blocked" } else { "" },
-            if self.waiting { ", waits for a light" } else { "" },
+            if self.manners.is_waiting() { ", waits for a light" } else { "" },
             if self.nav.dead_end { ", dead end" } else { "" },
             self.speed
         )

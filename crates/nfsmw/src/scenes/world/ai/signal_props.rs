@@ -10,7 +10,7 @@
 //! "Signals on real props"): the lamp head offsets in [`POLE`], [`ARM`] and [`CABLE`], and the sign of
 //! [`LAMP_FACING`].
 
-use blackbox_roads::{Approach, MatchParams, PropPose, match_props};
+use blackbox_roads::{Approach, MatchParams, PropPose, match_props, nearest_approaches};
 use glam::{Mat4, Vec3};
 
 use super::TrafficWorld;
@@ -61,11 +61,18 @@ pub const HEAD_C: SignalModel =
 pub const HEAD_D: SignalModel =
     SignalModel { mast_arm: false, lamp_left: 0.0, lamp_up: -0.86, lamp_ahead: 0.3, lens_pitch: 0.35 };
 
+/// The signal head of the 2006 game's city. Its solid has the same extent as [`HEAD_D`] and its flare marker at the same height
+/// (-0.51 m) **[verified]**. Its poles (`XOS_TRAFFICLIGHTA`) carry no lenses and are left as scenery.
+const CARBON_HEAD: &str = "xos_trafficlightd";
+
 /// The signal model of a scenery object, by its name (ASCII case does not matter), or `None` for anything that is
 /// not a stop light. Arrow and cross signs (`XS_TrafficSignal*`, `SGN_Signal_*`) are lane-control signs over the
 /// lanes, not stop lights, so they are left as scenery.
 pub fn signal_model(name: &str) -> Option<SignalModel> {
     let name = name.to_ascii_lowercase();
+    if name.starts_with(CARBON_HEAD) {
+        return Some(HEAD_D);
+    }
     if name.starts_with("xo_trafficlightcable") {
         return Some(CABLE);
     }
@@ -148,8 +155,8 @@ pub struct SignalLamps {
     /// Only actual three-lens heads are drawn. A controller can feed two heads.
     lamps: Vec<(usize, Lamp)>,
     served: usize,
-    /// Traffic-light props that were placed at the last build.
-    candidates: usize,
+    /// The traffic-light props that were placed at the last build.
+    candidates: Vec<SignalHead>,
 }
 
 impl SignalLamps {
@@ -181,7 +188,12 @@ fn same_arm(head: SignalHead, other: SignalHead) -> bool {
     (-7.5..-1.0).contains(&lateral) && (1.5..3.0).contains(&delta.z)
 }
 
-fn physical_lamps(found: &[(SignalHead, Option<u32>)], served: &[Option<usize>]) -> Vec<(usize, Lamp)> {
+/// Every head with lenses and the approach whose light it shows. `nearest` is the approach each head faces.
+fn physical_lamps(
+    found: &[(SignalHead, Option<u32>)],
+    served: &[Option<usize>],
+    nearest: &[Option<usize>],
+) -> Vec<(usize, Lamp)> {
     let anchors: Vec<_> = served.iter().enumerate().filter_map(|(i, h)| Some((i, (*h)?))).collect();
     let mut lamps = Vec::new();
     for (index, &(head, prop)) in found.iter().enumerate() {
@@ -189,12 +201,13 @@ fn physical_lamps(found: &[(SignalHead, Option<u32>)], served: &[Option<usize>])
             continue;
         }
         // Respect independent matches first, then share a nearby head's
-        // state, and only then fall back to a matched support.
+        // state, then fall back to a matched support, and last to the road
+        // the head faces: the low head on the pole shows the same light.
         let best = anchors
             .iter()
             .filter(|&&(_, j)| index == j || same_arm(head, found[j].0))
             .min_by_key(|&&(_, j)| (index != j, found[j].0.lens_pitch <= 0.0));
-        let Some(&(approach, _)) = best else { continue };
+        let Some(approach) = best.map(|&(approach, _)| approach).or(nearest[index]) else { continue };
         let lamp = Lamp { position: head.position, forward: head.forward, prop, lens_pitch: head.lens_pitch };
         lamps.push((approach, lamp));
     }
@@ -211,40 +224,76 @@ pub fn candidate(placed: &Placed) -> Option<(SignalHead, Option<u32>)> {
 impl TrafficWorld {
     /// An extended junction signal replaces the authored blink on this matched head only.
     pub fn controls_signal_head(&self, head: SignalHead) -> bool {
-        self.signal_lamps.lamps.iter().any(|(_, lamp)| lamp.position == head.position && lamp.forward == head.forward)
+        self.junctions
+            .lamps
+            .lamps
+            .iter()
+            .any(|(_, lamp)| lamp.position == head.position && lamp.forward == head.forward)
     }
 
     /// Matches the placed traffic lights to the signalled approaches, when the scenery changed since the last match
     /// (`revision` is the residency's `visual_revision`). The candidates are read only when a match is due.
     pub fn update_signal_props(&mut self, revision: u64, candidates: impl Iterator<Item = (SignalHead, Option<u32>)>) {
-        if self.signal_lamps.revision == Some(revision) {
+        if self.junctions.lamps.revision == Some(revision) {
             return;
         }
         let found: Vec<(SignalHead, Option<u32>)> = candidates.collect();
         let heads: Vec<SignalHead> = found.iter().map(|(head, _)| *head).collect();
-        let served = match_heads(self.signals.approaches(), &heads);
-        self.signal_lamps.lamps = physical_lamps(&found, &served);
-        self.signal_lamps.served =
-            self.signal_lamps.lamps.iter().map(|(i, _)| i).collect::<std::collections::BTreeSet<_>>().len();
-        self.signal_lamps.candidates = found.len();
-        self.signal_lamps.revision = Some(revision);
+        let served = match_heads(self.junctions.controller.approaches(), &heads);
+        let poses: Vec<PropPose> = heads.iter().map(pose).collect();
+        let nearest = nearest_approaches(self.junctions.controller.approaches(), &poses, &MatchParams::default());
+        self.junctions.lamps.lamps = physical_lamps(&found, &served, &nearest);
+        self.junctions.lamps.served =
+            self.junctions.lamps.lamps.iter().map(|(i, _)| i).collect::<std::collections::BTreeSet<_>>().len();
+        self.junctions.lamps.candidates = heads;
+        self.junctions.lamps.revision = Some(revision);
         log::debug!(
             "signals: {} of {} approaches matched to {} traffic-light props",
-            self.signal_lamps.matched(),
-            self.signals.approaches().len(),
+            self.junctions.lamps.matched(),
+            self.junctions.controller.approaches().len(),
             found.len()
         );
     }
 
+    /// The signalled junction nearest to a place on the map: its stop lines, their lights, the heads placed around it (with
+    /// the way they face) and the cars held there.
+    pub fn junction_status(&self, place: glam::Vec2) -> String {
+        let junctions = &self.junctions;
+        let approaches = junctions.controller.approaches();
+        let at = |approach: &Approach| space::to_render(approach.stop_position.to_array());
+        let away = |approach: &Approach| at(approach).truncate().distance_squared(place);
+        let Some(nearest) = approaches.iter().min_by(|a, b| away(a).total_cmp(&away(b))) else {
+            return "no signalled junctions".into();
+        };
+        let (junction, centre) = (nearest.junction, at(nearest).truncate());
+        let turned = |way: Vec3| way.y.atan2(way.x).to_degrees();
+        let lines = approaches.iter().enumerate().filter(|(_, a)| a.junction == junction).map(|(i, a)| {
+            let way = turned(space::to_render(a.heading.to_array()));
+            let light = junctions.controller.state(i, junctions.time);
+            let heads = junctions.lamps.lamps.iter().filter(|(served, _)| *served == i).count();
+            format!("line {:.1} heading {:.0} {light:?}, {heads} heads", at(a), way)
+        });
+        let around = junctions.lamps.candidates.iter();
+        let around = around.filter(|head| head.position.truncate().distance(centre) < 60.0);
+        let around = around.map(|head| {
+            let lamp = junctions.lamps.lamps.iter().find(|(_, lamp)| lamp.position == head.position);
+            let shows = lamp.map_or("nothing".into(), |&(i, _)| format!("junction {}", approaches[i].junction));
+            format!("{:.1} facing {:.0} shows {shows}", head.position, turned(head.forward))
+        });
+        let held = self.cars.iter().filter(|car| car.is_held()).count();
+        let [lines, around] = [lines.collect::<Vec<_>>(), around.collect()].map(|parts| parts.join("; "));
+        format!("junction {junction}: {lines}; placed heads: {around}; {held} cars held in the world")
+    }
+
     /// One line for the `signals` command.
     pub fn signal_props_status(&self) -> String {
-        let approaches = self.signals.approaches().len();
-        let matched = self.signal_lamps.matched();
+        let approaches = self.junctions.controller.approaches().len();
+        let matched = self.junctions.lamps.matched();
         format!(
             "{approaches} signalled approaches: {matched} matched to a real light, {} with no light; \
              {} traffic-light props placed",
             approaches - matched,
-            self.signal_lamps.candidates
+            self.junctions.lamps.candidates.len()
         )
     }
 }
@@ -265,14 +314,14 @@ mod tests {
         let far = head(-6.2);
         let opposite = SignalHead { forward: Vec3::NEG_X, ..far };
         let found = [(pole, Some(1)), (head(-2.9), Some(2)), (far, Some(3)), (opposite, None)];
-        assert!(physical_lamps(&found[..1], &[Some(0)]).is_empty());
+        assert!(physical_lamps(&found[..1], &[Some(0)], &[None]).is_empty());
         for matched in [0, 1] {
-            let lamps = physical_lamps(&found, &[None, Some(matched)]);
+            let lamps = physical_lamps(&found, &[None, Some(matched)], &[None; 4]);
             assert_eq!(lamps.len(), 2);
             assert_eq!(lamps[0].0, 1);
             assert_eq!(lamps[1].1.prop, Some(3));
         }
-        let lamps = physical_lamps(&found, &[Some(0), Some(1), Some(2)]);
+        let lamps = physical_lamps(&found, &[Some(0), Some(1), Some(2)], &[None; 4]);
         assert_eq!(lamps.iter().map(|x| x.0).collect::<Vec<_>>(), [1, 2]);
     }
 
@@ -284,6 +333,8 @@ mod tests {
         assert_eq!(signal_model("XO_TrafficLightB_03"), Some(ARM));
         assert_eq!(signal_model("XO_TrafficLightCableB"), Some(CABLE));
         assert_eq!(signal_model("SGN_Trafficlights_Pole"), Some(POLE));
+        assert_eq!(signal_model("XOS_TRAFFICLIGHTD_1B_00"), Some(HEAD_D), "the 2006 city");
+        assert_eq!(signal_model("XOS_TRAFFICLIGHTA_1B_00"), None, "its bare poles");
         assert_eq!(signal_model("XO_TrafficLightE"), None, "no such model");
         assert_eq!(signal_model("XS_TrafficSignalArrow_LL"), None, "lane sign, not a stop light");
         assert_eq!(signal_model("SGN_Signal_Cross"), None, "lane sign, not a stop light");

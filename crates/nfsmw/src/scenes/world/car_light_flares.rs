@@ -7,6 +7,7 @@ use nfsmw_data::car::{CarModel, lights::FlareProfile};
 use super::car_lights::{CarLights, Kind, LampState};
 pub(super) mod emergency;
 mod enhanced;
+mod indicators;
 pub(super) mod intensity;
 mod mod_lamps;
 mod trailer_lens;
@@ -101,6 +102,9 @@ impl CarLightFlares {
         out: &mut Vec<TexturedEffect>,
     ) {
         self.draw_frames(lamps, std::iter::once(world), state, view, false, out);
+        if let Some(texture) = self.enhanced_texture {
+            indicators::draw(texture, lamps.indicators(), std::iter::once(world), state, view, out);
+        }
     }
 
     /// The PC NOS effect repeats ordinary brake flares at historical car positions.
