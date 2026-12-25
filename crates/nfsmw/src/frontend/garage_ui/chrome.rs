@@ -1,7 +1,7 @@
 //! Bind the installed header, costs, unlock notice and heat meter.
 
 use super::Page;
-use crate::frontend::{ids, logic::Cx};
+use crate::frontend::{heat_meter, ids, logic::Cx};
 use crate::garage::Model;
 use blackbox_feng::fe_hash_upper;
 
@@ -46,29 +46,14 @@ pub(super) fn refresh(cx: &mut Cx, page: Page, model: &Model) {
     for hash in [0x8c4c_1d77, 0x8c4c_1d35, 0x8c4c_1cf3, 0x5b9d_88b9] {
         cx.hide(hash, true);
     }
-    if let Some((current, preview)) = model.shop_heat {
-        let meter = nfsmw_career::economy::cooling::HeatMeter::new(current, preview);
-        for (index, segment) in meter.segments.into_iter().enumerate() {
-            let name = fe_hash_upper(&format!("HEAT_BASE_LED_{}", index + 1));
-            if let Some(object) = cx.object(name) {
-                let alpha = match segment {
-                    nfsmw_career::economy::cooling::Segment::Off => 30,
-                    _ => 255,
-                };
-                cx.rt.set_alpha(object, alpha);
-            }
-        }
-        for hash in [0x5ffe_e1d8, 0xe637_955c] {
-            if let Some(object) = cx.object(hash) {
-                cx.rt.set_texture(object, fe_hash_upper(&format!("HEAT_X{}", meter.multiplier)));
-            }
-        }
+    match model.shop_heat {
+        Some((current, preview)) => heat_meter::draw(cx, current, preview),
+        None => cx.hide(heat_meter::GROUP, true),
     }
-    cx.hide(0xf249_2598, model.shop_heat.is_none());
     cx.hide(0x8d15_59a4, !model.shop);
     cx.hide(0x1e61_6c7a, !model.shop);
     cx.hide(0x5aec_8d91, true);
-    cx.hide(0xdc6e_e739, !super::choices::can_enter_backroom(model));
+    cx.hide(0xdc6e_e739, !super::backroom::offered(model));
 }
 
 /// The original writes its garage titles in small letters, in every language but German.

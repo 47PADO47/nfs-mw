@@ -36,6 +36,7 @@ pub(crate) mod custom_race;
 mod footer;
 mod garage_scene;
 mod garage_ui;
+mod heat_meter;
 mod infractions;
 pub(crate) mod input_options;
 mod jukebox;

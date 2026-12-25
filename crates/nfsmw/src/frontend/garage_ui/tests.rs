@@ -2,6 +2,7 @@
 
 mod add_header;
 mod animation_input;
+mod backroom;
 mod batch16;
 mod cart_alignment;
 mod decal_filter;

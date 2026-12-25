@@ -13,13 +13,6 @@ mod slots;
 mod visual;
 use visual::visual;
 
-pub(super) fn can_enter_backroom(model: &Model) -> bool {
-    model.shop
-        && !model.backroom
-        && model.selected().is_some_and(|car| !car.hero)
-        && model.shop_marker_counts[1..].iter().any(|count| *count > 0)
-}
-
 pub(super) struct Item {
     pub label: String,
     pub texture: u32,

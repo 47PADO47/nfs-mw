@@ -1,6 +1,6 @@
 //! Installed icon carousels, sharing the game's icon strip and scene transactions.
 
-use super::{GarageUi, Page, Request, choices, chrome};
+use super::{GarageUi, Page, Request, backroom, choices, chrome};
 use crate::frontend::{
     icon_strip::{Face, Hit, IconStrip, WHITE},
     ids,
@@ -25,6 +25,8 @@ pub(super) struct Carousel {
     filter_cursors: [usize; 4],
     failure: u64,
     decal_black: bool,
+    /// The backroom's warning is up: whether its answer opens the door.
+    door_opens: Option<bool>,
 }
 
 impl Carousel {
@@ -61,6 +63,7 @@ impl Carousel {
             filter_cursors: [0; 4],
             failure,
             decal_black,
+            door_opens: None,
         }
     }
 
@@ -322,6 +325,9 @@ impl ScreenLogic for Carousel {
         }
         self.refresh(cx);
         self.handle.enter(self.page);
+        if self.door_opens.take() == Some(true) {
+            self.enter_backroom(cx);
+        }
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
@@ -336,10 +342,9 @@ impl ScreenLogic for Carousel {
         }
         if message == blackbox_feng::ids::PAD_BUTTON0 + 5
             && self.page == Page::Main
-            && choices::can_enter_backroom(&self.handle.model())
+            && backroom::offered(&self.handle.model())
         {
-            self.handle.request(Request::Backroom(true));
-            self.leave(cx, Request::Replace(Page::Main));
+            self.knock(cx);
             return;
         }
         match message {
@@ -360,12 +365,8 @@ impl ScreenLogic for Carousel {
     fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
         use blackbox_feng::runtime::pad;
         // Only supplemental actions live here; the package posts the four primary navigation messages.
-        if bits & (pad::BUTTON0 << 4) != 0
-            && self.page == Page::Main
-            && choices::can_enter_backroom(&self.handle.model())
-        {
-            self.handle.request(Request::Backroom(true));
-            self.leave(cx, Request::Replace(Page::Main));
+        if bits & (pad::BUTTON0 << 4) != 0 && self.page == Page::Main && backroom::offered(&self.handle.model()) {
+            self.knock(cx);
         }
         if bits & (pad::BUTTON0 << 4) != 0
             && matches!(self.page, Page::Categories { section: super::Section::Performance, .. })
@@ -429,7 +430,7 @@ impl ScreenLogic for Carousel {
         }
         match self.page {
             Page::Showcase => Footer::Orbit,
-            Page::Main => Footer::GarageMain { shop: choices::can_enter_backroom(&self.handle.model()) },
+            Page::Main => Footer::GarageMain { shop: backroom::offered(&self.handle.model()) },
             Page::Categories { section, .. } => Footer::GarageCategories {
                 max_performance: section == super::Section::Performance && !self.handle.model().shop,
             },
