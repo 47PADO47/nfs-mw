@@ -17,6 +17,7 @@
 //! | `active.rs` | the merged replacements, and what a section gets |
 //! | `city.rs` | the sets that hold in one city only (`city = "palmont"`) |
 //! | `textures.rs` | pictures: PNG, DDS and texture packs as textures, and the rules of a replacing texture |
+//! | `prepared.rs` | pictures compressed before, kept on disk for the next start |
 //! | `fit.rs`, `place.rs` | fitting a model into the solid it replaces: `height`, `row`, `stand`, `exact` |
 //! | `clear.rs` | keeping the copies off the walls, rails, barriers and buildings of the section (`[fit] clearance`) |
 //! | `settle.rs`, `ground.rs`, `roads.rs` | settling the copies of a stretch on the terrain under them and off the carriageways (`[fit] settle`) |
@@ -41,6 +42,7 @@ mod originals;
 #[cfg(test)]
 mod originals_tests;
 mod place;
+pub(crate) mod prepared;
 mod ready;
 #[cfg(test)]
 mod real_dump_tests;

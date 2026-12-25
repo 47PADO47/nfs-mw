@@ -159,6 +159,12 @@ such a copy (a plan grid of 16 m cells) and a few distance tests to the road pie
   A file that cannot be read is logged once and the game's texture stays.
   Big pictures get their finest levels only near the camera ([texture streaming](../texture-streaming.md)). DDS files and plain packs in
   DXT formats cost the least memory, because those levels stay in the file.
+- **Prepared pictures.** Compressing a PNG takes much longer than reading the result, so the texture it becomes is kept in the player's
+  cache folder (`cache/pictures`, next to the driver's compiled pipelines) and later starts read that. The entry belongs to the bytes of
+  the file, `format`, `max_size` and the version of the code that prepares it: change any and the picture is prepared again. There is
+  nothing for a mod to do, and the folder may be deleted at any time. It holds 512 MB at most; the textures unused the longest go first.
+  A damaged entry is made again, and with a full or read-only disk the game prepares the pictures at each start. DDS files and packs in
+  DXT formats need no preparing and are not kept there.
 - **At start.** The sets the saved choices make take effect when the install is handed to the mods (`Mods::set_install`), before any scene
   loads the world: the shared sets and the global textures are rewritten once, when they load, so a set that took effect in the first frame
   would miss what loads before it (found by running a texture set offscreen: with the saved choice only published in the first frame the
