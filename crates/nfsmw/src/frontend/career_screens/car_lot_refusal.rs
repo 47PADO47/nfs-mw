@@ -19,9 +19,6 @@ pub fn buy_refusal(settings: &CareerSettings, stable: &Stable, car: &LotCar, lim
     if owned_full || no_record {
         return Some(label("CAR_LOT_NO_ROOM"));
     }
-    if stable.cars.iter().any(|c| !c.is_free() && c.is_owned() && c.frontend_key == car.frontend_key) {
-        return Some(buy_text(PurchaseError::AlreadyOwned));
-    }
     None
 }
 

@@ -412,7 +412,7 @@ written by `0x005F7410` and read by `0x005F81D0`:
 |---|---|
 | 0x00 | MD5 of bytes 0x10 to 0x3FFF; the load fails on mismatch |
 | 0x10 | u32 `Game` (0x656D6147), 0x14 u32 version 8 (a load needs >= 8) |
-| 0x18 to 0x34 | counts: script state records, 8-slot block, statistics, milestones, speed traps, 0x200 (bit count of the 64-byte flag set), bin counters bytes, bounty-jump keys |
+| 0x18 to 0x34 | counts: script state records, 8-slot block, statistics, milestones, speed traps, 0x200 (bit count of the 64-byte flag set), bin counters bytes, waiting text messages |
 | 0x80 | the script state records, then (16-byte aligned) the 8 x 0x20-byte block, the statistics (16 bytes each), the milestone entries (20 bytes), the speed trap entries (aligned, 20 bytes), the 64-byte flag set, the bin counters, the bounty-jump keys, two 4-byte references |
 
 Bin counter record: u16 bin index, u16 length (4), u16 completed milestones and speed traps, u16 completed events. On load
@@ -446,4 +446,4 @@ pay cash.
 6. Whether `MilestoneCompleteHeatAdjust` is used anywhere.
 7. The 12 statistic types with no producer: whether they were meant for other modes.
 8. Which of the two challenge-race progress handlers is live, and the exact meaning of `MilestoneType` 3.
-9. The parts of the save block not decoded (8-slot block, bit set, bounty-jump keys).
+9. The parts of the save block not decoded (8-slot block, bit set).

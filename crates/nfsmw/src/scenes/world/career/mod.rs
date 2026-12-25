@@ -34,6 +34,7 @@ pub(super) mod story_command;
 use std::collections::VecDeque;
 
 pub(super) use events::RaceEntry;
+pub(crate) use phone::BinSnapshot;
 
 use super::WorldScene;
 use crate::career::{CareerHandle, CareerRequest, ProfileDir};

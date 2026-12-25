@@ -1,14 +1,14 @@
 //! The phone in free roam: the queued SMS and calls (`docs/specs/career-phone.md` section 7).
 //!
-//! Messages wait in a [`PhoneQueue`] until the world allows them: a bin's messages are queued when the bin is entered
-//! ([`PhoneState::queue_bin_messages`]), and `EAddSMS` goes through [`PhoneState::add_sms`]. Once a frame the queue
-//! is flushed into the career's inbox when [`FlushContext::can_show`] holds, and the front end is asked to open the
-//! message over the game ([`popup_request`], `flow_sms.rs`).
+//! Messages wait in the career's inbox ([`SmsInbox::pending`]) until the world allows them: a bin's messages are queued
+//! when the bin is entered ([`PhoneState::queue_bin_messages`]), and `EAddSMS` goes through [`PhoneState::add_sms`].
+//! They outlive the world and are saved with the career. Once a frame they are delivered when
+//! [`FlushContext::can_show`] holds, and the front end is asked to open the message over the game ([`popup_request`], `flow_sms.rs`).
 
-use nfsmw_career::blacklist::{BinState, Blacklist};
+use nfsmw_career::blacklist::Blacklist;
 use nfsmw_career::phone::{
-    AddOutcome, BinMoment, CellCallOutcome, CellCallRequest, FlushContext, FlushOutcome, Language, PhoneQueue,
-    bin_messages, process_cell_call,
+    AddOutcome, BinMoment, CellCallOutcome, CellCallRequest, FlushContext, FlushOutcome, Language, bin_messages,
+    owed::rival_is_unlocked, process_cell_call,
 };
 use nfsmw_career::settings::SmsInbox;
 
@@ -25,18 +25,13 @@ pub(in crate::scenes::world) struct PhoneState {
     logo: f32,
     /// The speech channel is currently occupied by a call.
     pub(in crate::scenes::world) call_active: bool,
-    /// Messages waiting for a free moment, oldest first.
-    queue: PhoneQueue,
     /// `ECellCall` requests from the immediate ids, processed on the next frame.
     calls: Vec<CellCallRequest>,
-    /// The Blacklist as the last frame saw it. `None` until the first frame of the career: that frame only records
-    /// the state, so a career loaded mid-progress does not replay the messages of the bins it has already passed.
-    seen: Option<BinSnapshot>,
 }
 
 impl Default for PhoneState {
     fn default() -> Self {
-        PhoneState { logo: 0.0, queue: PhoneQueue::new(), calls: Vec::new(), seen: None, call_active: false }
+        PhoneState { logo: 0.0, calls: Vec::new(), call_active: false }
     }
 }
 
@@ -54,7 +49,7 @@ fn call_language() -> Language {
 
 /// The Blacklist facts the bin messages depend on: the current bin, and which bins have their rival unlocked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(in crate::scenes::world) struct BinSnapshot {
+pub(crate) struct BinSnapshot {
     /// `CurrentBin`.
     pub current: u8,
     /// Bit `n` is set when bin `n`'s rival is unlocked. A bin at `done` counts: `done` follows `rival_unlocked`.
@@ -71,11 +66,6 @@ pub(super) fn bin_snapshot(blacklist: &Blacklist) -> BinSnapshot {
         }
     }
     BinSnapshot { current: blacklist.current_bin(), unlocked }
-}
-
-/// Whether a bin's state has its rival unlocked: `rival_unlocked`, or `done` after it.
-fn rival_is_unlocked(state: Option<BinState>) -> bool {
-    matches!(state, Some(BinState::RivalUnlocked | BinState::Done))
 }
 
 /// The messages that became due between two frames: the entry message of each bin entered (from the one above the
@@ -142,7 +132,7 @@ impl PhoneState {
 
     /// `EAddSMS(id)`: delivers an immediate id at once (its call waits in the call list) or queues the id.
     pub fn add_sms(&mut self, inbox: &mut SmsInbox, id: u32) -> AddOutcome {
-        let outcome = self.queue.add_sms(inbox, id);
+        let outcome = inbox.add_sms(id);
         if let AddOutcome::Delivered { call } = outcome {
             self.calls.push(call);
         }
@@ -160,16 +150,17 @@ impl PhoneState {
         ids.iter().filter(|&&id| self.add_sms(inbox, id) == AddOutcome::Queued).count()
     }
 
-    /// Queues the messages that became due since the last frame (see [`due_bin_messages`]) and records `now` as seen.
-    pub fn note_bins(&mut self, inbox: &mut SmsInbox, now: BinSnapshot) {
-        let due = due_bin_messages(self.seen, now);
-        self.seen = Some(now);
+    /// Queues the messages that became due since the last frame (see [`due_bin_messages`]) and records `now` as `seen`. The
+    /// career keeps `seen`, so a world that is replaced right after a change does not miss it.
+    pub fn note_bins(&mut self, inbox: &mut SmsInbox, seen: &mut Option<BinSnapshot>, now: BinSnapshot) {
+        let due = due_bin_messages(*seen, now);
+        *seen = Some(now);
         self.queue_bin_messages(inbox, &due);
     }
 
     /// The per-frame flush. Does nothing while the queue is empty or the world does not allow it.
     pub fn flush(&mut self, inbox: &mut SmsInbox, ctx: &FlushContext) -> Option<FlushOutcome> {
-        let batch = self.queue.flush(inbox, ctx)?;
+        let batch = inbox.flush(ctx)?;
         crate::audio::menu::request_engage();
         self.logo = LOGO_SECS;
         Some(batch)
@@ -208,7 +199,7 @@ impl WorldScene {
         let flushed = self.career.handle.with(|career| {
             let now = bin_snapshot(&career.blacklist);
             let inbox = &mut career.settings.sms;
-            phone.note_bins(inbox, now);
+            phone.note_bins(inbox, &mut career.phone_bins, now);
             for call in phone.take_calls() {
                 // Ids from the calls are small positive numbers, so the `i32` cast is exact.
                 let outcome = process_cell_call(inbox, call.id as i32, language, ctx.overlay_allowed);
@@ -219,11 +210,8 @@ impl WorldScene {
                     cell_call::request(call.id);
                 }
             }
-            if !phone.queue.pending().is_empty() && !ctx.can_show() {
-                log::debug!(
-                    "phone: {:?} wait, the world does not allow them: {ctx:?} from {facts:?}",
-                    phone.queue.pending()
-                );
+            if !inbox.pending().is_empty() && !ctx.can_show() {
+                log::debug!("phone: {:?} wait, the world does not allow them: {ctx:?} from {facts:?}", inbox.pending());
             }
             phone.flush(inbox, &ctx)
         });

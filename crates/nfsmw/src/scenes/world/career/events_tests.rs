@@ -102,3 +102,13 @@ fn a_boss_race_is_told_apart_from_a_free_race() {
     assert!(!is_boss_race(&bl, "15.1.1"), "a free race is not a boss race");
     assert!(!is_boss_race(&bl, "99.5.1"), "an unknown race is not a boss race");
 }
+
+#[test]
+fn the_script_of_a_bin_watches_the_races_only_while_its_rival_is_locked() {
+    let mut bl = blacklist(1);
+    bl.enter_bin(15);
+    assert_eq!(locked_bin(&bl), Some(15));
+    let mut flags = Flags::default();
+    bl.race_finished("15.1.1", true, &mut flags);
+    assert_eq!(locked_bin(&bl), None, "the rival is open");
+}

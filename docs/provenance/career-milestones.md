@@ -168,9 +168,7 @@ Goal: the offsets that the spec's section 7 listed in order without numbers. Res
 - **Hash port:** the engine name hash from `libs/blackbox-hash` was reimplemented in the throwaway script only.
 - **Checks passed:** tag `Game`, version 8; header counts 2/17, 8, 30, 55, 39, 512, 164, 0; milestone and speed trap
   structure as in the save doc; the used part ends where the older text said (0xC64 and 0xD54).
-- **Corrected:** header 0x34 is the bin counter block size, not a zone block; 0x38 is the bounty-jump key count.
-- **Conflict left open:** bounty-jump list location in the manager (spec 2.1 says +0xB4, the writer reads +0x2A8 and
-  +0x2AC). No effect on the saves (K = 0).
+- **Corrected:** header 0x34 is the bin counter block size, not a zone block; 0x38 is the count of the waiting text messages (the list at manager +0x2A8, [career-phone.md](career-phone.md)).
 - **Not resolved:** the two object keys in the saves do not equal the name hashes of `race_bin_15` and `speedtraps`. The
   byte names of the object records are unknown. The meaning of bin id field `0x6CE23062` (values up to 21) is open.
   Milestone type keys were checked only against the statistic node keys, not against `MilestoneName` hashes.

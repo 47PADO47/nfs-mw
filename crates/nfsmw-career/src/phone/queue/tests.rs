@@ -28,8 +28,7 @@ fn the_context_needs_all_five_conditions() {
 #[test]
 fn a_blocked_flush_leaves_the_queue_and_the_inbox_alone() {
     let mut inbox = inbox();
-    let mut queue = PhoneQueue::new();
-    queue.add_sms(&mut inbox, 17);
+    inbox.add_sms(17);
     for blocked in [
         only(|c| c.free_roam = false),
         only(|c| c.race_idle = false),
@@ -37,9 +36,9 @@ fn a_blocked_flush_leaves_the_queue_and_the_inbox_alone() {
         only(|c| c.speech_idle = false),
         only(|c| c.player_car_ok = false),
     ] {
-        assert_eq!(queue.flush(&mut inbox, &blocked), None);
+        assert_eq!(inbox.flush(&blocked), None);
     }
-    assert_eq!(queue.pending(), &[17]);
+    assert_eq!(inbox.pending(), &[17]);
     assert_eq!(inbox.slots[17].state, 0);
     assert_eq!(inbox.counter, 0);
 }
@@ -47,21 +46,20 @@ fn a_blocked_flush_leaves_the_queue_and_the_inbox_alone() {
 #[test]
 fn an_empty_queue_flushes_to_nothing() {
     let mut inbox = inbox();
-    assert_eq!(PhoneQueue::new().flush(&mut inbox, &FlushContext::ALL_CLEAR), None);
+    assert_eq!(inbox.flush(&FlushContext::ALL_CLEAR), None);
 }
 
 #[test]
 fn queued_messages_arrive_together_in_queue_order_and_the_first_story_one_opens() {
     let mut inbox = inbox();
-    let mut queue = PhoneQueue::new();
-    assert_eq!(queue.add_sms(&mut inbox, 123), AddOutcome::Queued);
-    assert_eq!(queue.add_sms(&mut inbox, 18), AddOutcome::Queued);
-    assert_eq!(queue.add_sms(&mut inbox, 17), AddOutcome::Queued);
-    let out = queue.flush(&mut inbox, &FlushContext::ALL_CLEAR).unwrap();
+    assert_eq!(inbox.add_sms(123), AddOutcome::Queued);
+    assert_eq!(inbox.add_sms(18), AddOutcome::Queued);
+    assert_eq!(inbox.add_sms(17), AddOutcome::Queued);
+    let out = inbox.flush(&FlushContext::ALL_CLEAR).unwrap();
     assert_eq!(out.delivered, [123, 18, 17]);
     assert_eq!(out.open_at, 18, "the tip is skipped, the first story message opens");
     assert!(out.engage_flag);
-    assert!(queue.pending().is_empty());
+    assert!(inbox.pending().is_empty());
     assert_eq!(inbox.slots[123], SmsSlot { id: 123, state: 2, sequence: 1 });
     assert_eq!(inbox.slots[18].sequence, 2);
     assert_eq!(inbox.slots[17].sequence, 3, "the newest sorts first in the inbox");
@@ -71,10 +69,9 @@ fn queued_messages_arrive_together_in_queue_order_and_the_first_story_one_opens(
 #[test]
 fn a_batch_of_tips_opens_the_oldest() {
     let mut inbox = inbox();
-    let mut queue = PhoneQueue::new();
-    queue.add_sms(&mut inbox, 130);
-    queue.add_sms(&mut inbox, 124);
-    let out = queue.flush(&mut inbox, &FlushContext::ALL_CLEAR).unwrap();
+    inbox.add_sms(130);
+    inbox.add_sms(124);
+    let out = inbox.flush(&FlushContext::ALL_CLEAR).unwrap();
     assert_eq!(out.open_at, 130);
     assert_eq!(out.delivered, [130, 124]);
 }
@@ -82,48 +79,44 @@ fn a_batch_of_tips_opens_the_oldest() {
 #[test]
 fn a_repeated_trigger_cannot_duplicate_a_message() {
     let mut inbox = inbox();
-    let mut queue = PhoneQueue::new();
-    assert_eq!(queue.add_sms(&mut inbox, 17), AddOutcome::Queued);
-    assert_eq!(queue.add_sms(&mut inbox, 17), AddOutcome::AlreadyPending);
-    assert_eq!(queue.pending(), &[17]);
-    queue.flush(&mut inbox, &FlushContext::ALL_CLEAR);
-    assert_eq!(queue.add_sms(&mut inbox, 17), AddOutcome::Ignored, "unread");
+    assert_eq!(inbox.add_sms(17), AddOutcome::Queued);
+    assert_eq!(inbox.add_sms(17), AddOutcome::AlreadyPending);
+    assert_eq!(inbox.pending(), &[17]);
+    inbox.flush(&FlushContext::ALL_CLEAR);
+    assert_eq!(inbox.add_sms(17), AddOutcome::Ignored, "unread");
     inbox.open_message(17);
-    assert_eq!(queue.add_sms(&mut inbox, 17), AddOutcome::Ignored, "read");
-    assert!(queue.pending().is_empty());
+    assert_eq!(inbox.add_sms(17), AddOutcome::Ignored, "read");
+    assert!(inbox.pending().is_empty());
     inbox.delete(17);
-    assert_eq!(queue.add_sms(&mut inbox, 17), AddOutcome::Queued, "a deleted message can be sent again");
+    assert_eq!(inbox.add_sms(17), AddOutcome::Queued, "a deleted message can be sent again");
 }
 
 #[test]
 fn immediate_ids_are_delivered_at_once_with_a_call() {
     let mut inbox = inbox();
-    let mut queue = PhoneQueue::new();
     for id in [10, 11, 12, 13, 95, 96] {
-        assert_eq!(queue.add_sms(&mut inbox, id), AddOutcome::Delivered { call: CellCallRequest { id } });
+        assert_eq!(inbox.add_sms(id), AddOutcome::Delivered { call: CellCallRequest { id } });
     }
-    assert!(queue.pending().is_empty());
+    assert!(inbox.pending().is_empty());
     assert_eq!(inbox.slots[10].sequence, 1);
     assert_eq!(inbox.slots[96].sequence, 6);
-    assert_eq!(queue.add_sms(&mut inbox, 10), AddOutcome::Ignored, "already delivered");
+    assert_eq!(inbox.add_sms(10), AddOutcome::Ignored, "already delivered");
     assert_eq!(inbox.counter, 6);
 }
 
 #[test]
 fn an_immediate_id_with_a_missing_label_is_still_delivered_because_the_slot_exists() {
     let mut inbox = inbox();
-    let mut queue = PhoneQueue::new();
     assert_eq!(inbox.slots[14].id, crate::settings::SMS_INVALID_ID);
-    assert!(matches!(queue.add_sms(&mut inbox, 14), AddOutcome::Delivered { .. }));
+    assert!(matches!(inbox.add_sms(14), AddOutcome::Delivered { .. }));
 }
 
 #[test]
 fn an_id_with_no_slot_is_queued_and_the_flush_skips_it() {
     let mut inbox = inbox();
-    let mut queue = PhoneQueue::new();
-    assert_eq!(queue.add_sms(&mut inbox, 200), AddOutcome::Queued);
-    queue.add_sms(&mut inbox, 18);
-    let out = queue.flush(&mut inbox, &FlushContext::ALL_CLEAR).unwrap();
+    assert_eq!(inbox.add_sms(200), AddOutcome::Queued);
+    inbox.add_sms(18);
+    let out = inbox.flush(&FlushContext::ALL_CLEAR).unwrap();
     assert_eq!(out.delivered, [18]);
     assert_eq!(out.open_at, 18);
     assert_eq!(inbox.counter, 1);
@@ -132,13 +125,12 @@ fn an_id_with_no_slot_is_queued_and_the_flush_skips_it() {
 #[test]
 fn messages_queued_while_blocked_wait_without_a_timeout() {
     let mut inbox = inbox();
-    let mut queue = PhoneQueue::new();
-    queue.add_sms(&mut inbox, 18);
+    inbox.add_sms(18);
     let blocked = only(|c| c.race_idle = false);
     for _ in 0..1000 {
-        assert_eq!(queue.flush(&mut inbox, &blocked), None);
+        assert_eq!(inbox.flush(&blocked), None);
     }
-    assert!(queue.flush(&mut inbox, &FlushContext::ALL_CLEAR).is_some());
+    assert!(inbox.flush(&FlushContext::ALL_CLEAR).is_some());
 }
 
 #[test]
@@ -183,8 +175,7 @@ fn a_negative_call_id_opens_the_list() {
 #[test]
 fn an_immediate_delivery_followed_by_its_text_call_keeps_the_sequence() {
     let mut inbox = inbox();
-    let mut queue = PhoneQueue::new();
-    let AddOutcome::Delivered { call } = queue.add_sms(&mut inbox, 95) else { panic!("not delivered") };
+    let AddOutcome::Delivered { call } = inbox.add_sms(95) else { panic!("not delivered") };
     process_cell_call(&mut inbox, call.id as i32, Language::Text, true);
     assert_eq!(inbox.slots[95], SmsSlot { id: 95, state: 2, sequence: 1 });
 }

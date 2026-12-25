@@ -6,6 +6,7 @@
 use std::collections::VecDeque;
 
 use glam::Vec3;
+use nfsmw_career::settings::Flags;
 use nfsmw_career::story::{
     AfterIntroNis, IntroContext, IntroStep, StoryFields, after_intro_nis, intro_steps, nis_shell_steps,
 };
@@ -252,7 +253,7 @@ impl StoryWorld for WorldScene {
             }
             Cue::Movie(name) => self.start_movie(&name),
             Cue::Tutorial(tutorial) => {
-                self.story_movie.note_tutorial(tutorial.bit);
+                self.note_tutorial(tutorial.bit);
                 self.start_movie(tutorial.movie)
             }
             Cue::Nis { scene, track, at } => self.start_race_nis(&scene, track, at),
@@ -272,7 +273,7 @@ impl WorldScene {
     /// One frame of the intro. The steps run on the grid, with the car held and the racers waiting; when the last one is
     /// over the countdown starts (or, for the NIS shell, the outro).
     pub(super) fn race_intro(&mut self, session: &mut RaceSession, dt: f32) -> bool {
-        let env = IntroEnv::of(session, self.story_movie.tutorials_seen());
+        let env = IntroEnv::of(session, self.tutorials_seen());
         let Stage::Intro { steps, current } = &mut session.stage else { return true };
         let progress = drive(self, current, dt, &mut || next_intro_cue(steps, &env));
         if progress == Progress::Running {
@@ -280,6 +281,19 @@ impl WorldScene {
         }
         self.after_intro(session, env.nis_shell);
         true
+    }
+
+    /// The tutorials that have played: the career's flags, which its save keeps, and this world's own for a career race
+    /// outside a career.
+    fn tutorials_seen(&self) -> u32 {
+        let flags = self.career.handle.with(|career| career.settings.flags.0).unwrap_or(0);
+        flags | self.story_movie.tutorials_seen()
+    }
+
+    /// A tutorial plays: once per career, so the career's flag is set (`story-flow-2.md` F-03).
+    fn note_tutorial(&mut self, bit: u32) {
+        self.story_movie.note_tutorial(bit);
+        self.career.handle.with(|career| career.settings.flags = career.settings.flags.with(Flags(bit)));
     }
 
     /// Carries on from the end of the intro: the countdown, or the outro of the NIS shell race.

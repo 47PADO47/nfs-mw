@@ -6,6 +6,7 @@
 use nfsmw_career::blacklist::{BinRecord, BinState, Blacklist, EventResult, Reward, RewardEffect, apply_event_result};
 use nfsmw_career::phone::{BinMoment, bin_messages};
 use nfsmw_career::safehouse::FrontEndContext;
+use nfsmw_career::safehouse::heat::scripted_heat;
 use nfsmw_career::savefile::Trigger;
 use nfsmw_career::settings::NodeStates;
 use nfsmw_data::gameplay::RewardRecord;
@@ -70,6 +71,7 @@ impl WorldScene {
     pub(in crate::scenes::world) fn career_race_finished(&mut self, event: &str, place: u8, cash_value: f32) {
         let series_complete = self.note_side_race(event, place);
         let rewards = self.race_rewards(event);
+        let locked = self.career.handle.with(|career| locked_bin(&career.blacklist)).flatten();
         let phone = &mut self.career.phone;
         let finished = RaceFinish { event, place, cash_value, series_complete, rewards: rewards.as_ref() };
         let outcome = self.career.handle.with(|career| apply_race_finish(career, phone, &finished));
@@ -77,6 +79,7 @@ impl WorldScene {
         // A win retires its trigger even when the rival stays locked.
         if place == 1 {
             self.career.locks.get_mut().invalidate();
+            self.run_heat_step(locked);
         }
         let line = serde_json::json!({"event": event, "place": place, "cash_paid": outcome.cash_paid,
             "bins_done": format!("{:?}", outcome.bins_done), "bins_entered": format!("{:?}", outcome.bins_entered)});
@@ -88,6 +91,17 @@ impl WorldScene {
             outcome.bins_entered,
             outcome.released_cars
         );
+    }
+
+    /// The heat step of the script of `bin`, the bin whose rival was still locked before this win.
+    fn run_heat_step(&mut self, bin: Option<u8>) {
+        let heat = self.career.handle.with(|career| {
+            let record = career.blacklist.bin(bin?)?;
+            scripted_heat(record.def.number, record.races_won.len())
+        });
+        let (Some(heat), Some(traffic)) = (heat.flatten(), self.traffic.as_mut()) else { return };
+        traffic.set_live_heat(heat);
+        log::info!("career: the script of the bin sets the heat to {heat}");
     }
 
     /// The reward list of the race `event` and whether it defers its rewards to the markers screen (`RaceStory`), or
@@ -269,6 +283,12 @@ fn grant_gauntlet(career: &mut Career, rewards: &[RewardRecord], bin: u8, deferr
             other => log::info!("reward: {other:?}"),
         }
     }
+}
+
+/// The current bin, while its rival is locked: the state in which its script watches the races.
+fn locked_bin(blacklist: &Blacklist) -> Option<u8> {
+    let record = blacklist.bin(blacklist.current_bin())?;
+    (record.state == Some(BinState::RivalLocked)).then_some(record.def.number)
 }
 
 /// The bin that lists `event` as a free race, and how many of its free races are won (the counter after this win).

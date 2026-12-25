@@ -41,7 +41,7 @@ impl FlushContext {
     }
 }
 
-/// What [`PhoneQueue::add_sms`] did.
+/// What [`SmsInbox::add_sms`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddOutcome {
     /// An immediate id (10 to 14, 95, 96) was delivered at once; the caller must process the returned
@@ -77,22 +77,10 @@ pub struct FlushOutcome {
     pub engage_flag: bool,
 }
 
-/// The pending list of queued text messages. It is not part of the profile slot table (it is saved in the
-/// gameplay blob, which this slice does not decode).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct PhoneQueue {
-    pending: Vec<u32>,
-}
-
-impl PhoneQueue {
-    /// An empty queue.
-    pub fn new() -> PhoneQueue {
-        PhoneQueue::default()
-    }
-
+impl SmsInbox {
     /// The queued ids, oldest first.
     pub fn pending(&self) -> &[u32] {
-        &self.pending
+        &self.waiting
     }
 
     /// `EAddSMS(id)`:
@@ -100,20 +88,20 @@ impl PhoneQueue {
     /// - the immediate ids are delivered at once ([`SmsInbox::deliver`]) and answer with the call to post;
     /// - any other id is appended to the pending list unless its slot is already delivered or read, or the id is
     ///   already pending. An id with no slot (150 and above) is queued like the spec says; the flush skips it.
-    pub fn add_sms(&mut self, inbox: &mut SmsInbox, id: u32) -> AddOutcome {
+    pub fn add_sms(&mut self, id: u32) -> AddOutcome {
         if is_immediate(id) {
-            return match inbox.deliver(id) {
+            return match self.deliver(id) {
                 true => AddOutcome::Delivered { call: CellCallRequest { id } },
                 false => AddOutcome::Ignored,
             };
         }
-        if inbox.slot(id).is_some_and(|slot| slot.state != 0) {
+        if self.slot(id).is_some_and(|slot| slot.state != 0) {
             return AddOutcome::Ignored;
         }
-        if self.pending.contains(&id) {
+        if self.waiting.contains(&id) {
             return AddOutcome::AlreadyPending;
         }
-        self.pending.push(id);
+        self.waiting.push(id);
         AddOutcome::Queued
     }
 
@@ -121,21 +109,21 @@ impl PhoneQueue {
     /// queued message waits with no timeout). Otherwise, for every queued id oldest first, whose slot exists:
     /// the first story message becomes the one to open, the slot goes to state 2 and takes the next sequence
     /// number. Then the list is cleared. When no story message was chosen, the oldest queued id is opened.
-    pub fn flush(&mut self, inbox: &mut SmsInbox, ctx: &FlushContext) -> Option<FlushOutcome> {
-        if self.pending.is_empty() || !ctx.can_show() {
+    pub fn flush(&mut self, ctx: &FlushContext) -> Option<FlushOutcome> {
+        if self.waiting.is_empty() || !ctx.can_show() {
             return None;
         }
-        let pending = std::mem::take(&mut self.pending);
+        let pending = std::mem::take(&mut self.waiting);
         let mut chosen = None;
         let mut delivered = Vec::new();
         for &id in &pending {
-            if inbox.slot(id).is_none() {
+            if self.slot(id).is_none() {
                 continue;
             }
             if chosen.is_none() && is_story(id) {
                 chosen = Some(id);
             }
-            inbox.mark_delivered(id);
+            self.mark_delivered(id);
             delivered.push(id);
         }
         let open_at = chosen.unwrap_or(pending[0]);

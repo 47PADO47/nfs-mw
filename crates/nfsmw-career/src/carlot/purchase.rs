@@ -54,7 +54,7 @@ pub enum PurchaseError {
     NoCareerSlot,
     /// No free car slot in the stable (200 slots). Not in the spec.
     NoCarSlot,
-    /// An owned lot record or a preset already occupies this identity.
+    /// The preset of a pink slip is already in the stable.
     AlreadyOwned,
 }
 
@@ -99,18 +99,20 @@ pub fn buy(
     if used_career_records(stable) >= limits.career_records {
         return Err(PurchaseError::NoCareerSlot);
     }
-    if stable.cars.iter().any(|c| !c.is_free() && c.is_owned() && c.frontend_key == car.frontend_key) {
-        return Err(PurchaseError::AlreadyOwned);
+    // The same car may be bought again: each one is a record of its own.
+    let mut owned = car.clone();
+    if stable.car_by_handle(car.handle).is_some() {
+        owned.handle = free_handle(stable)?;
     }
-    let (career_index, car_slot) = write_car(stable, car, customization_index, &CustomizationRecord::default())?;
+    let (career_index, car_slot) = write_car(stable, &owned, customization_index, &CustomizationRecord::default())?;
 
     // The cash check above covers the price, so the spend cannot clamp.
     let paid = settings.spend_cash(car.price);
     debug_assert!(paid, "the cash check covers the price");
     if delivery == Delivery::DriveNow {
-        settings.car_handle = car.handle;
+        settings.car_handle = owned.handle;
     }
-    Ok(Purchase { handle: car.handle, car_slot, career_index, price: car.price })
+    Ok(Purchase { handle: owned.handle, car_slot, career_index, price: car.price })
 }
 
 /// Adds the preset car `car` to the stable, the way a rival's pink slip gives it (`docs/specs/story-flow-2.md` F-25). The
@@ -134,10 +136,8 @@ pub fn add_preset_car(stable: &mut Stable, car: &LotCar, customization_index: u8
         {
             return Err(PurchaseError::AlreadyOwned);
         }
-        // Keep the bonus entry intact for other modes. Garage handles normally follow the slot number.
-        let slot = stable.cars.iter().position(CarRecord::is_free).ok_or(PurchaseError::NoCarSlot)?;
-        owned.handle =
-            (slot as u32..u32::MAX).find(|&id| stable.car_by_handle(id).is_none()).ok_or(PurchaseError::NoCarSlot)?;
+        // Keep the bonus entry intact for other modes.
+        owned.handle = free_handle(stable)?;
         parts = stable.customization_for_handle(car.handle).unwrap_or_default();
     }
     if stable.cars.iter().any(|c| !c.is_free() && c.customization_index == customization_index) {
@@ -146,6 +146,12 @@ pub fn add_preset_car(stable: &mut Stable, car: &LotCar, customization_index: u8
     parts.set_preset(car.handle, customization_index);
     let (career_index, car_slot) = write_car(stable, &owned, customization_index, &parts)?;
     Ok(Purchase { handle: owned.handle, car_slot, career_index, price: 0 })
+}
+
+/// A handle no car uses. Garage handles normally follow the slot number.
+fn free_handle(stable: &Stable) -> Result<u32, PurchaseError> {
+    let slot = stable.cars.iter().position(CarRecord::is_free).ok_or(PurchaseError::NoCarSlot)?;
+    (slot as u32..u32::MAX).find(|&id| stable.car_by_handle(id).is_none()).ok_or(PurchaseError::NoCarSlot)
 }
 
 /// Writes the owned record of `car` into the first free car slot, with a fresh career record for it. Returns the career

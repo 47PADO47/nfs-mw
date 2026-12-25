@@ -353,6 +353,13 @@ list flushed each update under the can-show rules; the two-tab inbox sorted by s
 delete; state 4 for read. Voice for calls is optional: a take exists for 75 ids (the group/line table). The
 messages that the original never sends should stay unsent.
 
+The rewrite keeps the pending list in the career, so it survives the change of world at a safe house, and saves it in the
+place of the original's list, the ids back to back as the original's loader reads them; the zeros of the original's writer
+are skipped on a load. Earlier versions of the rewrite lost the list with the world. So a load also compares the inbox
+with the Blacklist: a message that a bin has sent by its entry, races won, challenges passed or open rival, whose slot has
+state 0 and sequence 0, is owed. Those of the current bin are queued; those of the bins already beaten go into the inbox
+as read, without a popup. A deleted message keeps its sequence number and is never owed. **[ours]**
+
 ## 8. Open questions
 
 1. The precise identity of the three player-car checks and the pursuit check in the can-show test (section 3.5).

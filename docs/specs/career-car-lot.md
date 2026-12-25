@@ -155,6 +155,8 @@ The Car Select screen in the car lot (context bits 0 and 15) handles the accept 
    saturates). The current car is **not** changed.
 5. On **Drive Now**: the same, and the new record's handle becomes the settings' current car.
 
+A car the player already owns is no reason to refuse: the same car can be bought again, as another record **[exe]**.
+
 The copy keeps the car's class bits and builds the part list from the preset's default parts. A fresh career record has
 impound strike limit 3 and everything else 0 (`career-save.md` 4.3).
 

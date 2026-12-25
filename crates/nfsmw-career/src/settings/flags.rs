@@ -18,7 +18,8 @@ impl Flags {
     pub const HAS_RAP_SHEET: Flags = Flags(0x10);
     /// The opening sequence / reputation overview has been seen (read by `SkipCareerIntro`).
     pub const OPENING_SEEN: Flags = Flags(0x20);
-    /// Bits 6 to 10 (`0x40..=0x400`): set together by two routines, probably one-time dialogs. Unconfirmed.
+    /// Bits 6 to 10 (`0x40..=0x400`): one-time pages, set together by two routines. Bits 6, 7 and 8 are the drag, speed trap
+    /// and tollbooth tutorials (`story-flow-2.md` F-03), bit 9 the pursuit tutorial.
     pub const DIALOGS_SEEN: Flags = Flags(0x7C0);
     /// The pursuit tutorial has been shown (career-rep-sheets.md, section 3).
     pub const PURSUIT_TUTORIAL_SEEN: Flags = Flags(0x200);

@@ -359,3 +359,29 @@ fn a_failed_autosave_is_told_and_the_next_one_saves_with_the_option_still_on() {
     assert!(ProfileSave::parse(&profiles.read("RETRY").unwrap()).unwrap().autosave_enabled());
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_message_that_still_waits_is_saved_and_waits_again_after_a_load() {
+    let mut career = Career::new("mwo", data_with_progress(), &NewCareer::default()).unwrap();
+    let before = career.profile_bytes();
+    career.settings.sms.add_sms(126);
+    career.settings.sms.add_sms(29);
+    let bytes = career.profile_bytes();
+    let mut back = Career::from_profile_bytes("mwo", &bytes, data_with_progress()).unwrap();
+    assert_eq!(back.settings.sms.pending(), [126, 29]);
+    assert_eq!(back.profile_bytes(), bytes);
+    let _ = back.settings.sms.flush(&nfsmw_career::phone::FlushContext::ALL_CLEAR).unwrap();
+    let mut back = Career::from_profile_bytes("mwo", &back.profile_bytes(), data_with_progress()).unwrap();
+    assert!(back.settings.sms.pending().is_empty(), "delivered once");
+    assert_eq!(back.profile_bytes().len(), before.len());
+}
+
+#[test]
+fn a_tutorial_that_played_is_remembered_by_the_save() {
+    let mut career = Career::new("mwo", data(), &NewCareer::default()).unwrap();
+    let seen = nfsmw_career::settings::Flags(0x40 | 0x100);
+    career.settings.flags = career.settings.flags.with(seen);
+    let back = Career::from_profile_bytes("mwo", &career.profile_bytes(), data()).unwrap();
+    assert!(back.settings.flags.contains(seen), "the drag and tollbooth movies do not play again");
+    assert!(!back.settings.flags.intersects(nfsmw_career::settings::Flags(0x80)), "the speed trap movie still may");
+}

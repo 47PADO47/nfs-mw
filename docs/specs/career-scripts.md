@@ -144,7 +144,8 @@ otherwise); the loading code (`0x0062C2D0` loads the bin's instance when it is n
 Per-bin copies fire at these points. "wins n" = the bin's native races-won counter equals n right after a first
 place (any first-place finish in the game triggers the check, but a message already in the inbox is not sent again:
 career-phone.md 3.1). "challenges >= k" = native challenges-passed counter at least k, each message once
-(flags `DoneFirstSMS`, `DoneSecondSMS`, `DoneThirdSMS`).
+(flags `DoneFirstSMS`, `DoneSecondSMS`, `DoneThirdSMS`). The rewrite sets the world heat the same way: on a first place
+while the current bin's rival is locked and its races-won counter is 4 after it.
 
 | Bin | Entry message | Race wins -> message | Challenges -> message | Rival unlocks |
 |---|---|---|---|---|

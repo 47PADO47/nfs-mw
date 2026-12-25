@@ -14,6 +14,7 @@ mod car_light_flares;
 mod car_lights;
 mod car_loader;
 mod career;
+pub(crate) use career::BinSnapshot;
 mod cargo;
 mod commands;
 mod dash_feed;

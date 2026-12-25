@@ -74,13 +74,16 @@ impl SmsSlot {
     }
 }
 
-/// The 150 slots and the delivery counter.
+/// The 150 slots, the delivery counter and the messages that wait for a free moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SmsInbox {
     /// The slots, indexed by message id.
     pub slots: [SmsSlot; SMS_SLOTS],
     /// The last sequence number given (the first message gets 1).
     pub counter: u16,
+    /// The queued ids, oldest first. The save keeps them in the gameplay blob, not beside the slots
+    /// (`MilestoneBlock::waiting_messages`).
+    pub(crate) waiting: Vec<u32>,
 }
 
 impl SmsInbox {
@@ -92,7 +95,7 @@ impl SmsInbox {
         for (i, slot) in slots.iter_mut().enumerate() {
             slot.id = i as u8;
         }
-        SmsInbox { slots, counter: 0 }
+        SmsInbox { slots, counter: 0, waiting: Vec::new() }
     }
 
     /// Sets the id byte of every slot to [`SMS_INVALID_ID`] for which `has_label(index)` is false (the language
