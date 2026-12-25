@@ -55,6 +55,11 @@ impl Binding {
         self.dt += dt.max(0.0);
     }
 
+    /// Seconds into the cycle that starts with a click; 0 without a target.
+    pub fn beat(&self) -> f32 {
+        self.sweep.elapsed.unwrap_or_default()
+    }
+
     /// Hides the disc and the detector's layout for good (a world with no map). The rear-view mirror's own backing follows the
     /// mirror, as it does everywhere.
     pub fn hide(&mut self, rt: &mut Runtime, mirror: bool) {

@@ -25,10 +25,11 @@ use super::mode::{Detail, HudMode};
 use super::parts::{Drawn, Parts, centred, edges};
 use super::pursuit::{end_card, takedown};
 use super::race::intro::{countdown, intro_card};
+use super::radar;
 use super::shape::ease_out;
 use super::text::Label;
 use super::tokens::{Motion, keys, ramp};
-use crate::hud::{HudState, Message, MessageKind, ModMessageTone};
+use crate::hud::{Message, MessageKind, ModMessageTone};
 
 /// A call's box at scale 1, how far down the first one sits, and the words' size, plain and big.
 const CALL_BOX: (f32, f32) = (340.0, 24.0);
@@ -114,13 +115,14 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     if let (Some(wreck), Some(hit), None, None) = (wreck, frame.marks.takedown, count, end) {
         takedown::draw(&mut parts, wreck, (hit, frame.age(hit.since)), &motion);
     }
-    calls(&mut parts, hud, frame, &motion);
+    calls(&mut parts, feed, frame, &motion);
     parts.finish()
 }
 
 /// The calls at the top: the race's, then a mod's.
-fn calls(parts: &mut Parts<'_>, hud: &HudState, frame: &Frame, motion: &Motion) {
-    let mut down = CALL_DOWN;
+fn calls(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Motion) {
+    let hud = &feed.hud;
+    let mut down = CALL_DOWN + radar::taken(feed);
     // The end card says "busted" already, and a cop car wrecked has its own card.
     let told = |message: &Message| {
         let busted = message.kind == MessageKind::Busted && hud.context.pursuit_end.is_some();

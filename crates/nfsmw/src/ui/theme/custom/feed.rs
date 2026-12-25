@@ -98,6 +98,10 @@ pub struct CustomFeed {
     pub interact: Option<Prompt>,
     /// Seconds the race's message card ("Six days later") has been up; it covers the whole window (`message_card.rs`).
     pub card_age: Option<f32>,
+    /// Seconds since the police detector's last click, or since it saw the cop (`hud/radar.rs`).
+    pub radar_beat: f32,
+    /// Whether the rear-view mirror is on (`Settings::rear_view_mirror`).
+    pub mirror: bool,
     /// How far down the top-left corner the performance readout reaches (`devtools/overlay.rs`), canvas units from the
     /// safe area's top; 0 without one. [`CustomFeedCell::get`] fills it.
     pub readout: f32,
@@ -127,6 +131,8 @@ impl Default for CustomFeed {
             notifications: None,
             interact: None,
             card_age: None,
+            radar_beat: 0.0,
+            mirror: false,
             readout: 0.0,
             shown: 1.0,
         }

@@ -75,7 +75,7 @@ impl Component for PoliceRadar {
 
 /// How much of a side's dashes are lit `time_s` seconds in, for a cop at `range` (0 to 1): the original's reveal, from its first
 /// share up to all of them over a sweep that is longer the farther the cop is.
-pub(super) fn reveal(range: f32, time_s: f32) -> f32 {
+pub(in crate::ui::theme) fn reveal(range: f32, time_s: f32) -> f32 {
     let period = range.max(LEAST_RANGE) * PERIOD;
     let phase = (time_s.rem_euclid(period) / period).clamp(0.0, 1.0);
     FIRST_REVEAL + (1.0 - FIRST_REVEAL) * phase

@@ -33,6 +33,7 @@ nfsmw view-world --drive --at 2150,1399 --no-traffic --ui-style custom --hud-sce
 | Name | What it sets up |
 |---|---|
 | `free-roam` | 128 km/h in 4th, nitrous half full, no race or chase, an undiscovered race start and a safe house on the map |
+| `detector` | `free-roam` with the police detector: nothing found, a cop at 260 m, one at 130 m to the left, one at 45 m; four seconds each |
 | `race-intro` | a 3-lap circuit of six, on the grid in 6th, countdown at 3, gate 1 of 24 next |
 | `racing` | 2nd of six on lap 2 of 3, 55 % done, 4.2 km left, gate 15 of 24 next, the leader 1.42 s ahead; checkpoint and place events |
 | `race-results` | over the line in 2nd, every gate passed, the leader 0.86 s ahead at the finish |

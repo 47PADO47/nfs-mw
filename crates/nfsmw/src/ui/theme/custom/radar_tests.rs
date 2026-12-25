@@ -1,0 +1,137 @@
+//! Tests for the detector: when it is there, what the lights and the arrowhead say, and where it sits.
+
+use std::sync::Arc;
+
+use blackbox_pursuit::EndReason;
+use blackbox_ui::{NodeKind, UiNode};
+
+use super::*;
+use crate::hud::{HudContext, PursuitEndCard, PursuitHud};
+use crate::settings::hud::HudSettings;
+use crate::ui::present::Screen;
+use crate::ui::theme::custom::tokens::{CustomLook, skin};
+
+const SCREEN: Screen = Screen { width: 1920.0, height: 1080.0, pixels_per_point: 1.0 };
+
+fn cop(degrees_right: f32, distance: f32) -> HudState {
+    let radar = Some(RadarHud { angle: -degrees_right.to_radians(), distance });
+    HudState { visible: true, radar, ..HudState::default() }
+}
+
+fn feed(hud: HudState) -> CustomFeed {
+    let settings = HudSettings { opacity: 1.0, scale: 1.0, ..HudSettings::default() };
+    CustomFeed { hud: Arc::new(hud), settings, screen: SCREEN, ..CustomFeed::default() }
+}
+
+/// The nodes after the fan has faded in.
+fn built(feed: &CustomFeed) -> Vec<UiNode> {
+    let cell = CustomFeedCell::new();
+    let mut radar = PoliceRadar::new(cell.clone(), None);
+    let skin = skin(CustomLook::default(), [255, 178, 30, 255]);
+    let mut out = DrawList::new();
+    for elapsed_s in [10.0, 12.0] {
+        cell.set(CustomFeed { elapsed_s, ..feed.clone() });
+        radar.layout(&LayoutCx::new(&skin, elapsed_s), Rect::SCREEN);
+        out = DrawList::new();
+        radar.build(&mut out);
+    }
+    out.iter().cloned().collect()
+}
+
+fn arrowheads(nodes: &[UiNode]) -> usize {
+    nodes.iter().filter(|n| matches!(n.kind, NodeKind::Image { texture, .. } if texture == art::CHEVRON)).count()
+}
+
+fn bearings_lit(run: Run) -> Vec<f32> {
+    lights().filter(|&at| run.light(at) > 0.0).collect()
+}
+
+#[test]
+fn it_is_there_while_driving_free_and_in_the_cool_down_and_not_in_a_chase() {
+    assert_eq!(Detector::of(&HudState::default()), Detector::Idle, "it is on without a cop");
+    assert_eq!(Detector::of(&cop(0.0, 200.0)), Detector::Seen);
+    let chased = |cooldown| {
+        let pursuit = Some(PursuitHud { secs: 3.0, cooldown, ..PursuitHud::default() });
+        Detector::of(&HudState { pursuit, ..cop(0.0, 200.0) })
+    };
+    assert_eq!(chased(false), Detector::Off);
+    assert_eq!(chased(true), Detector::Seen);
+    assert_eq!(Detector::of(&HudState { second_world: true, ..HudState::default() }), Detector::Off);
+    let end = PursuitEndCard { reason: EndReason::Evaded, cops_destroyed: 0, secs: 60.0, since_end: 1.0 };
+    let context = HudContext { pursuit_end: Some(end), ..HudContext::default() };
+    let escaped = HudState { context, ..cop(0.0, 200.0) };
+    assert_eq!(Detector::of(&escaped), Detector::Off, "the escape card has the place");
+    assert!(built(&feed(HudState { drag: true, visible: true, ..HudState::default() })).is_empty());
+}
+
+#[test]
+fn the_lights_start_at_the_cop_and_run_to_both_ends() {
+    let run = |degrees, beat| Run::of(cop(degrees, 300.0).radar.unwrap(), beat);
+    let ahead = bearings_lit(run(0.0, 0.0));
+    assert!(ahead.len() < 2 * SIDE + 1 && ahead.contains(&0.0));
+    assert!((ahead[0] + ahead[ahead.len() - 1]).abs() < 1e-3, "as far to the left as to the right");
+    let right = bearings_lit(run(40.0, 0.0));
+    assert!(right.iter().all(|at| *at > 0.0), "a cop at the right starts them there: {right:?}");
+    // The period at the edge of the range is a second and a half, and a run ends a little before it.
+    assert_eq!(bearings_lit(run(40.0, 1.4)).len(), 2 * SIDE + 1, "all of them at the end of a run");
+    assert!(run(40.0, 1.49).light(40.0) > run(40.0, 1.49).light(-40.0), "and its side stays the brightest");
+}
+
+#[test]
+fn a_near_cop_runs_the_lights_faster_and_in_the_danger_colour() {
+    let run = |metres| Run::of(cop(0.0, metres).radar.unwrap(), 0.2);
+    assert!(run(60.0).share > run(290.0).share);
+    assert_eq!((run(290.0).danger, run(40.0).danger), (0.0, 1.0));
+    let middle = run(110.0).danger;
+    assert!(middle > 0.0 && middle < 1.0);
+}
+
+#[test]
+fn a_cop_past_the_end_of_the_fan_lights_its_end() {
+    let run = Run::of(cop(80.0, 100.0).radar.unwrap(), 0.0);
+    assert_eq!(run.bearing, OPEN);
+    assert!(run.light(OPEN) > 0.99);
+}
+
+#[test]
+fn the_band_lies_under_every_light_and_ends_inside_its_picture() {
+    let place = |at: Vec2| band_at(at.x / BAND_BOX.0 + 0.5, (at.y + BAND_TOP) / BAND_BOX.1);
+    for at in lights() {
+        for radius in [RADIUS, RADIUS - LIGHT.1] {
+            assert!(place(way(at) * radius) > 0.99, "{at} {radius}");
+        }
+    }
+    assert!(place(Vec2::new(0.0, ARROW_DOWN - RADIUS)) < 0.05, "nothing behind the arrowhead");
+    for i in 0..=20 {
+        let i = i as f32 / 20.0;
+        for (u, v) in [(i, 0.0), (i, 1.0), (0.0, i), (1.0, i)] {
+            assert!(band_at(u, v) < 0.01, "its edge at {u} {v}");
+        }
+    }
+}
+
+#[test]
+fn the_arrowhead_shows_only_with_a_cop() {
+    let idle = built(&feed(HudState { visible: true, ..HudState::default() }));
+    assert!(!idle.is_empty(), "the dark fan is there");
+    assert_eq!(arrowheads(&idle), 0);
+    assert_eq!(arrowheads(&built(&feed(cop(-30.0, 150.0)))), 2, "the head and its edge");
+}
+
+#[test]
+fn it_goes_under_the_mirror_and_the_calls_go_under_it() {
+    let feed = feed(cop(0.0, 200.0));
+    let mirrored = CustomFeed { mirror: true, ..feed.clone() };
+    let top = |feed: &CustomFeed| {
+        let lights = built(feed).into_iter().filter(|n| n.z == LIGHT_Z);
+        lights.map(|n| n.world.w_axis.y).fold(f32::INFINITY, f32::min)
+    };
+    let safe = feed.frame().safe().min_y();
+    assert!(top(&feed) >= safe - 0.01 && top(&feed) < safe + SIZE.1);
+    assert!(top(&mirrored) > MIRROR_FOOT);
+    assert_eq!(taken(&feed), SIZE.1);
+    assert!(taken(&mirrored) > taken(&feed));
+    let chase = PursuitHud { secs: 3.0, ..PursuitHud::default() };
+    let chased = HudState { pursuit: Some(chase), ..HudState::default() };
+    assert_eq!(taken(&CustomFeed { hud: Arc::new(chased), ..feed }), 0.0, "no room is kept in a chase");
+}

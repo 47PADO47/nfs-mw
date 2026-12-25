@@ -110,6 +110,12 @@ pub(crate) fn police_radar() -> Roots {
     shared(&ROOTS, || Roots::new([0x0627_43F5, 0x839E_7D77, 0x9EE0_6631], []))
 }
 
+/// The rear-view mirror's frame, with the grille of the detector built into it. [`police_radar`] has it too.
+pub(crate) fn mirror() -> Roots {
+    static ROOTS: OnceLock<Roots> = OnceLock::new();
+    shared(&ROOTS, || Roots::new([0x9EE0_6631], []))
+}
+
 /// The map blips: the pool objects of every style the HUD registers.
 pub(crate) fn blips() -> Roots {
     static ROOTS: OnceLock<Roots> = OnceLock::new();

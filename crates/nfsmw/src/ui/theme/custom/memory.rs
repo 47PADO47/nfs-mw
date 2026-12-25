@@ -14,6 +14,7 @@ use super::free_roam::discovery::{Chip, Discovery};
 use super::mode::{HudMode, ModeClock, resolve};
 use super::pursuit::goal_track::Goals;
 use super::pursuit::takedown::{self, Hit};
+use super::radar::Detector;
 use super::speedbreaker;
 use super::tokens::Motion;
 use crate::hud::{Count, HudState, NavMarker, PursuitPhase};
@@ -65,6 +66,8 @@ pub struct Marks {
     pub takedown: Option<Hit>,
     /// The cop cars wrecked in the running chase.
     pub wrecked: Option<Mark<u32>>,
+    /// What the police detector does.
+    pub radar: Option<Mark<Detector>>,
 }
 
 impl Marks {
@@ -79,6 +82,7 @@ impl Marks {
         self.cooling = mark(self.cooling, hud.pursuit.map(|chase| chase.cooldown_shown()), now);
         self.takedown = takedown::hit(self.takedown, hud.message.as_ref(), now);
         self.wrecked = mark(self.wrecked, hud.pursuit.map(|chase| chase.cops_destroyed), now);
+        self.radar = mark(self.radar, Some(Detector::of(hud)), now);
         self.goals.update(hud.milestone_board.as_ref(), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);
     }

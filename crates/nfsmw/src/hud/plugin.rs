@@ -362,6 +362,7 @@ fn present(
         bindings: bindings.as_deref(),
         input: input.as_deref(),
         card_age,
+        radar_beat: 0.0,
     };
     if !state.busted_overlay {
         themes.custom().end_camera();
@@ -434,7 +435,7 @@ fn present(
     // The Custom HUD reads one richer feed: the frame's state, the options and the clock. Nothing reads it under Original,
     // so it is not filled there.
     if !static_hud {
-        custom_feed::fill(&themes, &sources(screen));
+        custom_feed::fill(&themes, &Sources { radar_beat: binding.radar_beat(), ..sources(screen) });
     }
     // A tree is rebuilt only when its package changed since the frame it was built for, or the viewport moved; the
     // cell then keeps its generation and the composed layers below are reused as well.

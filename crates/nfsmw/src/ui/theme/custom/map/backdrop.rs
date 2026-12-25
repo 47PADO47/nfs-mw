@@ -2,19 +2,16 @@
 //! ([`rim`]). The on-screen map lies on the world itself; only high contrast puts a soft shadow under it. The full-screen
 //! map's backdrop (`full_map/chrome.rs`) dims the whole scene.
 //!
-//! The ring tells what the original's ring round the minimap and its radar tell:
-//!
-//! - **The heat**, in a career: the ring fills clockwise from its foot to the next heat level, and the level itself stands
-//!   in the gap at the foot, where the gauge has its gear.
-//! - **A cop ahead**, out of sight of a chase: a police-blue piece of the ring on the side the cop is, wider and brighter the
-//!   nearer it gets.
+//! The ring tells what the original's ring round the minimap tells, the heat in a career: it fills clockwise from its foot to
+//! the next heat level, and the level itself stands in the gap at the foot, where the gauge has its gear. A cop ahead is told
+//! by the detector at the top centre (`custom/radar.rs`).
 
 use blackbox_ui::{Component, LayoutCx, Rect, token_keys};
 
 use super::draw::colour;
 use super::modes::Spot;
 use super::place::Area;
-use crate::hud::{HudState, RadarHud};
+use crate::hud::HudState;
 use crate::settings::hud::HudSettings;
 use crate::ui::theme::custom::dial::{RING, RING_AT, TRACK, arc, shade};
 use crate::ui::theme::custom::layout::HudBox;
@@ -35,9 +32,6 @@ const REACH: f32 = 1.3;
 const HEAT_END: f32 = 158.0;
 /// The level's text at scale 1.
 const LEVEL: f32 = 13.0;
-/// Half the length of the cop's piece of the ring, degrees: far off, and what it gains close by.
-const COP: f32 = 9.0;
-const COP_NEAR: f32 = 21.0;
 
 /// Pushes what lies under `area` at `alpha` onto `out`.
 pub fn ground(
@@ -68,16 +62,7 @@ pub fn heat(hud: &HudState) -> Option<(u32, f32)> {
     (heat.is_finite() && heat >= 1.0).then(|| (heat as u32, heat.fract()))
 }
 
-/// The cop's piece of the ring for what the detector has: its middle and half its length, degrees clockwise from the top,
-/// and its strength. The detector is quiet in a chase until the cops have lost sight of the car, as the original's is.
-pub fn cop(hud: &HudState) -> Option<(f32, f32, f32)> {
-    let quiet = hud.pursuit.is_some_and(|pursuit| !pursuit.cooldown_shown());
-    let radar: RadarHud = hud.radar.filter(|_| !quiet)?;
-    let near = 1.0 - radar.normalized_range();
-    Some((-radar.angle.to_degrees(), COP + COP_NEAR * near, 0.55 + 0.45 * near))
-}
-
-/// Pushes the ring round the corner map `area` at `alpha` onto `out`, with the heat and the cop on it.
+/// Pushes the ring round the corner map `area` at `alpha` onto `out`, with the heat on it.
 pub fn rim(
     area: &Area,
     alpha: f32,
@@ -106,13 +91,6 @@ pub fn rim(
         }
         None => add(&mut parts, (-180.0, 180.0), RING, track, RING_Z),
     }
-    if let Some((middle, half, strength)) = cop(hud) {
-        let ends = (middle - half, middle + half);
-        for (width, share) in [(3.6 * RING, 0.18), (2.2 * RING, 0.28), (1.3 * RING, 1.0)] {
-            let blue = parts.colour(keys::POLICE, share * strength);
-            add(&mut parts, ends, width, blue, RING_Z - 0.5);
-        }
-    }
     out.push(Box::new(parts.finish()));
 }
 
@@ -125,18 +103,5 @@ mod tests {
         assert_eq!(heat(&HudState::default()), None);
         let hot = HudState { vehicle_heat: 3.25, ..HudState::default() };
         assert_eq!(heat(&hot), Some((3, 0.25)));
-    }
-
-    #[test]
-    fn a_cop_lights_its_side_of_the_ring_and_more_of_it_close_by() {
-        let seen = |angle, distance| {
-            let radar = Some(RadarHud { angle, distance });
-            cop(&HudState { radar, ..HudState::default() }).expect("the detector has a cop")
-        };
-        let (left, far, faint) = seen(0.5, 290.0);
-        let (right, near, strong) = seen(-0.5, 20.0);
-        assert!(left < 0.0 && right > 0.0, "a positive angle is to the left");
-        assert!(near > far && strong > faint);
-        assert!(cop(&HudState::default()).is_none());
     }
 }

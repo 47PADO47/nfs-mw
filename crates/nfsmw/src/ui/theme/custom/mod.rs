@@ -23,6 +23,7 @@
 //!   pursuit panel and end cards, and the transient banner.
 //! - [`markers`]: the world-space markers and the police threat indicators (`WorldMarkers`).
 //! - [`speedbreaker`]: the bar the HUD makes way for while the Speedbreaker runs.
+//! - [`radar`]: the police detector at the top centre, with the rear-view mirror's frame (`PoliceRadar`).
 //! - [`notify`]: the notification stack and the feedback lane (`Notifications`).
 //! - [`police_camera`]: the arrest as the police filmed it (`BustedOverlay`).
 //! - [`radio_card`], [`radio_placement`]: the radio card and its place; [`radio_feed`] the song it reads, which the
@@ -68,6 +69,7 @@ pub mod plate;
 mod police_camera;
 mod pursuit;
 pub(crate) mod race;
+mod radar;
 mod radio_card;
 mod radio_feed;
 mod radio_placement;
@@ -207,8 +209,7 @@ pub fn hud_component(
         ElementId::PursuitMeter => Some(Box::new(pursuit::PursuitPanel::new(feed.clone()))),
         // The bounty is folded into the pursuit panel; the slot draws the free-roam extras.
         ElementId::BountyRow => Some(Box::new(free_roam::Extras::new(feed.clone()))),
-        // The map and the edge arrows show what the player can know of the police.
-        ElementId::PoliceRadar => Some(Box::new(Empty)),
+        ElementId::PoliceRadar => Some(Box::new(radar::PoliceRadar::new(feed.clone(), frame))),
         // The milestones are on a plate under the pursuit panel, drawn with it (`pursuit/goals.rs`).
         ElementId::MilestoneBoard => Some(Box::new(Empty)),
         ElementId::DragInstruments => Some(Box::new(drag::Instruments::new(feed.clone()))),

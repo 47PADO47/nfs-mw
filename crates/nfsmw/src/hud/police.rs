@@ -71,6 +71,10 @@ impl Binding {
         self.radar.advance(dt);
     }
 
+    pub fn radar_beat(&self) -> f32 {
+        self.radar.beat()
+    }
+
     pub fn apply(&mut self, rt: &mut Runtime, state: &HudState, mirror: bool) {
         // A second world has no map and no police: the detector's disc stays hidden.
         if state.second_world {

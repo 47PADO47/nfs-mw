@@ -32,7 +32,7 @@ fn the_names_parse_back_and_are_unique() {
     let mut names: Vec<&str> = HudScenario::ALL.iter().map(|s| s.name()).collect();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 19);
+    assert_eq!(names.len(), 20);
 }
 
 #[test]
@@ -205,6 +205,12 @@ fn notify_preempt_steps_a_critical_event_in_after_the_first_ones() {
     for frame in (1..PREEMPT_FRAME).chain([PREEMPT_FRAME + 1]) {
         assert!(HudScenario::NotifyPreempt.state(frame, VIEWPORT).events.is_empty(), "frame {frame}");
     }
+}
+
+#[test]
+fn the_detector_goes_from_nothing_to_a_cop_close_by() {
+    let distance = |step: u64| HudScenario::Detector.state(step * DETECTOR_FRAMES, VIEWPORT).radar.map(|r| r.distance);
+    assert_eq!([0, 1, 2, 3, 4].map(distance), [None, Some(260.0), Some(130.0), Some(45.0), None]);
 }
 
 #[test]

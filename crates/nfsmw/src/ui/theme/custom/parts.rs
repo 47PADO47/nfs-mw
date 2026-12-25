@@ -118,6 +118,11 @@ impl<'a> Parts<'a> {
         self.frame.scale()
     }
 
+    /// The context the parts are laid out with, for one that is not made here.
+    pub fn cx(&self) -> LayoutCx<'a> {
+        self.cx
+    }
+
     /// The text sizing the parts are drawn at.
     pub fn sizing(&self) -> Sizing {
         self.sizing

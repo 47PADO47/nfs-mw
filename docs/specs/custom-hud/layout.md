@@ -92,7 +92,7 @@ The existing slots Custom claims:
 | `Speedbreaker` | 9 | the bar the HUD makes way for while the Speedbreaker runs | 6 |
 | `RadioCard` | 10 | the radio card, restyled | 11b |
 | `BustedOverlay` | 11 | the police camera ([police-camera.md](police-camera.md)) | |
-| `PoliceRadar` | 12 | `Empty` in Custom; threat direction comes from the map and edge arrows under fair knowledge | 8 |
+| `PoliceRadar` | 12 | the police detector and the rear-view mirror's frame ([radar.md](radar.md)) | |
 | `MilestoneBoard` | 34 | `Empty` in Custom; the milestones are on a plate under the pursuit panel ([pursuit.md](pursuit.md) section 2.1) | |
 | `DragInstruments` | 35 | the drag strip's shift lights, heat and shift calls ([drag.md](drag.md)) | |
 | menus 20 to 33, 40 | | the Custom menus ([menus.md](menus.md)) | 11a, 11b |
