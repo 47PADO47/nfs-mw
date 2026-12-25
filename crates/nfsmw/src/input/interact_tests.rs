@@ -18,10 +18,20 @@ fn interact_is_enter_the_pad_south_button_and_dpad_up() {
         sources_for(&Bindings::default(), Action::Interact),
         vec![
             Source::Key(KeyCode::Enter),
-            Source::PadButton(GamepadButton::South),
-            Source::PadButton(GamepadButton::DPadUp)
+            Source::PadButton(GamepadButton::DPadUp),
+            Source::PadButton(GamepadButton::South)
         ]
     );
+}
+
+#[test]
+fn the_pad_prompt_shows_dpad_up_or_what_the_player_bound() {
+    use super::presentation::InputDevice;
+    let mut bindings = Bindings::default();
+    let shown = |bindings: &Bindings| bindings.prompt_binding(Action::Interact, InputDevice::Xbox).map(|b| b.source);
+    assert_eq!(shown(&bindings), Some(Source::PadButton(GamepadButton::DPadUp)));
+    bindings.0.retain(|b| b.action != Action::Interact || b.source != Source::PadButton(GamepadButton::DPadUp));
+    assert_eq!(shown(&bindings), Some(Source::PadButton(GamepadButton::South)));
 }
 
 #[test]
