@@ -290,3 +290,14 @@ fn roadblock_cars_keep_the_layout_offsets_instead_of_snapping_into_lanes() {
     assert!((positions[0].x - positions[1].x).abs() > 3.0, "lateral separation is preserved: {positions:?}");
     assert!(world.cars.iter().all(|car| car.is_live_police() && car.emergency_lights()));
 }
+
+#[test]
+fn an_unattached_patrol_does_not_pay_a_running_pursuit() {
+    let mut world = TrafficWorld::new(cop_road());
+    world.start_pursuit(1, vec![wave()], player());
+    patrol(&mut world, &mut renderer(), Vec3::new(2.0, 0.0, 20.0));
+    assert!(world.cars[0].is_patrol());
+    assert!(world.cars[0].destroy_by_breaker());
+    world.step(focus(), &floor(), &mut Default::default(), &SurfaceTable::default());
+    assert_eq!(world.cops_destroyed(), 0);
+}

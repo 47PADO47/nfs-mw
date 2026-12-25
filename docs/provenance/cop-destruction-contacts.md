@@ -93,3 +93,51 @@
   [police appearance implementation](cop-visible-damage.md) uses the verified
   mapping, installed successor parts and direct emitter-group health effects.
   Ordinary-car cosmetics and articulated panel animation remain incomplete.
+
+## Side contact regression
+
+Staged the installed player M3 GTR against eleven stationary PC 1.3 police models,
+without ground contact. Aligned the rotation basis and used player control for
+both sides of the comparison. The first 50 m/s side hit took 120.42% from the
+civic, 93.69% from its undercover version, 74.60% and 58.10% from the two GTOs,
+43.83%, 41.66% and 43.80% from the three sports units and 29.36%, 46.21% and
+34.11% from the heavy, light and patrol SUVs. Cross took zero. The regression
+test derives the hit counts by accumulating identical hits, then checks the
+rewrite with installed records at two heat levels. The original measurements
+are single contacts, without a heat sweep or credit for points.
+
+## Pursuit credit at exactly zero health
+
+PC 1.3, two controlled impacts with the same player and civic unit. Supplied the final force
+at the damage callback to make the total exactly 1.000 or 1.001. At 1.000 no destruction event
+was emitted. At 1.001 the event constructor and handler both ran. Both vehicles reached the
+pursuit accounting function two physics ticks later. This race had statistics disabled, so the
+probe establishes eligibility, not a particular payout. Both disabled bodies coasted and stopped.
+
+Reviewed the impact threshold (0x69C030), disabled predicate (0x6B89A0), manager removal
+(0x43E8D0), pursuit detachment (0x42B550) and accounting (0x418F30), with the CC0 reference's
+AICopManager and AIPursuit for names and roadblock ownership. The rewrite uses the existing
+one-shot handoff to the pursuit to report a disabled vehicle separately from the impact event.
+
+## Upright-check timing
+
+The PC damage task (0x6B6730) gates the upright check on the cinematic singleton as
+well as the vehicle state. The check (0x6B18E0) adds the callback delta and compares
+strictly above six seconds. The scheduler (0x6ECD90) and the CC0 DamageCopCar task
+registration identify a variable task at rate 0.1. In a controlled inverted-body run,
+checks normally arrived ten physics updates apart. The elapsed interval changed from
+about 0.167 to 0.041 seconds through slow motion. Explicit destruction occurred on
+the sample that advanced the accumulator from about 5.946 to 6.113 seconds.
+Across four inversion runs the median interval was ten updates in each run,
+with some shorter and longer gaps in the callback logs.
+
+## Rollover attribution and damaged units
+
+Compared the same stationary-cop and stationary-player tests at 20 m/s closing
+speed on PC 1.3. After the player hit the cop, the first inverted sample took
+the immediate branch. When the cop hit the player, the inverted body reached
+the timed branch instead. The direct-collision handler (0x4299B0) separately
+checks the 4 m/s closing threshold for the damaged flag and the signed normal
+contributions for causality. Confirmed the two-second expiry at 0x408220 and
+the two branches at 0x6B18E0. The CC0 AIVehicle and DamageCopCar sources
+identify the fields. Multi-body cause chains remain outside this check.

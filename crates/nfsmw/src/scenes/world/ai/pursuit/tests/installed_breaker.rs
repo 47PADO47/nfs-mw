@@ -170,6 +170,11 @@ fn a_streamed_gas_station_is_a_resident_breaker_with_its_zone_and_scene() {
 #[ignore = "needs the game (set NFSMW_GAME_DIR): streams the real city around a gas station"]
 fn hitting_a_gas_pump_collapses_the_roof_and_wrecks_the_cops_in_its_zone_only() {
     let mut fixture = Fixture::open();
+    // The forced chase starts without a sighting. Let the cop under the roof join before the hit.
+    let world = fixture.scene.traffic.as_mut().unwrap();
+    world.cars[0].report_sight(false, true);
+    assert!(world.join_requesting_patrol(false));
+    assert!(world.cars[0].is_cop());
     fixture.hit("gaspumpexplosion_seq");
     assert!(fixture.run(10.0), "the traffic took the zone from the scenery");
     let history: Vec<_> = fixture.scene.residency.props().breaker_history().iter().cloned().collect();

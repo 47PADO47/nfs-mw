@@ -32,7 +32,7 @@ impl AiCar {
         self.finish_body(&start, collision, props, surfaces);
         self.resolve_articulation();
         self.sim.integration().run(&start.car, &WorldGround { collision, surfaces }, Some(collision));
-        self.finish_step(&start, ctx.net, collision, props, surfaces);
+        self.finish_step(&start, ctx.net, collision, props, surfaces, false);
     }
 
     /// The start of [`Self::step`]: the think, the driver and the start of the body's step. `None` when the car does
@@ -208,6 +208,7 @@ impl AiCar {
         collision: &CollisionWorld,
         props: &mut PropWorld,
         surfaces: &SurfaceTable,
+        world_moment: bool,
     ) {
         let impact =
             self.sim.end_step(&start.car, &WorldGround { collision, surfaces }, Some((collision, &mut *props)));
@@ -222,7 +223,7 @@ impl AiCar {
         self.check_racer_reset(net, &WorldGround { collision, surfaces });
         let nitrous = self.sim.telemetry().nos_burning;
         self.tail_trails.step(self.current.transform(), nitrous, self.sim.velocity().length());
-        self.wreck_step(self.step_delta);
+        self.wreck_step(self.step_delta, world_moment);
         self.steps += 1;
         self.elapsed += self.step_delta;
         self.airborne = match self.sim.telemetry().wheels_on_ground == 0 {

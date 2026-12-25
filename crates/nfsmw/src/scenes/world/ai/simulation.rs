@@ -231,7 +231,7 @@ impl TrafficWorld {
         parallel::integrate(&mut self.cars, &self.starts, collision, surfaces, threads);
         for (car, start) in self.cars.iter_mut().zip(&self.starts) {
             if let Some(start) = start {
-                car.finish_step(start, &self.network, collision, props, surfaces);
+                car.finish_step(start, &self.network, collision, props, surfaces, self.world_moment);
             }
             car_after_step(car, &mut self.police);
         }
@@ -292,7 +292,8 @@ impl TrafficWorld {
 
 /// What follows a car's step in car order, stepped or not: a new wreck is counted and the light bars advance.
 fn car_after_step(car: &mut AiCar, police: &mut Police) {
-    if car.take_wreck() {
+    // A patrol that never joined the pursuit has no pursuit to pay its wreck to.
+    if car.take_wreck() && (!car.is_patrol() || car.is_roadblock()) {
         police.record_wreck(&car.name);
     }
     car.step_lights();

@@ -228,7 +228,11 @@ impl TrafficWorld {
         self.player_hits.note(traffic_hits.iter().map(|&(owner, _)| owner));
         for hit in hits.drain(..) {
             self.note_pair_hit(hit.owner, hit.by_player, hit.striker, &hit.contact);
-            let meant = hit.by_player && hit.contact.closing > HIT_AND_RUN_CLOSING && hit.contact.first_caused();
+            let player_caused = hit.by_player && hit.contact.first_caused();
+            if hit.by_player {
+                self.cars[hit.owner].note_player_contact(hit.damage.closing_speed, player_caused);
+            }
+            let meant = player_caused && hit.contact.closing > HIT_AND_RUN_CLOSING;
             let first_damage = self.cars[hit.owner].on_hit(
                 hit.impulse,
                 hit.by_player,
