@@ -98,7 +98,15 @@ impl ProfileDir {
         self.write_native(alias, bytes)
     }
 
+    /// Writes the profile, and with it what its career earned beside it.
     pub(super) fn write_native(&self, alias: &str, bytes: &[u8]) -> Result<()> {
+        self.replace_profile(alias, bytes)?;
+        crate::palmont::progress::career_saved(&self.mod_data_dir(alias)?);
+        Ok(())
+    }
+
+    /// Writes the profile alone: for a change to the stored one that does not save the career being played.
+    pub(super) fn replace_profile(&self, alias: &str, bytes: &[u8]) -> Result<()> {
         let file = self.file_of(alias)?;
         let dir = file.parent().context("the profile has no folder")?;
         fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;

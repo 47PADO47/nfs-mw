@@ -174,6 +174,10 @@ impl WorldScene {
         let Some(data) = self.gameplay.as_ref() else { return };
         let shown = self.race_starts.iter().filter_map(|&(index, blip)| {
             let race = data.races.get(index)?;
+            let blip = match self.palmont_duel_at(race) {
+                true => MapBlip { style: crate::hud::RACE_RIVAL, ..blip },
+                false => blip,
+            };
             (!self.career_race_locked(&race.name)).then_some(blip)
         });
         out.extend(shown);

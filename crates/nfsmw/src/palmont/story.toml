@@ -1,0 +1,132 @@
+# The story of Palmont (docs/specs/palmont-progress.md). Everything here can be changed without touching the code: who writes,
+# what they say, how many races open a chapter, who is raced and what is paid. All names and texts are this project's own.
+#
+# A message is known by its `id`: a player who has had it does not get it again, whatever its text says now. Chapters are
+# played in order. A chapter opens when `wins` races have been won in Palmont and every duel before it is won: its
+# `messages` arrive one by one, then its duel waits at the start of `race`. After the duel its `won` messages arrive.
+
+[pay]
+# Cash for a win outside a duel: the first on a race, and every one after it.
+first_win = 4000
+win = 1500
+# How much more everything pays for every rival the player has beaten in the career: 0.1 is a tenth.
+growth = 0.1
+
+[race]
+# A race started on the street in Palmont. `difficulty` is 0 to 100.
+opponents = 4
+difficulty = 50
+
+[pace]
+# Seconds of quiet driving in Palmont before the first message, between two messages, and after a message or call of the career.
+arrival = 12
+gap = 60
+career = 120
+
+[people]
+marcy = "Marcy Dolan"
+pruitt = "Nick Pruitt"
+brandt = "Todd Brandt"
+salazar = "Renee Salazar"
+
+[[chapter]]
+id = "arrival"
+wins = 0
+[[chapter.messages]]
+id = "arrival-list"
+from = "marcy"
+subject = "Your car"
+body = "You don't know me. A tow company here has your plate number, and you've been in town for ten minutes."
+[[chapter.messages]]
+id = "arrival-win"
+from = "marcy"
+subject = "Your car, part two"
+body = "It's called Hale Recovery. They take cars from people who can't race. Win a couple this week and I'll explain the rest."
+
+[[chapter]]
+id = "pruitt"
+wins = 2
+[[chapter.messages]]
+id = "pruitt-who"
+from = "marcy"
+subject = "Nick Pruitt"
+body = "Okay, you can drive. Hale runs the races too, with his own drivers. If one of them loses he has to pay, in front of everyone. It's the only honest thing about him. Start with Pruitt. He's big, he's polite, and he is not slow."
+[[chapter.messages]]
+id = "pruitt-invite"
+from = "pruitt"
+subject = "Tonight"
+body = "Marcy's new driver, right? Hillside, from the bottom to the top. Has to be before eight, my kid's got a game."
+[chapter.duel]
+race = "palmont.4.2.2"
+name = "PRUITT"
+car = "MUSTANGGT"
+difficulty = 50
+heat = 0
+cash = 8000
+[[chapter.won]]
+id = "pruitt-lost"
+from = "pruitt"
+subject = "Fair enough"
+body = "Clean race. Money's in your account and I told Hale it was the tires. It wasn't the tires. We won eleven to four, by the way."
+
+[[chapter]]
+id = "brandt"
+wins = 4
+[[chapter.messages]]
+id = "brandt-who"
+from = "marcy"
+subject = "Todd Brandt"
+body = "Next one is Todd Brandt. Sells condos that aren't built yet. He'll tell you people call him Viper. Nobody calls him Viper. He drives a Gallardo."
+[[chapter.messages]]
+id = "brandt-invite"
+from = "brandt"
+subject = "Quick one"
+body = "Heard you beat Pruitt. Good for you, honestly. I've got forty minutes between showings. Downtown, two laps, bring the title."
+[chapter.duel]
+race = "palmont.3.3.1"
+name = "VIPER"
+car = "GALLARDO"
+difficulty = 60
+heat = 1
+cash = 14000
+[[chapter.won]]
+id = "brandt-lost"
+from = "brandt"
+subject = "Re: payment"
+body = "So the cash is tied up until closing. What I can do is put you down for a one-bedroom, partial ocean view. It's a better deal, long term."
+[[chapter.won]]
+id = "brandt-paid"
+from = "marcy"
+subject = "Do not take the condo"
+body = "I called Hale's office. You've been paid in money. Todd is three payments behind on that car, so it may come up for sale."
+
+[[chapter]]
+id = "salazar"
+wins = 6
+[[chapter.messages]]
+id = "salazar-who"
+from = "marcy"
+subject = "Renee Salazar"
+body = "Salazar did stunts for the movies until her knees quit. She's the best he has. She also reads everything she signs, so watch what you say to her."
+[[chapter.messages]]
+id = "salazar-invite"
+from = "salazar"
+subject = "The boardwalk"
+body = "Two laps along the water. I should mention the police come by around then. I don't mind them. My lawyer says I should."
+[chapter.duel]
+race = "palmont.2.1.1"
+name = "SALAZAR"
+car = "RX7"
+difficulty = 70
+heat = 2
+cash = 22000
+[[chapter.won]]
+id = "salazar-lost"
+from = "salazar"
+subject = "The stamp"
+body = "Your money's good, I checked. Now check the notary stamp on Hale's titles. All of them. Then ask your friend with the office how her week is going."
+[[chapter.won]]
+id = "salazar-marcy"
+from = "marcy"
+subject = "Before you call"
+body = "Yes. It's my stamp. I did it for the money, and then I did it because I had already done it. I'll tell you the rest in person. Keep racing. It's the one thing he can't put new papers on."

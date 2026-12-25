@@ -77,6 +77,9 @@ pub(super) fn roaming_entry(
         return RaceEntry::Locked;
     }
     let event = race_event_id(race);
+    if crate::palmont::is_ours(&event) {
+        return RaceEntry::NotCareer;
+    }
     match race_entry(blacklist, &event) {
         RaceEntry::NotCareer if is_side_event(&event) && !side_locked(data, side_won, &event) => RaceEntry::NotCareer,
         RaceEntry::NotCareer => RaceEntry::Locked,

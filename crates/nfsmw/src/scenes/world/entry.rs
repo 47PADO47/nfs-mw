@@ -69,7 +69,8 @@ impl WorldScene {
     /// A race zone was entered: the race starts. An open career race counts in the career; a race outside the career
     /// (or one the Blacklist does not list) is a free run. A race that cannot start flashes why on the card.
     fn enter_race_zone(&mut self, name: &str, career: bool) {
-        let options = super::race::RaceOptions { career, ..Default::default() };
+        let career = super::race::RaceOptions { career, ..Default::default() };
+        let options = self.palmont_race_options(name).unwrap_or(career);
         match self.start_race(name, options) {
             Ok(line) => log::info!("race: {line}"),
             Err(why) => {
@@ -139,7 +140,7 @@ impl WorldScene {
     }
 
     /// Route an accepted prompt to the race, garage or career.
-    fn enter_stock_zone(&mut self, kind: ZoneKind, name: &str) {
+    pub(super) fn enter_stock_zone(&mut self, kind: ZoneKind, name: &str) {
         let race = match kind {
             ZoneKind::Race => self.career_enter_race(name),
             ZoneKind::AutoShop | ZoneKind::SafeHouse | ZoneKind::CarLot => RaceEntry::NotCareer,

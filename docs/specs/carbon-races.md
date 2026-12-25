@@ -48,4 +48,5 @@ the route. A network session does not offer the races, as the other players may 
 
 ## Not done
 
-Speed trap and tollbooth races, Carbon's canyon and drift events, shortcuts, race starts in the streets of Palmont.
+Speed trap and tollbooth races, Carbon's canyon and drift events, shortcuts. What a win counts for is in
+[Progress and story in Palmont](palmont-progress.md).

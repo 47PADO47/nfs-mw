@@ -11,7 +11,7 @@ use glam::Vec3;
 
 use super::part::Part;
 use super::{breakers, place, walls};
-use crate::gameplay::{self, BoxTrigger, GameplayData, Placement, Race, RaceParams, RaceStory, RaceType};
+use crate::gameplay::{self, BoxTrigger, EngageMarker, GameplayData, Placement, Race, RaceParams, RaceStory, RaceType};
 
 /// The `Region` of the races of Carbon's city.
 pub const REGION: &str = "palmont";
@@ -23,11 +23,16 @@ const GAMEPLAY: &str = "GLOBAL/GAMEPLAY.BIN";
 const RACES: [(&str, &str); 3] =
     [("race_bin_muscle/2_1_1", "2_1_1"), ("race_bin_tuner/3_3_1", "3_3_1"), ("race_bin_exotic/4_2_2", "4_2_2")];
 
+/// How close to its start a race is entered on the street, metres.
+const ENTRY_RADIUS: f32 = 10.0;
+
 /// The races and the gates they name, in this world's keys, names and places.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CityRaces {
     pub races: Vec<Race>,
     pub triggers: Vec<BoxTrigger>,
+    /// Where each race is entered on the street: its start.
+    pub engages: Vec<EngageMarker>,
 }
 
 impl CityRaces {
@@ -54,6 +59,7 @@ impl CityRaces {
         let mut joined = data.clone();
         joined.races.extend(self.races.iter().cloned());
         joined.triggers.extend(self.triggers.iter().cloned());
+        joined.engages.extend(self.engages.iter().cloned());
         joined
     }
 
@@ -68,14 +74,17 @@ impl CityRaces {
         let gates: Vec<_> = gates.into_iter().filter_map(|key| gameplay::collection(db, key)).collect();
         let mut triggers = vec![gate(finish, format!("{name}/finish"))];
         triggers.extend(gates.iter().enumerate().map(|(i, c)| gate(*c, format!("{name}/checkpoint{}", i + 1))));
+        let start = Placement { position: moved(start.position), ..start };
+        let key = breakers::own(c.key());
+        self.engages.push(EngageMarker { target: key, position: start.position, radius: ENTRY_RADIUS });
         self.races.push(Race {
-            key: breakers::own(c.key()),
+            key,
             event: Some(name.replace(['/', '_'], ".")),
             event_icon: icon,
             race_type: Some(race_type),
             region: Some(REGION.to_owned()),
             laps: c.get_i32("NumLaps").unwrap_or(1).max(1),
-            start: Some(Placement { position: moved(start.position), ..start }),
+            start: Some(start),
             finish: Some(triggers[0].key),
             checkpoints: triggers[1..].iter().map(|t| t.key).collect(),
             barriers: c.get("Barriers").map(barriers).unwrap_or_default(),

@@ -106,6 +106,7 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
 - [The pursuit breakers](carbon-breakers.md)
 - [The minimap, the world map and the GPS](carbon-map.md)
 - [The races and their walls](carbon-races.md)
+- [Progress and story](palmont-progress.md)
 
 ## Not done
 

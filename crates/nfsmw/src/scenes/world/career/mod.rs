@@ -17,6 +17,7 @@ mod ladder;
 mod live_heat;
 mod locks;
 mod milestone_board;
+mod palmont;
 mod phone;
 #[cfg(test)]
 mod progression_installed_tests;
@@ -53,6 +54,8 @@ pub(super) struct WorldCareer {
     pub regions: regions::RegionState,
     pub phone: phone::PhoneState,
     pub hud: hud::CareerHud,
+    /// Palmont's own story (`palmont.rs`).
+    pub palmont: palmont::Watch,
     /// The respawn markers visited, and a respawn waiting for the game to run again after a bust.
     pub respawn: respawn::Respawns,
     /// The paint cooling table of the install, read when the garage first fits a part (`None` inside: not readable).
@@ -111,5 +114,6 @@ impl WorldScene {
         self.career_regions();
         self.career_hud();
         self.career_phone(dt);
+        self.palmont_story(dt);
     }
 }

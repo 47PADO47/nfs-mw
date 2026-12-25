@@ -69,6 +69,9 @@ impl WorldScene {
             _ => RACE_OVER_SECS,
         };
         session.stage = Stage::Results { left };
+        if let Some(paid) = self.palmont_race_finished(session) {
+            session.cash_value = paid as f32;
+        }
         self.note_race_outcome(session);
         let line = serde_json::json!({"event": session.event, "name": session.name, "place": place, "racers": racers,
             "finished": me.finished, "time": me.time, "career": session.options.career});
@@ -161,6 +164,9 @@ impl WorldScene {
             if !session.origin.race.story.dday {
                 self.rain.set_story_override(0.0);
             }
+            self.career_race_left();
+        } else if crate::palmont::is_ours(&session.event) && self.career.handle.is_active() {
+            // Its cash is the career's.
             self.career_race_left();
         }
     }

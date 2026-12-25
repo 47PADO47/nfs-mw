@@ -50,6 +50,7 @@
 !/crates/*/Cargo.toml
 !/crates/*/src/**/*.rs
 !/crates/*/src/**/*.wgsl
+!/crates/nfsmw/src/palmont/story.toml
 !/crates/*/tests/**/*.rs
 !/crates/nfsmw-data/examples/physics_profiles.rs
 # The dedicated server's sample config (docs/specs/multiplayer/server.md).

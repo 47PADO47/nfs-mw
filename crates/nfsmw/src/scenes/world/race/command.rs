@@ -3,7 +3,7 @@
 use super::setup::RaceOptions;
 use crate::scenes::world::WorldScene;
 
-const USAGE: &str = "usage: race list [filter] | race start <race> [laps=N] [opponents=N] [difficulty=N] [traffic=N] [heat=0-3] [split=CAR] | race status | race stop | race mod [demo]";
+const USAGE: &str = "usage: race list [filter] | race start <race> [laps=N] [opponents=N] [difficulty=N] [traffic=N] [heat=0-3] [split=CAR] | race enter <race> | race status | race stop | race mod [demo]";
 
 /// Runs `race ...`.
 pub(in crate::scenes::world) fn race_command(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
@@ -12,6 +12,13 @@ pub(in crate::scenes::world) fn race_command(scene: &mut WorldScene, args: &[&st
         ["list", filter] => list(scene, filter),
         ["status"] => Ok(scene.race_status()),
         ["mod", rest @ ..] => scene.try_mod_race(rest.contains(&"demo")),
+        // As Interact at the race's marker does.
+        ["enter", query] => {
+            let data = scene.gameplay.clone().ok_or("the race data could not be read from the install")?;
+            let name = super::start::resolve(&data, query)?.name.clone();
+            scene.enter_stock_zone(crate::scenes::world::entry_zones::ZoneKind::Race, &name);
+            Ok(scene.race_status())
+        }
         ["stop"] => match scene.abandon_race() {
             true => Ok("the race is over".into()),
             false => Err("no race is running".into()),
