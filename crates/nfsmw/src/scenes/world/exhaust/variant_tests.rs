@@ -32,7 +32,15 @@ fn effect(on: EffectOn) -> EffectProfile {
 }
 
 fn car(nitrous: bool, throttle: f32) -> CarState {
-    CarState { to_world: Mat4::IDENTITY, velocity: Vec3::ZERO, gear: 3, throttle, exhaust_load: 1.0, nitrous }
+    CarState {
+        to_world: Mat4::IDENTITY,
+        velocity: Vec3::ZERO,
+        gear: 3,
+        throttle,
+        exhaust_load: 1.0,
+        nitrous,
+        bottle: 1.0,
+    }
 }
 
 /// A variant with the given effects loaded without a renderer: one emitter per pipe, no texture handle.
@@ -363,6 +371,7 @@ fn behind_the_car(effect: EffectProfile, seconds: f32) -> Vec<f32> {
             throttle: 1.0,
             exhaust_load: 1.0,
             nitrous: true,
+            bottle: 1.0,
         };
         variant.step(0.01, &state, &[rear], 0.0);
     }

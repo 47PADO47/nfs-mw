@@ -8,6 +8,7 @@ fn state(nitrous: bool) -> crate::scenes::world::exhaust::CarState {
         throttle: 1.0,
         exhaust_load: 1.0,
         nitrous,
+        bottle: 1.0,
     }
 }
 
