@@ -266,3 +266,15 @@ fn drive_torque_preserves_efficiency_before_ratio_rounding() {
     });
     assert_eq!(torque.to_bits(), 0x455f7bba);
 }
+
+#[test]
+fn a_car_that_is_put_back_on_the_road_keeps_the_nitrous_it_had() {
+    let tank = NosSpec { nos_capacity: 5.0, torque_boost: 0.2, ..NosSpec::default() };
+    let mut p = Powertrain::new(tests::engine(), tests::trans(), InductionSpec::default(), tank, 0.33);
+    p.nos = crate::nos::Nos { capacity: 0.25, engaged: 1.0, boost: 1.2 };
+    p.reset();
+    assert_eq!((p.nos.capacity, p.nos.engaged, p.nos.boost), (0.25, 0.0, 1.0));
+    p.nos.capacity = 0.1;
+    p.match_speed(30.0);
+    assert_eq!(p.nos.capacity, 0.1);
+}

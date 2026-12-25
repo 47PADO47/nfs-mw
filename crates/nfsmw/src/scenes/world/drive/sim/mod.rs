@@ -111,8 +111,11 @@ impl CarSim {
             physics.bounds.pivot
         );
         let mut vehicle = Vehicle::new(physics.spec);
-        if let Some(ride) = &ride {
-            ride.attach(&mut vehicle);
+        match (&ride, &physics.geometry) {
+            // A bike's body double keeps its box: it only meets the ground when the bike lies.
+            (Some(ride), _) => ride.attach(&mut vehicle),
+            (None, Some(geometry)) => vehicle.set_ground_points(geometry.body.ground_points()),
+            (None, None) => {}
         }
         vehicle.set_tire_integration(physics.tire_integration);
         vehicle.jump_config = physics.jump_config;

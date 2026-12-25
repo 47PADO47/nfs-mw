@@ -1,6 +1,6 @@
 //! Collision shapes in the current and previous fixed-tick body frames.
 
-use blackbox_collision::{BodyGeometry, BodyPrimitive, Shape, bounds_flags};
+use blackbox_collision::{BodyGeometry, BodyPrimitive, Shape, WorldBarrier, bounds_flags};
 use blackbox_vehicle::rigid_body::{
     Obb, ObbContact, RigidBody, Sphere, box_contact, sphere_box_contact, sphere_contact,
 };
@@ -24,6 +24,25 @@ pub struct ObjectGeometry {
 pub fn primitive_at(p: &BodyPrimitive, pose: BodyPose) -> Obb {
     let rotation = Mat3::from_quat(pose.1);
     Obb { centre: pose.0 + rotation * p.centre, axes: rotation * Mat3::from_quat(p.rotation), half: p.half }
+}
+
+/// A barrier as the volume bodies meet: a box as wide and high as the barrier, without thickness.
+pub fn barrier_shape(world: &WorldBarrier) -> ObjectGeometry {
+    let barrier = &world.barrier;
+    let p0 = Vec3::from_array(barrier.p0);
+    let p1 = Vec3::from_array(barrier.p1);
+    let forward = Vec3::from_array(world.normal);
+    let width = Vec3::new(p1.x - p0.x, 0.0, p1.z - p0.z).length();
+    ObjectGeometry {
+        bounds: Obb {
+            centre: (p0 + p1) * 0.5,
+            axes: Mat3::from_cols(Vec3::Y.cross(forward), Vec3::Y, forward),
+            half: Vec3::new(width * 0.5, (p1.y - p0.y).abs() * 0.5, 0.0),
+        },
+        shape: Shape::Box,
+        travel: Vec3::ZERO,
+        surface: world.surface_hash,
+    }
 }
 
 #[cfg(test)]

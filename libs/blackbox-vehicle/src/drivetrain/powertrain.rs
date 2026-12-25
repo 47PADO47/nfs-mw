@@ -156,7 +156,8 @@ impl Powertrain {
         (best * FT_LB_TO_NM, best_rpm.clamp(engine.idle, engine.red_line.max(engine.idle)))
     }
 
-    /// Resets to the spawn state: idle, clutch engaged, first gear, nothing spooled.
+    /// Resets to the spawn state: idle, clutch engaged, first gear, nothing spooled. The nitrous tank keeps what is in it: a car put back
+    /// on the road does not get a full one ([`Powertrain::refill_nitrous`]).
     pub fn reset(&mut self) {
         self.reset_drag();
         self.shift_potential = ShiftPotential::None;
@@ -170,7 +171,7 @@ impl Powertrain {
         self.throttle = 0.0;
         self.set_launch_context(false, 0.0);
         self.induction = Induction::default();
-        self.nos = Nos::new(&self.nos_spec);
+        self.nos = Nos { capacity: self.nos.capacity, ..Nos::new(&self.nos_spec) };
         self.drive_torque = 0.0;
         self.wheel_written = [false; 4];
         self.repair_engine();

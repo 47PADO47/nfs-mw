@@ -98,6 +98,8 @@ pub struct Vehicle {
     jump_state: JumpState,
     body_ground_contact: bool,
     body_contacts: Vec<crate::rigid_body::GroundContact>,
+    /// See [`Vehicle::set_ground_points`].
+    ground_points: Option<std::sync::Arc<[Vec3]>>,
     /// Spike-strip damage per tire (see `tires::damage`): a blown tire brakes fully and grips less.
     pub tire_damage: crate::tires::TireDamage,
     body: RigidBody,
@@ -176,6 +178,7 @@ impl Vehicle {
             jump_state: JumpState::default(),
             body_ground_contact: false,
             body_contacts: Vec::new(),
+            ground_points: None,
             tire_damage: crate::tires::TireDamage::default(),
             body,
             geometry,

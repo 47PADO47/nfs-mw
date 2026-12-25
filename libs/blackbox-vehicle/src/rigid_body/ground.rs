@@ -4,7 +4,7 @@ use super::{BodyState, ContactParams, PlaneContact, RigidBody};
 
 #[cfg(test)]
 mod tests;
-use crate::ground::Ground;
+use crate::ground::{BodyPlane, Ground};
 use glam::Vec3;
 
 pub const BOX_CORNERS: [Vec3; 8] = [
@@ -49,9 +49,15 @@ impl RigidBody {
         if !lift.is_finite() || lift <= 0.0 {
             return None;
         }
-        let hit = ground.hit(point + Vec3::Y * lift, Vec3::NEG_Y, lift)?;
-        let normal = hit.normal * hit.normal.y.signum();
-        let depth = (lift - hit.distance) * normal.y;
+        let (normal, depth, surface) = match ground.body_plane(point, lift) {
+            BodyPlane::Found(plane) => (plane.normal, plane.separation, plane.surface.tag),
+            BodyPlane::Missed => return None,
+            BodyPlane::Unprepared => {
+                let hit = ground.hit(point + Vec3::Y * lift, Vec3::NEG_Y, lift)?;
+                let normal = hit.normal * hit.normal.y.signum();
+                (normal, (lift - hit.distance) * normal.y, hit.surface.tag)
+            }
+        };
         if !normal.is_finite() || !depth.is_finite() || depth <= 0.000001 {
             return None;
         }
@@ -59,8 +65,8 @@ impl RigidBody {
             point,
             normal,
             depth,
-            friction: ground.body_friction(hit.surface.tag),
-            surface: hit.surface.tag,
+            friction: ground.body_friction(surface),
+            surface,
             velocity: self.point_velocity(point),
             local_arm: self.rotation().transpose() * (point - self.position),
             closing_speed: 0.0,
