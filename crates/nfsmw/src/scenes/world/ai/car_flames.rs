@@ -11,6 +11,7 @@ use blackbox_gfx::RenderBackend;
 use blackbox_render::EffectLayer;
 use game_install::GameDir;
 use glam::Vec3;
+use nfsmw_data::car::physics::{PerformanceCatalog, PerformancePackage};
 
 use super::TrafficWorld;
 use crate::garage::ExhaustSelection;
@@ -85,6 +86,10 @@ impl TrafficWorld {
             }
             let mut flames = ExhaustFlames::default();
             flames.set_enabled(true);
+            if car.is_racer() && car.human_pedals().is_none() {
+                let car_type = car.model().car_type.as_deref().unwrap_or(&car.model().name);
+                flames.set_performance(matched_equipment(db, car_type));
+            }
             flames.load(renderer, dir, db, car.model());
             self.car_flames.cars.push((key, flames));
             loads += 1;
@@ -179,6 +184,12 @@ impl TrafficWorld {
     }
 }
 
+/// The upgrades a computer opponent races with, the highest its car has: its engine is an upgraded one, so it also flames
+/// when it changes gear (`docs/specs/exhaust-flames.md` section 2).
+fn matched_equipment(db: &Database, car_type: &str) -> PerformancePackage {
+    PerformanceCatalog::read(db, car_type).map_or_else(|_| PerformancePackage::default(), |catalog| catalog.maximum())
+}
+
 /// The player's flame settings for opponent `racer`: a little shorter or longer, wider or narrower than the player's,
 /// with less smoke, and in the next set of colours, so that the cars of one race can be told apart.
 fn racer_look(own: &ExhaustSelection, racer: usize) -> ExhaustSelection {
@@ -215,6 +226,17 @@ mod tests {
             assert!((88..=112).contains(&look.street.length) && (88..=112).contains(&look.street.width));
             assert!(looks[..i].iter().all(|other| other.street.colours() != look.street.colours()));
             assert_eq!(*look, racer_look(&own, i), "the same car keeps its look");
+        }
+    }
+
+    #[test]
+    #[ignore = "needs the installed game (NFSMW_GAME_DIR)"]
+    fn installed_opponents_race_with_an_engine_that_flames_at_a_gear_change() {
+        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+        let data = nfsmw_data::car::physics::PhysicsData::load(&dir).unwrap();
+        for name in ["gti", "punto", "mustanggt"] {
+            let equipment = matched_equipment(data.database(), name);
+            assert!(equipment.get(nfsmw_data::car::physics::PerformanceCategory::Engine) > 0, "{name}");
         }
     }
 }

@@ -6,6 +6,10 @@ physical sun occluders. Keep their normal colour/reflection placement intact.
 Ordinary terrain, buildings, trees and props remain eligible; texture alpha and
 renderer material rules decide which triangles contribute.
 
+Scenery the selected world detail leaves out of the colour view casts nothing
+either: some places hold two versions of the same objects, one for low and one for
+full detail, and only the drawn one may shade the ground.
+
 This is a remake content policy, not a recovered original-game flag decoder.
 Installed panorama geometry can span and overlap playable roads; treating every
 opaque range as an occluder creates broad false shadows after off-PVS streaming.

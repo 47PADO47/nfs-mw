@@ -27,7 +27,9 @@
     The console can still override it for effect diagnostics; changing the
     package replaces that override. Junkman modifiers alone do not change the
     ordinary engine level used by the existing trigger spec.
-  - Only the player's car; the miss-shift smoke (drag races), distance culling and the global particle caps are
+  - On 2026-12-25 computer opponents got the gear-change flame: the PC executable raises their engine level to match
+    their performance before the render connection reads it. This was read, not compared with a running race.
+  - The miss-shift smoke (drag races), distance culling and the global particle caps are
     not reproduced; the emitter library omits start delays and on/off cycles (unused by these effects).
 
 No game asset is stored in the repository: the particle definitions, the pipe markers and the textures are read

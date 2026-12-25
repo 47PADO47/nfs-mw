@@ -159,7 +159,7 @@ impl AiCar {
     }
 
     /// The pedals of the person driving this racer, when one does (split screen).
-    pub(super) fn human_pedals(&self) -> Option<crate::scenes::world::drive::DriveInput> {
+    pub(in crate::scenes::world::ai) fn human_pedals(&self) -> Option<crate::scenes::world::drive::DriveInput> {
         match &self.role {
             Role::Racer(racer) => racer.human,
             _ => None,
