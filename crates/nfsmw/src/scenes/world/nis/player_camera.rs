@@ -18,7 +18,7 @@ impl NisPlayer {
     /// a point in a space that is not placed) plays the slow orbit instead.
     pub fn lens(&self, aspect: f32) -> Option<Lens> {
         let playing = self.play.as_ref()?;
-        let car = self.camera_car().map(|spot| (spot.position, spot.rotation));
+        let car = self.camera_frame();
         let track = self.sample().and_then(|sample| lens_on_car(&playing.anchor, &sample, car, aspect));
         let fraction = playing.run.elapsed() / playing.run.clock().duration();
         Some(track.unwrap_or_else(|| camera::orbit(&playing.focus, fraction, aspect)))

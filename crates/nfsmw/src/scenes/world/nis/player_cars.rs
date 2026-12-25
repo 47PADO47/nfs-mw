@@ -1,6 +1,8 @@
 //! The NIS player's side of the scene's cars: linking the car channels to the world's cars, their poses, and where
 //! they are left when the scene ends.
 
+use glam::{Quat, Vec3};
+
 use super::{CarMemory, CarSpot, CopWait, NisPlayer, Playing, Target};
 
 impl NisPlayer {
@@ -143,10 +145,25 @@ impl NisPlayer {
         player.or_else(|| links.iter().find(|&&(slot, _)| slot == camera_slot())).map(|&(_, target)| target)
     }
 
-    /// Stands the camera's car at `spot`: its placed pose, about its centre of gravity.
+    /// The car's frame for the camera's points now: its position, and its rotation or the one it had when the shot
+    /// began, for a key that keeps it (`docs/specs/nis-events-3.md` section 4).
+    pub fn camera_frame(&self) -> Option<(Vec3, Quat)> {
+        let spot = self.camera_car()?;
+        let kept = || {
+            let sample = self.sample().filter(|sample| sample.keeps_orientation)?;
+            self.play.as_ref()?.memory.shot_car.filter(|&(shot, _)| shot == sample.shot)
+        };
+        Some((spot.position, kept().map_or(spot.rotation, |(_, rotation)| rotation)))
+    }
+
+    /// Stands the camera's car at `spot`: its placed pose, about its centre of gravity. Once per frame.
     pub(in crate::scenes::world::nis) fn set_camera_car(&mut self, spot: CarSpot) {
+        let shot = self.sample().map(|sample| sample.shot);
         if let Some(playing) = self.play.as_mut() {
             playing.memory.camera_car = Some(spot);
+            if shot != playing.memory.shot_car.map(|(shot, _)| shot) {
+                playing.memory.shot_car = shot.map(|shot| (shot, spot.rotation));
+            }
         }
     }
 

@@ -80,6 +80,23 @@ fn a_car_space_camera_follows_the_placed_players_car() {
     assert_eq!(nis.camera_target(), Some(Target::Traffic(1)), "a scene without the player");
 }
 
+/// `IntroNisDD`'s chase key at 14.75 s: the car slides under a camera that keeps its direction.
+#[test]
+fn a_key_that_keeps_the_orientation_holds_the_shots_first() {
+    let mut nis = NisPlayer::default();
+    let mut scene = plan("IntroNisDD", NisKind::Intro);
+    let behind = [-11.0, 0.0, 2.0];
+    let chase = Key { space_eye: Space::Car, space_look: Space::Car, ..key([behind; 2], 0) };
+    scene.camera = Some(Track { keys: vec![Key { keeps_orientation: true, ..chase }], ..track(3.0, 0) });
+    nis.start(scene).unwrap();
+    for (x, turn) in [(100.0, 0.0), (130.0, 0.6)] {
+        let at = Vec3::new(x, 20.0, 110.0);
+        nis.set_camera_car(CarSpot { position: at, rotation: glam::Quat::from_rotation_z(turn) });
+        let eye = nis.lens(16.0 / 9.0).unwrap().position;
+        assert!((eye - (at + Vec3::from_array(behind))).length() < 1e-2, "{eye:?} at a turn of {turn}");
+    }
+}
+
 #[test]
 fn hybrid_points_follow_the_cars_position_alone() {
     use crate::scenes::world::scene_space::place_on_car;
