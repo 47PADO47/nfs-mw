@@ -43,8 +43,9 @@ pub(super) fn visual(model: &Model, backroom: bool) -> Vec<Item> {
             result.push(Item::page(
                 "Rim Paint",
                 0xd223_f84a,
+                // With the stock rims the entry opens a notice instead (`Carousel::accept`).
                 Page::Paint { color: 1, backroom },
-                Row::Color(1).enabled(model),
+                !own || Row::Color(1).enabled(model),
             ));
         }
         if has(Part::WindowTint) {

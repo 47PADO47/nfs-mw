@@ -3,6 +3,7 @@
 use blackbox_feng::fe_hash_upper;
 use nfsmw_data::car::physics::performance::PackageDetails;
 
+use super::choices::marks::Mark;
 use crate::frontend::logic::Cx;
 use crate::garage::{Model, Selection, menu_rows::Row};
 use crate::ui::Text;
@@ -67,17 +68,7 @@ pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, basel
 /// The status markers of the focused choice: installed or in the cart on one marker, locked or new on the other
 /// (`docs/specs/garage-part-order.md`, "Unlock progress"). A new choice can also be installed.
 fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool, new: bool) {
-    let status = cx.object(0xd058_2feb);
-    if let Some(object) = status {
-        cx.rt.set_hidden(object, !installed && !cart);
-        reveal_marker(cx, object, installed || cart);
-        if installed {
-            cx.rt.set_texture(object, 0x696a_e039);
-        }
-        if cart {
-            cx.rt.set_texture(object, 0x1a77_7e25);
-        }
-    }
+    fitted(cx, installed, cart);
     if let Some(object) = cx.object(0xcffb_7033) {
         cx.rt.set_hidden(object, !locked && !new);
         reveal_marker(cx, object, locked || new);
@@ -86,6 +77,39 @@ fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool, new: bool) {
         } else if new {
             cx.rt.set_texture(object, 0xcffb_7033);
         }
+    }
+}
+
+/// The installed or cart marker of the focused entry.
+pub(super) fn fitted(cx: &mut Cx, installed: bool, cart: bool) {
+    let Some(object) = cx.object(0xd058_2feb) else { return };
+    cx.rt.set_hidden(object, !installed && !cart);
+    reveal_marker(cx, object, installed || cart);
+    if installed {
+        cx.rt.set_texture(object, 0x696a_e039);
+    }
+    if cart {
+        cx.rt.set_texture(object, 0x1a77_7e25);
+    }
+}
+
+/// The marker of the focused category: a lock or NEW, or nothing.
+pub(super) fn category_mark(cx: &mut Cx, mark: Option<Mark>, picked: usize) {
+    let Some(object) = cx.object(0xcffb_7033) else { return };
+    cx.rt.set_hidden(object, mark.is_none());
+    let key = format!("garage:category-mark:{:?}:{}", object.package, object.index);
+    let texture = match mark {
+        Some(Mark::Locked) => 0xf057_4bb2,
+        Some(Mark::New) => 0xcffb_7033,
+        None => {
+            cx.memory.remove(&key);
+            return;
+        }
+    };
+    cx.rt.set_texture(object, texture);
+    // The authored reveal plays once for each category the player steps to.
+    if cx.memory.insert(key, picked) != Some(picked) {
+        cx.rt.run_script(object, 0x5079_c8f8);
     }
 }
 

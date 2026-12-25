@@ -12,6 +12,15 @@ const ZONE_ICONS: [u32; 6] = [0x52de_d91d, 0xac79_37b4, 0xda88_b711, 0xc9a9_67c4
 const LEFT_SLOTS: [u32; 6] = [0xfe95_7f48, 0xfe95_7f49, 0xfe95_7f4a, 0xfe95_7f4b, 0xfe95_7f4c, 0xfe95_7f4d];
 const RIGHT_SLOTS: [u32; 6] = [0x2e40_eadb, 0x2e40_eadc, 0x2e40_eadd, 0x2e40_eade, 0x2e40_eadf, 0x2e40_eae0];
 
+/// The unlockable entity of a decal location and the level that opens it (`docs/specs/garage-part-order.md`, "Category marks").
+pub(super) fn unlock(zone: usize) -> (u32, u8) {
+    match DecalZone::ALL[zone] {
+        DecalZone::FrontWindow | DecalZone::RearWindow => (44, 1),
+        DecalZone::LeftDoor | DecalZone::RightDoor => (46, 2),
+        DecalZone::LeftQuarter | DecalZone::RightQuarter => (48, 3),
+    }
+}
+
 pub(super) fn zones(model: &Model, backroom: bool) -> Vec<Item> {
     DecalZone::ALL
         .into_iter()

@@ -86,6 +86,10 @@ pub enum Page {
     Showcase,
 }
 
+/// The names of the vinyl styles, by group.
+pub(super) const VINYL_STYLES: [u32; 8] =
+    [0xd922_8fc6, 0x1e8d_885f, 0x1c61_9fd8, 0x9c1b_8935, 0x7956_f7b0, 0x2d5b_ff0f, 0x209a_9158, 0xcd05_7d21];
+
 impl Page {
     pub fn root(model: &Model) -> Self {
         match model.custom_slots_enabled {
@@ -227,6 +231,17 @@ impl Page {
         match row {
             Row::Part(_) | Row::Performance(_) | Row::Slot(_) => crate::garage::menu_slots::label(model, row),
             _ => None,
+        }
+    }
+
+    /// The label of the heading over the page: a list of brands, styles or places says what it lists, a style its own name.
+    pub(super) fn heading_label(self, model: &Model) -> Option<u32> {
+        match self {
+            Self::RimBrands { .. } => Some(0xe032_d89e),
+            Self::VinylGroups { .. } => Some(0xda12_9752),
+            Self::Vinyls { group, .. } => VINYL_STYLES.get(usize::from(group)).copied(),
+            Self::DecalZones { .. } => Some(0x9de6_e6e1),
+            _ => self.title_label(model),
         }
     }
 

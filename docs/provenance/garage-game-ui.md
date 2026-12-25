@@ -104,3 +104,10 @@ The supplied PC shop captures independently show the row order, the Powder Coat 
 and three different rim responses for one blue-grey colour. The installed rim parts
 select USER_RIMS, USER_RIMS_CHROME and USER_RIMS_GUNMETAL for those rows.
 Enhanced roughness and coat values are renderer tuning. No game data is included.
+
+## Cart, marks, headings and buttons
+
+Observed in the unmodified PC game with the keyboard: Add to Cart leaves part, vinyl color, paint and number pages open
+and shows the cart marker; the headings' small letters; the buttons on the main, category, list, color, number and cart
+pages. The rules behind the marks, the heading labels and the exception for German were read in the executable
+(behaviour only). The button groups are objects of the installed packages.

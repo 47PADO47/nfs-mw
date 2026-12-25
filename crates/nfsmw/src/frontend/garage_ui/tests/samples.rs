@@ -55,12 +55,12 @@ fn installed_garage_gauge_samples_are_visible_after_native_entrance_and_resume()
 
 #[test]
 #[ignore = "requires installed original garage packages"]
-fn installed_garage_category_status_is_empty_and_unset_numbers_only_show_installed() {
+fn installed_garage_stock_vinyl_entry_and_unset_numbers_only_show_installed() {
     let h = Harness::open(Page::VinylGroups { backroom: false }, model());
-    for hash in [0xd058_2feb, 0xcffb_7033] {
-        let tree = shown(&h);
-        assert!(!tree.nodes.iter().find(|node| node.name_hash == hash).unwrap().visible);
-    }
+    let tree = shown(&h);
+    let fitted = tree.nodes.iter().find(|node| node.name_hash == 0xd058_2feb).unwrap();
+    assert!(fitted.visible && matches!(fitted.kind, NodeKind::Image { texture: 0x696a_e039, .. }));
+    assert!(!tree.nodes.iter().find(|node| node.name_hash == 0xcffb_7033).unwrap().visible);
     let h = Harness::open(Page::Numbers, model());
     let tree = shown(&h);
     let installed = tree.nodes.iter().find(|node| node.name_hash == 0xd058_2feb).unwrap();
