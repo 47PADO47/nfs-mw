@@ -51,6 +51,7 @@ mod policy;
 mod population;
 mod population_stats;
 mod pursuit;
+mod pursuit_bail;
 mod pursuit_budget;
 mod pursuit_phase;
 mod race_roads;

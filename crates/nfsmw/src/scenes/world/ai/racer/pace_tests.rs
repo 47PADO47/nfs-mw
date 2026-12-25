@@ -354,6 +354,14 @@ fn run_trace(path: &std::path::Path) {
             eprintln!("PACE t={time:.2} id={id} progress={} {}", engine.racers()[id].percent, car.race_diagnostic());
             eprintln!("PACE_POWER t={time:.2} id={id} {}", car.race_power_diagnostic());
         }
+        let traffic = scene.traffic.as_ref().unwrap();
+        let cops: Vec<_> = traffic
+            .cars
+            .iter()
+            .filter(|car| car.is_cop())
+            .map(|car| (car.physics_position().distance(position), car.speed(), car.is_fleeing()))
+            .collect();
+        eprintln!("PACE_COPS t={time:.2} chase={} heat={:.2} {cops:.1?}", traffic.is_pursuing(), traffic.heat_value());
         for id in 1..=opponents {
             // A wrecked racer leaves the world after a while.
             let Some(state) = scene.traffic.as_mut().unwrap().racer_mut(id) else { continue };

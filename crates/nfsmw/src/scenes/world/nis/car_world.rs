@@ -211,6 +211,7 @@ impl WorldScene {
         if let Some(player) = self.players.lead_mut() {
             player.effects.age(dt);
         }
+        self.follow_camera_car(&spots);
         let mut listener_velocity = Vec3::ZERO;
         for (slot, ((target, spot), travel)) in spots.into_iter().zip(travels).enumerate() {
             let movement = self.nis.car_memory().and_then(|m| m.velocity(target, spot, dt));
@@ -278,6 +279,18 @@ impl WorldScene {
             traffic.clear_nis_poses();
             traffic.remove_cars(&spawned);
         }
+    }
+
+    /// Gives the scene's camera the car its car-space keys follow, where the road put it. The channel's own pitch is not
+    /// the car's: on a slope the two differ by several degrees, which lifts a far camera metres off its line.
+    fn follow_camera_car(&mut self, spots: &[(Target, CarSpot)]) {
+        let Some(followed) = self.nis.camera_target() else { return };
+        let Some(&(_, spot)) = spots.iter().find(|&&(target, _)| target == followed) else { return };
+        let centre = match followed {
+            Target::Player => self.players.lead().and_then(|drive| drive.camera_centre()).unwrap_or_default(),
+            Target::Traffic(_) | Target::Spawned(_) => Vec3::ZERO,
+        };
+        self.nis.set_camera_car(CarSpot { position: spot.position + spot.rotation * centre, ..spot });
     }
 
     /// Gives the car of `target` the pose `spot`, its wheels rolled with the distance the scene moved it

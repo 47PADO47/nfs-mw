@@ -1,5 +1,6 @@
 //! Read-only native camera inputs from the current or presented player car.
 
+use glam::Vec3;
 use nfsmw_data::car::physics::SurfaceTable;
 
 use super::Drive;
@@ -36,6 +37,12 @@ impl Drive {
         body.up = rotation * body.up;
         self.blend_rider_body(&mut body, Some(self.alpha));
         Some(body)
+    }
+
+    /// Where the point the original's cameras follow lies on the car, in the drawn car's own frame.
+    pub fn camera_centre(&self) -> Option<Vec3> {
+        let body = self.sim.as_ref()?.original_camera_body(0.0, false);
+        Some(self.current.rotation.conjugate() * (body.position - self.current.position))
     }
 
     pub fn original_noise(&self, surfaces: &SurfaceTable) -> NoiseControls {

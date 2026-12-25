@@ -88,6 +88,7 @@ fn collect(event: &WorldEvent, tune: &Tune, speech: &SpeechFeed, out: &mut Vec<N
         WorldEvent::TireBlown => out.push(Notice::TireBlown),
         WorldEvent::BackupRequested(backup) => out.push(Notice::BackupRequested(backup)),
         WorldEvent::BackupDenied(backup) => out.push(Notice::BackupDenied(backup)),
+        WorldEvent::ForcedBailout => out.push(Notice::ForcedBailout),
     }
 }
 

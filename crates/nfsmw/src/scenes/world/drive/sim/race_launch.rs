@@ -34,6 +34,14 @@ impl CarSim {
         self.vehicle.disabled = disabled;
     }
 
+    pub(in crate::scenes::world::drive) fn sabotage_engine(&mut self, secs: f32) {
+        self.vehicle.sabotage_engine(secs);
+    }
+
+    pub(in crate::scenes::world::drive) fn repair_engine(&mut self) {
+        self.vehicle.repair_engine();
+    }
+
     pub(in crate::scenes::world) fn drag_blown(&self) -> bool {
         self.vehicle.powertrain().drag_blown()
     }

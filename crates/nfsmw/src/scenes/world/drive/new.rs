@@ -57,7 +57,6 @@ impl Drive {
             cinematic_input: None,
             arrested: false,
             breaker_barred: false,
-            sabotaged: false,
             engine: Default::default(),
             gridded: false,
             launch_cancel_on_shift: false,
