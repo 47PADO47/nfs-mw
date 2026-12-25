@@ -98,7 +98,7 @@ The console says the same: `mods`, `mods <id>` (or a part of it only one mod has
 - `settings/mods.rs`: the lists are read from and written to their own keys, the other keys are kept, a broken file is refused.
 - `modding/manager.rs`: which list a switch edits in each mode, no duplicates, the rows of loaded and refused mods, a
   switch with no config folder changes nothing, a saved switch is read back at the next start.
-- `modding/live_tests.rs`: which mods are switched at once; `modding/backends/replace_tests.rs`: that the switch and a setting do so.
+- `modding/live_tests.rs`: which mods are switched at once (sets, their files and `roads/`); `modding/backends/replace_tests.rs`: that the switch and a setting do so.
 - `modding/changes.rs`: which mod wins a file and what is the game's own; `devtools/mods_panel_tests.rs`: the panel.
 - `frontend/mod_options_tests.rs`: the switch text and its restart note; the rows under their switch; no mods give no switches.
 - `ui/mod_icon.rs` and `xtask/src/leak.rs`: the icon decodes to 128 by 128, and only the pinned file passes the media check.

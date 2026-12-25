@@ -340,6 +340,13 @@ impl RenderBackend for Renderer {
         Renderer::set_surface_detail_with_leaves(self, detail, atlas);
     }
 
+    fn set_road_looks(&mut self, looks: &[blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS]) {
+        if self.road_looks != *looks {
+            self.touch_scene();
+            self.road_looks = *looks;
+        }
+    }
+
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle {
         self.touch_scene();
         Renderer::create_mesh(self, desc)

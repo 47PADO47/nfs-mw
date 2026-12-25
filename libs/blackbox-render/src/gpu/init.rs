@@ -366,6 +366,7 @@ fn assemble(
         planar_receivers: Vec::new(),
         surface_water: Default::default(),
         experiments: Default::default(),
+        road_looks: Default::default(),
         experiment_stats: blackbox_gfx::ExperimentStats { supported: api != GraphicsApi::Gl, ..Default::default() },
         shadows: None,
         local_shadows: None,

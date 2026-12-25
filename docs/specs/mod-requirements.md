@@ -31,11 +31,12 @@ config = "source"         # the host puts the folder under this key of the mod's
 
 ```toml
 [requires]
-features = ["big-city"]
+features = ["palmont"]
 ```
 
 A feature is a part of this game that can be switched and that mods build on. The game lists its features with their state in its offer
-(`modding/policy.rs`); a mod that needs one that is off, or that this version lacks, is not loaded, with the reason. No feature is listed yet.
+(`modding/policy.rs`); a mod that needs one that is off, or that this version lacks, is not loaded, with the reason. Listed: `palmont`, NFS: Carbon's
+city joined to Rockport (`carbon-world.md`), on when the player has switched it on and given the folder.
 
 ## 3. Other mods
 

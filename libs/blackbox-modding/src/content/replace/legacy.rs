@@ -37,5 +37,6 @@ pub fn from_model_swap(value: &str, profile: &ModelSwapProfile) -> ReplaceSet {
         texture_entries: Vec::new(),
         adds: Vec::new(),
         source_game: None,
+        city: None,
     }
 }

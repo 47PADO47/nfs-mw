@@ -237,6 +237,7 @@ impl Renderer {
                             frame,
                             cache,
                             Default::default(),
+                            &Default::default(),
                         )
                     })
                 });

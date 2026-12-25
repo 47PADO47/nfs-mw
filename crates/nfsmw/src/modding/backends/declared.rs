@@ -4,7 +4,7 @@
 use blackbox_modding::host::{Condition, MenuRowSpec};
 
 use super::bridge::Bridge;
-use crate::modding::content::ModDir;
+use crate::modding::content::{ModDir, roads};
 
 impl Bridge {
     /// Add the settings `mods` declare to the rows of the Mods page, each with the value an earlier run saved.
@@ -38,6 +38,18 @@ impl Bridge {
             true => all.insert(owner.to_owned()),
             false => all.remove(owner),
         };
+    }
+
+    /// Give the renderer's side the looks of the roads as the settings of the mods that make them are now.
+    pub(super) fn publish_road_looks(&self) {
+        let rows = self.menu_rows.borrow();
+        roads::publish(
+            |owner, setting| {
+                let row = rows.iter().find(|row| row.owner == owner && row.name == setting)?;
+                Some(row.value)
+            },
+            |owner| self.is_parked(owner),
+        );
     }
 
     /// Whether the replacements of the mod `owner` are switched off.

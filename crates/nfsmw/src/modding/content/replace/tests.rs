@@ -252,7 +252,7 @@ fn texture(name: &str) -> Texture {
     }
 }
 
-fn section(solids: Vec<Solid>) -> SectionData {
+pub(super) fn section(solids: Vec<Solid>) -> SectionData {
     SectionData {
         index: 0,
         solids,
