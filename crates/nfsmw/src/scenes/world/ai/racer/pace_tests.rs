@@ -342,10 +342,12 @@ fn run_trace(path: &std::path::Path) {
                 false => stand_in_frames[id - 1] += 1,
             }
         }
-        if time as i32 == last_logged {
+        let fine = time < 3.0 || (7.5..13.0).contains(&time);
+        let slot = if fine { (time * 10.0) as i32 } else { time as i32 * 10 };
+        if slot == last_logged {
             continue;
         }
-        last_logged = time as i32;
+        last_logged = slot;
         let engine = scene.race.as_ref().unwrap().engine.as_ref().unwrap();
         for car in &scene.traffic.as_ref().unwrap().cars {
             let Some(id) = car.racer_id() else { continue };
@@ -353,7 +355,8 @@ fn run_trace(path: &std::path::Path) {
             eprintln!("PACE_POWER t={time:.2} id={id} {}", car.race_power_diagnostic());
         }
         for id in 1..=opponents {
-            let state = scene.traffic.as_mut().unwrap().racer_mut(id).unwrap();
+            // A wrecked racer leaves the world after a while.
+            let Some(state) = scene.traffic.as_mut().unwrap().racer_mut(id) else { continue };
             eprintln!(
                 "PACE_GLUE t={time:.2} id={id} base={} glue={} cheat={}",
                 state.base_skill,

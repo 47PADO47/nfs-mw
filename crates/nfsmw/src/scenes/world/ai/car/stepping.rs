@@ -58,6 +58,9 @@ impl AiCar {
             _ => (0.0, None),
         };
         self.sim.set_race_catch_up(cheat, steering_drag);
+        if let Role::Racer(racer) = &self.role {
+            self.sim.set_computer_drag(racer.drag && racer.human.is_none());
+        }
         let held = self.racer_held();
         self.sim.set_race_staging(held);
         let parked = self.is_parked() && !self.is_wrecked();

@@ -117,7 +117,7 @@ impl Vehicle {
             let mut torque = out.torque;
             // The yaw component of the tire torque is scaled by YAW_SPEED.
             let yaw = up.dot(torque);
-            torque += up * (yaw * self.spec.tires.yaw_speed - yaw);
+            torque += up * (yaw * self.yaw_torque_scale() - yaw);
             self.body.apply_force(out.force);
             self.body.apply_torque(torque);
         }
@@ -282,7 +282,7 @@ impl Vehicle {
         }
         let aero = crate::aero::AeroSpec {
             drag_coefficient: self.spec.aero.drag_coefficient * self.maneuver.drag_scale * self.force_scales.drag,
-            aero_coefficient: self.spec.aero.aero_coefficient * self.force_scales.downforce,
+            aero_coefficient: self.spec.aero.aero_coefficient * self.downforce_scale(),
             ..self.spec.aero
         };
         let aero_forces = match self.tire_integration {

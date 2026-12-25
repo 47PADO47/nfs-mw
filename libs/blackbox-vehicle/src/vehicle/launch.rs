@@ -8,6 +8,11 @@ impl Vehicle {
         self.powertrain.set_drag(active);
     }
 
+    /// The same event engine for a car without a person: it may rev past the red line, without score or heat.
+    pub fn set_computer_drag(&mut self, active: bool) {
+        self.powertrain.set_computer_drag(active);
+    }
+
     /// Suspending the timer leaves the stored heat intact.
     pub fn pause_drag_heat(&mut self, paused: bool) {
         self.powertrain.pause_drag_heat(paused);

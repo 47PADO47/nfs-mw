@@ -154,7 +154,7 @@ impl Powertrain {
 
     /// Resets to the spawn state: idle, clutch engaged, first gear, nothing spooled.
     pub fn reset(&mut self) {
-        self.drag = self.drag.map(|_| Default::default());
+        self.reset_drag();
         self.shift_potential = ShiftPotential::None;
         self.omega = self.engine.idle_rad();
         self.omega_trans = 0.0;
