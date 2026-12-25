@@ -23,7 +23,7 @@ const MILESTONE_COUNT_AT: usize = 0x24;
 const TRAP_COUNT_AT: usize = 0x28;
 const FLAG_BITS_AT: usize = 0x30;
 const BIN_BLOCK_LEN_AT: usize = 0x34;
-const KEY_COUNT_AT: usize = 0x38;
+const MESSAGE_COUNT_AT: usize = 0x38;
 
 /// The slot count the saves hold (`career-save.md` 3.1a, header `0x1C`).
 const SLOT_COUNT: u32 = 8;
@@ -59,7 +59,7 @@ impl MilestoneBlock {
     }
 }
 
-/// The magic, the version and the header counts. Object records and bounty-jump keys are none.
+/// The magic, the version and the header counts. Object records and waiting messages are none.
 fn write_header(block: &mut MilestoneBlock, milestones: usize, traps: usize) {
     let raw = &mut block.raw[..];
     put_u32(raw, 0x10, GAME_MAGIC);
@@ -72,7 +72,7 @@ fn write_header(block: &mut MilestoneBlock, milestones: usize, traps: usize) {
     put_u32(raw, 0x2C, 0);
     put_u32(raw, FLAG_BITS_AT, FLAG_BITS);
     put_u32(raw, BIN_BLOCK_LEN_AT, BIN_BLOCK_LEN);
-    put_u32(raw, KEY_COUNT_AT, 0);
+    put_u32(raw, MESSAGE_COUNT_AT, 0);
 }
 
 /// Empty statistic nodes in the saved map's key order.

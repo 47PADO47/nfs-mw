@@ -28,7 +28,7 @@ pub const fn free_roam_flush_context(overlay_allowed: bool, speech_idle: bool, p
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::phone::{AddOutcome, PhoneQueue, is_known};
+    use crate::phone::{AddOutcome, is_known};
     use crate::settings::SmsInbox;
 
     #[test]
@@ -40,13 +40,12 @@ mod tests {
     fn a_message_queued_in_the_safe_house_arrives_in_the_next_free_roam() {
         let mut inbox = SmsInbox::new();
         inbox.invalidate_missing(|i| is_known(u32::from(i)));
-        let mut queue = PhoneQueue::new();
-        assert_eq!(queue.add_sms(&mut inbox, 123), AddOutcome::Queued);
-        assert_eq!(queue.flush(&mut inbox, &safe_house_flush_context()), None);
-        assert_eq!(queue.pending(), &[123]);
+        assert_eq!(inbox.add_sms(123), AddOutcome::Queued);
+        assert_eq!(inbox.flush(&safe_house_flush_context()), None);
+        assert_eq!(inbox.pending(), &[123]);
         let busy = free_roam_flush_context(true, true, false);
-        assert_eq!(queue.flush(&mut inbox, &busy), None, "the car is not ready yet");
-        let out = queue.flush(&mut inbox, &free_roam_flush_context(true, true, true)).unwrap();
+        assert_eq!(inbox.flush(&busy), None, "the car is not ready yet");
+        let out = inbox.flush(&free_roam_flush_context(true, true, true)).unwrap();
         assert_eq!(out.open_at, 123);
         assert_eq!(inbox.slots[123].sequence, 1);
     }

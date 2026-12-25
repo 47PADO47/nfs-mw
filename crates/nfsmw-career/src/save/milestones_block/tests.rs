@@ -358,7 +358,7 @@ fn layout_matches_the_name_and_stock_offsets() {
     assert_eq!(layout.speed_traps, 0x860);
     assert_eq!(layout.flag_bits, 0xB70);
     assert_eq!(layout.bin_counters, 0xBB0);
-    assert_eq!(layout.bounty_keys, 0xC60);
+    assert_eq!(layout.messages, 0xC60);
     assert_eq!(layout.references, 0xC60);
     assert_eq!((layout.stat_count, layout.milestone_count, layout.speed_trap_count), (30, 55, 39));
     assert_eq!((layout.flag_bits_len, layout.bin_counters_len), (64, 164));
@@ -373,7 +373,7 @@ fn layout_matches_the_mwo_offsets() {
     assert_eq!(layout.speed_traps, 0x940);
     assert_eq!(layout.flag_bits, 0xC50);
     assert_eq!(layout.bin_counters, 0xC90);
-    assert_eq!(layout.bounty_keys, 0xD40);
+    assert_eq!(layout.messages, 0xD40);
     assert_eq!(layout.references, 0xD40);
 }
 

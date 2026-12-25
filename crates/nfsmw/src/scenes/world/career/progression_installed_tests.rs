@@ -241,3 +241,43 @@ fn seed_challenges(career: &mut Career, rank: u8, count: usize) {
         assert!(trap.done());
     }
 }
+
+#[test]
+#[ignore = "needs the game (set NFSMW_GAME_DIR) and copies of careers (set NFSMW_CAREER_COPIES)"]
+fn installed_old_careers_get_their_lost_messages_once() {
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("set NFSMW_GAME_DIR")).unwrap();
+    let data = CareerData::cached(&dir).unwrap();
+    let folder = std::env::var_os("NFSMW_CAREER_COPIES").expect("set NFSMW_CAREER_COPIES");
+    let mut seen = 0;
+    for entry in std::fs::read_dir(folder).unwrap().flatten() {
+        let name = entry.file_name().into_string().unwrap();
+        let Ok(bytes) = std::fs::read(entry.path().join(&name)) else { continue };
+        let old = nfsmw_career::save::ProfileSave::parse(&bytes).unwrap().settings().unwrap().sms;
+        let mut career = Career::from_profile_bytes(&name, &bytes, data.clone()).unwrap();
+        let sms = career.settings.sms.clone();
+        let filed: Vec<_> = (0..150).filter(|&i| old.slots[i].state == 0 && sms.slots[i].state != 0).collect();
+        eprintln!("CAREER {name} stage {} rings {:?} filed {filed:?}", career.stage(), sms.pending());
+        for (before, after) in old.slots.iter().zip(&sms.slots) {
+            assert!(
+                before == after || before.sequence == 0 && before.state == 0,
+                "{name}: {before:?} became {after:?}"
+            );
+        }
+        let again = Career::from_profile_bytes(&name, &career.profile_bytes(), data.clone()).unwrap();
+        assert_eq!(again.settings.sms, sms, "{name}: a second load changes nothing");
+        seen += 1;
+    }
+    assert!(seen > 0, "no careers in the folder");
+}
+
+#[test]
+#[ignore = "needs the game (set NFSMW_GAME_DIR): installed Blacklist requirements"]
+fn installed_heat_steps_come_while_the_rival_is_still_locked() {
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("set NFSMW_GAME_DIR")).unwrap();
+    let data = CareerData::cached(&dir).unwrap();
+    for number in [7, 2] {
+        let bin = data.bins.iter().find(|bin| bin.number == number).unwrap();
+        eprintln!("rank {number}: {} races needed", bin.races_needed);
+        assert!(bin.races_needed > 4, "rank {number}");
+    }
+}

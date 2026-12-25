@@ -14,11 +14,11 @@ const MILESTONE_COUNT_AT: usize = 0x24;
 const TRAP_COUNT_AT: usize = 0x28;
 const FLAG_BITS_AT: usize = 0x30;
 const BIN_BLOCK_LEN_AT: usize = 0x34;
-const KEY_COUNT_AT: usize = 0x38;
+pub(super) const MESSAGE_COUNT_AT: usize = 0x38;
 
 const OBJECT_HEADER_LEN: usize = 8;
 const SLOT_LEN: usize = 0x20;
-const BOUNTY_KEY_LEN: usize = 4;
+const MESSAGE_LEN: usize = 4;
 const REFERENCE_LEN: usize = 4;
 const REFERENCE_STEP: usize = 0x10;
 
@@ -47,10 +47,10 @@ pub struct BlockLayout {
     pub bin_counters: usize,
     /// Byte length of the bin counter block (header `0x34`).
     pub bin_counters_len: usize,
-    /// Start of the bounty-jump keys.
-    pub bounty_keys: usize,
-    /// Number of bounty-jump keys (header `0x38`).
-    pub bounty_key_count: usize,
+    /// Start of the ids of the text messages that wait for a free moment.
+    pub messages: usize,
+    /// Number of waiting messages (header `0x38`).
+    pub message_count: usize,
     /// Start of the first of the two references; the second is 0x10 further on.
     pub references: usize,
 }
@@ -76,9 +76,9 @@ fn read_layout(raw: &[u8]) -> Result<BlockLayout, LayoutError> {
     let flag_bits_len = word(raw, FLAG_BITS_AT) / 8;
     let bin_counters = span(flag_bits, flag_bits_len, 1)?;
     let bin_counters_len = word(raw, BIN_BLOCK_LEN_AT);
-    let bounty_keys = align16(span(bin_counters, bin_counters_len, 1)?);
-    let bounty_key_count = word(raw, KEY_COUNT_AT);
-    let references = align16(span(bounty_keys, bounty_key_count, BOUNTY_KEY_LEN)?);
+    let messages = align16(span(bin_counters, bin_counters_len, 1)?);
+    let message_count = word(raw, MESSAGE_COUNT_AT);
+    let references = align16(span(messages, message_count, MESSAGE_LEN)?);
     within(references + REFERENCE_STEP + REFERENCE_LEN)?;
     Ok(BlockLayout {
         slots,
@@ -92,8 +92,8 @@ fn read_layout(raw: &[u8]) -> Result<BlockLayout, LayoutError> {
         flag_bits_len,
         bin_counters,
         bin_counters_len,
-        bounty_keys,
-        bounty_key_count,
+        messages,
+        message_count,
         references,
     })
 }
