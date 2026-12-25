@@ -44,6 +44,21 @@ fn f8_traffic_presets_round_trip_without_changing_audio_or_renderer() {
     assert!(restore(&mut settings, "[traffic_tuning]\nspawn_max='bad'").is_err());
     assert_eq!(settings, before, "bad traffic payloads must not partially apply");
 }
+#[test]
+fn a_preset_keeps_the_indicators_and_an_older_one_leaves_them_alone() {
+    let mut settings = Settings::from(Partial::default());
+    settings.turn_signals = true;
+    let saved = payload(&settings).unwrap();
+    let older: String =
+        saved.lines().filter(|line| !line.starts_with("turn_signals")).map(|line| format!("{line}\n")).collect();
+    assert_ne!(older.lines().count(), saved.lines().count(), "the preset stores the switch");
+    restore(&mut settings, &older).unwrap();
+    assert!(settings.turn_signals, "a preset without the key does not switch them off");
+    settings.turn_signals = false;
+    restore(&mut settings, &saved).unwrap();
+    assert!(settings.turn_signals);
+}
+
 use crate::settings::PostAa;
 use crate::settings::{Partial, Percent, RenderScale, RendererKind, UpscaleMode};
 use blackbox_gfx::ExperimentStats;
