@@ -163,6 +163,16 @@ impl Runtime {
         self.process_queue();
     }
 
+    /// Runs one package `seconds` ahead of the others, without any input: a host that does not show a package's entrance
+    /// need not wait for it.
+    pub fn advance(&mut self, package: PackageId, seconds: f32) {
+        if !seconds.is_finite() || seconds <= 0.0 {
+            return;
+        }
+        self.update_package(package, (seconds * self.ticks_per_second).min(i32::MAX as f32 / 2.0) as i32);
+        self.process_queue();
+    }
+
     /// Takes the messages and requests addressed to the host since the last call.
     pub fn take_outgoing(&mut self) -> Vec<Outgoing> {
         std::mem::take(&mut self.outgoing)

@@ -12,6 +12,11 @@ pub trait ScreenLogic: Send + Sync {
         true
     }
 
+    /// Whether the screen waits for a key it takes itself, whatever that key does in the menus.
+    fn takes_raw_input(&self) -> bool {
+        false
+    }
+
     /// Filters or replaces a package sound's candidate trigger.
     fn sound_trigger(
         &mut self,

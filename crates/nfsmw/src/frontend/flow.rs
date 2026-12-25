@@ -150,6 +150,8 @@ pub struct Frontend {
     pub(super) changed: Partial,
     /// A transition just happened: no screen listens until every pad button is let go.
     pub(super) latch: bool,
+    /// The buttons held since the last transition, under the Custom look (`plugin_keys::after_transition`).
+    pub(super) held_over: u32,
     pub(super) console_was_open: bool,
     pub(super) quit: bool,
     pub(super) graphics_requested: bool,
@@ -269,6 +271,7 @@ impl Frontend {
             changed: Partial::default(),
             career_settings: Default::default(),
             latch: true,
+            held_over: 0,
             console_was_open: false,
             quit: false,
             graphics_requested: false,

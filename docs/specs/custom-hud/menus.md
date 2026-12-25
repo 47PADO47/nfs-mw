@@ -56,6 +56,13 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   original, whatever still moves. **Reduced flashes** (F8 > Sky) makes the flash one soft light.
 - **Title screen:** the game's own picture and logo, and the prompt on a stroke of paint once the button is taken.
 - **Motion:** the rows come in from the left 22 ms apart. Motion reduction: everything at rest.
+- **From page to page [ours]:** a press answers at once. The packages under the look are not on screen, so their entrance
+  and leave scripts (about half a second each, in which the original takes no input) are run ahead: the next page is up in
+  the frame of the press and listens a frame or two later (`frontend/screens/quick.rs`). A button held over from the page
+  before is dead until it is let go while the others work, so one press never goes two pages on. The last press made while
+  no page listens is kept for 0.4 s and carried out once, but never answers a question (a dialog). Pages that tell
+  something at their own pace (a photo, a message, the marker cards, the loading screen, results) keep the package's time.
+  Original and Remastered keep every wait.
 - **Scale:** menus have their own scale (1.0) and take `[custom_hud] text_size`, `high_contrast` and `palette`, not
   `[custom_hud] scale` ([visual-identity.md](visual-identity.md) section 6).
 

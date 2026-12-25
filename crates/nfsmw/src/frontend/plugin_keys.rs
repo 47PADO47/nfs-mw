@@ -7,6 +7,7 @@ use bevy_input::ButtonState;
 use bevy_input::keyboard::{Key, KeyCode, KeyboardInput};
 use blackbox_feng::runtime::pad;
 
+use super::flow::Frontend;
 use super::name_entry::TextKey;
 use crate::input::{Action, ActionState, Bindings};
 use crate::settings::Settings;
@@ -50,6 +51,21 @@ pub(super) fn save_bindings(bindings: &Bindings, save: bool) {
     if let Err(e) = bindings.save_to(&path) {
         log::warn!("the key could not be saved to {}: {e:#}", path.display());
     }
+}
+
+/// What the front end gets of the pad after a transition (`Frontend::latch`): nothing until every button is let go, or
+/// `at_once` all but the buttons that were down, each until it is let go. A key waited for by a remap slot takes it all.
+pub(super) fn after_transition(fe: &mut Frontend, mask: u32, remapping: bool, at_once: bool) -> u32 {
+    fe.latch |= remapping;
+    fe.held_over &= mask;
+    if !fe.latch {
+        return mask & !fe.held_over;
+    }
+    if !remapping && (at_once || mask == 0) {
+        fe.latch = false;
+        fe.held_over = mask;
+    }
+    0
 }
 
 /// The pad mask the real input makes this frame.

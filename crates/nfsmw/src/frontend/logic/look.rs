@@ -8,7 +8,7 @@
 //! credits, the Blacklist (PR 11b) and every other screen the stack has; the ones Remastered has no page for keep their FEng
 //! packages under it.
 
-use super::Cx;
+use super::{Cx, Env};
 use crate::settings::UiStyle;
 
 /// A list screen beyond the icon menus, the option pages and the dialogs, as [`Cx::screen_list_look`] asks for it.
@@ -124,6 +124,14 @@ pub fn screen_list_look_of(screen: ListScreen, style: UiStyle, mod_theme: bool) 
         UiStyle::Remastered => screen.remastered_draws(),
         UiStyle::Custom => true,
         UiStyle::Original => false,
+    }
+}
+
+impl Env<'_> {
+    /// Whether the Custom look draws the menus, with no mod theme over it.
+    pub fn custom_look(&self) -> bool {
+        let mod_theme = self.mods.is_some_and(|mods| mods.ui_theme_choice().is_some());
+        self.settings.ui_style == UiStyle::Custom && list_look_of(self.settings.ui_style, mod_theme)
     }
 }
 

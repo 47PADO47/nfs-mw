@@ -271,6 +271,10 @@ impl ScreenLogic for ControlsLogic {
         !self.capturing
     }
 
+    fn takes_raw_input(&self) -> bool {
+        self.capturing
+    }
+
     fn start(&mut self, cx: &mut Cx) {
         self.vertical = cx.screen_list_look(ListScreen::Controls);
         let layout = self.layout;

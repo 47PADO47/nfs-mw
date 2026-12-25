@@ -19,6 +19,7 @@ mod custom_race_screen_tests;
 mod garage_entry_tests;
 #[path = "icon_transition_tests.rs"]
 mod icon_transition_tests;
+pub(super) mod page_times;
 #[path = "player_options_tests.rs"]
 mod player_options_tests;
 #[path = "post_race_tests.rs"]
