@@ -45,19 +45,19 @@ fn index_of(setting: Setting) -> usize {
 #[test]
 fn down_and_up_pass_over_the_titles_and_the_wrap_lands_on_a_row() {
     let Some(mut h) = open(Category::Gameplay, UiStyle::Original) else { return };
-    // Down to Turn Signals, the first row under Experimental: one press for each row before it, none for the title.
-    for _ in 0..index_of(Setting::TurnSignals) {
+    // Down to Traffic Lights, the first row under Experimental: one press for each row before it, none for the title.
+    for _ in 0..index_of(Setting::TrafficLights) {
         h.press(pad::DOWN);
         h.wait(0.6);
         assert_eq!(selected_slots(&h).len(), 1, "exactly one row is selected after every press, never a title");
     }
     h.press(pad::RIGHT);
-    assert!(h.changed.turn_signals.is_some(), "the press after the title's skip changes Turn Signals");
+    assert!(h.changed.traffic_lights.is_some(), "the press after the title's skip changes Traffic Lights");
     // Up from it passes the title again, onto the last untitled row, then Camera above it.
     h.press(pad::UP);
     h.press(pad::UP);
     h.press(pad::RIGHT);
-    assert!(h.changed.camera_mode.is_some(), "two presses up from Turn Signals are Camera, over the title");
+    assert!(h.changed.camera_mode.is_some(), "two presses up from Traffic Lights are Camera, over the title");
     // Up from the first row wraps to the last row of the page, which is a row and not a title.
     let mut h = open(Category::Gameplay, UiStyle::Original).unwrap();
     h.press(pad::UP);

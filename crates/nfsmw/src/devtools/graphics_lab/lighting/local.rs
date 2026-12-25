@@ -88,7 +88,13 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
         kit::slider(ui, "Lamp highlights", value, 0.0..=1.0, d.local_specular_strength, Fmt::NUMBER, help);
     });
     kit::group(ui, "Lit fog and sun shafts", |ui| {
-        kit::toggle(ui, "Sun shafts", &mut o.sun_shafts, d.sun_shafts, "Beams of sunlight through the air. Needs sun shadows.");
+        kit::toggle(
+            ui,
+            "Sun shafts",
+            &mut o.sun_shafts,
+            d.sun_shafts,
+            "Beams of sunlight through the air. Needs sun shadows.",
+        );
         kit::slider(
             ui,
             "Sun shaft strength",
