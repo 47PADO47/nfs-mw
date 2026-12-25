@@ -155,7 +155,7 @@ fn installed_challenge_draws_each_rank_in_race_order() {
 }
 
 /// The Blacklist of a career at rival 8, in the Custom look.
-fn custom_career() -> Harness {
+pub(super) fn custom_career() -> Harness {
     use crate::career::{Career, CareerData};
     let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
     let mut career = Career::new("list", CareerData::cached(&dir).unwrap(), &Default::default()).unwrap();

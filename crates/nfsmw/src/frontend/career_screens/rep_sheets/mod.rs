@@ -192,7 +192,11 @@ struct Sheet {
 impl Sheet {
     fn new(kind: Kind, args: Args) -> Sheet {
         let current = super::blacklist::current_bin().unwrap_or(nfsmw_career::settings::FIRST_RIVAL_STAGE);
-        let bin = reputation_overview::first_shown(args.rival, reputation_overview::lowest(current));
+        // The overview gives the rival it shows; without one it is the career's own.
+        let bin = match args.rival {
+            0 => reputation_overview::lowest(current),
+            asked => reputation_overview::first_shown(asked, 1),
+        };
         let page = open_page(kind, bin);
         let at = page.first();
         Sheet {

@@ -46,6 +46,30 @@ impl Harness {
         shown.last().and_then(|top| top.list.clone()).expect("the look draws a list")
     }
 
+    /// Selects a row of the top screen's list and presses it, with the pad or with the mouse.
+    pub fn choose(&mut self, row: usize, mouse: bool) {
+        if mouse {
+            let point = self.row_point(row);
+            self.hover(point);
+            self.click(point);
+        } else {
+            let from = self.list().selected;
+            for _ in 0..from.abs_diff(row) {
+                self.press(if from < row { pad::DOWN } else { pad::UP });
+            }
+            self.press(pad::ACCEPT);
+        }
+        self.run(0, 60);
+    }
+
+    /// A point on a row, where the look draws it.
+    fn row_point(&self, row: usize) -> Vec2 {
+        let (list, look) = (self.list(), crate::frontend::screens::ListGeometry::of(&self.settings));
+        let points = (0..480 * 60).map(|i| Vec2::new((i / 480) as f32 * 14.0 - 420.0, (i % 480) as f32 - 240.0));
+        let on: Vec<Vec2> = points.filter(|&at| look.row_at(at, &list, list.aspect) == Some(row)).collect();
+        *on.get(on.len() / 2).unwrap_or_else(|| panic!("row {row} is not on the screen"))
+    }
+
     pub fn hover(&mut self, point: Vec2) {
         let mut env =
             Env { settings: &mut self.settings, changed: &mut self.changed, caps: test_caps::native(), mods: None };

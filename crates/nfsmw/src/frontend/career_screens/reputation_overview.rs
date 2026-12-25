@@ -16,7 +16,7 @@ use glam::Vec2;
 
 mod model;
 pub use model::*;
-use nfsmw_career::settings::FIRST_RIVAL_STAGE;
+use nfsmw_career::settings::{FIRST_RIVAL_STAGE, Flags};
 
 use super::blacklist::{career_rows, current_bin, rank_title, rival_key};
 use super::{RIVAL_LIST_READY, safehouse_menu::money_text};
@@ -160,6 +160,17 @@ impl Overview {
     fn ask_look(&mut self, cx: &mut Cx) {
         self.vertical = cx.screen_list_look(ListScreen::Blacklist);
         cx.rt.set_host_directions(cx.package, self.vertical);
+    }
+
+    /// The last rival the page can be turned to. A list look opens it from the list of all the rivals, so it has a page
+    /// for the ones still to come too, with everything on it locked.
+    fn lowest_offered(&self) -> u8 {
+        let completed = || CareerHandle::shared().with(|c| c.settings.flags.contains(Flags::CAREER_COMPLETE));
+        let rematches = || crate::modding::content::career_mods::active().rematches && completed().unwrap_or(false);
+        if self.vertical || rematches() {
+            return 1;
+        }
+        lowest(current_bin().unwrap_or(FIRST_RIVAL_STAGE))
     }
 
     fn fill_rival(&self, cx: &mut Cx) {
@@ -323,14 +334,7 @@ impl ScreenLogic for Overview {
     fn start(&mut self, cx: &mut Cx) {
         self.ask_look(cx);
         self.row.start(cx, self.sheet);
-        let completed = CareerHandle::shared()
-            .with(|c| c.settings.flags.contains(nfsmw_career::settings::Flags::CAREER_COMPLETE))
-            .unwrap_or(false);
-        self.low = if completed && crate::modding::content::career_mods::active().rematches {
-            1
-        } else {
-            lowest(current_bin().unwrap_or(FIRST_RIVAL_STAGE))
-        };
+        self.low = self.lowest_offered();
         self.shown = first_shown(self.asked, self.low);
         // Nothing to step through while the career is at rival 15.
         let single = self.low == FIRST_RIVAL_STAGE;

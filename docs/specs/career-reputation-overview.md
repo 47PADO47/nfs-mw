@@ -49,7 +49,8 @@ Init (`0x00551070`) **[exe]**:
 | `PAD_BUTTON4` (`0xC519BFC3`, key 2) | opens `SafeHouseRivalChallenge.fng` (`InGameRivalChallenge.fng`) when `+0x14A` is clear and `+0x149` is set. It does not start the race: the challenge screen has its own button. | **[exe]** |
 
 The shown rival therefore runs from the career's rival up to rival 15 and wraps both ways: it is the rival the career is
-at plus every rival already beaten. **[exe]**
+at plus every rival already beaten. **[exe]** The looks that draw a list open the page from the list of all fifteen, so
+there it can show a rival still to come too, with that rival's own sheets.
 
 ## 3. The panel (`0x0052EE50`)
 
