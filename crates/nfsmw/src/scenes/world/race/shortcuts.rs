@@ -74,6 +74,7 @@ fn permits(markers: &[ShortcutMarker], skill: f32, seed: u64) -> bool {
     markers.iter().all(|m| SplitMix(seed ^ u64::from(m.key)).next_f32() < m.chance(skill))
 }
 
+/// One decision's seed. `race` differs from start to start, so a rival does not cut the same corners every time.
 fn seed_of(race: u32, id: usize, leg: usize) -> u64 {
     (u64::from(race) << 32) ^ ((id as u64) << 16) ^ leg as u64 ^ 0x5A17_C0DE
 }
@@ -109,6 +110,9 @@ mod tests {
         assert_eq!(draws(2, 0), draws(2, 0));
         assert_ne!(draws(2, 0), draws(3, 0));
         assert_ne!(draws(2, 0), draws(2, 5));
+        let start =
+            |race| (0..32).map(|key| permits(&[marker(key, 0.4, 0.6)], 0.5, seed_of(race, 2, 0))).collect::<Vec<_>>();
+        assert_ne!(start(7), start(8), "the next start draws anew");
     }
 
     #[test]

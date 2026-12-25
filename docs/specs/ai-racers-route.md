@@ -63,7 +63,9 @@ converted from map to physics space.
   shortest path was a shortcut. Keep each faster branch with the marker roads it needs.
   The driver chooses the first permitted branch when a leg enters the
   navigator's two-leg window, using current skill
-  and a reproducible draw per race, racer, leg and marker. The look-ahead can already
+  and one draw per start of the race, racer, leg and marker. **[live]** The original draws anew on every start:
+  in three runs of `16_2_3_sprint` the rival cut neither fork, only the first and both. A session seed or a run
+  seed makes the draws repeat. The look-ahead can already
   be past a fork when the car crosses the gate. Retain the selected road across the
   crossing. When off-path recovery locates the car on a different legal branch of the
   current leg, follow that branch to the same gate. A driver already on a separated
