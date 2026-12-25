@@ -129,3 +129,37 @@ fn a_shaft_fades_when_its_gap_closes_and_ends_at_a_camera_cut() {
     let gone = left(&draw(&mut renderer, &cut, &closed));
     assert!(gone < 1.0, "the shaft outlived a cut: {gone}");
 }
+
+/// Mean change of the ground from one frame to the next while the camera moves half a metre a frame, about 110 km/h,
+/// under a slatted roof.
+fn flicker(camera_cut: bool) -> f32 {
+    let slats: Vec<(Vec3, Vec3)> = (-5..40)
+        .map(|i| 4.0 * i as f32)
+        .map(|x| (Vec3::new(x, -200.0, 12.0), Vec3::new(x + 2.0, 200.0, 13.0)))
+        .collect();
+    let mut renderer = renderer(RenderExperiments { sun_shaft_strength: 3.0, ..experiments() });
+    let pictures: Vec<RgbaImage> = (0..16)
+        .map(|step| {
+            let eye = Vec3::X * (0.5 * step as f32);
+            let view = glam::camera::rh::view::look_at_mat4(eye, eye + Vec3::X, Vec3::Z);
+            let frame = FrameParams { view, camera_position: eye, camera_cut, ..frame(TOWARDS_EYE) };
+            draw(&mut renderer, &frame, &slats)
+        })
+        .collect();
+    let ground = SIZE.0 as usize * SIZE.1 as usize / 2;
+    let changes = pictures[8..].windows(2).map(|pair| {
+        let [before, after] = [&pair[0], &pair[1]].map(|image| &image.rgba.as_chunks::<4>().0[ground..]);
+        let sum: u64 = before.iter().zip(after).map(|(a, b)| u64::from(a[0].abs_diff(b[0]))).sum();
+        sum as f32 / ground as f32
+    });
+    changes.sum::<f32>() / 7.0
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn shafts_do_not_flicker_at_speed() {
+    let _gpu = super::test_support::serial();
+    let (raw, faded) = (flicker(true), flicker(false));
+    println!("change per frame: {raw} without history, {faded} with it");
+    assert!(raw > 0.5 && faded < 0.5 * raw, "without history {raw}, with it {faded}");
+}
