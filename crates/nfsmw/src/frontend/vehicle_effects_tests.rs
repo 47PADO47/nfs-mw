@@ -6,12 +6,12 @@ use crate::settings::{Partial, Settings, SmokeQuality};
 #[test]
 fn optional_vehicle_effect_rows_cycle_stock_and_experimental_independently() {
     use crate::settings::SparkStyle::{Enhanced, OriginalPc, RestoredExperimental};
-    let rows = rows(Category::Video, &crate::settings::test_caps::native());
+    let rows = rows(Category::VideoAdvanced, &crate::settings::test_caps::native());
     let at = rows.iter().position(|row| row.setting == Setting::CollisionSparks).unwrap();
     assert_eq!(rows[at].title, Title::Key("options-collision-sparks"));
     assert_eq!(rows[at + 1].title, Title::Key("options-exhaust-flames"));
     let trails = rows.iter().position(|row| row.setting == Setting::SpeedTrails).unwrap();
-    assert_eq!(rows[trails].title, Title::Key("options-speed-trails"), "under Experimental, after the ordinary rows");
+    assert_eq!(rows[trails].title, Title::Key("options-speed-trails"));
     assert!(trails > at);
     let initial = Settings::from(Partial {
         collision_sparks: Some(false),
@@ -102,10 +102,12 @@ fn vehicle_effects_main_and_pause_video_rows_show_toggle_and_save() {
             caps: crate::settings::test_caps::native(),
             mods: None,
         };
-        screens.open(name, Args { pause, category: Category::Video, ..Args::default() }, true, &mut env);
+        screens.open(name, Args { pause, category: Category::VideoAdvanced, ..Args::default() }, true, &mut env);
         run(&mut screens, &mut env, 0, 60);
-        let at =
-            rows(Category::Video, &env.caps).iter().position(|row| row.setting == Setting::CollisionSparks).unwrap();
+        let at = rows(Category::VideoAdvanced, &env.caps)
+            .iter()
+            .position(|row| row.setting == Setting::CollisionSparks)
+            .unwrap();
         for _ in 0..at {
             press(&mut screens, &mut env, pad::DOWN);
         }
@@ -166,8 +168,7 @@ fn vehicle_effects_main_and_pause_video_rows_show_toggle_and_save() {
                 press(&mut screens, &mut env, pad::DOWN);
                 run(&mut screens, &mut env, 0, 12);
                 assert_eq!(title_colour(&screens, slot - 1).0[3], 255, "{name}: deselected title settles normally");
-                // The Experimental section follows the ordinary video options. Its heading is not selectable.
-                let trails = rows(Category::Video, &env.caps)
+                let trails = rows(Category::VideoAdvanced, &env.caps)
                     .iter()
                     .position(|row| row.setting == Setting::SpeedTrails)
                     .unwrap();

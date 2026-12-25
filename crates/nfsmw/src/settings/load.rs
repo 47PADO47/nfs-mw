@@ -28,7 +28,12 @@ impl Settings {
         };
         let extra = ini(extra_options::FILE_NAME).map(|path| extra_options::read(&path)).unwrap_or_default();
         let speedbreaker = ini(speedbreaker::FILE_NAME).map(|path| speedbreaker::read(&path)).unwrap_or_default();
-        let mut settings: Self = cli.or(env).or(file).or(extra).into();
+        // A stock run measures against the original, so it keeps the built-in defaults.
+        let look = match crate::parity::stock_rules() {
+            true => Partial::default(),
+            false => look::under(config.as_deref()),
+        };
+        let mut settings = look::resolve(cli.or(env).or(file).or(extra), look);
         settings.speedbreaker = speedbreaker;
         stock::effective(&settings)
     }

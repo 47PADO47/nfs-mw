@@ -64,7 +64,9 @@ mod hud_layout;
 #[cfg(test)]
 mod hud_layout_tests;
 mod language;
+pub mod levels;
 mod load;
+pub mod look;
 mod minimap;
 pub mod mods;
 pub mod motion_blur;

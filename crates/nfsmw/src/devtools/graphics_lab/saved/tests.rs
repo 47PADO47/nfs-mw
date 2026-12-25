@@ -245,7 +245,7 @@ fn older_lighting_profiles_preserve_newer_fields_missing_from_the_document() {
     )
     .unwrap();
     assert_eq!(settings.appearance.lighting.shadow_filter, 1.75);
-    assert_eq!(settings.appearance.lighting.shadow_detail_resolution, 8192);
+    assert_eq!(settings.appearance.lighting.shadow_detail_resolution, 4096);
     assert!(settings.appearance.lighting.wide_shadow_detail);
     assert!(settings.appearance.lighting.dense_shadow_filter);
     assert_eq!(settings.appearance.display.scene_white_nits, 260.0);

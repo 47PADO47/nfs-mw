@@ -4,6 +4,7 @@ use super::*;
 fn world_highlights_and_bent_normals_save_independently_and_respect_style() {
     let mut settings = settings();
     settings.select_visual_style(VisualStyle::Enhanced);
+    settings.ao_method = super::super::AoMethod::XeGtao;
     settings.appearance.lighting.world_specular = true;
     settings.appearance.lighting.bent_normal_ao = true;
     let stored = settings.appearance.value().unwrap();
@@ -318,16 +319,17 @@ fn enhanced_quality_ranges_persist_without_enabling_cached_updates() {
     let mut s = settings();
     s.select_visual_style(VisualStyle::Enhanced);
     s.appearance.lighting.cached_reflections = false;
-    for (quality, meters) in Quality::ALL.into_iter().zip([100, 200, 300, 500]) {
+    use ReflectionDistance::{Meters, Unlimited};
+    for (quality, distance) in Quality::ALL.into_iter().zip([Meters(100), Meters(300), Meters(500), Unlimited]) {
         s.select_graphics_quality(quality);
-        assert_eq!(s.reflection_extra.distance, ReflectionDistance::Meters(meters));
+        assert_eq!(s.reflection_extra.distance, distance);
         assert!(!s.appearance.lighting.cached_reflections);
         assert_eq!(
             s.reflection_cube_size,
             crate::settings::ReflectionSize::Fixed(match quality {
-                Quality::Low => 128,
-                Quality::Balanced => 512,
-                _ => 1024,
+                Quality::Low => 256,
+                Quality::VeryHigh => 1024,
+                _ => 512,
             })
         );
         let text = super::super::write::merge("", &s.appearance_layer()).unwrap();
@@ -483,7 +485,7 @@ fn enhanced_water_tuning_round_trips_and_original_style_stays_unchanged() {
 fn road_surface_options_round_trip_and_stay_off_in_old_profiles() {
     let mut settings = settings();
     settings.select_visual_style(VisualStyle::Enhanced);
-    assert!(!settings.appearance.lighting.road_detail && !settings.appearance.lighting.road_paint);
+    assert!(settings.appearance.lighting.road_detail && settings.appearance.lighting.road_paint);
     settings.appearance.lighting.road_detail = true;
     settings.appearance.lighting.road_detail_scale = 2.0;
     settings.appearance.lighting.road_paint = true;

@@ -36,7 +36,7 @@ impl WidgetMenu {
         self.change(cx, forward);
         if std::mem::take(&mut self.changed_value) {
             let message = match row.setting {
-                options::Setting::AdvancedGraphics => blackbox_feng::ids::BUTTON_PRESSED,
+                setting if setting.opens() => blackbox_feng::ids::BUTTON_PRESSED,
                 _ => blackbox_feng::ids::PAD_RIGHT,
             };
             crate::audio::menu::request(message);
@@ -132,6 +132,7 @@ pub(super) fn heading(_cx: &Cx, category: super::super::logic::Category, label: 
         Category::Controls => t!("menus-control-options"),
         Category::Discord => "Discord".into(),
         Category::Hud => t!("menus-hud"),
+        Category::VideoAdvanced => t!("options-advanced-graphics"),
         Category::Mods => t!("menus-mods"),
         Category::CustomRace => Text::Game(TRACK_OPTIONS).show(),
         _ => Text::Game(label).resolve().unwrap_or_default(),
@@ -158,7 +159,7 @@ fn entry_of(cx: &Cx, row: &Row) -> MenuEntry {
                 Data::Text(text) => text,
             };
             // A row that opens something or runs a command has no values to cycle, so no chevrons.
-            let acts = matches!(row.setting, options::Setting::AdvancedGraphics);
+            let acts = row.setting.opens();
             MenuValue::Choice { text, arrows: !acts }
         }
     };

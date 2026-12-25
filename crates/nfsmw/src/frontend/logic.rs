@@ -17,6 +17,8 @@ use crate::ui::UiAssets;
 pub enum Category {
     Audio,
     Video,
+    /// The Video page's second page (`graphics_page.rs`), opened from its last row.
+    VideoAdvanced,
     Gameplay,
     Player,
     /// The Custom HUD's options (`hud_options.rs`), shown in every style.

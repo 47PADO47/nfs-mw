@@ -72,6 +72,8 @@ pub(crate) struct Prefs {
     pub scale: f32,
     /// The width the docked panel was dragged to.
     pub panel_width: Option<f32>,
+    /// The graphics panel lists the pages with every single value.
+    pub graphics_developer: bool,
 }
 
 impl Default for Prefs {
@@ -84,6 +86,7 @@ impl Default for Prefs {
             shot_fields: ShotFields::default(),
             scale: 1.0,
             panel_width: None,
+            graphics_developer: false,
         }
     }
 }

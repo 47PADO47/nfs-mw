@@ -102,6 +102,7 @@ fn run_ui(
     let _trace = blackbox_trace::scope("UI: build panels");
     let dev = &mut *dev;
     dev.follow_prefs(&gui.ctx, window.height());
+    lab.developer |= dev.prefs.graphics_developer;
     let clean = host.picture.as_mut().is_some_and(crate::app::Picture::frame);
     dev.keep_focus(&gui.ctx, clean);
     // A frame with nothing egui-drawn up skips the whole pass (run, tessellation, conversion, output). The pass that
@@ -234,6 +235,7 @@ fn run_ui(
         }
     });
     out.kept = out.layer.clone().filter(|_| shot_alone);
+    dev.prefs.graphics_developer = lab.developer;
     dev.keep_prefs(&gui.ctx);
     if scene_hidden {
         extra.open = false;

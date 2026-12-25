@@ -125,6 +125,7 @@ fn real_panel_buttons_switch_presets_swap_and_restore_without_touching_gameplay(
     let ctx = egui::Context::default();
     let mut lab = GraphicsLab {
         open: true,
+        developer: true,
         stats: ExperimentStats { supported: true, ..Default::default() },
         ..Default::default()
     };
@@ -189,22 +190,23 @@ fn quality_buttons_change_cost_and_preserve_the_enhanced_art_treatment() {
     let ctx = egui::Context::default();
     let mut lab = GraphicsLab {
         open: true,
+        developer: true,
         stats: ExperimentStats { supported: true, ..Default::default() },
         ..Default::default()
     };
     let mut settings = Settings::from(crate::settings::Partial::default());
     choose(&ctx, &mut lab, &mut settings, "Style", "Enhanced");
     choose(&ctx, &mut lab, &mut settings, "Quality", "High");
-    assert_eq!(lab.options.shadow_resolution, 4096);
+    assert_eq!(lab.options.shadow_detail_resolution, 4096);
     assert!(lab.options.contact_shadows && lab.options.clearcoat && lab.options.soft_shadows);
     assert_eq!(settings.ao, AoQuality::High);
-    assert_eq!(settings.post_tonemap, PostTonemap::Aces);
+    assert_eq!(settings.post_tonemap, PostTonemap::Off);
     assert_eq!(settings.post_bloom, PostBloom::Off);
-    choose(&ctx, &mut lab, &mut settings, "Quality", "Low");
+    choose(&ctx, &mut lab, &mut settings, "Quality", "Performance");
     assert_eq!(lab.options.shadow_resolution, 1024);
-    assert!(!lab.options.contact_shadows && lab.options.clearcoat && !lab.options.soft_shadows);
+    assert!(!lab.options.contact_shadows && lab.options.clearcoat);
     assert_eq!(settings.ao, AoQuality::Low);
-    assert_eq!(settings.post_tonemap, PostTonemap::Aces);
+    assert_eq!(settings.post_tonemap, PostTonemap::Off);
 }
 
 #[test]
@@ -243,6 +245,7 @@ fn menu_and_f8_share_profile_requests_and_overrides_survive_preview() {
     let ctx = egui::Context::default();
     let mut lab = GraphicsLab {
         open: true,
+        developer: true,
         stats: ExperimentStats { supported: true, ..Default::default() },
         ..Default::default()
     };
@@ -255,7 +258,7 @@ fn menu_and_f8_share_profile_requests_and_overrides_survive_preview() {
     choose(&ctx, &mut lab, &mut settings, "Style", "Enhanced");
     assert_eq!(settings.visual_style(), VisualStyle::Enhanced);
     assert!(settings.appearance.lighting.sun_shadows);
-    choose(&ctx, &mut lab, &mut settings, "Quality", "Low");
+    choose(&ctx, &mut lab, &mut settings, "Quality", "Performance");
     assert_eq!(settings.appearance.quality, GraphicsQuality::Low);
     assert_eq!(settings.visual_style(), VisualStyle::Enhanced);
     click(&ctx, &mut lab, &mut settings, "Shadows");
@@ -296,6 +299,7 @@ fn section_resets_and_lighting_presets_keep_material_selection_independent() {
     let ctx = egui::Context::default();
     let mut lab = GraphicsLab {
         open: true,
+        developer: true,
         stats: ExperimentStats { supported: true, ..Default::default() },
         ..Default::default()
     };

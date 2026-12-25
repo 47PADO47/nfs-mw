@@ -80,9 +80,19 @@ impl Quality {
     pub fn label(self) -> String {
         let id = match self {
             Self::Low => "options-low",
+            Self::Balanced => "options-medium",
+            Self::High => "options-high",
+            Self::VeryHigh => "options-ultra",
+        };
+        crate::i18n::text(id, &crate::i18n::Args::new())
+    }
+    /// The name of the preset that sets everything to this quality.
+    pub fn preset_label(self) -> String {
+        let id = match self {
+            Self::Low => "options-preset-performance",
             Self::Balanced => "options-balanced",
             Self::High => "options-high",
-            Self::VeryHigh => "options-very-high",
+            Self::VeryHigh => "options-ultra",
         };
         crate::i18n::text(id, &crate::i18n::Args::new())
     }
@@ -171,7 +181,12 @@ impl Settings {
         if style == VisualStyle::Custom {
             return;
         }
-        let old = self.appearance.lighting;
+        let old = self.appearance;
+        if style == VisualStyle::Enhanced && self.renderer == super::RendererKind::Blackbox {
+            self.wear(&super::look::standard());
+            return self.select_levels(old.quality);
+        }
+        let old = old.lighting;
         self.appearance.lighting = RenderExperiments {
             original_world_materials: true,
             freeze_sun: old.freeze_sun,
@@ -227,6 +242,9 @@ impl Settings {
         self.select_graphics_quality(self.appearance.quality);
     }
     pub fn select_graphics_quality(&mut self, quality: Quality) {
+        if self.has_levels() {
+            return self.select_levels(quality);
+        }
         self.appearance.quality = quality;
         self.detail.world = match quality {
             Quality::Low => super::WorldDetail::Low,
@@ -305,8 +323,8 @@ impl Settings {
         let mut lighting = self.appearance.lighting;
         lighting.freeze_sun = expected.appearance.lighting.freeze_sun;
         lighting.lighting_debug = expected.appearance.lighting.lighting_debug;
-        if self.appearance.treatment_strength.is_some()
-            || self.appearance.auto_exposure
+        if self.appearance.treatment_strength != expected.appearance.treatment_strength
+            || self.appearance.auto_exposure != expected.appearance.auto_exposure
             || lighting != expected.appearance.lighting
             || self.car_shading != expected.car_shading
             || self.visual_treatment != expected.visual_treatment
@@ -335,6 +353,8 @@ impl Settings {
             reflections: Some(self.reflections),
             reflection_cube_size: Some(self.reflection_cube_size),
             reflection_distance: Some(self.reflection_extra.distance),
+            reflection_lod: Some(self.reflection_extra.lod),
+            reflection_content: Some(self.reflection_extra.content),
             texture_filtering: Some(self.texture_filtering),
             rain_droplet_scale: Some(self.rain_droplet_scale),
             road_reflections: Some(self.road_reflections),

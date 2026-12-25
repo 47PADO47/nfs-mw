@@ -65,7 +65,7 @@ fn gameplay_groups_the_experimental_rows_and_the_rider_rows_and_keeps_the_rest_u
 
 #[test]
 fn every_row_of_a_page_is_in_exactly_one_section() {
-    for category in [Category::Gameplay, Category::Video] {
+    for category in [Category::Gameplay, Category::Video, Category::VideoAdvanced] {
         let flat = own_rows(category, &caps());
         let mut sectioned: Vec<Row> = page(category, &caps(), Vec::new());
         sectioned.retain(|row| !row.setting.is_heading());
@@ -77,16 +77,16 @@ fn every_row_of_a_page_is_in_exactly_one_section() {
 }
 
 #[test]
-fn the_video_page_groups_its_experimental_rows() {
-    let page = page(Category::Video, &caps(), Vec::new());
-    assert_eq!(heading_titles(&page), ["Experimental"]);
-    let experimental = under(&page, "Experimental");
-    assert!(experimental.contains(&Setting::Renderer(RendererSetting::RayTracing)));
-    assert!(experimental.contains(&Setting::Graphics(GraphicsSetting::AmbientOcclusion)));
-    assert!(experimental.contains(&Setting::SpeedTrails) && experimental.contains(&Setting::SpeedTrailStyle));
+fn the_advanced_page_opens_on_the_quality_choices_and_groups_the_rest() {
+    use crate::frontend::graphics_page::PageSetting;
+    let page = page(Category::VideoAdvanced, &caps(), Vec::new());
+    assert_eq!(heading_titles(&page), ["Picture", "Effects", "Display", "Extras"]);
+    assert!(under(&page, "Picture").contains(&Setting::Page(PageSetting::Vignette)));
+    assert!(under(&page, "Effects").contains(&Setting::SpeedTrails));
+    assert!(under(&page, "Display").contains(&Setting::RenderScale));
+    assert!(under(&page, "Extras").contains(&Setting::Metrics));
     let heading_at = page.iter().position(|row| row.setting.is_heading()).unwrap();
-    assert!(page[..heading_at].iter().any(|row| row.setting == Setting::WindowMode), "the ordinary rows come first");
-    assert!(page[..heading_at].iter().any(|row| row.setting == Setting::Vsync));
+    assert_eq!(heading_at, 8, "seven quality choices and the traffic's range");
 }
 
 #[test]

@@ -116,7 +116,7 @@ impl WidgetMenu {
         let Some((left, right)) = self.objects.get(slot).map(|r| (r.left, r.right)) else { return false };
         let arrow = cx.hit_index(&[left, right], point);
         self.select(cx, self.top + slot);
-        if self.rows[self.selected].setting == options::Setting::AdvancedGraphics {
+        if self.rows[self.selected].setting.opens() {
             self.change_from_pointer(cx, true);
             return true;
         }
@@ -134,6 +134,9 @@ impl WidgetMenu {
         }
         self.nudge = Some((self.selected, forward, self.clock));
         if row.setting == options::Setting::AdvancedGraphics {
+            return self.open_advanced(cx);
+        }
+        if row.setting.opens() {
             cx.send(Command::OpenGraphics);
             return;
         }

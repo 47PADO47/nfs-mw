@@ -192,13 +192,11 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         adapter.limits().max_sampled_textures_per_shader_stage.min(SAMPLED_TEXTURES);
     // The shadow uniform buffer holds the local lights (55 KiB); every desktop driver binds at least 64 KiB.
     limits.max_uniform_buffer_binding_size = adapter.limits().max_uniform_buffer_binding_size.min(65_536);
-    let rays = info.backend == wgpu::Backend::Vulkan
-        && ["BLACKBOX_RT_REFLECTIONS", "BLACKBOX_RT_SHADOWS"]
-            .iter()
-            .any(|name| std::env::var(name).is_ok_and(|v| v == "1"))
+    let possible = info.backend == wgpu::Backend::Vulkan
         && adapter.limits().max_bind_groups >= 4
         && adapter.limits().max_sampled_textures_per_shader_stage >= RAY_SAMPLED_TEXTURES
         && adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+    let rays = crate::ray_session::start(possible);
     if rays {
         required_features |= wgpu::Features::EXPERIMENTAL_RAY_QUERY;
         limits = limits.using_minimum_supported_acceleration_structure_values();

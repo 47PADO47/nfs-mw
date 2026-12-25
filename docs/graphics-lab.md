@@ -5,9 +5,13 @@
 
 ## The pages
 
+The first two pages are for everyone. **Developer pages** on the Overview page shows the others, with every fine control; the
+search finds those controls either way.
+
 | Page | What is on it |
 |---|---|
-| **Overview** | the style, the quality, your presets, the graphics this session began with |
+| **Overview** | the style, the preset, ray tracing, motion blur, night brightness, your presets, the graphics this session began with |
+| **Advanced** | the quality choices one by one and the picture choices ([graphics-menu.md](graphics-menu.md)) |
 | **Video** | upscaling, frame rate, frame generation, window and resolution, HDR |
 | **Look** | tone mapping, bloom, exposure, the original's colour treatment, vignette |
 | **Lighting** | the light on cars and world, bounce light, ambient occlusion, every kind of lamp, haze and glow |
@@ -29,8 +33,8 @@ one page back to the defaults of the style and quality, **Store A** and **Swap A
 
 ## Style, quality and what is saved
 
-Choose **Original PC (incomplete)** or **Enhanced** as the style. **Low**, **Balanced**, **High** and **Very high** (keys 1 to 4) change what
-shadows, ambient occlusion and reflections may cost without resetting the colour grade, tone mapping, anti-aliasing or gameplay
+Choose **Original PC (incomplete)** or **Enhanced** as the style. **Performance**, **Balanced**, **High** and **Ultra** (keys 1 to 4) change what
+the quality choices may cost without resetting the colour grade, tone mapping, anti-aliasing or gameplay
 preferences; key 0 goes back to what the session began with. Original PC selects the available original midday treatment, single-map projected
 shadows and authored overlays; it does not claim complete original materials, lighting, shadows or weather. Enhanced uses the same authored
 world materials with optional modern lighting. Manual edits show Custom and keep the base style for later quality changes.
@@ -45,7 +49,7 @@ The vignette is suppressed while DLSS frame generation is active; its strength i
 treatment's screen gain map is always neutral, while its other operations remain. Frame generation requires VSync off and DLSS or FSR 3; HDR
 uses HDR10. Only supported upscalers are offered; a stored one that is not available is kept and its fallback is shown.
 
-Enhanced and the native High and Very high presets use XeGTAO at 80% strength. High and Very high keep ambient occlusion off when it was
+The Original PC style's High and Very high levels use XeGTAO at 80% strength. High and Very high keep ambient occlusion off when it was
 turned off, and a saved method or strength stays on load. The strength changes the composition, not the number of samples.
 
 Road reflections offer Off, World, World + vehicles, or the same content with the original two-pass blur. 320×240 is the original's image
@@ -53,7 +57,7 @@ size; 640×480 and 1280×960 are enhancements. Time, weather and *Stop the clock
 builds during rain and lingers after it; its 60 Hz recurrence is adapted to elapsed time. `NFSMW_ROAD_REFLECTIONS`,
 `NFSMW_ROAD_REFLECTION_RESOLUTION` and the session-only `NFSMW_ROAD_WETNESS` set the same choices for controlled captures.
 
-Quality budgets are 1024/120 m, 2048/240 m and 4096/320 m for Low/Balanced/High
+In the Original PC style and on Bevy, quality budgets are 1024/120 m, 2048/240 m and 4096/320 m for Low/Balanced/High
 custom shadow maps/range, with progressively higher reflection/AO budgets. The original perspective fit retains its .01 to 50 source frustum at every resolution. Quality keeps
 the chosen lighting family and manual colour treatment. Original-style shadow
 rendering remains incomplete; `SHD_` overlays are original scenery art rather
