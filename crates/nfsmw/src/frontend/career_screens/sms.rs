@@ -10,21 +10,23 @@
 //! (`Command::DeleteSms`), No keeps it. The message screen is in [`super::sms_message`]; the footers are drawn by
 //! `prompts/sms.rs`, which replaces both of the packages' own copies (keyboard and console).
 
-use std::sync::Mutex;
-
 use blackbox_feng::ids::{PAD_BACK, PAD_BUTTON0, PAD_LEFT, PAD_RIGHT};
-use nfsmw_career::phone::{InboxTab, ListEntry, OpenEffect};
-use nfsmw_career::settings::SmsInbox;
+use blackbox_text::label_hash;
+use nfsmw_career::phone::{InboxTab, ListEntry};
 
-use super::sms_message::{set_text, subject};
-use crate::audio::cell_call;
+use super::sms_page;
+pub use super::sms_store::{delete, open_at};
+#[cfg(test)]
+use super::sms_store::{delete_message, mark_read, replay_id};
+use super::sms_store::{set_opened, subject, take_open_at};
 use crate::career::CareerHandle;
 use crate::frontend::confirm::Confirm;
 use crate::frontend::ids::{INIT_COMPLETE, INPUT_ENABLE, screen};
-use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::frontend::scroll_bar::{self, Span};
 use crate::palmont::mail;
-use crate::ui::Text;
+use crate::ui::theme::MenuList;
+use crate::ui::{Text, UiAssets};
 
 /// The pad buttons of the message screen (`docs/specs/career-phone.md` 4.3, `docs/specs/story-flow-2.md` F-28): button 4
 /// replays the voice and button 5 deletes the message. The screen's init message (`INIT_COMPLETE`, `0x35F8620B`) is its
@@ -74,30 +76,6 @@ const TAB_FRAME: u32 = 0x000F_45EE;
 const FRAME_AT_STORY: u32 = 0x001B_20C2;
 const FRAME_AT_TIPS: u32 = 0x001B_20C3;
 
-/// The message the list opened last: the message screen shows it.
-static OPENED: Mutex<Option<u32>> = Mutex::new(None);
-
-pub(super) fn opened() -> Option<u32> {
-    *OPENED.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn set_opened(id: u32) {
-    *OPENED.lock().unwrap_or_else(|e| e.into_inner()) = Some(id);
-}
-
-/// The message the next inbox opens at once (the delivery of a message while driving): the original pushes the inbox with
-/// that message's slot, and the inbox opens the message over itself (`docs/specs/fe-package-footer.md` section 4).
-static OPEN_AT: Mutex<Option<u32>> = Mutex::new(None);
-
-/// Makes the next inbox open message `id`.
-pub fn open_at(id: u32) {
-    *OPEN_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(id);
-}
-
-fn take_open_at() -> Option<u32> {
-    OPEN_AT.lock().unwrap_or_else(|e| e.into_inner()).take()
-}
-
 /// The logic for `name` (lower case) when it is one of the inbox screens.
 pub fn make(name: &str, args: Args) -> Option<Box<dyn ScreenLogic>> {
     if name == screen::SMS_MAILBOXES.to_ascii_lowercase() {
@@ -141,52 +119,20 @@ pub const fn other_tab(tab: InboxTab) -> InboxTab {
     }
 }
 
-/// Marks message `id` read, as opening it does (state 4). Returns what the opening asks for (the voice of an unread
-/// story message), or `None` when the id is not in the list.
-pub fn mark_read(inbox: &mut SmsInbox, id: u32) -> Option<OpenEffect> {
-    inbox.open_message(id)
-}
-
-/// The id to replay for message `id`: a listed story message. Tips and unlisted messages replay nothing.
-pub fn replay_id(inbox: &SmsInbox, id: u32) -> Option<u32> {
-    inbox.replay(id).map(|_| id)
-}
-
-/// Deletes message `id` as the delete action does: its slot goes back to state 0. False for an id with no slot.
-pub fn delete_message(inbox: &mut SmsInbox, id: u32) -> bool {
-    inbox.delete(id)
-}
-
-/// Opens message `id` as the player does: it is marked read, and an unread story message asks for its voice.
-pub fn open_message(id: u32) {
-    if mail::open(id) {
-        return;
-    }
-    let effect = CareerHandle::shared().with(|career| mark_read(&mut career.settings.sms, id)).flatten();
-    if effect.is_some_and(|effect| effect.play_voice.is_some()) {
-        cell_call::request(id);
-    }
-}
-
-/// Replays the voice of message `id`, cutting the line in progress. Only a listed story message replays.
-pub fn replay_voice(id: u32) {
-    let Some(id) = CareerHandle::shared().with(|career| replay_id(&career.settings.sms, id)).flatten() else {
-        return;
-    };
-    cell_call::replay(id);
-}
-
-/// Deletes message `id` from the career's inbox.
-pub fn delete(id: u32) {
-    if mail::delete(id) {
-        return;
-    }
-    CareerHandle::shared().with(|career| delete_message(&mut career.settings.sms, id));
+/// The language table's text for `label`, or the original's default-string error text when no language has it.
+pub(super) fn lookup(label: &str) -> String {
+    Text::Game(label_hash(label)).show()
 }
 
 pub(super) fn show_object(cx: &mut Cx, guid: u32, shown: bool) {
     if let Some(o) = cx.guid(guid) {
         cx.rt.set_hidden(o, !shown);
+    }
+}
+
+pub(super) fn set_text(cx: &mut Cx, guid: u32, text: String) {
+    if let Some(o) = cx.guid(guid) {
+        cx.rt.set_text(o, text);
     }
 }
 
@@ -252,6 +198,8 @@ pub struct InboxLogic {
     moved: bool,
     /// The message the inbox opens once its package reports it is up (`INIT_COMPLETE`): the delivery while driving.
     open_on_init: Option<u32>,
+    /// The look in use draws the inbox itself (`sms_page.rs`).
+    listed: bool,
 }
 
 impl InboxLogic {
@@ -267,6 +215,7 @@ impl InboxLogic {
             returning: false,
             moved: false,
             open_on_init: None,
+            listed: false,
         }
     }
 
@@ -407,6 +356,7 @@ impl ScreenLogic for InboxLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Messages);
         let open = take_open_at();
         if let Some(id) = open {
             self.tab = match nfsmw_career::phone::is_story(id) {
@@ -474,6 +424,7 @@ impl ScreenLogic for InboxLogic {
     /// A message deleted from the list (the question answered Yes) leaves it on the next frame.
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
         self.moved = false;
+        self.listed = cx.screen_list_look(ListScreen::Messages);
         if self.read().0 != self.entries {
             self.refresh(cx);
         }
@@ -481,6 +432,42 @@ impl ScreenLogic for InboxLogic {
 
     fn scroll(&mut self, cx: &mut Cx, steps: i32) {
         self.move_highlight(cx, -steps);
+    }
+
+    fn covers_screens(&self) -> bool {
+        self.listed
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        if !self.listed {
+            return None;
+        }
+        // An inbox that opens a message by itself shows that message from its first frame on.
+        if let Some(id) = self.open_on_init {
+            return Some(sms_page::letter(id, 0));
+        }
+        Some(sms_page::inbox(self.tab, &self.entries, (self.at, self.first)))
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        match (sms_page::picked(row), pick) {
+            (sms_page::Picked::Tab(tab), Pick::Press(..)) if tab != self.tab => self.switch_tab(cx),
+            (sms_page::Picked::Tab(_), _) => {}
+            (sms_page::Picked::Row(row), _) if row >= self.entries.len() => {}
+            (sms_page::Picked::Row(row), pick) => {
+                if row != self.at {
+                    (self.at, self.first) = moved(row, self.first, 0, self.entries.len());
+                    self.refresh(cx);
+                }
+                if matches!(pick, Pick::Press(..)) {
+                    cx.press_sound(|cx| self.open_focused(cx));
+                }
+            }
+        }
     }
 
     fn footer(&self) -> Footer {

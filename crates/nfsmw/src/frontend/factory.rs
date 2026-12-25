@@ -34,6 +34,9 @@ pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
     if is(screen::LOADING_TIPS) {
         return Box::new(LoadingTips::new());
     }
+    if is(screen::LOADING) {
+        return Box::new(LoadingTips::plain());
+    }
     if is(screen::MAIN_MENU) {
         return Box::new(IconMenu::new(Kind::Main, args));
     }
@@ -121,6 +124,23 @@ pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
     Box::new(Plain)
 }
 
+/// The packages of the garage's pages of parts, in lower case, without the ending of the backroom's.
+const GARAGE_PAGES: [&str; 13] = [
+    "pause_performance_tuning",
+    "shoppingcart",
+    "shoppingcart_qr",
+    "mycarsmanager",
+    "paint",
+    "customizemain",
+    "customizecategory",
+    "customizegenerictop",
+    "customizeparts",
+    "customizeperformance",
+    "rims",
+    "spoilers",
+    "decals",
+];
+
 /// The menu slot the package called `name` is drawn for, or `None` when no slot takes it (the splash, the track options,
 /// the loading screen). It tests the same names and `Args` as [`make`], in the same order, so a
 /// package is never drawn by two slots. The screen's logic does not matter: a career screen with no career still has
@@ -146,7 +166,7 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     if is(screen::OPTIONS) || is(screen::PAUSE_OPTIONS) {
         return Some(ElementId::OptionTable);
     }
-    if is(screen::TRACK_SELECT) {
+    if is(screen::TRACK_SELECT) || is(screen::CHALLENGE_SERIES) {
         return Some(ElementId::TrackSelect);
     }
     if is(screen::DIALOG) {
@@ -163,6 +183,12 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     }
     if is(screen::POST_RACE_RESULTS) || is(screen::POST_RACE_PURSUIT) {
         return Some(ElementId::RaceResults);
+    }
+    if is(screen::LOADING) || is(screen::LOADING_TIPS) {
+        return Some(ElementId::Loading);
+    }
+    if GARAGE_PAGES.contains(&name.trim_end_matches(".fng").trim_end_matches("_backroom")) {
+        return Some(ElementId::Garage);
     }
     None
 }

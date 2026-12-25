@@ -123,6 +123,21 @@ all infractions (served plus unserved, stable totals above); 9 returns the stabl
 **Build time.** All pages fill their text once, in the constructor (and on view toggles); nothing refreshes while a
 page is open. The history cannot change while the pages are up, so this is not observable. **[exe]**
 
+### 1.5 The Custom look **[ours]**
+
+In the Custom look the rap sheet is four lists (`career_screens/rap_sheet/desk.rs`, `MenuStyle::RapSheet`). The figures
+are those of the original pages, from the same rules.
+
+- **Main.** The six pages at the left. A sheet at the right reads the selected one: the verdict and the totals, the
+  cars, the infractions (unserved and served side by side), the cost to state, the best pursuits, or the ranks. So the
+  summary, the infractions and the cost to state need no page of their own; Accept opens the other three.
+- **Vehicles.** The player's cars, and what the police know of the selected one.
+- **Top pursuits.** The used entries, and all figures of the selected one (the original's pursuit detail).
+- **Rankings.** The ten categories with the player's rank, and everybody's place in the selected one (the original's
+  ranking detail) with the player's row marked. Left and right change between one pursuit and the career.
+- The login has nothing to answer and is skipped.
+- `Desk` stands over the logic of the original's screen. In the other looks it passes everything on to that logic.
+
 ## 2. Login pair
 
 Both packages use the same class. Its mode (`+0x2C`) comes from the request: 0 for `Login`, 2 for `Login2`; `+0x30`

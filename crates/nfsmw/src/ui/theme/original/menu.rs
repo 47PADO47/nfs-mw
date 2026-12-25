@@ -51,6 +51,8 @@ pub(super) fn adapter(frame: &FrameCell, slot: ElementId) -> Option<MenuTree> {
         | ElementId::Jukebox
         | ElementId::Credits
         | ElementId::RaceResults
+        | ElementId::Garage
+        | ElementId::Loading
         | ElementId::Blacklist
         | ElementId::CarLot
         | ElementId::RapSheet

@@ -87,6 +87,12 @@ pub trait ScreenLogic: Send + Sync {
         false
     }
 
+    /// Whether Left and Right of a menu whose pad is rotated do what the triggers do: step through what the page filters
+    /// its rows by.
+    fn sideways_filters(&self) -> bool {
+        false
+    }
+
     /// Whether the screen takes typed text (`typed`): the keyboard then feeds it characters, and the pad's letter and
     /// Backspace bindings stay out of the way.
     fn wants_text(&self) -> bool {
@@ -114,6 +120,11 @@ pub trait ScreenLogic: Send + Sync {
     /// Override the package's camera collection when this logic selects its context.
     fn pose(&self) -> Option<&'static str> {
         None
+    }
+
+    /// Whether the camera shows the Blacklist's board on the safe house's wall (`camera_board.rs`).
+    fn faces_board(&self) -> bool {
+        false
     }
 
     /// The pointer is over, or pressed, the entry `row` of the vertical list.

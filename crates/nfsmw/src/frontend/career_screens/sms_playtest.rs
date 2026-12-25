@@ -177,7 +177,11 @@ fn accept_opens_the_highlighted_message_and_back_brings_the_list_back() {
     h.press(pad::DOWN);
     h.press(pad::ACCEPT);
     assert_eq!(h.screens.top(), Some(screen::SMS_MESSAGE));
-    assert_eq!(super::opened(), Some(15), "Down then Accept opens the second row (the older message)");
+    assert_eq!(
+        super::super::sms_store::opened(),
+        Some(15),
+        "Down then Accept opens the second row (the older message)"
+    );
     h.run(pad::BACK, 1);
     assert_eq!(h.screens.top(), Some(screen::SMS_MESSAGE), "Back starts the exit script");
     let mut previous = 0;

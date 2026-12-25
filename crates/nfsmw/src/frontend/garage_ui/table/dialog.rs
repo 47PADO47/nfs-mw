@@ -3,11 +3,14 @@
 use super::super::{GarageUi, Page, Request};
 use crate::frontend::{
     confirm,
-    logic::{Cx, Footer, ScreenLogic},
+    logic::{Cx, Footer, Pick, ScreenLogic},
 };
 use crate::garage::MenuEvent;
+use crate::ui::{UiAssets, theme::MenuList};
 use blackbox_feng::ids::*;
 use glam::Vec2;
+
+mod page;
 
 pub(super) struct Dialog {
     handle: GarageUi,
@@ -15,25 +18,19 @@ pub(super) struct Dialog {
     yes: bool,
     done: bool,
     pending: Option<(bool, f32)>,
+    /// Whether the look in use draws the question itself (`page.rs`).
+    listed: bool,
 }
 
 impl Dialog {
     pub fn new(handle: GarageUi, page: Page) -> Self {
-        Self { handle, page, yes: false, done: false, pending: None }
+        Self { handle, page, yes: false, done: false, pending: None, listed: false }
     }
 
     fn refresh(&self, cx: &mut Cx) {
         cx.text_object(0x42ad_b44c, &self.page.title());
         match self.page {
-            Page::Delete => {
-                if let Some(object) = cx.object(confirm::MESSAGE) {
-                    cx.rt.set_label(object, 0x4f68_196e);
-                }
-            }
             Page::InsufficientFunds => {
-                if let Some(object) = cx.object(confirm::MESSAGE) {
-                    cx.rt.set_label(object, 0x0a98_4a42);
-                }
                 if let Some(object) = cx.object(0x42ad_b44c) {
                     cx.rt.set_label(object, 0x6fd9_1524);
                 }
@@ -56,22 +53,11 @@ impl Dialog {
                     cx.text_object(hash, &error);
                 }
             }
-            Page::MaxPerformance => {
-                if let Some(object) = cx.object(confirm::MESSAGE) {
-                    cx.rt.set_label(object, 0x892c_b612);
-                }
-            }
-            Page::Checkout { backroom, quick } => {
-                let key = match (backroom, quick) {
-                    (true, _) => 0x0481_0898,
-                    (false, true) => 0x71d9_e710,
-                    _ => 0x8eba_a44b,
-                };
-                if let Some(object) = cx.object(confirm::MESSAGE) {
-                    cx.rt.set_label(object, key);
-                }
-            }
+            Page::Delete | Page::MaxPerformance | Page::Checkout { .. } => {}
             _ => cx.text_object(confirm::MESSAGE, "Discard your changes?"),
+        }
+        if let Some((object, label)) = cx.object(confirm::MESSAGE).zip(page::message_label(self.page)) {
+            cx.rt.set_label(object, label);
         }
         for (hash, label) in [(confirm::YES_BUTTON, confirm::YES), (confirm::NO_BUTTON, confirm::NO)] {
             if let Some(object) = cx.object(hash) {
@@ -170,8 +156,34 @@ impl ScreenLogic for Dialog {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = self.takes_list(cx.list_look());
         self.refresh(cx);
     }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    /// The answers are one above the other, so Up and Down are the package's Left and Right.
+    fn rotate_pad(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.question())
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.yes = row == 0;
+        match pick {
+            Pick::Hover => self.refresh(cx),
+            Pick::Press(..) => {
+                crate::audio::menu::request(BUTTON_PRESSED);
+                self.answer(cx, self.yes);
+            }
+        }
+    }
+
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
             PAD_LEFT => {
@@ -222,6 +234,7 @@ impl ScreenLogic for Dialog {
                 self.answer(cx, yes);
             }
         }
+        self.listed = self.takes_list(cx.list_look());
         self.refresh(cx);
     }
     fn footer(&self) -> Footer {

@@ -22,6 +22,7 @@
 //!   Mods page's theme choice through [`UiThemes::set_mod_choice`]; the style setting does not choose it
 //!   (`docs/specs/ui-themes.md` section 12).
 
+mod car_card;
 mod compose;
 #[cfg(test)]
 mod compose_tests;
@@ -34,13 +35,16 @@ mod lan_tests;
 mod menu_list;
 pub mod modded;
 pub mod original;
+mod part_card;
 pub mod remastered;
 #[cfg(test)]
 mod tests;
 
+pub use car_card::{CarCard, CarFact, CarHeat, CarRival, HeatStep};
 #[cfg(test)]
 pub use compose::hud_layer;
 pub use compose::{hud_layer_without, slot_layer};
+pub use part_card::{PartCard, PartMark, PartRow, Table, TableRow};
 
 pub use element::ElementId;
 pub use lan::{LanCell, LanHud, LanLine, LanLineKind, LanPage, LanSpectator};

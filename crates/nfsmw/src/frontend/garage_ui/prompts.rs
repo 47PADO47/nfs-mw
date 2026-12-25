@@ -71,6 +71,7 @@ pub(in crate::frontend) fn hints(footer: Footer, bindings: &Bindings, device: In
             hint(Action::MenuAccept, L::Accept),
             hint(Action::MenuButton1, L::Help),
         ],
+        Footer::GarageTuningPage => vec![hint(Action::MenuBack, L::Cancel), hint(Action::MenuAccept, L::Accept)],
         Footer::GarageTuningHelp => vec![hint(Action::MenuBack, L::Hide)],
         _ => return None,
     };

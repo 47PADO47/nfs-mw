@@ -10,7 +10,10 @@ use crate::frontend::logic::Way;
 use crate::input::Action;
 use crate::settings::{Settings, UiStyle};
 use crate::ui::theme::custom::menu::layout::{self as custom_layout, MenuFrame, Side as CustomSide};
-use crate::ui::theme::custom::menu::{blacklist_row_at, dialog_row_at, hint_at as custom_hint_at, report_row_at};
+use crate::ui::theme::custom::menu::{
+    blacklist_row_at, dialog_row_at, hint_at as custom_hint_at, report_row_at, shop_filter_at, showroom_row_at,
+    swatch_at,
+};
 use crate::ui::theme::remastered::menu::layout as remastered;
 use crate::ui::theme::{MenuHint, MenuList, MenuStyle};
 
@@ -39,6 +42,9 @@ impl ListGeometry {
         let Self::Custom { text_size } = self else {
             return remastered_row_at(point, list, aspect);
         };
+        if matches!(list.style, MenuStyle::Loading | MenuStyle::Letter) {
+            return None;
+        }
         if list.style == MenuStyle::Dialog {
             return dialog_row_at(point, list, aspect, text_size);
         }
@@ -47,6 +53,17 @@ impl ListGeometry {
         }
         if list.style == MenuStyle::Report {
             return report_row_at(point, list, aspect, text_size);
+        }
+        if list.style == MenuStyle::Showroom {
+            return showroom_row_at(point, list, aspect, text_size);
+        }
+        if matches!(list.style, MenuStyle::Shop | MenuStyle::Palette | MenuStyle::Tracks | MenuStyle::RapSheet)
+            && let Some(filter) = shop_filter_at(point, list, aspect, text_size)
+        {
+            return Some(filter);
+        }
+        if list.style == MenuStyle::Palette {
+            return swatch_at(point, list, aspect, text_size);
         }
         let frame = MenuFrame::new(aspect, text_size);
         let count = list.entries.len();

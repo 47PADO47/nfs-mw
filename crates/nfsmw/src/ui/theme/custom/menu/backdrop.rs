@@ -23,6 +23,7 @@ const SHADE: f32 = 0.86;
 const PAGE_SHADE: f32 = 0.62;
 const SCENE: f32 = 0.0;
 const FROZEN: f32 = 0.24;
+const BOARD: f32 = 0.82;
 /// How far past the rows the shade stays full, and how far it then takes to clear, at scale 1.
 const SHADE_PAST: f32 = -10.0;
 const SHADE_FADE: f32 = 200.0;
@@ -38,6 +39,12 @@ const STROKE_PAST: f32 = 46.0;
 const STROKE_DROP: f32 = 18.0;
 /// The most a title may take of the content box's width.
 const TITLE_ROOM: f32 = 0.62;
+/// The shade behind the title, which may reach past the list's own into a bright sky: its alpha, how far above and under
+/// the title's middle it goes, and how far past the title it takes to clear.
+const TITLE_SHADE: f32 = 0.66;
+const TITLE_UP: f32 = 34.0;
+const TITLE_DOWN: f32 = 30.0;
+const TITLE_CLEAR: f32 = 110.0;
 /// The small block that leads a selected slab, and the gap after it.
 const LEAD: f32 = 5.0;
 const LEAD_GAP: f32 = 3.0;
@@ -54,6 +61,8 @@ impl Parts<'_, '_> {
         let ink = self.colour(keys::INK, 1.0);
         let scene = match style {
             MenuStyle::Pause | MenuStyle::Report => FROZEN,
+            // In the safe house the board with the same names is behind them.
+            MenuStyle::Blacklist | MenuStyle::Rival => BOARD,
             _ => SCENE,
         };
         // The leaning edges start a little outside the window, so no corner of it is left bare.
@@ -98,6 +107,7 @@ impl Parts<'_, '_> {
         let label = Label::stencil(title.to_uppercase(), size::MENU_TITLE).fitted(frame.safe().w * TITLE_ROOM, sizing);
         let width = label.width(sizing);
         let left = frame.text_left();
+        self.title_shade(left + width, y);
         let drawn = ease_out(open - 0.04, 0.34);
         let length = (width + STROKE_PAST * s) * drawn;
         let from = left - 10.0 * s;
@@ -108,6 +118,24 @@ impl Parts<'_, '_> {
         self.shape(Shape::new().part_of(art::BRUSH, stroke, [0.0, 0.0, drawn, 1.0], ends));
         let shown = ease_out(open, 0.22);
         self.text(label.opacity(shown), (left - 26.0 * s * (1.0 - shown), y), Align::Left);
+    }
+
+    /// The shade behind a title that ends at `right`, clear at all its edges but the window's own.
+    fn title_shade(&mut self, right: f32, y: f32) {
+        let frame = self.frame();
+        let (s, sizing) = (frame.scale(), frame.sizing());
+        let (left, open) = (frame.window().min_x(), right + TITLE_CLEAR * s);
+        let (top, bottom) = (y - sizing.units(TITLE_UP), y + sizing.units(TITLE_DOWN));
+        let ink = self.colour(keys::INK, TITLE_SHADE);
+        let none = clear(ink);
+        // The corners of a blend: top left, top right, bottom right, bottom left.
+        let shade = Shape::new()
+            .upright()
+            .blend(edges(left, top, right, y), [none, none, ink, ink])
+            .blend(edges(left, y, right, bottom), [ink, ink, none, none])
+            .blend(edges(right, top, open, y), [none, none, none, ink])
+            .blend(edges(right, y, open, bottom), [ink, none, none, none]);
+        self.shape(shade);
     }
 
     /// The selected row's slab over `row`: the light behind it, the lead block, the slab, and the glint that crosses it

@@ -166,11 +166,14 @@ impl Screens {
                 let shown = self.shown(screen, bindings, device);
                 (shown.tree.clone(), shown.serial)
             };
+            // Most of the garage's pages, the loading screens, the inbox, the lists of races and the rap sheet are lists under the Custom
+            // look. The others keep their package, on no slot.
+            let list = self.list_of(screen, bindings, device);
             presented.push(Presented {
                 tree,
                 serial,
-                slot: screen.slot,
-                list: self.list_of(screen, bindings, device),
+                slot: screen.slot.filter(|slot| !takes_list(*slot) || list.is_some()),
+                list,
                 name: screen.name.clone(),
             });
         }
@@ -203,6 +206,14 @@ impl Screens {
         let shown = self.shown(top, bindings, device);
         shown.hints.iter().find(|h| h.covers(point)).map(|h| h.action)
     }
+}
+
+/// Whether `slot` is only taken by a screen that publishes a list.
+fn takes_list(slot: ElementId) -> bool {
+    matches!(
+        slot,
+        ElementId::Garage | ElementId::Loading | ElementId::Sms | ElementId::TrackSelect | ElementId::RapSheet
+    )
 }
 
 #[cfg(test)]

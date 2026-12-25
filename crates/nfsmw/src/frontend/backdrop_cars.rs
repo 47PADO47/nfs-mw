@@ -11,6 +11,7 @@ use nfsmw_data::car::{CarModel, LoadOptions};
 
 use super::build::{self, Build, Staged};
 use super::{INTRO_SECONDS, MenuScene};
+use crate::frontend::blackboard::Blackboard;
 use crate::frontend::look::Look;
 use crate::frontend::room::Room;
 use crate::frontend::room_fx::RoomFx;
@@ -146,7 +147,9 @@ impl MenuScene {
         if self.room.is_none() {
             let fx = staged.room.as_ref().zip(self.dir.clone());
             self.fx = fx.and_then(|(data, dir)| RoomFx::new(dir, data.placements().to_vec()));
-            self.room = staged.room.map(|data| Room::upload(renderer, &data));
+            self.room = staged.room.as_ref().map(|data| Room::upload(renderer, data));
+            let board = self.room.as_ref().and_then(Room::board).zip(staged.room);
+            self.board = board.map(|(stock, data)| Blackboard::new(data, stock));
         }
         self.build = Build::Car(Box::new(model), options);
     }

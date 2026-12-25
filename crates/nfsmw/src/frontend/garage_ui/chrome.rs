@@ -21,6 +21,13 @@ pub(super) fn restore(cx: &mut Cx) {
     }
 }
 
+/// Why the shown part cannot be had: the install's unlock text for the category and level, else the shop's own words.
+pub(super) fn notice(model: &Model) -> Option<String> {
+    let blurb = model.lock_blurb.filter(|_| model.selection_locked);
+    let failed = model.message.as_ref().and_then(|message| message.as_ref().err());
+    blurb.and_then(crate::i18n::game).or_else(|| model.shop_error.as_ref().or(failed).cloned())
+}
+
 pub(super) fn refresh(cx: &mut Cx, page: Page, model: &Model) {
     cx.hide(0xd058_2feb, true);
     cx.hide(0xcffb_7033, true);

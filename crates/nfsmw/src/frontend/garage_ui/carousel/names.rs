@@ -6,18 +6,23 @@ use crate::garage::{Model, menu_rows::Row};
 use crate::ui::Text;
 use nfsmw_data::car::customization::Category as Part;
 
-pub(super) fn refresh(cx: &mut Cx, page: Page, item: &Item, model: &Model) {
+/// The name of `item`, or `None` for a performance package, which its description names (`details::package`).
+pub(super) fn label(page: Page, item: &Item, model: &Model) -> Option<String> {
     // The original's package names are the 2005 cars'; a vehicle's own component keeps its name.
     let own = item.row.is_some_and(|row| crate::garage::menu_slots::label(model, row).is_some());
     if matches!(item.row, Some(Row::Performance(_) | Row::Junkman(_))) && !own {
-        return;
+        return None;
     }
-    let label = match item.row.zip(item.option) {
+    Some(match item.row.zip(item.option) {
         Some((row, option)) => part(model, row, option, &item.label),
         // A vehicle's component slot keeps its own name: the original category's would call an exhaust a spoiler.
         None if component_slot(item.next, model) => item.label.clone(),
         None => category(page, item.next, model).unwrap_or_else(|| item.label.clone()),
-    };
+    })
+}
+
+pub(super) fn refresh(cx: &mut Cx, page: Page, item: &Item, model: &Model) {
+    let Some(label) = label(page, item, model) else { return };
     if matches!(page, Page::Vinyls { .. }) && crate::modding::finish_lab() {
         let finish = model.draft.parts.finishes.vinyl.map_or("Auto", |f| f.label());
         cx.text_object(0x7800_8599, finish);

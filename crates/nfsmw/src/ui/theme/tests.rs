@@ -50,6 +50,8 @@ const PINNED: &[(ElementId, u32)] = &[
     (ElementId::RegionUnlock, 43),
     (ElementId::MemoryCard, 44),
     (ElementId::Sms, 45),
+    (ElementId::Garage, 46),
+    (ElementId::Loading, 47),
 ];
 
 #[test]

@@ -128,6 +128,11 @@ impl IconMenu {
         }
     }
 
+    /// The id of the selected icon.
+    pub fn current_id(&self) -> Option<Id> {
+        self.current_icon().map(|icon| self.icons[icon].id)
+    }
+
     /// The icon of the selection, if it is a real one.
     fn current_icon(&self) -> Option<usize> {
         self.strip.selected_icon()

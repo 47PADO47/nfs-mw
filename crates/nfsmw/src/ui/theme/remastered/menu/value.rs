@@ -34,7 +34,14 @@ impl Parts<'_, '_> {
         let live = selected && entry.enabled;
         let facing = nudge.map(|(forward, age)| (if forward { Facing::Right } else { Facing::Left }, age));
         match &entry.value {
-            MenuValue::None | MenuValue::Rival(_) | MenuValue::Headline(_) | MenuValue::Result(_) => {}
+            // The Remastered look has no page with a balance.
+            MenuValue::None
+            | MenuValue::Balance(_)
+            | MenuValue::Rival(_)
+            | MenuValue::Headline(_)
+            | MenuValue::Result(_)
+            | MenuValue::Car(_)
+            | MenuValue::Part(_) => {}
             MenuValue::Choice { text, arrows } => {
                 let style = ChoiceStyle {
                     font: keys::FONT_MENU,

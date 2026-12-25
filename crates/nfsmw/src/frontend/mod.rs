@@ -3,10 +3,13 @@
 //! drawn by the shared presenter in `ui`. Spec: `docs/specs/frontend-menus.md`.
 
 mod alias_menu;
+mod blackboard;
 mod browse;
+mod camera_board;
 mod camera_move;
 mod camera_pose;
 mod camera_rig;
+mod car_card;
 mod car_title;
 mod career_screens;
 mod career_settings;

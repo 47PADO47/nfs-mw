@@ -2,20 +2,24 @@
 //! returns to the lot exit. The first car starts the scripted drive to the safe house.
 //! Owned-car sales are also available through safe-house Car Select.
 
+use super::car_lot_card::{Place, lot_page};
 use super::car_lot_first::pick_first_car;
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
 use blackbox_text::label_hash;
 use nfsmw_career::carlot::sale::MAX_SALE_STAGE;
-use nfsmw_career::carlot::{self, Delivery, Limits, LotCar, LotState, PurchaseError, PurchasePrompt, SaleError};
-use nfsmw_career::settings::CareerSettings;
+use nfsmw_career::carlot::{self, Delivery, Limits, LotCar, LotState, PurchasePrompt};
 use nfsmw_career::stable::Stable;
 
 use crate::career::{Career, CareerHandle, coop_players};
+use crate::frontend::car_card::{Press, press};
 use crate::frontend::confirm::{Alert, Confirm};
 use crate::frontend::ids::screen;
-use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::frontend::look::Look;
-use crate::ui::Text;
+use crate::ui::theme::MenuList;
+use crate::ui::{Text, UiAssets};
+pub use refusal::buy_refusal;
+use refusal::{buy_text, sell_text};
 
 use crate::modding::content::career_mods::garage_limits;
 
@@ -187,24 +191,6 @@ fn buy_start(career: &Career, key: u32, first_drive: bool) -> Start {
     Start::Ask(question)
 }
 
-/// The notice that refuses a purchase before the question: not enough cash, or no room in the Safe House (the owned
-/// cars at the limit, or no free career record). `None` when the purchase may be asked. The limits come from the caller:
-/// [`Limits::for_players`] for the players sharing the career.
-pub fn buy_refusal(settings: &CareerSettings, stable: &Stable, car: &LotCar, limits: &Limits) -> Option<Text> {
-    if car.price > settings.cash {
-        return Some(label("CAR_LOT_NO_CASH"));
-    }
-    let owned_full = carlot::owned_count(stable) >= limits.owned_cars;
-    let no_record = stable.careers.iter().all(|record| !record.is_unused());
-    if owned_full || no_record {
-        return Some(label("CAR_LOT_NO_ROOM"));
-    }
-    if stable.cars.iter().any(|c| !c.is_free() && c.is_owned() && c.frontend_key == car.frontend_key) {
-        return Some(buy_text(PurchaseError::AlreadyOwned));
-    }
-    None
-}
-
 /// The question for selling the owned car `handle`, or the notice that refuses it (`docs/specs/career-car-lot.md`
 /// section 4). Only at stage 15 or lower.
 pub(super) fn sell_start(career: &Career, handle: u32) -> Start {
@@ -253,27 +239,6 @@ fn sell_car(career: &mut Career, cars: &[LotCar], handle: u32) -> Result<(), Tex
     sold.map(|_| ()).map_err(sell_text)
 }
 
-/// The notice for a refused purchase (`docs/specs/career-car-lot.md` section 3).
-fn buy_text(error: PurchaseError) -> Text {
-    match error {
-        PurchaseError::NotEnoughCash => label("CAR_LOT_NO_CASH"),
-        PurchaseError::GarageFull | PurchaseError::NoCareerSlot | PurchaseError::NoCarSlot => label("CAR_LOT_NO_ROOM"),
-        PurchaseError::NotOffered => Text::key("career-car-not-for-sale"),
-        PurchaseError::Locked => Text::key("career-car-not-available"),
-        PurchaseError::AlreadyOwned => Text::key("career-car-already-owned"),
-    }
-}
-
-/// The notice for a refused sale (`docs/specs/career-car-lot.md` section 4).
-fn sell_text(error: SaleError) -> Text {
-    match error {
-        SaleError::NotAllowed => Text::key("career-car-no-sale-here"),
-        SaleError::NoCareerRecord | SaleError::NoPrice => Text::key("career-car-not-in-safehouse"),
-        SaleError::Impounded => label("CS_NO_DELETE_IMPOUNDED_CAR"),
-        SaleError::LastCar => label("CL_LAST_CAR"),
-    }
-}
-
 /// The first customization record no car uses (`[unconfirmed]`: the spec takes a free record; which one is the port's
 /// choice). `None` when all are in use.
 pub fn free_customization(stable: &Stable) -> Option<u8> {
@@ -302,11 +267,13 @@ pub struct CarLotLogic {
     first_car: bool,
     /// Entered from a zone in free roam: Back returns to the world at the zone.
     from_world: bool,
+    /// Whether the look in use draws the screen itself (`ListScreen::Cars`).
+    listed: bool,
 }
 
 impl CarLotLogic {
     fn new() -> Self {
-        Self { tab: Tab::Lot, cursor: 0, first_car: false, from_world: false }
+        Self { tab: Tab::Lot, cursor: 0, first_car: false, from_world: false, listed: false }
     }
 
     /// The rows of the current tab, or none outside career mode.
@@ -431,6 +398,7 @@ impl ScreenLogic for CarLotLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Cars);
         cx.rt.post_to_package(cx.package, super::car_lot_look::LOT_MODE);
         if self.first_car {
             super::car_lot_first::position_footer(cx);
@@ -449,6 +417,27 @@ impl ScreenLogic for CarLotLogic {
     fn resume(&mut self, cx: &mut Cx) {
         self.clamp();
         self.fill(cx);
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        if !self.listed {
+            return None;
+        }
+        let lists = !self.from_world;
+        let place = Place { tab: self.tab, cursor: self.cursor, lists, first_car: self.first_car };
+        CareerHandle::shared().with(|career| lot_page(career, place))
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        match press(row, pick) {
+            Some(Press::Step(forward)) => self.move_car(cx, forward),
+            Some(Press::List(index)) if index != usize::from(self.tab == Tab::Owned) => self.switch_tab(cx),
+            Some(Press::List(_)) | None => {}
+        }
     }
 
     /// The hints at the foot of the screen, which a click presses: Back, Accept and Showcase; a greyed car offers Back alone.
@@ -494,6 +483,9 @@ pub fn make(name: &str, args: Args) -> Option<Box<dyn ScreenLogic>> {
     logic.from_world = args.from_world;
     Some(Box::new(logic))
 }
+
+#[path = "car_lot_refusal.rs"]
+mod refusal;
 
 #[cfg(test)]
 #[path = "car_lot_tests.rs"]

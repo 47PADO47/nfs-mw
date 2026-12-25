@@ -23,6 +23,10 @@ pub enum Footer {
     BackAccept,
     /// The one Continue button during the career rival introduction.
     RivalBioContinue,
+    /// A loading screen a look draws itself: nothing, or Continue when it `waits` for the player.
+    Loading {
+        waits: bool,
+    },
     /// The current rival is available from the reputation overview.
     RivalReady,
     /// The defeated rival's read-only result.
@@ -79,6 +83,8 @@ pub enum Footer {
         active: bool,
     },
     GarageTuning,
+    /// The tuning page of a look that shows its help beside the sliders.
+    GarageTuningPage,
     GarageTuningHelp,
     GarageNumbers,
     /// The SMS inbox (`SMS_MailBoxes.fng`): Back, and Read and Delete while the tab lists a message; nothing while a
@@ -105,6 +111,7 @@ impl Footer {
                 | Self::GarageSelect
                 | Self::GarageCart { .. }
                 | Self::GarageTuning
+                | Self::GarageTuningPage
                 | Self::GarageTuningHelp
                 | Self::GarageNumbers
         )

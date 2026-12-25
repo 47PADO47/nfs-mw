@@ -10,12 +10,13 @@ fn consecutive_loads_show_different_tips() {
 }
 
 #[test]
-fn the_screen_is_made_for_the_tips_package_only() {
+fn both_loading_screens_share_a_slot() {
     use crate::frontend::factory::slot_for;
     use crate::frontend::ids::screen::{LOADING, LOADING_TIPS};
     use crate::frontend::logic::Args;
-    // Neither loading screen is a menu slot.
-    assert!(slot_for(LOADING_TIPS, &Args::default()).is_none());
-    assert!(slot_for(LOADING, &Args::default()).is_none());
+    use crate::ui::theme::ElementId;
+    assert_eq!(slot_for(LOADING_TIPS, &Args::default()), Some(ElementId::Loading));
+    assert_eq!(slot_for(LOADING, &Args::default()), Some(ElementId::Loading));
+    assert!(!LoadingTips::plain().vertical(), "the package draws it until a list look does");
     assert_eq!(LoadingTips::with_key("BOUNTY").key, "BOUNTY");
 }

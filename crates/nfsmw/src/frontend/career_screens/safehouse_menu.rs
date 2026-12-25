@@ -98,6 +98,10 @@ impl ScreenLogic for SafeHouseMenu {
         self.menu.vertical()
     }
 
+    fn faces_board(&self) -> bool {
+        matches!(self.menu.current_id(), Some(Id::SafeHouseBlacklist(_)))
+    }
+
     fn rotate_pad(&self) -> bool {
         self.menu.rotate_pad()
     }

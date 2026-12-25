@@ -27,7 +27,7 @@ const TOTAL_BUSTED: u32 = 0xE3DA_78ED;
 const CARS_MONITORED: u32 = 0xE3DA_78EE;
 
 /// The key of the remembered button in the screen memory (`Remembered::main`, default 1).
-const MEMORY_KEY: &str = "RapSheetMain";
+pub(super) const MEMORY_KEY: &str = "RapSheetMain";
 
 /// The button object of a button number 1 to 6.
 pub fn button_hash(number: u8) -> Option<u32> {

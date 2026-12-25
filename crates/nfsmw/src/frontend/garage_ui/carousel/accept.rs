@@ -2,7 +2,7 @@
 
 use super::super::backroom::{self, Door};
 use super::super::details::{self, Standing};
-use super::super::{Page, Request};
+use super::super::{Page, Request, State};
 use super::Carousel;
 use crate::frontend::{
     confirm::Alert,
@@ -95,9 +95,13 @@ impl Carousel {
     }
 
     fn standing(&self) -> Standing {
+        self.standing_in(&self.handle.0.lock().unwrap())
+    }
+
+    /// How the focused choice stands with the car and the cart.
+    pub(super) fn standing_in(&self, state: &State) -> Standing {
         let Some(row) = self.row() else { return Standing::default() };
         let option = self.entries.get(self.picked).and_then(|item| item.option).unwrap_or(0);
-        let state = self.handle.0.lock().unwrap();
         details::standing(&state.model, row, option, &state.baseline, &state.cart)
     }
 

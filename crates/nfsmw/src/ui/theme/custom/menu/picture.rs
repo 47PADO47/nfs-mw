@@ -17,6 +17,10 @@ const GAP: f32 = 9.0;
 /// The catalogue id of the pictogram an entry with no picture draws (an id with no pictogram of its own is the ringed
 /// dot).
 const FALLBACK: &str = "entry";
+/// The game's picture of the Blacklist has a 15 on it, whatever the rank in the row's own words: the list pictogram takes
+/// its place.
+const RANKED: u32 = 0x2C14_AC23;
+const LIST: &str = "list";
 
 /// Whether `list` shows pictures: any of its entries has one.
 pub(super) fn shows(list: &MenuList) -> bool {
@@ -40,18 +44,22 @@ impl Parts<'_, '_> {
         let (key, alpha) = row_colour(entry, selected);
         let tint = self.colour(key, alpha * come);
         let Some(icon_texture) = entry.icon else {
-            self.add(icon(FALLBACK, shrunk(rect), tint, DEFAULT_Z));
+            self.add(icon(FALLBACK, rect_of(rect, 0.7), tint, DEFAULT_Z));
             return;
         };
+        if icon_texture.texture == RANKED {
+            self.add(icon(LIST, rect_of(rect, 0.82), tint, DEFAULT_Z));
+            return;
+        }
         let mut image = Image::raw(icon_texture.texture).with_uv(icon_texture.uv).with_tint(tint);
         image.layout(self.cx(), rect);
         self.add(image);
     }
 }
 
-/// `rect` inside its own margin, so a pictogram sits smaller than the textured pictures.
-fn shrunk(rect: Rect) -> Rect {
-    Rect::new(rect.x, rect.y, rect.w * 0.7, rect.h * 0.7)
+/// The middle `share` of `rect`: a pictogram sits smaller than the textured pictures, which have a margin of their own.
+fn rect_of(rect: Rect, share: f32) -> Rect {
+    Rect::new(rect.x, rect.y, rect.w * share, rect.h * share)
 }
 
 #[cfg(test)]

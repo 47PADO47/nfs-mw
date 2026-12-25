@@ -16,9 +16,15 @@
 //! - `picture`: the game's icon beside an entry, drawn whatever the HUD theme is, with a pictogram for an entry without.
 //! - `jukebox`, `credits`, [`blacklist`], `rival`: the playlist, the roll, the Blacklist and its card and bio page.
 //! - [`report`]: the results of a race or a pursuit.
+//! - [`showroom`]: a car select.
+//! - [`shop`]: what the garage's pages have besides their rows; `bars` the car's bars they share with [`showroom`].
+//! - [`swatches`]: the garage's paint pages.
+//! - `tracks`: the lists of races; [`letter`]: an open message; `record`: the rap sheet.
+//! - `loading`: the loading screens.
 //! - [`lan`]: the LAN page (`LanMenu`), a list with the LAN's own lines round it.
 
 mod backdrop;
+mod bars;
 pub mod blacklist;
 mod credits;
 mod dialog;
@@ -29,18 +35,25 @@ mod jukebox;
 mod keys;
 pub mod lan;
 pub mod layout;
+pub mod letter;
 mod list;
+mod loading;
 pub mod look;
 mod pace;
 mod picture;
+mod record;
 pub mod report;
 #[cfg(test)]
 mod report_tests;
 mod rival;
 #[cfg(test)]
 mod screens_tests;
+pub mod shop;
+pub mod showroom;
+pub mod swatches;
 #[cfg(test)]
 mod tests;
+mod tracks;
 mod value;
 
 pub use blacklist::row_at as blacklist_row_at;
@@ -50,6 +63,10 @@ pub use glide::GlideCell;
 pub use lan::LanMenu;
 pub use look::MenuLook;
 pub use report::row_at as report_row_at;
+pub use shop::filter_at as shop_filter_at;
+pub use showroom::row_at as showroom_row_at;
+pub use swatches::swatch_at;
+pub use value::balance_at;
 
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect, SlotId, justify};
 
@@ -62,7 +79,7 @@ use super::tokens::fade;
 use crate::ui::theme::{ElementId, MenuList, MenuListCell, MenuStyle};
 
 /// The slots the Custom menus draw from the menu list cell. The LAN page is drawn from its own cell ([`LanMenu`]).
-pub const SLOTS: [ElementId; 12] = [
+pub const SLOTS: [ElementId; 18] = [
     ElementId::MainMenu,
     ElementId::Categories,
     ElementId::PauseMenu,
@@ -75,6 +92,12 @@ pub const SLOTS: [ElementId; 12] = [
     ElementId::Blacklist,
     ElementId::MemoryCard,
     ElementId::RaceResults,
+    ElementId::CarLot,
+    ElementId::Garage,
+    ElementId::Loading,
+    ElementId::Sms,
+    ElementId::TrackSelect,
+    ElementId::RapSheet,
 ];
 
 /// Whether the Custom menus draw `slot`.
@@ -117,18 +140,46 @@ impl Component for CustomMenu {
 /// The parts of the screen `list` on `slot`, its selection plate gliding on `glide` (no glide with motion reduction).
 fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &GlideCell) -> Parts<'a, 'b> {
     let look = MenuLook::from_skin(cx.skin);
-    let pace = glide.pace.of(slot, (&list.title, list.selected), cx.time_s, look.reduce_motion());
+    let step = match list.style {
+        MenuStyle::Showroom => showroom::step_of(list),
+        _ => list.selected,
+    };
+    let pace = glide.pace.of(slot, (&list.title, step), cx.time_s, look.reduce_motion());
     let mut parts = Parts::new(cx, MenuFrame::new(list.aspect, look.text_size()), pace);
     let duration = match look.reduce_motion() {
         true => 0.0,
         false => glide::GLIDE_SECS,
     };
     let plate = |target: Option<f32>| target.map(|y| glide.follow(slot, &list.title, y, cx.time_s, duration));
+    let settled =
+        |bars: [f32; 3]| std::array::from_fn(|i| glide.settle(slot, i, bars[i], cx.time_s, look.reduce_motion()));
     match list.style {
         MenuStyle::Dialog => parts.dialog(list),
         MenuStyle::Credits => parts.credits(list),
+        MenuStyle::Loading => parts.loading(list),
         MenuStyle::Rival => parts.rival_bio(list),
+        MenuStyle::Letter => parts.letter(list),
         MenuStyle::Report => parts.report(list),
+        MenuStyle::Showroom => {
+            let tab = plate(showroom::tab_y(list, &parts.frame()));
+            parts.showroom(list, settled(showroom::ratings(list)), tab);
+        }
+        MenuStyle::Shop => {
+            parts.list(list, plate(selected_row(list).map(|row| parts.frame().row_y(row))));
+            parts.shop(list, settled(shop::ratings(list)));
+        }
+        MenuStyle::Tracks => {
+            parts.list(list, plate(selected_row(list).map(|row| parts.frame().row_y(row))));
+            parts.track(list);
+        }
+        MenuStyle::RapSheet => {
+            parts.list(list, plate(selected_row(list).map(|row| parts.frame().row_y(row))));
+            parts.record(list);
+        }
+        MenuStyle::Palette => {
+            parts.swatches(list);
+            parts.shop(list, [0.0; 3]);
+        }
         MenuStyle::Blacklist => {
             let rows = BlacklistFrame::of(&parts.frame());
             let shown = list.entries.len().min(blacklist::ROWS);

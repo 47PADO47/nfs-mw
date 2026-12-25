@@ -282,6 +282,14 @@ Both horizontal directions toggle the inbox tab and rebuild its list, including 
 Automatic delivery leaves the list panel hidden while the inbox initializes and hands input to the reader.
 Done reveals the inbox list.
 
+### 4.4 In the Custom look **[ours]**
+
+The inbox (`sms_page.rs`) is a list of subjects with the Voice and Text tabs over it; an unread message has the word New at the
+end of its row, and a card gives the subject and the sender of the selected one. The text is only on the message's own page,
+because opening it is what marks it read and plays the voice. There the subject is the title, over a sheet with the sender and
+the text, which scrolls by lines when it is longer than ten. Done closes the page at once; the voice stops with it, as when the
+package's exit script ends. A message delivered while driving shows its page from the first frame on.
+
 ## 5. Who sends what
 
 ### 5.1 Complete list of senders **[verified]**

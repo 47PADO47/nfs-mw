@@ -14,6 +14,10 @@ use crate::ui::theme::custom::tokens::ramp;
 
 /// How long the plate takes to reach a new row, in seconds.
 pub const GLIDE_SECS: f32 = 0.110;
+/// How long a bar takes from one car's rating to the next car's.
+const SETTLE_SECS: f32 = 0.32;
+/// The tracks of the bars, beside the ones of the slots: this far past the slot's own number, and apart.
+const BARS_FROM: u32 = 0x1000;
 
 /// Where one slot's plate is going: the list it belongs to, the y it left from and the y it goes to, and when it left.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +67,16 @@ impl GlideCell {
         track.at(time, duration)
     }
 
+    /// The value to draw bar `i` of `slot` at, on its way to `target`. It starts from where the bar was drawn last, and
+    /// jumps when nothing may move (`still`).
+    pub fn settle(&self, slot: SlotId, i: usize, target: f32, time: f32, still: bool) -> f32 {
+        let duration = match still {
+            true => 0.0,
+            false => SETTLE_SECS,
+        };
+        self.follow(SlotId::new(slot.raw() + BARS_FROM * (i as u32 + 1)), "", target, time, duration)
+    }
+
     /// Forgets `slot`'s plate, so the next list on it starts in place.
     pub fn forget(&self, slot: SlotId) {
         self.lock().remove(&slot);
@@ -84,6 +98,17 @@ mod tests {
         let cell = GlideCell::default();
         assert_eq!(cell.follow(SLOT, "Main", 10.0, 0.0, GLIDE_SECS), 10.0);
         assert_eq!(cell.follow(SLOT, "Main", 10.0, 5.0, GLIDE_SECS), 10.0, "a still selection stays");
+    }
+
+    #[test]
+    fn a_bar_runs_from_the_last_value_and_the_bars_are_apart() {
+        let cell = GlideCell::default();
+        assert_eq!(cell.settle(SLOT, 0, 0.2, 0.0, false), 0.2);
+        assert_eq!(cell.settle(SLOT, 1, 0.9, 0.0, false), 0.9);
+        assert_eq!(cell.settle(SLOT, 0, 0.8, 1.0, false), 0.2, "it leaves from where it was");
+        let under_way = cell.settle(SLOT, 0, 0.8, 1.1, false);
+        assert!(under_way > 0.2 && under_way < 0.8);
+        assert_eq!(cell.settle(SLOT, 0, 0.4, 1.2, true), 0.4, "nothing moves");
     }
 
     #[test]

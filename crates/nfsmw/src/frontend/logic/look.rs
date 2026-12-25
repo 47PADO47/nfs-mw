@@ -31,12 +31,25 @@ pub enum ListScreen {
     RepSheets,
     /// The results of a race and of a pursuit (`RaceResults`). Custom alone draws them.
     Results,
+    /// The car selects (`Car_Select.fng`: the career's, the car lot, the custom race's and the garage's Add Car). Custom
+    /// alone draws them.
+    Cars,
+    /// The garage's pages of parts (`garage_ui/carousel`). Custom alone draws them.
+    Garage,
+    /// The loading screens (`loading_tips.rs`). Custom alone draws them.
+    Loading,
+    /// The inbox and its messages (`career_screens/sms.rs`). Custom alone draws them.
+    Messages,
+    /// The lists of races: the custom race's tracks and the challenge series. Custom alone draws them.
+    Tracks,
+    /// The player's rap sheet (`career_screens/rap_sheet/desk.rs`). Custom alone draws it.
+    RapSheet,
 }
 
 impl ListScreen {
     /// Every list screen, for the tests' truth table.
     #[cfg(test)]
-    pub const ALL: [ListScreen; 7] = [
+    pub const ALL: [ListScreen; 13] = [
         ListScreen::Controls,
         ListScreen::Jukebox,
         ListScreen::Credits,
@@ -44,6 +57,12 @@ impl ListScreen {
         ListScreen::Markers,
         ListScreen::RepSheets,
         ListScreen::Results,
+        ListScreen::Cars,
+        ListScreen::Garage,
+        ListScreen::Loading,
+        ListScreen::Messages,
+        ListScreen::Tracks,
+        ListScreen::RapSheet,
     ];
 
     /// Whether the Custom look draws this screen as a list.
@@ -53,7 +72,13 @@ impl ListScreen {
             | ListScreen::Jukebox
             | ListScreen::Credits
             | ListScreen::Blacklist
-            | ListScreen::Results => true,
+            | ListScreen::Results
+            | ListScreen::Cars
+            | ListScreen::Garage
+            | ListScreen::Loading
+            | ListScreen::Messages
+            | ListScreen::Tracks
+            | ListScreen::RapSheet => true,
             ListScreen::Markers | ListScreen::RepSheets => false,
         }
     }
@@ -68,13 +93,16 @@ pub fn list_look_of(style: UiStyle, mod_theme: bool) -> bool {
 }
 
 /// Whether `style` draws `screen` as a list, when no mod theme took over (`mod_theme` false): Remastered draws every
-/// list screen but the results, Custom the ones it has components for.
+/// list screen but the ones only Custom has, Custom the ones it has components for.
 pub fn screen_list_look_of(screen: ListScreen, style: UiStyle, mod_theme: bool) -> bool {
     if !list_look_of(style, mod_theme) {
         return false;
     }
     match style {
-        UiStyle::Remastered => screen != ListScreen::Results,
+        UiStyle::Remastered => {
+            use ListScreen::*;
+            !matches!(screen, Results | Cars | Garage | Loading | Messages | Tracks | RapSheet)
+        }
         UiStyle::Custom => screen.custom_draws(),
         UiStyle::Original => false,
     }
@@ -137,6 +165,12 @@ mod tests {
             (Markers, [false, true, false]),
             (RepSheets, [false, true, false]),
             (Results, [false, false, true]),
+            (Cars, [false, false, true]),
+            (Garage, [false, false, true]),
+            (Loading, [false, false, true]),
+            (Messages, [false, false, true]),
+            (Tracks, [false, false, true]),
+            (RapSheet, [false, false, true]),
         ];
         assert_eq!(table.len(), ListScreen::ALL.len(), "every screen is in the table");
         for (screen, drawn) in table {
@@ -148,11 +182,12 @@ mod tests {
     }
 
     #[test]
-    fn remastered_draws_every_list_screen_but_the_results() {
+    fn remastered_draws_every_list_screen_but_those_only_custom_has() {
         // Before PR 11b these screens asked whether the look was Remastered; under Remastered they still all answer yes,
         // and under Original or a mod theme no.
         for screen in ListScreen::ALL {
-            let drawn = screen != ListScreen::Results;
+            use ListScreen::*;
+            let drawn = !matches!(screen, Results | Cars | Garage | Loading | Messages | Tracks | RapSheet);
             assert_eq!(screen_list_look_of(screen, UiStyle::Remastered, false), drawn, "{screen:?}");
             assert!(!screen_list_look_of(screen, UiStyle::Original, false), "{screen:?}");
         }

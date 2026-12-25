@@ -2,8 +2,9 @@
 
 use super::{GarageUi, Page, Request, chrome};
 use crate::frontend::icon_strip::{Face, IconStrip, WHITE};
-use crate::frontend::logic::{Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Cx, Footer, Pick, ScreenLogic};
 use crate::garage::{Selection, menu_rows::Row};
+use crate::ui::{UiAssets, theme::MenuList};
 use blackbox_feng::{ObjectRef, ids::*};
 use glam::Vec2;
 use nfsmw_data::car::customization::Category as Part;
@@ -18,6 +19,7 @@ struct Swatch {
     option: usize,
 }
 
+mod page;
 mod pointer;
 
 pub(super) struct Palette {
@@ -35,6 +37,8 @@ pub(super) struct Palette {
     channels: usize,
     cursors: [usize; 3],
     layers: Option<IconStrip>,
+    /// Whether the look in use draws the page itself (`page.rs`).
+    listed: bool,
 }
 
 impl Palette {
@@ -105,6 +109,7 @@ impl Palette {
             channels,
             cursors: [0; 3],
             layers: None,
+            listed: false,
         }
     }
 
@@ -296,6 +301,10 @@ impl Palette {
         if self.colors.is_empty() {
             return;
         }
+        if self.listed {
+            self.step_listed(cx, by);
+            return;
+        }
         if matches!(self.page, Page::GaugeColors { .. }) {
             self.choose(cx, (self.picked as isize + by).rem_euclid(self.colors.len() as isize) as usize);
             return;
@@ -355,6 +364,7 @@ impl ScreenLogic for Palette {
         true
     }
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = self.takes_list(cx);
         if matches!(self.page, Page::GaugeColors { .. }) {
             super::gauge_preview::show(cx);
         }
@@ -458,6 +468,18 @@ impl ScreenLogic for Palette {
         if bits & blackbox_feng::runtime::pad::BUTTON0 != 0 {
             self.handle.request(Request::Push(Page::Showcase));
         }
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.colour_page())
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.pick(cx, row, pick);
     }
 
     fn click(&mut self, cx: &mut Cx, point: Vec2) -> bool {

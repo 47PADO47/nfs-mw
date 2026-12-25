@@ -37,6 +37,13 @@ impl CameraPose {
         -self.distance * Vec3::new(sy * sp, cy * sp, cp)
     }
 
+    /// The pose of an eye at `eye` that looks at `target`.
+    pub fn looking(eye: Vec3, target: Vec3, roll: f32, fov: f32) -> Self {
+        let distance = eye.length();
+        let pitch = (-eye.z / distance.max(f32::EPSILON)).clamp(-1.0, 1.0).acos().to_degrees();
+        Self { pitch, yaw: (-eye.x).atan2(-eye.y).to_degrees(), distance, roll, fov, target }
+    }
+
     /// The up vector: world up turned `roll` degrees about the view direction, against the right-handed sense: a positive
     /// roll lets the horizon fall to the right of the picture. [verified: the original's main menu and career menu]
     pub fn up(&self) -> Vec3 {
@@ -103,6 +110,16 @@ mod tests {
         // Pitch 97.3 puts the eye a little above the origin, yaw 110 puts it at -x and +y.
         let eye = SAFE_HOUSE.eye();
         assert!(close(eye, Vec3::new(-3.961, 1.442, 0.540)), "{eye:?}");
+    }
+
+    #[test]
+    fn a_pose_made_from_an_eye_has_that_eye() {
+        for eye in [Vec3::new(-3.9, 1.4, 0.5), Vec3::new(4.8, -7.3, 1.4), Vec3::new(2.0, 3.0, -0.1)] {
+            let pose = CameraPose::looking(eye, Vec3::ZERO, 0.0, 50.0);
+            assert!(close(pose.eye(), eye), "{eye:?}: {:?}", pose.eye());
+        }
+        let again = CameraPose::looking(SAFE_HOUSE.eye(), SAFE_HOUSE.target, SAFE_HOUSE.roll, SAFE_HOUSE.fov);
+        assert!((again.yaw - SAFE_HOUSE.yaw).abs() < 1e-2 && (again.pitch - SAFE_HOUSE.pitch).abs() < 1e-2);
     }
 
     #[test]

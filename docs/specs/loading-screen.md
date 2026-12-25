@@ -74,7 +74,10 @@ script of 2400 ticks. The original bar is therefore a looping animation, not a p
   flat frame of the menus.
 - **Reveal.** `loading::step` clears the flag once `ready()` is true, the loading screen is cleared, and the stage
   becomes `Stage::Playing` in the same frame, with the latch set so a held pad button cannot pause at once.
-- **Screen logic.** `WS_Loading.fng` has no logic of its own (`factory.rs` runs it as `Plain`). The loading screen
+- **The Custom look.** Under `ui_style = "custom"` both packages are drawn as one page (`ui/theme/custom/menu/loading.rs`, slot
+  `Loading`, 47): a tip with its picture on a dark ground, also where the original shows none, and at the bottom left the word
+  with a running light. The light is no progress meter. At the end of the first safe-house arrival Continue takes its place.
+- **Screen logic.** `WS_Loading.fng` runs `LoadingTips::plain`, which leaves the package as it is. The loading screen
   takes no input: the stage ticks the screens with pad mask 0, so Start and Escape do not pause during loading.
 - **Not done [ours]:** `LOADED` is not sent (its send site is unknown, and the package's exit is not traced); the
   overlay is removed at once rather than animated out; there is no timeout, so a scene that never reports ready keeps
