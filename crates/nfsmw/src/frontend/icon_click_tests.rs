@@ -61,6 +61,45 @@ fn clicking_a_windowed_category_opens_its_bound_action() {
     assert!(h.changed.transmission.is_some(), "the Player category opens, rather than the selected Controls category");
 }
 
+fn header(h: &Harness) -> String {
+    let tree = h.screens.trees().pop().unwrap();
+    let title = |node: &&blackbox_feng::UiNode| node.name_hash == crate::frontend::ids::ICON_TITLE;
+    tree.nodes.iter().find(title).and_then(|node| node.text.clone()).expect("the selected option's name")
+}
+
+/// Back out of a menu starts it at its first option the next time; coming back to it from the option that was opened does
+/// not.
+#[test]
+fn a_menu_backed_out_of_forgets_its_option_and_one_returned_to_keeps_it() {
+    let Some(mut h) = Harness::open(screen::MAIN_MENU, Args::default()) else { return };
+    h.wait(1.0);
+    let options = icons(Kind::Main).into_iter().position(|icon| icon.id == Id::Options);
+    let open = |h: &mut Harness| {
+        h.press(pad::ACCEPT);
+        h.wait(2.5);
+        assert_eq!(h.screens.top(), Some(screen::MAIN_MENU_SUB));
+    };
+    for _ in 0..options.expect("Options") {
+        h.press(pad::RIGHT);
+    }
+    open(&mut h);
+    let first = header(&h);
+    h.press(pad::RIGHT);
+    let second = header(&h);
+    assert_ne!(first, second);
+    h.press(pad::ACCEPT);
+    h.wait(2.5);
+    assert_eq!(h.screens.top(), Some(screen::OPTIONS));
+    h.press(pad::BACK);
+    h.wait(2.5);
+    assert_eq!(header(&h), second, "back from the page it opened");
+    h.press(pad::BACK);
+    h.wait(2.5);
+    assert_eq!(h.screens.top(), Some(screen::MAIN_MENU));
+    open(&mut h);
+    assert_eq!(header(&h), first, "opened anew");
+}
+
 #[test]
 #[ignore = "requires installed menu packages; set NFSMW_GAME_DIR"]
 fn a_native_carousel_can_reopen_a_question_after_no_or_back() {
