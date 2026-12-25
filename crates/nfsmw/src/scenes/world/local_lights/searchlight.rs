@@ -20,6 +20,9 @@ const SEARCH: f32 = 1.3;
 /// Seconds the lamp takes to come on, and to go out.
 const WARM_UP: f32 = 0.7;
 const COOL_DOWN: f32 = 1.6;
+/// Seconds the pool takes to go as the beam runs onto a tunnel or a roof, and to come back.
+const COVER: f32 = 0.2;
+const UNCOVER: f32 = 0.35;
 /// A target that moves further than this between two frames was placed there: the beam starts over.
 const JUMP: f32 = 30.0;
 /// The first aim falls this far short of the target, so the beam is seen to swing onto the car.
@@ -51,6 +54,8 @@ struct Beam {
     mark: Vec3,
     seen: bool,
     level: f32,
+    /// How much of the light gets through to where it aims: 0 under a roof.
+    open: f32,
     /// Seconds since the lamp came on, for the sway and the search pattern.
     age: f32,
     /// Seconds since the player was lost.
@@ -62,11 +67,23 @@ pub(in crate::scenes::world) struct Searchlight {
     beam: Option<Beam>,
     lens: Option<Lens>,
     clock: f32,
+    covered: bool,
 }
 
 impl Searchlight {
     pub fn lens(&self) -> Option<Lens> {
         self.lens
+    }
+
+    /// Where the beam aims, in render space, while the lamp burns.
+    pub fn aim(&self) -> Option<Vec3> {
+        self.beam.map(|beam| beam.aim)
+    }
+
+    /// Lets the light through to where the beam aims, or not when that place is `covered`. A light's shadows alone do not
+    /// stop it at a tunnel, so the pool would land on a car inside. The lens keeps burning.
+    pub fn cover(&mut self, covered: bool) {
+        self.covered = covered;
     }
 
     /// Moves the beam to `clock` (the scene's seconds) and returns its light. `None` without a helicopter, by day
@@ -82,6 +99,11 @@ impl Searchlight {
         let lamp = sight.pose.transform_point3(MOUNT);
         let beam = self.beam.get_or_insert_with(|| Beam::start(lamp, &sight));
         beam.step(&sight, dt);
+        beam.open = match self.covered {
+            true => (beam.open - dt / COVER).max(0.0),
+            false => (beam.open + dt / UNCOVER).min(1.0),
+        };
+        let open = beam.open;
         let ray = beam.aim - lamp;
         let distance = ray.length();
         let direction = ray.normalize_or_zero();
@@ -90,6 +112,9 @@ impl Searchlight {
             return None;
         }
         self.lens = Some(Lens { at: lamp + direction * 0.24, direction, level });
+        if open <= 0.0 {
+            return None;
+        }
         let outer = (POOL / distance.max(1.0)).atan().clamp(0.05, 0.30);
         Some(LocalLight {
             position: (lamp + direction * CLEAR).to_array(),
@@ -97,7 +122,7 @@ impl Searchlight {
             range: RANGE,
             outer_cos: outer.cos(),
             inner_cos: (outer * 0.74).cos(),
-            color: (TINT * power(distance) * level * strength).to_array(),
+            color: (TINT * power(distance) * level * open * strength).to_array(),
             upper_plane: None,
             casts_shadow: true,
             shadow_exclude: None,
@@ -108,7 +133,15 @@ impl Searchlight {
 impl Beam {
     fn start(lamp: Vec3, sight: &Sight) -> Self {
         let back = (lamp - sight.mark).with_z(0.0).normalize_or(Vec3::X);
-        Self { aim: sight.mark + back * SHORT, mark: sight.mark, seen: sight.seen, level: 0.0, age: 0.0, lost: 0.0 }
+        Self {
+            aim: sight.mark + back * SHORT,
+            mark: sight.mark,
+            seen: sight.seen,
+            level: 0.0,
+            open: 1.0,
+            age: 0.0,
+            lost: 0.0,
+        }
     }
 
     fn step(&mut self, sight: &Sight, dt: f32) {

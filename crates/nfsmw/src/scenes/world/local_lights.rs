@@ -240,6 +240,9 @@ impl WorldScene {
         };
         let car = self.players.lead().map(|drive| drive.pose().position);
         let sight = car.zip(self.traffic.as_ref()).and_then(|(car, traffic)| traffic.searchlight_sight(car));
+        let covered =
+            |at| strength > 0.0 && self.car_environment.covered(self.residency.collision(), at + Vec3::Z * 0.5);
+        self.searchlight.cover(self.searchlight.aim().is_some_and(covered));
         self.searchlight.update(sight, self.clock, strength)
     }
 

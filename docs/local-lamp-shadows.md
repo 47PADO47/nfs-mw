@@ -249,3 +249,6 @@ F8 > Lighting > Local lights (prototype) > Helicopter searchlight (`heli_searchl
   the air through "Local light fog".
 - `pursuit status` prints where the helicopter is, for cameras and tests.
 - It only reads the helicopter's pose and sight: flight, detection and random numbers are untouched.
+
+The pool goes out while the beam aims at a place under a roof or in a tunnel (a track tunnel zone, or collision within
+22 m overhead), since lamp shadows alone let it through onto the car inside. The lens keeps burning.
