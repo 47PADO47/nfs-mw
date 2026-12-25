@@ -3,7 +3,7 @@
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use super::output::Output;
-use super::{Renderer, capture, instances, pipelines, post, resources, slots::Slots, targets};
+use super::{Renderer, capture, dx12_compiler, instances, pipelines, post, resources, slots::Slots, targets};
 use crate::caps::native_capabilities;
 use crate::{Backend, DEFAULT_RENDER_SCALE, PixelFormat, RenderError, RendererOptions, TextureDesc};
 use blackbox_gfx::{BackendInfo, GraphicsApi, GraphicsSettings};
@@ -68,13 +68,32 @@ pub(super) fn create<W>(
     window: W,
     size: (u32, u32),
     display: impl HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
+    mut options: RendererOptions,
+) -> Result<Renderer, RenderError>
+where
+    W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
+{
+    let (backend, backends) = dx12_compiler::choose(options.backend, dx12_compiler::installed);
+    if backend == options.backend {
+        return create_on(window, size, display, options, backends);
+    }
+    dx12_compiler::report_fallback();
+    options.backend = backend;
+    create_on(window, size, display, options, backends).map_err(dx12_compiler::explain)
+}
+
+fn create_on<W>(
+    window: W,
+    size: (u32, u32),
+    display: impl HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
     options: RendererOptions,
+    backends: wgpu::Backends,
 ) -> Result<Renderer, RenderError>
 where
     W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
 {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle().with_display_handle(Box::new(display));
-    desc.backends = wgpu_backends(options.backend);
+    desc.backends = backends;
     #[cfg(all(windows, feature = "streamline", streamline_sdk))]
     let hwnd = window.window_handle().ok().and_then(|handle| match handle.as_raw() {
         raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),

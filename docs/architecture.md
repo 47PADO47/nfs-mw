@@ -462,6 +462,8 @@ Select with `--backend <auto|vulkan|dx12|gl>`:
 | `dx12` | ✔ | — | wgpu | working |
 | `gl` | ✔ (WGL) | ✔ (EGL, X11/Wayland) | wgpu | working |
 
+Direct3D 12 needs `dxcompiler.dll` and `dxil.dll` beside the game. Without them `dx12` starts on Vulkan with a warning, `auto` skips Direct3D 12 and the options leave it out (`gpu/dx12_compiler.rs`).
+
 Direct3D 11 is not offered: wgpu removed its D3D11 backend in 2023. Direct3D 12 and Vulkan cover the same hardware on Windows 10 and later, and OpenGL covers older GPUs.
 
 ## Render pipeline
