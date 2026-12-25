@@ -5,7 +5,7 @@
 use std::fmt::Write;
 
 use blackbox_feng::Package;
-use blackbox_feng::package::{ObjectDef, ObjectKind, ResponseKind, ResponseParam};
+use blackbox_feng::package::{ObjectDef, ObjectKind, ParamType, ResponseKind, ResponseParam};
 
 use crate::ui::Catalog;
 
@@ -64,10 +64,16 @@ fn tree(p: &Package, index: usize, depth: usize, out: &mut String) {
             tracks.join(" "),
             events.join(" ")
         );
-        // The colour keys say what a fade or a flash goes to (raw words: blue, green, red, alpha).
-        for t in s.tracks.iter().filter(|t| t.param == blackbox_feng::package::ParamType::Colour) {
-            let keys: Vec<String> = t.keys.iter().map(|k| format!("{}:{:?}", k.time, k.value)).collect();
-            let _ = writeln!(out, "{pad}    colour base {:?} keys [{}]", t.base.value, keys.join(" "));
+        // What a fade, a slide or a stamp goes through: the colours as raw words (blue, green, red, alpha), the rest as
+        // numbers. A track without keys is left out, a colour's aside.
+        for t in s.tracks.iter().filter(|t| !t.keys.is_empty() || t.param == ParamType::Colour) {
+            let value = |value: [u32; 4]| match t.param {
+                ParamType::Colour | ParamType::Int => format!("{value:?}"),
+                _ => format!("{:.3?}", value.map(f32::from_bits)),
+            };
+            let keys: Vec<String> = t.keys.iter().map(|k| format!("{}:{}", k.time, value(k.value))).collect();
+            let name = format!("{:?}@{}", t.param, t.offset).to_lowercase();
+            let _ = writeln!(out, "{pad}    {name} base {} keys [{}]", value(t.base.value), keys.join(" "));
         }
     }
     for r in &o.responses {
