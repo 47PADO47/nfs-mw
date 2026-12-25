@@ -105,12 +105,13 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
 - [The police](carbon-police.md)
 - [The pursuit breakers](carbon-breakers.md)
 - [The minimap, the world map and the GPS](carbon-map.md)
+- [The races and their walls](carbon-races.md)
 
 ## Not done
 
-- Carbon's emitters, scenery groups and drift or canyon areas are not read. Its event sequences are read for the
+- Carbon's emitters and drift or canyon areas are not read. Its event sequences are read for the
   [pursuit breakers](carbon-breakers.md) only.
-- No races, police districts or shops in Palmont.
+- No police districts or shops in Palmont.
 - The far city lights of Carbon's backdrop show by day as well.
 
 ## Format differences

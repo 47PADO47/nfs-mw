@@ -90,7 +90,13 @@ impl TrackSelect {
         if self.board.is_some() {
             return;
         }
-        let Some(board) = quick_race::board() else { return };
+        let Some(mut board) = quick_race::board() else { return };
+        if board.has_palmont() && !crate::palmont::wanted() {
+            board = Arc::new(board.without_palmont());
+        }
+        if !board.has_palmont() {
+            state::with(|s| s.filter = s.filter.without_palmont());
+        }
         let mode = state::mode();
         self.maps
             .start(board.tracks.iter().filter(|t| t.race_type == mode.race_type()).map(|t| t.map_texture).collect());
@@ -124,8 +130,9 @@ impl TrackSelect {
     }
 
     fn step_region(&mut self, cx: &mut Cx, forward: bool) {
+        let palmont = self.board.as_ref().is_some_and(|board| board.has_palmont());
         let keep = self.current().map(|(track, _)| track.name.clone());
-        state::with(|s| s.filter = s.filter.step(forward));
+        state::with(|s| s.filter = s.filter.step(forward, palmont));
         self.rebuild(cx, keep);
     }
 
@@ -135,7 +142,10 @@ impl TrackSelect {
         cx.label_group(ids::TITLE_GROUP, mode.track_title());
         for name in REGION {
             if let Some(o) = cx.object(name) {
-                cx.label(o, filter.label());
+                match filter.name() {
+                    Text::Game(label) => cx.label(o, label),
+                    own => cx.rt.set_text(o, own.resolve().unwrap_or_default()),
+                }
             }
         }
         for hidden in STATIC_COUNTER {
@@ -176,6 +186,7 @@ impl TrackSelect {
             cx.text_object(LOCKED_TEXT, &sentence);
         }
         let name = Text::Game(label_hash(&text::track_label_key(&track.event))).resolve();
+        let name = name.or_else(|| crate::palmont::track_name(&track.event));
         for object in TRACK_NAME {
             cx.text_object(object, name.as_deref().unwrap_or(&track.event));
         }

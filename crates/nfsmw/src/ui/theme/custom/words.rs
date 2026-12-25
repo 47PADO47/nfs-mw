@@ -72,7 +72,9 @@ pub fn place(kind: NavMarkerKind) -> String {
 /// itself when the language has no such label.
 pub fn track_name(event: &str) -> String {
     let key = format!("TRACKNAME_{}", event.replace('.', "_"));
-    crate::i18n::game(blackbox_text::label_hash(&key)).unwrap_or_else(|| event.to_owned())
+    crate::i18n::game(blackbox_text::label_hash(&key))
+        .or_else(|| crate::palmont::track_name(event))
+        .unwrap_or_else(|| event.to_owned())
 }
 
 #[cfg(test)]

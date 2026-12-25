@@ -4,11 +4,14 @@ use crate::app::test_backend::NullBackend;
 use crate::input::ActionState;
 use crate::scenes::world::drive::STEP;
 use crate::scenes::world::race::RaceOptions;
-use crate::scenes::world::{DriveOptions, Options, WorldScene};
 use crate::viewer::Scene;
 #[path = "installed_route_assertions.rs"]
 mod route_assertions;
 use route_assertions::assert_shortcuts_respect_walls;
+#[path = "installed_loaded_world.rs"]
+mod loaded;
+use loaded::FRAME_FOR_LOADERS;
+pub(super) use loaded::{loaded_world, loaded_world_for};
 
 #[test]
 #[ignore = "needs installed cars, roads and world collision; renderer-free six-opponent custom race"]
@@ -30,44 +33,6 @@ fn installed_custom_race_followed_opponents_finish_on_physics() {
             run_custom_race_setting(true, true, event, catch_up);
         }
     }
-}
-
-pub(super) fn loaded_world() -> (WorldScene, NullBackend) {
-    loaded_world_for("CARRERAGT")
-}
-
-pub(super) fn loaded_world_for(player: &str) -> (WorldScene, NullBackend) {
-    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
-    let mut scene = WorldScene::open(
-        &dir,
-        Options {
-            at: Some([2151.0, 1399.0]),
-            height: 40.0,
-            heading: 45.0,
-            pitch: -20.0,
-            fog_distance: 1500.0,
-            wait_for_load: true,
-            drive: Some(DriveOptions { car: player.into(), script: None }),
-        },
-    )
-    .unwrap();
-    let mut renderer = NullBackend::new(crate::settings::test_caps::native());
-    scene.init(&mut renderer).unwrap();
-    let input = ActionState::default();
-    let mut ready = false;
-    for _ in 0..20_000 {
-        scene.update(&mut renderer, &input, STEP);
-        if scene.ready() {
-            ready = true;
-            break;
-        }
-    }
-    assert!(ready, "installed world did not finish loading");
-    scene.set_session_rules(crate::scenes::world::session_rules::SessionRules {
-        seed: Some(super::super::streams::WORLD_SEED),
-        ..Default::default()
-    });
-    (scene, renderer)
 }
 
 #[test]
@@ -293,7 +258,7 @@ fn run_custom_race(full_course: bool, follow: bool, event: &str) {
     run_custom_race_setting(full_course, follow, event, !full_course);
 }
 
-fn run_custom_race_setting(full_course: bool, follow: bool, event: &str, catch_up: bool) {
+pub(super) fn run_custom_race_setting(full_course: bool, follow: bool, event: &str, catch_up: bool) {
     // Full-course mode leaves the player on the grid. Off disables physical catch-up; native emulation can force it.
     let (mut scene, mut renderer) = loaded_world();
     let input = ActionState::default();
@@ -320,6 +285,7 @@ fn run_custom_race_setting(full_course: bool, follow: bool, event: &str, catch_u
             started = true;
             break;
         }
+        std::thread::sleep(FRAME_FOR_LOADERS);
     }
     assert!(started, "custom race did not reach GO");
     let session = scene.race.as_ref().unwrap();

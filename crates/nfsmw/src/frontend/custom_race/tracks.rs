@@ -72,7 +72,7 @@ impl Standing {
 /// The tracks of a mode and region, in the order the screen steps through them: the Blacklist bins from 15 down to 1, and
 /// within a bin the order of the event ids **[decomp]** (`BuildPresetTrackList` walks the bins downwards). A race with no bin
 /// from 1 to 15 is not listed: the prologue, the challenge series, the online events and the collector's events are not
-/// custom races (the loop skips bins 16 to 20 and `IsEventAvailable` refuses 21 and 99 outside the collector's edition).
+/// custom races, but the races of Palmont follow the last bin **[ours]** (the loop skips bins 16 to 20 and `IsEventAvailable` refuses 21 and 99 outside the collector's edition).
 ///
 /// A track opens in the quick race when a script calls `UnlockRace` on it **[exe]** (flag 4 unless the race is
 /// `NeverInQuickRace`, which the board leaves out). The bin script calls it for the races open from the start, for the boss races
@@ -83,7 +83,7 @@ pub fn list(board: &Board, mode: Mode, filter: Filter, standing: &Standing, open
         .tracks
         .iter()
         .enumerate()
-        .filter(|(_, track)| track.race_type == mode.race_type() && track.bin.is_some())
+        .filter(|(_, track)| track.race_type == mode.race_type() && (track.bin.is_some() || track.is_in_palmont()))
         .filter(|(_, track)| filter.admits(track.region))
         .map(|(index, track)| Listed { index, locked: !open_all && !is_open(track, standing) })
         .collect();
@@ -138,6 +138,18 @@ mod tests {
         let city = list(&board, Mode::Drag, Filter::from_index(2), &Standing::at(16), false);
         assert_eq!(names(&board, &city), ["e", "a"]);
         assert!(list(&board, Mode::Drag, Filter::from_index(1), &Standing::at(16), false).is_empty());
+    }
+
+    #[test]
+    fn the_races_of_palmont_come_last_and_are_open_from_the_start() {
+        let mut board = board();
+        let palmont = Track { open_at_start: true, ..track("p", RaceType::Drag, None, Region::Palmont) };
+        board.tracks.insert(0, palmont);
+        let all = list(&board, Mode::Drag, Filter::ALL, &Standing::at(16), false);
+        assert_eq!(names(&board, &all), ["b", "e", "a", "p"]);
+        assert!(!all[3].locked);
+        assert_eq!(names(&board, &list(&board, Mode::Drag, Filter::PALMONT, &Standing::at(16), false)), ["p"]);
+        assert!(board.has_palmont() && !board.without_palmont().has_palmont());
     }
 
     #[test]

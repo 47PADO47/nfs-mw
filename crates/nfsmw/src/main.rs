@@ -31,6 +31,7 @@ mod modding;
 mod movie;
 #[cfg(feature = "multiplayer")]
 mod net;
+mod palmont;
 mod parity;
 mod preset_store;
 mod save_format;
