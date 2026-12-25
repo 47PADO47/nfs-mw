@@ -66,7 +66,10 @@ impl From<Partial> for Settings {
             smoke_color: p.smoke_color.unwrap_or_default(),
             skid_marks: p.skid_marks.unwrap_or(true),
             collision_sparks: p.collision_sparks.unwrap_or(true),
-            spark_style: p.spark_style.unwrap_or_default(),
+            spark_style: p.spark_style.unwrap_or(match p.appearance.unwrap_or_default().style {
+                VisualStyle::OriginalPc => SparkStyle::OriginalPc,
+                _ => SparkStyle::default(),
+            }),
             speed_trails: p.speed_trails.unwrap_or(false),
             speed_trail_style: p.speed_trail_style.unwrap_or_default(),
             exhaust_flames: p.exhaust_flames.unwrap_or(true),

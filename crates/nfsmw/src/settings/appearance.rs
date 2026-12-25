@@ -12,10 +12,12 @@ pub mod reconstruction;
 pub mod registry;
 pub(crate) mod shadows;
 #[cfg(test)]
+mod style_tests;
+#[cfg(test)]
 mod tests;
 
 use super::{
-    CarShading, GraphicsPreset, Partial, Percent, PostAa, PostBloom, PostTonemap, Settings, ShadowQuality,
+    CarShading, GraphicsPreset, Partial, Percent, PostAa, PostBloom, PostTonemap, Settings, ShadowQuality, SparkStyle,
     VisualTreatment,
 };
 use blackbox_gfx::{AoQuality, ReflectionQuality, RenderExperiments};
@@ -189,6 +191,8 @@ impl Settings {
         match style {
             VisualStyle::OriginalPc => {
                 self.appearance.lighting.enhanced_sky = false;
+                self.appearance.lighting.surface_variation = false;
+                self.spark_style = SparkStyle::OriginalPc;
                 self.car_shading = CarShading::Original;
                 self.appearance.lighting.original_world_materials = true;
                 self.appearance.lighting.sun_shadows = true;
@@ -200,6 +204,7 @@ impl Settings {
             }
             VisualStyle::Enhanced => {
                 self.appearance.lighting.enhanced_windows = true;
+                self.spark_style = SparkStyle::Enhanced;
                 self.appearance.lighting.world_skylight = true;
                 self.appearance.lighting.enhanced_wet_surfaces = true;
                 self.visual_treatment = VisualTreatment::Low;
@@ -345,6 +350,7 @@ impl Settings {
             ao_compare: Some(self.ao_compare),
             ao_depth_mips: Some(self.ao_depth_mips),
             ao_method: Some(self.ao_method),
+            spark_style: Some(self.spark_style),
             ..Default::default()
         }
     }
@@ -389,7 +395,6 @@ impl Settings {
             smoke_color_mode: Some(self.smoke_color_mode),
             smoke_color: Some(self.smoke_color),
             collision_sparks: Some(self.collision_sparks),
-            spark_style: Some(self.spark_style),
             speed_trails: Some(self.speed_trails),
             speed_trail_style: Some(self.speed_trail_style),
             exhaust_flames: Some(self.exhaust_flames),
