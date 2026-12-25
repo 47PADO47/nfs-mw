@@ -165,6 +165,8 @@ mod tests {
         assert!(struck(&mut storm, options, 1), "a strike by command still shows");
         options.mode = WeatherMode::Storm;
         assert!(struck(&mut storm, options, 600));
+        // The sound of the farthest strike takes 18 seconds.
+        (0..200).for_each(|_| storm.step(options, 1.0, Vec3::X, 0.1));
         assert!(storm.thunder(1.0).is_some_and(|clap| clap.number > 0));
         options.mode = WeatherMode::Original;
         assert!(!struck(&mut storm, options, 600), "going back to the original ends it at once");
