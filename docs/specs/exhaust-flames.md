@@ -63,10 +63,10 @@ clear the miss-shift flag
   [inferred]. A stock engine of a car that can be upgraded gives no flame at a shift; a car with
   `engine_upgrades = 0` (BMW M3 GTR, FXX Evo, SF90, SL 65, Camaro, Corvette C6.R, Porsche 911 GT2 and the career
   start BMW M3 E46 among them) always has it; every upgrade level above 0 turns it on. [verified values]
-  The remake updates this ordinary engine level from the garage's installed
-  package when the package changes. Junkman flags do not change that ordinary
-  level. This replaces the diagnostic console-only default; the existing
-  eligibility equation and loaded emitter data remain the same.
+  A computer opponent has its engine level raised to match its performance before the render connection is created, so an
+  opponent in a race has the flag as well. [read, not measured]
+  The remake updates this ordinary engine level from the garage's installed package when the package changes; Junkman
+  flags do not change it. The eligibility equation and loaded emitter data remain the same.
 - **`shifting`** (a float, 0 when idle): set to `+1` by an up-shift event and `-1` by a down-shift event
   (`VehicleRenderConn::E_UPSHIFT = 3`, `E_DOWNSHIFT = 4`; `E_MISS_SHIFT = 0`), through
   `CarRenderConn::OnEvent`. **Who raises these events is [not found]**: nothing in the sources calls
@@ -407,7 +407,7 @@ between emitters. [decomp for the vectors; inferred for the blend]
 - A link from the sputters (sound) to any visual. The sputters have no render-side reader; the rewrite's lift-off
   backfire (section 8.3) is its own design, not the original's.
 - The platform blend state of particles (section 4).
-- AI racers (usage 2; gear-change flame open) and police flame on nitrous within 200 m [ours] (`ai/car_flames.rs`).
+- AI racers (usage 2, with the gear-change flame) and police flame on nitrous within 200 m [ours] (`ai/car_flames.rs`).
 - The name of the emitter-data int at `+0xe0` (section 5). Needed to say whether the original's fire trails.
 - The draw path that places particles (`FUN_00508c30` does not). Needed to say whether a live particle is drawn
   relative to its emitter. Not found in the decompile so far.
