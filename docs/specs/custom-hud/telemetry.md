@@ -19,6 +19,7 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 | unit | `speed_units` setting (`SpeedUnits::Metric` / `Imperial`) | |
 | rpm, `max_rpm`, `red_line` | `HudState` | |
 | `shift_up_rpm` (PR 3a) | `Powertrain::shift_points()` for the current gear | `None`: the amber band starts at 0.85 of `red_line` |
+| the perfect start's revs | `HudTelemetry::launch_band`; `HudState::perfect_launch_range` says the revs are there | `None`: the car is not on the line |
 | gear, `shifting`, `shift_light` | `HudState` | |
 | nitrous | `has_nos`, `nos`; `nos_burning` (PR 3a) | hidden when `!has_nos` |
 | speedbreaker | `speedbreaker`, `speedbreaker_active` | |
@@ -38,6 +39,12 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 
 - **Revs:** a round of ticks from 0 to `max_rpm`. A tick past the shift point (`shift_up_rpm`, or 0.85 of `red_line` without
   one) is taller and in the accent; past `red_line` it is `danger` as well. So the bands read by shape, not by colour alone.
+- **The perfect start**, while the car waits on the line in first gear, in a normal race and on the drag strip: the band of
+  revs that earns it ([../player-launch.md](../player-launch.md)) is an arc behind the ticks, which ends where the band ends
+  and not at whole ticks, with a line at each end. It is there before the revs are. A thin needle shows the revs themselves,
+  without the row's spring. With the revs in the band the arc goes from a faint tint to a solid, thicker band with a light
+  round it and dark ticks on it, so it reads without its colour. All of it is gone as the car leaves the line. Until then
+  no shift is cued, and the drag strip's shift window is not marked. The Original colours its needle in the band.
 - **Gear:** `R`, `N` or the number. While `shifting` the digit is dimmed.
 - **Shift cue:** shown when the gearbox wants the next gear (`shift_light`), or the player drives a manual box
   (`Transmission::Manual`) and rpm is at or past `shift_up_rpm`. It is steady while the condition holds (no blinking)

@@ -19,7 +19,7 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | Name | What it sets up |
 |---|---|
 | `free-roam` | cruising at 128 km/h in 4th, nitrous half full, no race, no pursuit, map Centered, one discovery chip |
-| `race-intro` | a 3-lap circuit, 5 opponents, the intro card and countdown step 3 |
+| `race-intro` | a 3-lap circuit, 5 opponents, the intro card and countdown step 3; the revs stand under, in and over the band of a perfect start, 240 frames each |
 | `racing` | place 2 of 6, lap 2 of 3, progress 0.55, 4.2 km left, rival gap 1.42 s ahead at checkpoint 7 |
 | `race-results` | a finished race handing off to the results screens |
 | `drag` | a drag race: the revs climb through each gear's window, every kind of shift in turn |

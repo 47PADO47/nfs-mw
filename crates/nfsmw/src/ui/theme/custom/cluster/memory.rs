@@ -157,7 +157,12 @@ impl Memory {
         let hud = &feed.hud;
         let now = feed.elapsed_s;
         let settle = Motion::for_settings(&feed.settings).speed_spring;
-        self.revs.step(rev_fraction(hud), feed.delta_s, settle);
+        // The perfect start is judged on the revs of the frame, so on the line the row does not trail them.
+        let revs_settle = match hud.telemetry.launch_band {
+            Some(_) => 0.0,
+            None => settle,
+        };
+        self.revs.step(rev_fraction(hud), feed.delta_s, revs_settle);
         self.nos.step(hud.nos.clamp(0.0, 1.0), feed.delta_s, settle);
         self.speedbreaker.step(hud.speedbreaker.clamp(0.0, 1.0), feed.delta_s, settle);
         self.nos_pulse.follow(hud.has_nos && hud.telemetry.nos_burning, now);

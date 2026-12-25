@@ -153,6 +153,7 @@ impl HudScenario {
     pub fn state(self, frame: u64, viewport: [f32; 2]) -> HudState {
         let mut state = match self {
             Self::Milestones => pursuit::milestones(frame, viewport),
+            Self::RaceIntro => race::intro(frame, viewport),
             Self::Drag => race::drag(frame, viewport),
             Self::Busted => arrest::busted(frame, viewport),
             _ => self.fixture(viewport),
@@ -166,7 +167,7 @@ impl HudScenario {
     fn fixture(self, viewport: [f32; 2]) -> HudState {
         match self {
             Self::FreeRoam => driving::free_roam(viewport),
-            Self::RaceIntro => race::intro(viewport),
+            Self::RaceIntro => race::intro(0, viewport),
             Self::Racing => race::racing(viewport),
             Self::RaceResults => race::results(viewport),
             Self::Drag => race::drag(0, viewport),

@@ -18,6 +18,9 @@ pub struct HudTelemetry {
     pub shift_up_rpm: Option<f32>,
     /// Guidance for this gear, the last actual shift and engine temperature in a human drag race.
     pub drag: Option<blackbox_vehicle::drivetrain::DragReadout>,
+    /// The revs of a perfect start, from and to, while the car waits on the line in first gear.
+    /// [`HudState::perfect_launch_range`](crate::hud::HudState) says whether they are there.
+    pub launch_band: Option<(f32, f32)>,
     /// The engine load: the throttle the powertrain applies, 0 to 1.
     pub throttle: f32,
     /// The sideways acceleration of the car, in g, positive to the car's right. Zero with every wheel off the ground:
