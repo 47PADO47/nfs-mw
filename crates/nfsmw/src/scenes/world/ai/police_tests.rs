@@ -400,7 +400,7 @@ fn the_settings_set_the_growth_the_bust_speed_and_the_fines() {
 TimePerLevel = 100
 BustSpeed = 36
 [Fines]
-Speeding = 999
+Racing = 999
 ",
     );
     police.set_settings(bartender, FairBustsSettings::default());
@@ -408,7 +408,11 @@ Speeding = 999
     assert_eq!(police.settings().time_per_level(1), 100.0);
     police.begin(1);
     police.update(0.1, true, &view(70.0), sensed(true));
-    assert_eq!(police.infractions().total_fines(), 999, "speeding is fined at the configured amount");
+    assert_eq!(
+        police.infractions().total_fines(),
+        999,
+        "a speed between the first two limits is fined at the configured amount"
+    );
 }
 
 #[test]
