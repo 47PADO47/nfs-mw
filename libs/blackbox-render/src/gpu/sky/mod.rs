@@ -398,6 +398,7 @@ impl Renderer {
         if self.sky.as_ref().is_none_or(|sky| sky.state == state) {
             return;
         }
+        self.touch_scene();
         // The next view rewrites the uniforms: a capture queued for the frame keeps the ones it was recorded with.
         self.flush_captures();
         let Some(sky) = &mut self.sky else { return };

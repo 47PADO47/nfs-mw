@@ -40,6 +40,22 @@ pub struct PlanarSnapshot {
     pub receivers: Vec<TextureHandle>,
 }
 
+/// The light, weather and look of the scene, as last set.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Surroundings {
+    pub water: blackbox_gfx::SurfaceWater,
+    pub night: Option<f32>,
+    pub sky: blackbox_gfx::SkyState,
+    pub sun_glare: bool,
+    pub look: blackbox_gfx::ColourLook,
+    pub graded: bool,
+    pub focus: blackbox_gfx::FocusFilter,
+    pub lamps: usize,
+    /// The drops on the lens and the particles in the last effect layer.
+    pub lens_drops: usize,
+    pub particles: usize,
+}
+
 pub struct NullBackend {
     pub reflection: Option<ReflectionSnapshot>,
     pub planar: Option<PlanarSnapshot>,
@@ -47,9 +63,7 @@ pub struct NullBackend {
     pub shadow_updates: usize,
     track_reflections: bool,
     size: [u32; 2],
-    pub surface_water: blackbox_gfx::SurfaceWater,
-    /// The drops on the lens in the last effect layer.
-    pub lens_drops: usize,
+    pub surroundings: Surroundings,
     pub projected: Option<(FrameParams, [u32; 2], bool, Vec<Instance>)>,
     info: BackendInfo,
     caps: Capabilities,
@@ -109,8 +123,7 @@ impl NullBackend {
             track_reflections: false,
             size: [1280, 720],
             projected: None,
-            surface_water: Default::default(),
-            lens_drops: 0,
+            surroundings: Default::default(),
             info,
             caps,
             settings: GraphicsSettings::default(),
@@ -199,6 +212,25 @@ impl NullBackend {
 impl RenderBackend for NullBackend {
     fn set_focus_filter(&mut self, filter: blackbox_gfx::FocusFilter) {
         self.resources.lock().unwrap().focus_filter = filter;
+        self.surroundings.focus = filter;
+    }
+    fn set_night_blend(&mut self, blend: Option<f32>) {
+        self.surroundings.night = blend;
+    }
+    fn set_sky_state(&mut self, state: blackbox_gfx::SkyState) {
+        self.surroundings.sky = state;
+    }
+    fn set_sun_glare(&mut self, glare: Option<blackbox_gfx::SunGlare>) {
+        self.surroundings.sun_glare = glare.is_some();
+    }
+    fn set_colour_look(&mut self, look: blackbox_gfx::ColourLook) {
+        self.surroundings.look = look;
+    }
+    fn set_colour_grade(&mut self, grade: Option<&blackbox_gfx::ColourGrade>) {
+        self.surroundings.graded = grade.is_some();
+    }
+    fn set_local_lights(&mut self, lights: &[blackbox_gfx::LocalLight]) {
+        self.surroundings.lamps = lights.len();
     }
     fn info(&self) -> &BackendInfo {
         &self.info
@@ -406,10 +438,11 @@ impl RenderBackend for NullBackend {
     }
     fn set_environment(&mut self, _environment: Environment<'_>) {}
     fn set_effects(&mut self, layer: &EffectLayer) {
-        self.lens_drops = layer.distortion.as_ref().map_or(0, |d| d.regions.len());
+        self.surroundings.lens_drops = layer.distortion.as_ref().map_or(0, |d| d.regions.len());
+        self.surroundings.particles = layer.particles.len();
     }
     fn set_surface_water(&mut self, water: blackbox_gfx::SurfaceWater) {
-        self.surface_water = water;
+        self.surroundings.water = water;
     }
     fn update_ui_texture(&mut self, patch: &UiTexturePatch<'_>) {
         if patch.offset.is_some() {

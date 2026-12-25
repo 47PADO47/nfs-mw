@@ -173,10 +173,9 @@ pub trait Scene {
     fn update(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32);
     /// The frame to draw. Instances of the same mesh should be adjacent.
     fn frame(&mut self, aspect: f32) -> (FrameParams, &[Instance]);
-    /// Refresh offscreen captures before the instances are borrowed. Dry by default: no menu shows the world's last rain.
+    /// Refresh offscreen captures before the instances are borrowed. Any scene but the world stands indoors (`indoors.rs`).
     fn prepare_frame(&mut self, renderer: &mut dyn RenderBackend, _aspect: f32) {
-        renderer.set_surface_water(Default::default());
-        renderer.set_projected_reflection_scene(None);
+        super::indoors::hold(renderer);
     }
     fn set_road_reflections(
         &mut self,

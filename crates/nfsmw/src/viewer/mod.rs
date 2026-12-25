@@ -12,6 +12,7 @@ pub use race_report::{
 pub use static_hash::StaticHash;
 pub use vehicle::VehicleScene;
 
+pub(crate) mod indoors;
 mod scene;
 pub use scene::Scene;
 

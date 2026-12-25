@@ -178,10 +178,8 @@ impl Host {
         };
         renderer.set_colour_treatment(None, None);
         renderer.set_focus_mask(None);
-        renderer.set_focus_filter(Default::default());
-        renderer.set_colour_grade(None);
         renderer.set_reflection_scene(None);
-        renderer.set_projected_reflection_scene(None);
+        crate::viewer::indoors::enter(renderer.as_mut());
         let mut old = std::mem::replace(&mut self.scene, menu);
         self.scene_changes += 1;
         old.close(renderer.as_mut());
@@ -207,11 +205,9 @@ impl Host {
         let renderer = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("the renderer is not ready"))?;
         renderer.set_colour_treatment(None, None);
         renderer.set_focus_mask(None);
-        renderer.set_focus_filter(Default::default());
-        renderer.set_colour_grade(None);
         // A local environment belongs to the old scene; menus and viewers must not inherit its capture.
         renderer.set_reflection_scene(None);
-        renderer.set_projected_reflection_scene(None);
+        crate::viewer::indoors::enter(renderer.as_mut());
         if let Err(e) = scene.init(renderer.as_mut()) {
             scene.close(renderer.as_mut());
             return Err(e);

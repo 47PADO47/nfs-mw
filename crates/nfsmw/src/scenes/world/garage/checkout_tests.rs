@@ -109,16 +109,27 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
     assert!(scene.garage_view(&mut renderer, crate::garage::View::Customization, "customize_customizemain").is_err());
     assert!(scene.garage_backdrop.is_none(), "a failed initial preview cannot publish an incomplete showroom");
     scene.garage.draft = valid_preview;
-    // Out of a downpour: the shop is dry, whatever the world set last.
+    // Out of a downpour at night: the shop has its own surroundings, whatever the world set last.
+    let options = blackbox_gfx::RenderExperiments { full_day_night: true, ..renderer.render_experiments() };
+    renderer.set_render_experiments(options);
+    scene.set_environment(crate::viewer::Environment { hour: 0.0, ..Default::default() });
     scene.wet_road.settle(1.0);
     scene.prepare_frame(&mut renderer, 16.0 / 9.0);
-    let soaked = renderer.surface_water;
-    assert!(soaked.dampness > 0.5, "the world is wet: {soaked:?}");
-    renderer.lens_drops = 3;
+    let outside = renderer.surroundings.clone();
+    assert!(outside.water.dampness > 0.5 && outside.night == Some(1.0) && outside.sun_glare, "{outside:?}");
+    renderer.surroundings.lens_drops = 3;
+    renderer.surroundings.lamps = 4;
+    renderer.surroundings.graded = true;
+    renderer.surroundings.focus.radial_blur = 0.5;
+    let indoors = crate::app::test_backend::Surroundings { night: Some(0.0), ..Default::default() };
     scene.garage_view(&mut renderer, crate::garage::View::Customization, "customize_customizemain").unwrap();
-    scene.prepare_frame(&mut renderer, 16.0 / 9.0);
-    assert_eq!((renderer.surface_water, renderer.lens_drops), (Default::default(), 0), "no rain in the shop");
+    assert_eq!(renderer.surroundings, indoors, "set before the room takes its reflection");
+    // A changed setting refreshes the shop, not the world behind it.
+    scene.refresh_effects(&mut renderer);
     scene.update(&mut renderer, &crate::input::ActionState::default(), 1.0);
+    scene.prepare_frame(&mut renderer, 16.0 / 9.0);
+    assert_eq!(renderer.surroundings.particles, 0, "the world's particles stay outside");
+    assert_eq!(renderer.surroundings, indoors);
     assert_eq!(scene.players.lead().unwrap().position(), position, "the shop keeps its resident world frozen");
     let (_, instances) = scene.frame(16.0 / 9.0);
     // Front-end shadow modes salt the upper two group bits; the room retains its lower identity bits.
@@ -131,7 +142,9 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
     scene.cancel_garage(&mut renderer).unwrap();
     assert!(scene.garage_backdrop.is_none(), "leaving the shop restores the resident world");
     scene.prepare_frame(&mut renderer, 16.0 / 9.0);
-    assert_eq!(renderer.surface_water.dampness, soaked.dampness, "wet again in the first frame outside");
+    let back = &renderer.surroundings;
+    assert_eq!((back.water.dampness, back.night), (outside.water.dampness, outside.night), "the first frame outside");
+    assert_eq!((back.sky.night_amount, back.sun_glare), (outside.sky.night_amount, true));
     assert_eq!(scene.garage.applied, baseline);
     scene.begin_garage_session(&mut renderer).unwrap();
     scene.preview_garage_session(&mut renderer, desired.clone()).unwrap();
