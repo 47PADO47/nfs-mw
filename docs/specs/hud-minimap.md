@@ -173,6 +173,11 @@ plain white object (`blip_style::colour_to_apply`), so a package colour is never
 
 **Orientation.** A fixed blip (a race, an interior, a checkpoint) stays upright on the screen: on a north-up map it is placed pointing north (rotation 0, as the binary's `mPolyRotation = 0`), and on a turning map with the player's heading, so the picture's turn cancels it. A moving blip (a cop, the helicopter) is placed with its own heading (`MapBlip::heading`), so it points the way it is going, as the arrow does for the player. Its rotation is `bearing(its heading) - turn`, the same rule as the arrow's. This departs from the binary's `mPolyRotation = 0` for moving blips (step 7): a moving blip is a rewrite choice, not a retail behaviour.
 
+**The end of the GPS route.** The object `GPS_GLOW` lies under the icon the route leads to, at that icon's place on the
+picture, rim included; the object's own script pulses it. That icon is drawn at full strength at any distance. With no
+route the glow is hidden **[binary]**. The rewrite takes the icon within 40 m of the route's end, as the route ends on
+the road beside the place **[ours]**.
+
 **Visibility.** Shops, car lots and safe houses are always eligible. Cops show only inside the view, pursuing or not. Race blips are drawn only while the view covers
 their zone: the blip's own place is inside the disc, not pinned to its rim (`Blip::inside` in
 `libs/blackbox-minimap`). Ghidra: the interior builder `FUN_005486a0` (types 8, 11, 12, from `FUN_00548810`) walks

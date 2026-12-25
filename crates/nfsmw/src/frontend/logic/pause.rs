@@ -13,6 +13,10 @@ pub struct PauseCtx {
     /// A chase is active, including cooldown; the safe-house confirmation warns that its progress is lost.
     pub pursuit: bool,
     pub race: bool,
+    /// A career race past the prologue: it can be left for free roam.
+    pub free_roam: bool,
+    /// The police caught the player in this race: the menu is the restart menu, which cannot be resumed.
+    pub busted: bool,
     pub quit: QuitTo,
     pub coop: bool,
     pub coop_locked: bool,

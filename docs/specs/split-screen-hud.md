@@ -102,6 +102,12 @@ shows (`FEPkg_Hud.cpp`, `Fe*.cpp`). "Race" is `HUD_Player1/2.fng`, "Drag" the dr
 | `SHIFT_GROUP` `2579C809` ("Perfect Shift!") | drag | script `C8D88528` on a shift up made above 95 % of the red line | [unconfirmed] (the share, as in `HUD_Drag`) |
 | Divider `BasePoly` (guid `F6DD2`) | player 1 | drawn, widened to the window | [verified] |
 
+The player's HUD switches ([player-options.md](player-options.md)) hide the groups the original's elements register
+**[decomp]**: Gauges the `GaugeCluster` (drag: the needle, the gear and the unit text) and the nitrous group, Race
+Information the `RaceInformationGroup` with the clock icon, and the `SpeedometerGroup` goes with the gauges in a race and
+with the race information in a drag race. The [split line](split-time.md) runs per player. The game has the switches per
+player; the remake has one set for both **[ours]**.
+
 **Not bound** (hidden, or at rest): the wrong-way icon `WRONGWAYIMAGE` `C82FA200` (no state), the time-added glow
 `IconSelection_Glow` `CAEC9D04` and its messages `095CA00D` / `61A00397` (no time bonus state), the tollbooth milestone group
 `1A091045` (as in the single-player HUD), the drag engine-heat group `ENGINE_HEAT_SHIFTLIGHT_GROUP` `88A56517` (no engine

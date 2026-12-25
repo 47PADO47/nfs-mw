@@ -256,3 +256,31 @@ fn the_drag_shift_light_shows_only_while_a_shift_is_due() {
     seat.apply(&mut rt, &HudState::default(), false);
     assert!(!visible(&rt, id, guid::SHIFT_LIGHT));
 }
+
+#[test]
+fn a_player_can_hide_the_gauges_and_the_race_information() {
+    let (mut rt, id, mut plain) = seat(Kind::Race);
+    let shown = HudState { speed: 50.0, has_nos: true, race: Some(race()), ..Default::default() };
+    plain.apply(&mut rt, &HudState { gauges_hidden: true, ..shown.clone() }, false);
+    for g in [guid::CLUSTER, guid::GEAR, guid::BAR, guid::DIGIT_1, guid::NITROUS, guid::NITROUS_BAR] {
+        assert!(!visible(&rt, id, g), "{g} with the gauges off");
+    }
+    assert!(visible(&rt, id, guid::PLACE));
+    plain.apply(&mut rt, &HudState { race_info_hidden: true, ..shown }, false);
+    for g in [guid::INFO, guid::CLOCK, guid::PLACE, guid::CLOCK_ICON] {
+        assert!(!visible(&rt, id, g), "{g} with the race information off");
+    }
+    assert!(visible(&rt, id, guid::BAR) && visible(&rt, id, guid::DIGIT_1));
+}
+
+#[test]
+fn the_speed_of_a_drag_race_goes_with_the_race_information() {
+    let (mut rt, id, mut drag) = seat(Kind::Drag);
+    let shown = HudState { speed: 50.0, drag: true, race: Some(race()), ..Default::default() };
+    drag.apply(&mut rt, &HudState { gauges_hidden: true, ..shown.clone() }, false);
+    assert!(!visible(&rt, id, guid::BAR) && !visible(&rt, id, guid::GEAR));
+    assert!(visible(&rt, id, guid::DIGIT_1) && visible(&rt, id, guid::CLOCK));
+    drag.apply(&mut rt, &HudState { race_info_hidden: true, ..shown }, false);
+    assert!(!visible(&rt, id, guid::DIGIT_1) && !visible(&rt, id, guid::CLOCK));
+    assert!(visible(&rt, id, guid::BAR));
+}

@@ -44,6 +44,7 @@ impl Frontend {
             Command::ResumeCareer => self.resume_career(host, env),
             Command::LeaveSafeHouse => self.leave_prelude(host, env),
             Command::JumpToSafeHouse => self.jump_to_safe_house(host, env),
+            Command::QuitRaceToFreeRoam => self.quit_race_to_free_roam(host, env),
             Command::ChallengeRival { bin } => self.challenge_rival(bin, host, env),
             Command::LaunchEvent { event } => self.launch_event(event, host, env),
             Command::JumpTo(point) => self.jump_to(point, host, env),

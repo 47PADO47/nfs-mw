@@ -350,8 +350,7 @@ runs were allowed in this pass); its parts have unit tests.
   overlay (3 s), then the infractions ticket. `Police::start_bust` starts it when the busted meter fills, with the
   chase's infraction log as the ticket; `Police::tick_bust` runs its clock each frame; `reset` runs at each new chase.
   A bust starts once per chase. The ticket is handed over once (`take_request`). Cash ends the sequence; a marker needs
-  one in stock (the port has none, so the marker is refused). The race branch exists in the flow, but the port has no
-  race mode, so every bust takes the free-roam branch.
+  one in stock (the port has none, so the marker is refused). A bust in a race takes the race branch (section 10.4).
 - **Ticket hand-over.** The front end polls the scene each frame in free roam (`frontend/flow.rs` `poll_bust`). When the
   bust has a ticket, the stage goes to `Paused` (the world freezes, as for the pause menu) and `Infractions.fng` opens
   over it. The payment is a `Command::PayBust { marker }`; `flow.rs` `pay_bust` asks the scene (`Scene::pay_bust`), and
@@ -400,8 +399,27 @@ runs were allowed in this pass); its parts have unit tests.
 - **The arrest spot** (section 4.2). Built: see "Arrest location integration" below.
 - **Career state.** Done in a career: see [busted-aftermath.md](busted-aftermath.md) (cash, strikes, impound, markers,
   the notices, the car select and the respawn). Free roam without a career has none of it and resumes driving.
-- **The race pause** (section 2 step 6c). The port has no race mode, so the race branch of the flow (it ends after the arrest shot, and
-  the end card stays) is not reached yet. The request object the original makes for a race is not decoded and not built.
+
+### 10.4 A bust in a race: the restart menu
+
+After the arrest scene (or at once when no spot is found) the original posts `EPause(0, 1, 0)`: the pause package opens as
+"called from post race" **[exe]**. It is the pause menu with the title "Restart Menu" (`0x376EB982`) and without Resume,
+Options and Tuning. Back and Start do nothing. There is no fines ticket: the bust and its
+infractions go on the car's record, unserved, and nothing is paid.
+
+| Race | Entries |
+|---|---|
+| career prologue, final pursuit | Restart, Quit to Career Main Menu |
+| other career race | Restart, Jump to Safe House, Quit to Free Roam |
+| challenge series | Restart, Quit to Main Menu |
+| quick race | Restart, Quit to Quick Race Menu |
+
+`BustFlow::take_race_bust` reports the end of the arrest once, the world asks for the menu
+(`CareerRequest::RaceBusted`), and the front end opens it (`open_restart_menu`). Each entry works as in the pause menu
+([career-parity-menus.md](career-parity-menus.md) section 5). Restart and Quit to Free Roam clear the police away.
+
+A pursuit challenge, which judges the bust as its goal, and a custom race with a Heat Level, which ends as a loss, go to
+their results instead, and co-op pays its ticket at once **[ours]**.
 
 ## 11. Open questions
 

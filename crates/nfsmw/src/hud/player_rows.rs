@@ -29,13 +29,13 @@ pub(super) struct Splits {
 
 /// Applies the player's switches to this frame's state. Runs after the scene's state is taken over.
 pub(super) fn apply(settings: Res<Settings>, time: Res<Time>, mut state: ResMut<HudState>, mut splits: Local<Splits>) {
-    splits.advance(&mut state, settings.player_rows.split_time, time.delta_secs());
-    hide(&mut state, settings.player_rows);
+    splits.apply(&mut state, settings.player_rows, time.delta_secs());
 }
 
 fn hide(state: &mut HudState, rows: PlayerRows) {
     state.gauges_hidden = !rows.gauges;
     state.race_info_hidden = !rows.race_information;
+    state.score_hidden = !rows.score;
     if !rows.score {
         state.context.race_points = None;
     }
@@ -45,6 +45,12 @@ fn hide(state: &mut HudState, rows: PlayerRows) {
 }
 
 impl Splits {
+    /// Puts up this player's Split Time line and hides the parts the switches turn off.
+    pub(super) fn apply(&mut self, state: &mut HudState, rows: PlayerRows, dt: f32) {
+        self.advance(state, rows.split_time, dt);
+        hide(state, rows);
+    }
+
     fn advance(&mut self, state: &mut HudState, option: SplitTime, dt: f32) {
         let before_start =
             state.race.is_none_or(|race| matches!(race.count, Some(Count::Three | Count::Two | Count::One)));
@@ -97,11 +103,11 @@ pub(super) fn layer(themes: &UiThemes, state: &HudState, time_s: f32) -> UiTree 
 fn hides(state: &HudState, slot: ElementId) -> bool {
     match slot {
         ElementId::Tachometer
-        | ElementId::Speedometer
         | ElementId::GearIndicator
         | ElementId::Nitrous
         | ElementId::Turbo
         | ElementId::Speedbreaker => state.gauges_hidden,
+        ElementId::Speedometer => state.speedometer_hidden(),
         ElementId::RaceStatus => state.race_info_hidden,
         _ => false,
     }

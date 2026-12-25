@@ -35,10 +35,10 @@ Which of these settings a career keeps for itself is in [career-player-options](
 
 | Row | Key | Off |
 |---|---|---|
-| Gauges | `gauges` | No speedometer, tachometer, gear, nitrous, turbo and speedbreaker meter. |
-| Race Information | `race_information` | No place, clock and lap or progress. |
+| Gauges | `gauges` | No speedometer, tachometer, gear, nitrous, turbo and speedbreaker meter. In a drag race the speedometer stays **[exe]**. |
+| Race Information | `race_information` | No place, clock and lap or progress, and in a drag race no speedometer **[exe]**. |
 | Split Time | `split_time`: `on`, `lap_record`, `best_lap`, `last_lap`, `off` | No [split line](split-time.md). |
-| Score | `score` | No points in the race strip of the Custom HUD. The Original HUD has no points display yet. |
+| Score | `score` | No total bounty and no cost to state, in the Original HUD **[exe]**; no points in the race strip of the Custom HUD. |
 | Leaderboard | `leaderboard` | No leaderboard. |
 | Car Damage (Gameplay page, before Rearview Mirror) | `car_damage` | No car shows dents, broken glass or broken lamps, and hits add none. Sparks, sounds, crash physics and the cars' health stay. Turned on again, the damage a car had shows again. |
 
@@ -46,8 +46,7 @@ Two rows of the Audio page are general settings: Interactive Music (`interactive
 and EA Trax (`radio`).
 
 The switches work in every HUD theme. The Show HUD row of the Gameplay page (`hud`) hides the whole HUD; the original
-has no such row. A split-screen race does not read the HUD switches. In the original, Race Information also hides the
-instruments of a drag race; the remake leaves them.
+has no such row. In a split-screen race the switches count for both players' HUDs. The original keeps them per player.
 
 Evidence: [provenance](../provenance/player-options-switches.md).
 

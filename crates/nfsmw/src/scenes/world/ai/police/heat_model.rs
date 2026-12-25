@@ -30,6 +30,8 @@ pub struct PursuitContext {
     pub heat_session: bool,
     /// The race was started from a menu, not engaged in the world.
     pub startup_race: bool,
+    /// A bust gives up the race: the restart menu follows the arrest instead of the fines (`busted-sequence.md` section 8).
+    pub bust_restarts: bool,
     pub event_heat: EventHeat,
 }
 

@@ -96,6 +96,9 @@ Tags: **[verified]** (CSE 1.1, CSE 2.1, CSE 4). The boss test is the node's `Bos
    message. Intronis then passes the movie to the NIS player again with an empty NIS name. Whether that replays the movie
    is native **[unconfirmed]**. The 1.8.1 final race is this case.
 
+The window is black between the steps: until a movie's first picture is there, and from a movie's end until the scene
+after it draws. The world's own view does not show in between.
+
 **Settled (F-01):** the prologue races 16.1.0, 16.2.2, 16.2.3 and 16.2.1 each set a movie and an NIS. Rule 4 sends them
 to intronis, which plays the NIS with the movie as its argument, so the movie plays. The NIS completion goes to prerace.
 An earlier reading (rule 3 skips the movie) was wrong.

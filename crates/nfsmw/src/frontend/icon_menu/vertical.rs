@@ -16,6 +16,8 @@ impl IconMenu {
             Kind::Main => 0xB24A_AE58,
             Kind::Categories { pause: false, .. } => 0x4ECA_678C,
             Kind::Categories { pause: true, .. } => 0x1D7B_B6C9,
+            // The restart menu after a bust in a race has a title of its own.
+            Kind::Pause if self.args.pause_ctx.busted => 0x376E_B982,
             Kind::Pause => 0x6C83_9FBE,
             Kind::SafeHouse => 0xE596_C4A3,
             Kind::Career => 0x8FFF_61F2,

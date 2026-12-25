@@ -123,7 +123,7 @@ impl Confirm {
             (QuitTo::QuickRace, _) => QUIT_QUICK_RACE_MENU,
             (QuitTo::Career, _) => QUIT_CAREER_MENU,
         };
-        Self::new(Text::Game(message), Command::QuitTo(to))
+        Self::leaving(message, Command::QuitTo(to))
     }
 
     /// The question before leaving the game from the main menu: the quit question under the question-mark header.
@@ -139,7 +139,13 @@ impl Confirm {
     /// The question before running the race again (`0x4D3399A8`), as the game asks it: the attention header and triangle,
     /// the answers OK and Cancel, Cancel focused. OK runs `on_ok` (the pause menu's restart, or the results screen's).
     pub fn restart_race(on_ok: Command) -> Self {
-        let mut confirm = Self::new(Text::Game(RESTART_RACE), on_ok).looking(Look::Attention);
+        Self::leaving(RESTART_RACE, on_ok)
+    }
+
+    /// A question of the pause menu that gives up what is going on: the attention header and triangle, OK and Cancel, with
+    /// Cancel focused.
+    pub fn leaving(question: u32, on_ok: Command) -> Self {
+        let mut confirm = Self::new(Text::Game(question), on_ok).looking(Look::Attention);
         confirm.yes = Text::Game(OK);
         confirm.no = Text::Game(CANCEL);
         confirm

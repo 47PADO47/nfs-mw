@@ -11,6 +11,8 @@ pub struct WorldTuning {
     /// The player car's model scale, 0.25 to 4 (Extra Options `CarScale`).
     pub car_scale: f32,
     pub show_hud_on_look_back: bool,
+    /// The rear-view mirror is on: the GPS arrow lies farther away then.
+    pub rear_view_mirror: bool,
     /// Lift the engine's rev limiter (Extra Options `NoRevLimiter`).
     pub no_rev_limiter: bool,
     /// Show turn signals on cars while steering.
@@ -51,6 +53,7 @@ impl Default for WorldTuning {
             physics_rate_hz: DEFAULT_PHYSICS_RATE_HZ,
             animation_speed: DEFAULT_ANIMATION_SPEED,
             show_hud_on_look_back: DEFAULT_SHOW_HUD_ON_LOOK_BACK,
+            rear_view_mirror: true,
             car_scale: DEFAULT_CAR_SCALE,
             no_rev_limiter: DEFAULT_NO_REV_LIMITER,
             turn_signals: false,
@@ -84,6 +87,7 @@ impl From<&Settings> for WorldTuning {
             physics_rate_hz: s.physics_rate_hz,
             animation_speed: s.animation_speed,
             show_hud_on_look_back: s.show_hud_on_look_back,
+            rear_view_mirror: s.rear_view_mirror,
             car_scale: s.car_scale,
             no_rev_limiter: s.no_rev_limiter,
             turn_signals: s.turn_signals,

@@ -466,7 +466,15 @@ fn hidden_gauges_leave_the_rest_and_come_back() {
         assert!(gauges.iter().all(|&guid| !visible(&rt, id, guid)));
         assert!(visible(&rt, id, 21), "the mirror stays");
     }
-    state.gauges_hidden = false;
+    // On the drag strip the speedometer goes with the race readout, not with the gauges.
+    state.drag = true;
+    binding.apply(&mut rt, &state);
+    assert!(visible(&rt, id, 1) && !visible(&rt, id, 5));
+    (state.gauges_hidden, state.race_info_hidden) = (false, true);
+    binding.apply(&mut rt, &state);
+    binding.finish_frame(&mut rt, &state);
+    assert!(!visible(&rt, id, 1) && visible(&rt, id, 5));
+    (state.drag, state.race_info_hidden) = (false, false);
     binding.apply(&mut rt, &state);
     assert!([1, 5, 15, 18, 24].iter().all(|&guid| visible(&rt, id, guid)));
 }

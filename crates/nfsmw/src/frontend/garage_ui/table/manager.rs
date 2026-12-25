@@ -3,8 +3,9 @@
 use super::super::inspection::{manufacturer, pictures};
 use super::super::{GarageUi, Page, Request, chrome};
 use crate::frontend::logic::{Cx, Footer, ScreenLogic};
+use crate::frontend::scroll_bar::{self, Span};
 use crate::garage::{Category, MenuEvent, Selection, menu_rows::Row};
-use blackbox_feng::{ObjectRef, fe_hash_upper, ids::*};
+use blackbox_feng::{ObjectRef, ids::*};
 use glam::Vec2;
 
 pub(super) struct Manager {
@@ -126,39 +127,7 @@ impl Manager {
 
     fn refresh_scrollbar(&self, cx: &mut Cx) {
         let rows = self.len().div_ceil(5);
-        let shown = rows > 2;
-        for name in ["scrollbar_Backing", "scrollbar_Handle", "scrollbar_Arrow_1", "scrollbar_Arrow_2"] {
-            if let Some(object) = cx.named(name) {
-                cx.rt.set_hidden(object, !shown);
-            }
-        }
-        if !shown {
-            return;
-        }
-        let (Some(backing), Some(handle)) = (cx.named("scrollbar_Backing"), cx.named("scrollbar_Handle")) else {
-            return;
-        };
-        let (Some(at), Some(size), Some(width)) = (cx.rt.position(backing), cx.rt.size(backing), cx.rt.size(handle))
-        else {
-            return;
-        };
-        let height = size.y * 2.0 / rows as f32;
-        let top = at.y - size.y * 0.5;
-        let travel = (size.y - height) / (rows - 2) as f32;
-        cx.rt.set_size_xy(handle, width.x, height);
-        cx.rt.set_position_xy(handle, at.x, top + self.first_row as f32 * travel + height * 0.5);
-        for (name, dim) in [("scrollbar_Arrow_1", self.picked < 5), ("scrollbar_Arrow_2", self.picked / 5 == rows - 1)]
-        {
-            if let Some(object) = cx.named(name) {
-                let script = fe_hash_upper(match dim {
-                    true => "DIM",
-                    false => "NORMAL",
-                });
-                if cx.rt.script_of(object) != Some(script) {
-                    cx.rt.run_script(object, script);
-                }
-            }
-        }
+        scroll_bar::refresh(cx, Span { window: 2, rows, first: self.first_row, selected: self.picked / 5 });
     }
 
     fn click_scrollbar(&mut self, cx: &mut Cx, point: Vec2) -> bool {

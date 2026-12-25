@@ -54,6 +54,7 @@ menus-about-discord = What Discord shows your friends.
 menus-about-mods = Settings of the installed mods.
 menus-about-restart = Back to the start line.
 menus-about-jump = Go straight to the nearest safe house.
+menus-about-free-roam = Give up this race and drive on.
 menus-about-jump-locked = You cannot get away to a safe house right now.
 menus-about-end-coop = Player 2 leaves the career.
 menus-about-end-coop-locked = Player 2 has to finish the race or the chase first.

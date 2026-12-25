@@ -54,6 +54,7 @@ fn opens(id: Id) -> String {
         Id::Category(category) => page(category),
         Id::RestartRace => t!("menus-about-restart"),
         Id::JumpToSafeHouse => t!("menus-about-jump"),
+        Id::QuitRaceToFreeRoam => t!("menus-about-free-roam"),
         Id::EndCoop => t!("menus-about-end-coop"),
         Id::Quit(_) => t!("menus-about-quit"),
         Id::SafeHouseResume => t!("menus-about-leave-house"),

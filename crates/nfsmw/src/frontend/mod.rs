@@ -72,6 +72,7 @@ mod room_materials;
 mod scene;
 mod screens;
 mod script;
+mod scroll_bar;
 mod scroller;
 mod sound_rules;
 mod splash;
