@@ -5,9 +5,11 @@
 //! - `pursuit`: the chase's snapshot and its notices;
 //! - `races`: the races' snapshot and its notices;
 //! - `hud`: the HUD's events of a frame and the snapshot diff behind them;
+//! - `busted`: the HUD's line for the bust;
 //! - `takedown`: the HUD's line for a cop car wrecked in a chase;
 //! - `world`: the world's side of the HUD's events.
 
+mod busted;
 pub(in crate::scenes::world) mod hud;
 pub(crate) mod pursuit;
 pub(crate) mod races;

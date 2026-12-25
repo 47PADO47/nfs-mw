@@ -97,7 +97,9 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     }
     // The calls at the top: the race's, then a mod's.
     let mut down = CALL_DOWN;
-    if let Some(message) = hud.message.as_ref().filter(|message| !message.text.is_empty()) {
+    // The end card says "busted" already.
+    let told = |kind| kind == crate::hud::MessageKind::Busted && hud.context.pursuit_end.is_some();
+    if let Some(message) = hud.message.as_ref().filter(|message| !message.text.is_empty() && !told(message.kind)) {
         let age = frame.marks.message.map_or(0.0, |mark| frame.age(mark.since));
         parts.fade(ramp(age, motion.fade_in));
         down += call(&mut parts, down, &message.text, (CALL_SIZE, keys::TEXT, keys::ACCENT), age, &motion) + 5.0;

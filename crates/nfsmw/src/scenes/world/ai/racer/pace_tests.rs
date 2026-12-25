@@ -382,7 +382,12 @@ fn run_trace(path: &std::path::Path) {
             .filter(|car| car.is_police())
             .map(|car| (car.physics_position(), car.speed(), car.is_cop(), car.is_fleeing()))
             .collect();
-        eprintln!("PACE_COPS t={time:.2} chase={} heat={:.2} {cops:.1?}", traffic.is_pursuing(), traffic.heat_value());
+        eprintln!(
+            "PACE_COPS t={time:.2} chase={} heat={:.2} {cops:.1?} waiting={}",
+            traffic.is_pursuing(),
+            traffic.heat_value(),
+            traffic.cop_requests_waiting()
+        );
         for id in 1..=opponents {
             // A wrecked racer leaves the world after a while.
             let Some(state) = scene.traffic.as_mut().unwrap().racer_mut(id) else { continue };

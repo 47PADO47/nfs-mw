@@ -22,11 +22,34 @@ impl RadarHud {
     }
 }
 
+/// The cop icon and the numbers light up for 3.6 s.
+const FLASH: u32 = 0x4F90_CF9B;
+/// They rest, dimmed.
+const REST: u32 = 0xFB12_D252;
+/// A second cop icon leaves.
+const LEAVES: u32 = 0x579D_BC92;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Counts {
+    engaged: u32,
+    damaged: u32,
+}
+
+/// Starts `script` unless the object is on it already.
+fn play(rt: &mut Runtime, object: Option<ObjectRef>, script: u32) {
+    let Some(object) = object.filter(|object| rt.script_of(*object) != Some(script)) else { return };
+    rt.run_script(object, script);
+}
+
 pub(super) struct Binding {
     heat: heat::Binding,
     heat_group: Option<ObjectRef>,
     engaged: Option<ObjectRef>,
     damaged: Option<ObjectRef>,
+    icon: Option<ObjectRef>,
+    icon_left: Option<ObjectRef>,
+    /// The counts of the last chase frame: the original keeps them from one chase to the next.
+    seen: Counts,
     radar: super::radar::Binding,
 }
 
@@ -37,6 +60,9 @@ impl Binding {
             heat_group: rt.find(package, 0xC46A_80A9),
             engaged: rt.find(package, 0x8149_18CA),
             damaged: rt.find(package, 0x5FA7_0D4C),
+            icon: rt.find(package, 0x3787_231C),
+            icon_left: rt.find(package, 0x3B99_19A8),
+            seen: Counts::default(),
             radar: super::radar::Binding::new(rt, package),
         }
     }
@@ -59,8 +85,25 @@ impl Binding {
         for (object, count) in [(self.engaged, state.cops_engaged), (self.damaged, state.cops_damaged)] {
             if let Some(object) = object {
                 rt.set_text(object, count.to_string());
-                rt.set_alpha(object, 255);
             }
+        }
+        if state.pursuit.is_some() {
+            self.react(rt, Counts { engaged: state.cops_engaged, damaged: state.cops_damaged });
+        }
+    }
+
+    /// Starts the package's reactions to a changed count (`docs/specs/hud-pursuit.md`, "Counter reactions").
+    fn react(&mut self, rt: &mut Runtime, now: Counts) {
+        let before = std::mem::replace(&mut self.seen, now);
+        if now.engaged > before.engaged {
+            play(rt, self.icon, FLASH);
+        }
+        if now.engaged < before.engaged {
+            play(rt, self.icon, REST);
+            play(rt, self.icon_left, LEAVES);
+        }
+        if now.damaged > before.damaged {
+            play(rt, self.damaged, FLASH);
         }
     }
 }

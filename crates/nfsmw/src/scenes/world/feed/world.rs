@@ -20,6 +20,8 @@ impl WorldScene {
         self.hud_feed.observe(snapshot, dt);
         let latest = self.traffic.as_ref().and_then(|traffic| traffic.last_takedown());
         self.hud_feed.takedown(latest, dt);
+        let busted = self.traffic.as_ref().is_some_and(|traffic| traffic.is_busted());
+        self.hud_feed.busted(busted, dt);
     }
 
     /// What the HUD's events are diffed from this frame.

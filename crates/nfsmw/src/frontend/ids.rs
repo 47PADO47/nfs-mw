@@ -61,6 +61,9 @@ pub mod screen {
     pub const IN_GAME_REPUTATION_OVERVIEW: &str = "InGameReputationOverview.fng";
     /// The three sheets the Blacklist page opens (`career_screens/rep_sheets/`).
     pub const SAFE_HOUSE_RACE_SHEET: &str = "SafeHouseRaceSheet.fng";
+    /// Their twins for the pause menu, with a layout of their own.
+    pub const IN_GAME_RACE_SHEET: &str = "InGameRaceSheet.fng";
+    pub const IN_GAME_BOUNTY: &str = "InGameBounty.fng";
     pub const SAFE_HOUSE_MILESTONES: &str = "SafeHouseMilestones.fng";
     pub const IN_GAME_MILESTONES: &str = "InGameMilestones.fng";
     pub const SAFE_HOUSE_BOUNTY: &str = "SafeHouseBounty.fng";
