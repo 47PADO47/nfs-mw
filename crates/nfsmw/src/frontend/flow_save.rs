@@ -14,7 +14,7 @@ use anyhow::{Result, anyhow};
 use nfsmw_career::settings::NewCareer;
 
 use crate::app::Host;
-use crate::career::{Career, CareerData, ProfileDir, Sources, player_options};
+use crate::career::{Career, CareerData, ProfileDir, Sources, player_options, ug2_bonus};
 use crate::frontend::confirm::{Alert, AlertLogic};
 use crate::frontend::ids::screen::DIALOG;
 use crate::frontend::logic::{Command, Env, QuitTo};
@@ -153,6 +153,11 @@ impl Frontend {
         if self.start_at_first_car_lot(host, env) {
             return;
         }
+        // The bonus was paid with the new career, or the option pays it now. Its notice comes before the prologue.
+        let paid = self.career.with(|career| ug2_bonus::paid(career)).unwrap_or(false);
+        if paid || self.pay_ug2_bonus(env) {
+            return self.show_ug2_bonus(Some(Command::ResumeCareer), host, env);
+        }
         self.start_career_race(FIRST_PROLOGUE_RACE, host, env);
     }
 
@@ -179,8 +184,12 @@ impl Frontend {
         };
         log::info!("career: created the alias {alias}");
         self.parked_career_clock = None;
+        let paid = ug2_bonus::paid(&career);
         self.career.load(career);
         self.career_notice(Text::Key("dialogs-alias-created", Args::new().with("alias", alias)), host, env);
+        if paid {
+            self.show_ug2_bonus(None, host, env);
+        }
     }
 
     /// Deletes the profile of `alias`. The loaded profile is unloaded when it is the one deleted.
@@ -243,6 +252,22 @@ impl Frontend {
         }
     }
 
+    /// Pays the Underground 2 bonus to the career being played when the option asks for it and the career has not had it.
+    /// `true` when it was paid; the career is saved with it at its next save.
+    pub(super) fn pay_ug2_bonus(&mut self, env: &Env) -> bool {
+        env.settings.ug2_bonus && self.career.with(ug2_bonus::pay).unwrap_or(false)
+    }
+
+    /// The original's notice that the bonus was paid, then `then`.
+    pub(super) fn show_ug2_bonus(&mut self, then: Option<Command>, host: &mut Host, env: &mut Env) {
+        let message = Text::Game(ug2_bonus::MESSAGE);
+        let alert = match then {
+            Some(command) => Alert::then(message, command),
+            None => Alert::new(message),
+        };
+        self.show_alert(alert, host, env);
+    }
+
     /// Shows `message` as a notice over the screen that is up.
     fn career_notice(&mut self, message: Text, host: &mut Host, env: &mut Env) {
         self.show_alert(Alert::new(message), host, env);
@@ -257,7 +282,8 @@ impl Frontend {
 /// Makes a new career under `alias` from the career tables and writes its profile at once, as `start.rs` does for a new
 /// career.
 fn new_saved(alias: &str, data: Arc<CareerData>, profiles: &ProfileDir) -> Result<Career> {
-    let mut career = Career::new(alias, data, &NewCareer::default())?;
+    let opts = NewCareer { ug2_bonus: ug2_bonus::due_to_new(profiles), ..NewCareer::default() };
+    let mut career = Career::new(alias, data, &opts)?;
     profiles.write(alias, &career.profile_bytes())?;
     player_options::create(profiles, alias);
     Ok(career)

@@ -7,7 +7,7 @@ use anyhow::Context;
 use game_install::GameDir;
 use nfsmw_career::settings::{CareerSettings, NewCareer};
 
-use super::{Career, CareerData, ProfileDir};
+use super::{Career, CareerData, ProfileDir, ug2_bonus};
 
 /// The alias a new career is saved under when there is no profile yet. The original shows "Player 1" for an alias with
 /// no name (`save-alias-manager.md` section 5), but a name with a space or of more than 31 characters is never listed
@@ -55,10 +55,9 @@ fn career_started(profile: &[u8]) -> anyhow::Result<bool> {
     Ok(settings.has_career())
 }
 
-/// Makes a new career on `alias` and writes it to the profile folder. The UG2 bonus is not added: the folder check
-/// belongs to the caller and is not made here yet.
+/// Makes a new career on `alias` and writes it to the profile folder, with the Underground 2 bonus when it is due.
 fn new_career(alias: &str, data: Arc<CareerData>, profiles: &ProfileDir) -> anyhow::Result<Career> {
-    let opts = NewCareer::default();
+    let opts = NewCareer { ug2_bonus: ug2_bonus::due_to_new(profiles), ..NewCareer::default() };
     let mut career =
         Career::new(alias, data, &opts).with_context(|| format!("the career {alias} could not be made"))?;
     profiles.write(alias, &career.profile_bytes()).with_context(|| format!("the career {alias} could not be saved"))?;

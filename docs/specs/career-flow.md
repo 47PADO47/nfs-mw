@@ -125,8 +125,13 @@ stage from 16 to 15 is the rival bio screen of the first safe house visit, which
 
 **Starting cash** is 0 **[exe]**. Community: the first three races pay 30,000 in total **[community]**. When the new
 profile is created and a folder `NFS Underground 2` exists (the check lists the directory and needs more than two entries,
-in the folder named by a shell-folder id `0x801C`), a dialog is shown and **+10,000** is added; this is the
-`AwardedCash 10000` of the extra-options mod **[exe + community]**.
+in the local application data folder: shell-folder id `0x801C` is `CSIDL_LOCAL_APPDATA` with the create flag), a dialog is shown and **+10,000** is added; this is the
+`AwardedCash 10000` of the extra-options mod **[exe + community]**. The notice is the game string `0xC5E2BEAC`, and settings
+flag bit 1 (`0x2`) records it.
+
+The rewrite makes the same check for the first profile in its own folder. Its option Underground 2 Bonus (`ug2_bonus`, off by
+default **[ours]**) pays the same bonus without a save of that game, once per career by the same flag bit, when a career is
+started or resumed.
 
 **Developer flags** (set only by an unreached debug boot menu; all 0 in retail): `0x00926124` unlock everything,
 `0x00926125/6` skip the prologue (stage 15, add the E3 demo BMW and a second preset car), `0x00926127` show hidden vehicles
@@ -345,4 +350,5 @@ the five buttons of section 7.2 is not built yet; see [provenance/career-core.md
 3. (Answered in [career-save-screens-2.md](career-save-screens-2.md) section 8.1.) The meaning of the node flag `0x8CB01ABF`
    that decides which events autosave at their start.
 4. What the developer flags and the "bonus content" probes read.
-5. Whether the `0x0000801C` shell-folder id in the Underground 2 check is a documents folder or a different one.
+5. (Answered.) The shell-folder id `0x801C` of the Underground 2 check is the local application data folder (`0x1C`
+   `CSIDL_LOCAL_APPDATA`, `0x8000` create), not the documents folder.

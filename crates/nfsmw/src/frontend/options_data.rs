@@ -64,6 +64,7 @@ impl Setting {
             Setting::ExhaustFlames => on_off(s.exhaust_flames),
             Setting::CustomFonts => on_off(s.custom_fonts.enabled),
             Setting::BootToMenu => on_off(s.boot_to_menu),
+            Setting::Ug2Bonus => on_off(s.ug2_bonus),
             Setting::TurnSignals => on_off(s.turn_signals),
             Setting::TrafficLights => on_off(s.traffic_lights),
             Setting::RiderGear => on_off(s.rider_gear),

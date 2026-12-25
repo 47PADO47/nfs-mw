@@ -11,7 +11,7 @@ use crate::frontend::career_screens::rival_races::Place;
 use crate::frontend::confirm::{Alert, AlertLogic};
 use crate::frontend::flow::Stage;
 use crate::frontend::ids::screen::{DIALOG, MAIN_MENU_SUB, SAFEHOUSE_REGION_UNLOCK};
-use crate::frontend::logic::{Args, Env, QuitTo, Sub};
+use crate::frontend::logic::{Args, Command, Env, QuitTo, Sub};
 use nfsmw_career::safehouse::FrontEndContext;
 use nfsmw_career::savefile::Trigger;
 
@@ -28,6 +28,9 @@ impl Frontend {
         self.career.begin_play();
         self.origin = QuitTo::Career;
         crate::parity::career_trace::record("career_resume", serde_json::Value::Null);
+        if self.pay_ug2_bonus(env) {
+            return self.show_ug2_bonus(Some(Command::ResumeCareer), host, env);
+        }
         if let Some(event) = self.resume_prologue_event() {
             log::info!("career: resuming the prologue at {event}");
             self.save_settings(env.changed);

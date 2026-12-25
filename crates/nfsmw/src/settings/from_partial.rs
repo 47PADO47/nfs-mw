@@ -85,6 +85,7 @@ impl From<Partial> for Settings {
             tail_trail_style: p.tail_trail_style.unwrap_or_default(),
             turn_signals: p.turn_signals.unwrap_or(false),
             boot_to_menu: p.boot_to_menu.unwrap_or(false),
+            ug2_bonus: p.ug2_bonus.unwrap_or(false),
             rider_gear: p.rider_gear.unwrap_or(true),
             easy_wheelie: p.easy_wheelie.unwrap_or(true),
             air_control: p.air_control.unwrap_or(false),

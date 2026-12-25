@@ -292,6 +292,8 @@ pub struct Settings {
     /// Show turn signals on cars while steering (a rewrite extension, off by default).
     pub turn_signals: bool,
     pub boot_to_menu: bool,
+    /// Pay the Underground 2 bonus to a career without a save of that game (`career/ug2_bonus.rs`), off by default.
+    pub ug2_bonus: bool,
     /// Dress the rider of a bike in the gear the player picked and offer the gear in the garage (a mod's catalogue, `docs/specs/ride6-rider-gear.md`).
     pub rider_gear: bool,
     /// The throttle alone lifts and holds a bike's wheelie (a game-specific assist, `docs/specs/ride6-wheelie-throttle.md`); off is the reference's behaviour.

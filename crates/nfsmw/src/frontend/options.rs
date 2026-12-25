@@ -43,6 +43,7 @@ pub enum Setting {
     TurnSignals,
     TrafficLights,
     BootToMenu,
+    Ug2Bonus,
     RiderGear,
     CopHealthBars,
     /// Steer a vehicle in the air (`air_control`, `docs/specs/air-control.md`).
@@ -412,6 +413,7 @@ impl Setting {
                 changed.custom_fonts.enabled = Some(s.custom_fonts.enabled);
             }
             Setting::BootToMenu => toggle!(s, changed, boot_to_menu),
+            Setting::Ug2Bonus => toggle!(s, changed, ug2_bonus),
             Setting::TurnSignals => toggle!(s, changed, turn_signals),
             Setting::TrafficLights => toggle!(s, changed, traffic_lights),
             Setting::RiderGear => toggle!(s, changed, rider_gear),

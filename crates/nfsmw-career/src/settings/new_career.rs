@@ -38,6 +38,7 @@ pub fn new_career_with(opts: &NewCareer) -> CareerSettings {
     let mut settings = CareerSettings::new_career();
     if opts.ug2_bonus {
         settings.add_cash(UG2_BONUS_CASH);
+        settings.flags.insert(Flags::UG2_PROMPT_SHOWN);
     }
     if opts.bonus_content {
         settings.flags.insert(Flags::BONUS_POPUP_QUEUED);
@@ -141,6 +142,7 @@ mod tests {
     fn the_ug2_bonus_adds_ten_thousand_cash_only_when_set() {
         let with = new_career_with(&NewCareer { ug2_bonus: true, ..NewCareer::default() });
         assert_eq!(with.cash, 10_000);
+        assert!(with.flags.contains(Flags::UG2_PROMPT_SHOWN), "it is paid once");
         let without = new_career_with(&NewCareer { ug2_bonus: false, ..NewCareer::default() });
         assert_eq!(without.cash, 0);
     }

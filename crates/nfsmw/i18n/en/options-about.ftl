@@ -80,6 +80,7 @@ options-about-race-map = Whether the map turns with you in a race.
 options-about-mirror = See who is behind you without looking back.
 options-about-autosave = Saves your career after every race and chase.
 options-about-boot-to-menu = Skips the films and starts at the main menu.
+options-about-ug2-bonus = $10,000, once, when you next start or resume a career.
 options-about-moment-camera = Slows time and shows you the big moments.
 options-about-moment-breakers = A pursuit breaker coming down on the police.
 options-about-moment-pursuit = The start of a chase.

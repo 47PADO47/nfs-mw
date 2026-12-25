@@ -80,6 +80,7 @@ pub fn about(setting: Setting) -> String {
         Setting::RearViewMirror => t!("options-about-mirror"),
         Setting::Autosave => t!("options-about-autosave"),
         Setting::BootToMenu => t!("options-about-boot-to-menu"),
+        Setting::Ug2Bonus => t!("options-about-ug2-bonus"),
         Setting::GameMomentCamera => t!("options-about-moment-camera"),
         Setting::GameMoment(MomentKind::Breakers) => t!("options-about-moment-breakers"),
         Setting::GameMoment(MomentKind::Pursuit) => t!("options-about-moment-pursuit"),

@@ -146,6 +146,7 @@ options-race-map-mode = Race Map Mode
 options-game-music-volume = Game Music Volume
 
 options-boot-to-menu = Boot to main menu
+options-ug2-bonus = Underground 2 Bonus
 options-autosave = Autosave
 options-autosave-save-failed = Could not save the Autosave setting. Your previous setting is still active.
 

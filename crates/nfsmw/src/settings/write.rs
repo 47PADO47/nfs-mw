@@ -177,6 +177,7 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     changes.exhaust_flames.into_iter().for_each(|v| put("exhaust_flames", Value::Boolean(v)));
     changes.turn_signals.into_iter().for_each(|v| put("turn_signals", Value::Boolean(v)));
     changes.boot_to_menu.into_iter().for_each(|v| put("boot_to_menu", Value::Boolean(v)));
+    changes.ug2_bonus.into_iter().for_each(|v| put("ug2_bonus", Value::Boolean(v)));
     changes.rider_gear.into_iter().for_each(|v| put("rider_gear", Value::Boolean(v)));
     changes.air_control.into_iter().for_each(|v| put("air_control", Value::Boolean(v)));
     if let Some(v) = changes.rear_view_mirror {

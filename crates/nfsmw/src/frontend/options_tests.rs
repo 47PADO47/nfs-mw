@@ -89,6 +89,15 @@ fn every_category_has_rows() {
     assert_eq!(rows(Category::Discord, &crate::settings::test_caps::native()).len(), 3);
 }
 #[test]
+fn the_underground_2_bonus_is_off_until_the_player_asks_for_it() {
+    let (mut settings, mut changes) = (defaults(), Partial::default());
+    assert!(!settings.ug2_bonus);
+    assert!(Setting::Ug2Bonus.step(&mut settings, &mut changes, true));
+    assert_eq!((settings.ug2_bonus, changes.ug2_bonus), (true, Some(true)));
+    let saved = crate::settings::write::merge("", &changes).unwrap();
+    assert_eq!(crate::settings::file::parse(&saved, "test").ug2_bonus, Some(true));
+}
+#[test]
 fn boot_to_menu_toggles_without_changing_skip_intro() {
     let (mut settings, mut changes) = (defaults(), Partial::default());
     let gameplay = rows(Category::Gameplay, &crate::settings::test_caps::native());

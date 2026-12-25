@@ -44,6 +44,8 @@ pub fn force_settings(settings: &mut Settings) {
     settings.traffic_lights = false;
     // Nor does its traffic signal; a driver that does chooses its exits early.
     settings.turn_signals = false;
+    // It pays the Underground 2 bonus only to a player who has a save of that game.
+    settings.ug2_bonus = false;
     // The installed PC reference's vehicle budget, and its spawn and retire rules (the Reference preset).
     settings.traffic = DEFAULT_TRAFFIC;
     settings.traffic_policy = TrafficPolicy::default();

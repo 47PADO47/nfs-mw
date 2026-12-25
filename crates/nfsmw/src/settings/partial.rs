@@ -126,6 +126,8 @@ pub struct Partial {
     /// Traffic cars signal their turns and lane changes (`[Gameplay] ShowTurnSignals`); off by default.
     pub turn_signals: Option<bool>,
     pub boot_to_menu: Option<bool>,
+    /// Pay the Underground 2 bonus without a save of that game; off by default.
+    pub ug2_bonus: Option<bool>,
     /// Dress the rider of a bike in the gear the player picked (`rider_gear`); on by default.
     pub rider_gear: Option<bool>,
     /// The throttle alone lifts and holds a bike's wheelie (`easy_wheelie`); on by default.
@@ -302,6 +304,7 @@ impl Partial {
             tail_trail_style: self.tail_trail_style.or(lower.tail_trail_style),
             turn_signals: self.turn_signals.or(lower.turn_signals),
             boot_to_menu: self.boot_to_menu.or(lower.boot_to_menu),
+            ug2_bonus: self.ug2_bonus.or(lower.ug2_bonus),
             rider_gear: self.rider_gear.or(lower.rider_gear),
             easy_wheelie: self.easy_wheelie.or(lower.easy_wheelie),
             air_control: self.air_control.or(lower.air_control),

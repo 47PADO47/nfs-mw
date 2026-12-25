@@ -30,6 +30,7 @@ mod rewards;
 mod sources;
 mod start;
 mod state;
+pub(crate) mod ug2_bonus;
 mod zone_visits;
 pub use jump_point::JumpPoint;
 
