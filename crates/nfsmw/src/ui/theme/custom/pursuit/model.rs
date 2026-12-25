@@ -40,14 +40,14 @@ pub struct PanelModel {
     pub duration: Option<f32>,
     /// The bounty the chase has earned so far (career only).
     pub bounty: Option<u32>,
-    /// The cooldown meter, 0 to 1, only while the phase is `Cooldown`.
+    /// How far the cooldown is, 0 to 1, while the original's cooldown bar is up (`PursuitHud::cooldown_shown`), from 0 on.
     pub cooldown: Option<f32>,
     /// Where the police last saw the player, seconds ago; only in `Search`; Advanced.
     pub last_seen: Option<f32>,
-    /// How far the hiding spot has latched, 0 to 1, while one hides the player.
-    pub hiding: Option<f32>,
-    /// The bust meter, 0 to 1, while above zero.
-    pub bust: Option<f32>,
+    /// Whether the hiding mark is up: in the cooldown, while a hiding spot takes the player in.
+    pub hiding: bool,
+    /// The original's signed meter, through the whole chase but the cooldown: 1 busted, 0 neither, -1 getting away.
+    pub swing: Option<f32>,
     /// The chase's cost to the state; Advanced.
     pub cost_to_state: Option<u32>,
     pub cops: Option<Cops>,
@@ -69,7 +69,7 @@ impl PanelModel {
     pub fn of(hud: &HudState, detail: Detail, pursuit_info: bool) -> Option<Self> {
         let status = Status::of(hud.pursuit_phase)?;
         let chase = hud.pursuit.as_ref();
-        let cooldown = chase.map(|chase| chase.evade.clamp(0.0, 1.0)).filter(|_| status == Status::Cooldown);
+        let cooldown = chase.filter(|chase| chase.cooldown_shown()).map(|chase| chase.evade.clamp(0.0, 1.0));
         let bare = Self {
             status,
             heat: None,
@@ -77,8 +77,8 @@ impl PanelModel {
             bounty: None,
             cooldown,
             last_seen: None,
-            hiding: None,
-            bust: None,
+            hiding: chase.is_some_and(|chase| chase.hiding_shown()),
+            swing: None,
             cost_to_state: None,
             cops: None,
             backup: None,
@@ -94,8 +94,7 @@ impl PanelModel {
             duration: chase.map(|chase| chase.secs),
             bounty: hud.context.chase_bounty,
             last_seen,
-            hiding: chase.and_then(|chase| chase.hiding),
-            bust: chase.map(|chase| chase.busted.clamp(0.0, 1.0)).filter(|bust| *bust > 0.0),
+            swing: chase.filter(|chase| !chase.cooldown_shown()).map(|chase| chase.busted.clamp(-1.0, 1.0)),
             cost_to_state: all.then_some(hud.police_intel.cost_to_state),
             cops: chase.map(|chase| Cops {
                 engaged: hud.cops_engaged,

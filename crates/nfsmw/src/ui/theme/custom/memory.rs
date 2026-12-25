@@ -57,6 +57,8 @@ pub struct Marks {
     pub goals: Goals,
     /// The shifts of a drag race.
     pub calls: Calls,
+    /// Whether the chase shows its cooldown bar, while one runs.
+    pub cooling: Option<Mark<bool>>,
 }
 
 impl Marks {
@@ -68,6 +70,7 @@ impl Marks {
         self.count = mark(self.count, hud.race.and_then(|race| race.count), now);
         self.message = mark(self.message, hud.message.as_ref().map(|message| message.serial), now);
         self.calls.update(hud, now);
+        self.cooling = mark(self.cooling, hud.pursuit.map(|chase| chase.cooldown_shown()), now);
         self.goals.update(hud.milestone_board.as_ref(), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);
     }

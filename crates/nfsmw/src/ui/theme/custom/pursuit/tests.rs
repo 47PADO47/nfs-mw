@@ -8,7 +8,7 @@ use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::PursuitPanel;
 use super::end_card::{Bounty, CARD_SECS, EndKind, card_opacity, end_kind, escape_line};
-use super::meter::lit;
+use super::meter::{Gauge, lit};
 use super::model::{Cops, PanelModel, Status};
 use crate::hud::{
     BoardSlot, HudContext, HudState, LastKnown, MilestoneBoard, MilestoneDisplay, PoliceIntel, PursuitEndCard,
@@ -26,7 +26,13 @@ fn chase(phase: PursuitPhase) -> HudState {
         career_bounty: Some(40000),
         context: HudContext { chase_bounty: Some(12500), ..HudContext::default() },
         cops_engaged: 4,
-        pursuit: Some(PursuitHud { secs: 134.0, evade: 0.4, cops_destroyed: 2, ..PursuitHud::default() }),
+        pursuit: Some(PursuitHud {
+            secs: 134.0,
+            evade: 0.4,
+            cops_destroyed: 2,
+            cooldown: phase == PursuitPhase::Cooldown,
+            ..PursuitHud::default()
+        }),
         police_intel: PoliceIntel {
             last_known: Some(LastKnown { position: [0.0, 0.0], age_secs: 8.6 }),
             cost_to_state: 25000,
@@ -179,9 +185,69 @@ fn the_escape_card_says_the_bounty_earned_in_career_mode() {
 
 #[test]
 fn the_meters_ticks_light_outward_and_the_last_one_partly() {
-    assert_eq!([0, 6, 7, 13].map(|tick| lit(0.5, tick)), [1.0, 1.0, 0.0, 0.0]);
-    assert!((lit(0.25, 3) - 0.5).abs() < 1e-5, "half of the fourth tick");
-    assert_eq!([lit(0.0, 0), lit(1.0, 13)], [0.0, 1.0]);
+    assert_eq!([0, 6, 7, 13].map(|tick| lit(0.5, tick, 14)), [1.0, 1.0, 0.0, 0.0]);
+    assert!((lit(0.25, 3, 14) - 0.5).abs() < 1e-5, "half of the fourth tick");
+    assert_eq!([lit(0.0, 0, 14), lit(1.0, 13, 14)], [0.0, 1.0]);
+}
+
+/// What stands at the bottom centre in `phase` with these values of the chase.
+fn gauge(phase: PursuitPhase, info: bool, change: impl Fn(&mut PursuitHud)) -> Option<Gauge> {
+    let mut hud = chase(phase);
+    change(hud.pursuit.as_mut().expect("a chase"));
+    Gauge::of(&PanelModel::of(&hud, Detail::Original, info).expect("a chase"))
+}
+
+#[test]
+fn the_meter_is_up_through_the_chase_and_goes_both_ways() {
+    let fills = |busted: f32| match gauge(PursuitPhase::Active, true, |chase| chase.busted = busted) {
+        Some(Gauge::Meter([bust, away])) => (bust.fill, away.fill),
+        other => panic!("no meter at {busted}: {other:?}"),
+    };
+    assert_eq!(fills(0.0), (0.0, 0.0), "up with nothing to say");
+    assert_eq!(fills(0.6), (0.6, 0.0));
+    assert_eq!(fills(-0.7), (0.0, 0.7), "the police fall behind");
+    assert!(matches!(gauge(PursuitPhase::Search, true, |_| ()), Some(Gauge::Meter(_))), "out of sight too");
+}
+
+#[test]
+fn the_cooldown_has_its_own_bar_from_its_first_moment() {
+    let bar = |info, evade| gauge(PursuitPhase::Cooldown, info, |chase| chase.evade = evade);
+    assert_eq!(bar(true, 0.0), Some(Gauge::Cooldown { fill: 0.0, hiding: false }), "up while it is empty");
+    assert_eq!(bar(false, 0.4), Some(Gauge::Cooldown { fill: 0.4, hiding: false }), "without the details as well");
+    assert_eq!(gauge(PursuitPhase::Active, false, |chase| chase.busted = 0.5), None, "a detail");
+    assert!(matches!(gauge(PursuitPhase::Active, true, |_| ()), Some(Gauge::Meter(_))), "seen again");
+}
+
+#[test]
+fn the_hiding_mark_stands_on_the_cooldown_bar_alone() {
+    let hidden = |phase, share| gauge(phase, true, |chase| chase.hiding = Some(share));
+    assert_eq!(hidden(PursuitPhase::Cooldown, 0.3), Some(Gauge::Cooldown { fill: 0.4, hiding: true }));
+    assert_eq!(hidden(PursuitPhase::Cooldown, 0.0), Some(Gauge::Cooldown { fill: 0.4, hiding: false }));
+    assert!(matches!(hidden(PursuitPhase::Active, 0.3), Some(Gauge::Meter(_))));
+}
+
+#[test]
+fn the_cooldown_bar_says_its_words() {
+    let texts = |hiding: Option<f32>| {
+        let cell = CustomFeedCell::new();
+        let mut panel = PursuitPanel::new(cell.clone());
+        let skin = skin(CustomLook::default(), [255, 200, 80, 255]);
+        let mut hud = chase(PursuitPhase::Cooldown);
+        hud.pursuit = hud.pursuit.map(|chase| PursuitHud { hiding, evade: 0.0, ..chase });
+        let hud = Arc::new(hud);
+        for now in [1.0, 2.0] {
+            let settings = HudSettings { pursuit_info: false, ..HudSettings::default() };
+            cell.set(CustomFeed { hud: Arc::clone(&hud), settings, elapsed_s: now, ..CustomFeed::default() });
+            panel.layout(&LayoutCx::new(&skin, now), Rect::SCREEN);
+        }
+        let mut out = DrawList::new();
+        panel.build(&mut out);
+        out.iter().filter_map(|node| node.text.clone()).map(|text| text.to_string()).collect::<Vec<_>>()
+    };
+    let count = |texts: &[String], word: &str| texts.iter().filter(|text| *text == word).count();
+    let (open, hidden) = (texts(None), texts(Some(0.5)));
+    assert_eq!((count(&open, "COOLDOWN"), count(&open, "HIDING")), (2, 0), "the panel's status and the bar: {open:?}");
+    assert_eq!((count(&hidden, "COOLDOWN"), count(&hidden, "HIDING")), (2, 1), "{hidden:?}");
 }
 
 #[test]
