@@ -13,6 +13,7 @@ use nfsmw_career::milestones::StatType;
 use super::logic::Cx;
 use super::post_race::lap_time;
 use crate::i18n::fmt::grouped;
+use crate::ui::theme::{DEFAULT_ASPECT, Headline, MenuEntry, MenuList, MenuStyle, MenuValue, ResultLine, ResultMark};
 use crate::viewer::{MilestoneLine, MilestoneStatus};
 
 /// The label and the value of line `n` (0 to 8) are the name hashes `0x38B136A8 + n` and `0x85AB7369 + n`.
@@ -57,6 +58,37 @@ pub(super) struct Line {
     pub label: String,
     pub value: Option<String>,
     pub mark: Mark,
+}
+
+impl Line {
+    /// The line as an entry of a results page, set apart from the others when it is the one the chase was `about`.
+    pub(super) fn entry(self, about: bool) -> MenuEntry {
+        let mark = match self.mark {
+            Mark::None => ResultMark::None,
+            Mark::Empty => ResultMark::Empty,
+            Mark::Ticked => ResultMark::Ticked,
+            Mark::Banked => ResultMark::Banked,
+        };
+        let line = ResultLine { value: self.value.unwrap_or_default(), mine: about, mark, ..ResultLine::default() };
+        MenuEntry { value: MenuValue::Result(line), ..MenuEntry::plain(self.label, true) }
+    }
+}
+
+/// A results page: `headline`, then `lines`.
+pub(super) fn list_of(title: String, headline: Headline, lines: impl Iterator<Item = MenuEntry>) -> MenuList {
+    let first = MenuEntry { value: MenuValue::Headline(headline), ..MenuEntry::plain("", true) };
+    MenuList {
+        title,
+        message: String::new(),
+        entries: std::iter::once(first).chain(lines).collect(),
+        selected: 0,
+        first: 0,
+        hints: Vec::new(),
+        style: MenuStyle::Report,
+        nudge: None,
+        scroll: 0.0,
+        aspect: DEFAULT_ASPECT,
+    }
 }
 
 /// Draws line `n` (0 to 8), or empties it when there is no line.

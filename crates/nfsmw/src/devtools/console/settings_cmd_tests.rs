@@ -294,7 +294,8 @@ fn traffic_population_commands_preserve_independent_range_and_context() {
 #[test]
 fn the_hud_keys_set_and_read_back() {
     let mut s = defaults();
-    assert_eq!(get(&s, "custom_hud.map_mode").unwrap(), "custom_hud.map_mode = centered");
+    assert_eq!(get(&s, "custom_hud.map_mode").unwrap(), "custom_hud.map_mode = compact");
+    set(&mut s, "custom_hud.map_mode", "centered").unwrap();
     assert_eq!(set(&mut s, "custom_hud.scale", "1.25").unwrap(), "custom_hud.scale = 1.25");
     assert_eq!(set(&mut s, "custom_hud.camera_shake", "3").unwrap(), "custom_hud.camera_shake = 1", "clamped");
     assert_eq!(set(&mut s, "custom_hud.palette", "tritanopia").unwrap(), "custom_hud.palette = tritanopia");

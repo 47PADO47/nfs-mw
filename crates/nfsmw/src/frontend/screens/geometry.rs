@@ -10,7 +10,7 @@ use crate::frontend::logic::Way;
 use crate::input::Action;
 use crate::settings::{Settings, UiStyle};
 use crate::ui::theme::custom::menu::layout::{self as custom_layout, MenuFrame, Side as CustomSide};
-use crate::ui::theme::custom::menu::{blacklist_row_at, dialog_row_at, hint_at as custom_hint_at};
+use crate::ui::theme::custom::menu::{blacklist_row_at, dialog_row_at, hint_at as custom_hint_at, report_row_at};
 use crate::ui::theme::remastered::menu::layout as remastered;
 use crate::ui::theme::{MenuHint, MenuList, MenuStyle};
 
@@ -36,7 +36,6 @@ impl ListGeometry {
 
     /// The entry of `list` under a point, on a window `aspect` wide.
     pub fn row_at(self, point: Vec2, list: &MenuList, aspect: f32) -> Option<usize> {
-        let rest = list.entries.len().saturating_sub(list.first);
         let Self::Custom { text_size } = self else {
             return remastered_row_at(point, list, aspect);
         };
@@ -46,8 +45,13 @@ impl ListGeometry {
         if list.style == MenuStyle::Blacklist {
             return blacklist_row_at(point, list, aspect, text_size);
         }
+        if list.style == MenuStyle::Report {
+            return report_row_at(point, list, aspect, text_size);
+        }
         let frame = MenuFrame::new(aspect, text_size);
-        frame.row_at(point, custom_layout::shown(rest), list.has_values()).map(|row| list.first + row)
+        let count = list.entries.len();
+        let first = custom_layout::first_shown(list.first, count);
+        frame.row_at(point, custom_layout::shown(count - first), list.has_values()).map(|row| first + row)
     }
 
     /// Which way a click at `point` presses a settings row: back on the left chevron, forward on the right.
@@ -141,8 +145,13 @@ mod tests {
         assert_eq!(custom.row_at(on_custom, &list(MenuStyle::Sub), DEFAULT_ASPECT), Some(2));
         let on_remastered = Vec2::new(remastered::left_edge(DEFAULT_ASPECT) + 100.0, remastered::row_y(1));
         assert_eq!(ListGeometry::Remastered.row_at(on_remastered, &list(MenuStyle::Sub), DEFAULT_ASPECT), Some(1));
-        let scrolled = MenuList { first: 1, ..list(MenuStyle::Sub) };
-        assert_eq!(custom.row_at(on_custom, &scrolled, DEFAULT_ASPECT), Some(3), "the window's first entry counts");
+        let entries = (0..12).map(|i| MenuEntry::plain(format!("Row {i}"), true)).collect();
+        let scrolled = MenuList { first: 2, entries, ..list(MenuStyle::Sub) };
+        assert_eq!(
+            custom.row_at(on_custom, &scrolled, DEFAULT_ASPECT),
+            Some(3),
+            "the window starts one row before the frontend's"
+        );
     }
 
     #[test]
@@ -171,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn the_custom_list_window_matches_the_frontends() {
-        assert_eq!(custom_layout::MAX_ROWS, remastered::MAX_ROWS, "both looks show the entries the window holds");
+    fn the_custom_list_shows_every_row_of_the_frontends_window() {
+        const { assert!(custom_layout::MAX_ROWS >= remastered::MAX_ROWS) };
     }
 }

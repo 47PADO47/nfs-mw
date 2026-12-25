@@ -36,6 +36,21 @@ pub fn label(infraction: Infraction) -> u32 {
     }
 }
 
+/// The game's words for `infraction` in the language in use, or its English ones where no language table is loaded.
+pub fn name(infraction: Infraction) -> String {
+    let english = match infraction {
+        Infraction::Speeding => "Excessive Speeding",
+        Infraction::Racing => "Speeding",
+        Infraction::RecklessDriving => "Reckless Driving",
+        Infraction::Assault => "Ramming a Police Vehicle",
+        Infraction::HitAndRun => "Hit and Run",
+        Infraction::DamageToProperty => "Damage to Property",
+        Infraction::ResistingArrest => "Resisting Arrest",
+        Infraction::OffRoad => "Driving Off Roadway",
+    };
+    super::game_word(label(infraction), english)
+}
+
 /// The chase's infractions the rows have told so far.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Told {

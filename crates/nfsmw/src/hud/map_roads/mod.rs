@@ -8,11 +8,13 @@
 //!
 //! - `simplify`: the curve sampling and the Douglas-Peucker thinning.
 //! - `classify`: main road, side road or path, from the lanes and the segment flags.
+//! - `junction`: one meeting point per junction, and the clutter left out.
 //! - `grid`: the uniform grid and its circle query.
 //! - `race_route`: one lap of the race's route, built once per race.
 
 mod classify;
 mod grid;
+mod junction;
 mod race_route;
 #[cfg(test)]
 mod race_route_tests;
@@ -51,11 +53,11 @@ pub struct MapRoads {
 
 impl MapRoads {
     /// The roads of `net`, its points carried to render space by `to_render` (physics space in, render (x, y) out).
-    /// A turning connector inside a junction is left out (see `classify`).
+    /// The roads of a junction meet in one point, and its connectors are left out (see `junction`).
     pub fn build(net: &RoadNetwork, to_render: impl Fn(Vec3) -> [f32; 2]) -> Self {
         let segments = (0..net.segments.len()).filter_map(|i| u16::try_from(i).ok());
-        let roads = segments.filter_map(|segment| road(net, segment, &to_render)).collect();
-        Self::from_roads(roads)
+        let drawable = |segment| Some(junction::Drawable { segment, road: road(net, segment, &to_render)? });
+        Self::from_roads(junction::tidy(net, segments.filter_map(drawable).collect()))
     }
 
     /// The roads given, with their grid. A road of fewer than two points is dropped.

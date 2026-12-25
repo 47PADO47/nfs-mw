@@ -39,12 +39,12 @@ impl BlackboxPresenter {
         };
         let colour = vertex_colour(node.world_colour, false);
         for (row, line) in lines.iter().enumerate().filter(|(_, line)| !line.trim().is_empty()) {
-            let (id, aspect) = match self.raster.get(line, key) {
+            let (id, aspect) = match self.raster.get(line, (key, 0)) {
                 Some(entry) => entry,
                 None => {
                     let Some(image) = raster_text::render_fallback(line) else { continue };
                     let aspect = image.width as f32 / image.height as f32;
-                    let id = self.raster.insert(line, key, aspect, &mut out.freed);
+                    let id = self.raster.insert(line, (key, 0), aspect, &mut out.freed);
                     send(id, image, out);
                     (id, aspect)
                 }

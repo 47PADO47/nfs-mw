@@ -5,9 +5,8 @@ use nfsmw_data::gameplay::RaceType;
 
 use super::chips::chip_words;
 use super::discovery::{Discovery, MAX_CHIPS, RADIUS_M};
-use super::extras::{ExtrasLine, along_route};
-use crate::hud::{HudContext, HudState, NavMarker, NavMarkerKind, NavRoute};
-use crate::settings::SpeedUnits;
+use super::extras::ExtrasLine;
+use crate::hud::{HudState, NavMarker, NavMarkerKind};
 
 const FADE: f32 = 0.25;
 
@@ -93,25 +92,8 @@ fn a_chip_says_a_races_type_or_that_a_place_is_near() {
 
 #[test]
 fn the_extras_line_shows_only_what_the_game_has() {
-    let none = HudState::default();
-    assert_eq!(ExtrasLine::of(&none).text(SpeedUnits::Metric), None, "outside a career, no cash or bounty");
+    assert!(ExtrasLine::of(&HudState::default()).is_empty(), "outside a career, no cash or bounty");
     let career = HudState { cash: Some(12500), career_bounty: Some(4500), ..HudState::default() };
-    assert_eq!(ExtrasLine::of(&career).text(SpeedUnits::Metric).as_deref(), Some("$12,500   Bounty 4,500"));
-    let routed = HudState {
-        route: Some(NavRoute {
-            path: vec![[0.0, 0.0], [1000.0, 0.0], [1000.0, 1500.0]],
-            target: [1000.0, 1500.0],
-            next_turn: None,
-        }),
-        context: HudContext { player: Some([0.0, 0.0]), ..HudContext::default() },
-        ..HudState::default()
-    };
-    assert_eq!(ExtrasLine::of(&routed).text(SpeedUnits::Metric).as_deref(), Some("GPS 2.5 km"));
-}
-
-#[test]
-fn the_route_left_is_measured_from_its_nearest_point() {
-    let path = [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]];
-    assert_eq!(along_route(&path, [100.0, 10.0]), Some(10.0 + 100.0), "from the corner on");
-    assert_eq!(along_route(&[], [0.0, 0.0]), None);
+    assert_eq!(ExtrasLine::of(&career), ExtrasLine { cash: Some(12500), bounty: Some(4500) });
+    assert!(!ExtrasLine { cash: Some(0), bounty: None }.is_empty(), "no money is a value");
 }

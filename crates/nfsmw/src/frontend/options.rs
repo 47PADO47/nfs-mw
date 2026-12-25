@@ -176,7 +176,7 @@ pub use sections::{page, rows};
 #[path = "options_caps.rs"]
 mod caps_rows;
 #[path = "hd_options.rs"]
-mod hd_options;
+pub(super) mod hd_options;
 #[path = "hud_options.rs"]
 pub(super) mod hud_options;
 #[path = "rider_options.rs"]

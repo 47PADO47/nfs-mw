@@ -1,6 +1,6 @@
 //! What the cluster remembers between frames. The theme builds a new cluster component every frame, so the state that
 //! animates over time lives here, in a cell the [`CustomFeedCell`](super::super::CustomFeedCell) carries and every clone
-//! of it shares: the speed scale's spring, the nitrous charge's spring, the nitrous and shift-cue pulses, and how long
+//! of it shares: the rev bar's spring, the nitrous charge's spring, the nitrous and shift-cue pulses, and how long
 //! the speedbreaker has rested full.
 //!
 //! The memory is stepped once per frame: a second layout in the same frame (the same `elapsed_s`) reads it without
@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::super::feed::CustomFeed;
 use super::super::tokens::{Motion, ramp};
+use super::revs::rev_fraction;
 
 /// The angular frequency times the 2% settling time of a critically damped spring: `(1 + x) e^-x = 0.02` at
 /// `x = 5.834`. A spring that settles in `t` seconds has an angular frequency of `SETTLE_2PC / t`.
@@ -18,6 +19,9 @@ pub const SETTLE_2PC: f32 = 5.834;
 pub const SPEEDBREAKER_HIDE_S: f32 = 3.0;
 /// The speedbreaker counts as full from this charge.
 const SPEEDBREAKER_FULL: f32 = 0.999;
+
+/// How fast a charge has to rise, in charges a second, to count as refilling.
+const REFILLS: f32 = 0.004;
 
 /// A critically damped spring following a target: it reaches it as fast as it can without passing it. Integrated with
 /// the exact solution, so any frame time is stable and a step from rest never overshoots.
@@ -52,6 +56,11 @@ impl Spring {
     /// Where the spring is, or `None` before its first step.
     pub fn value(&self) -> Option<f32> {
         self.value
+    }
+
+    /// Whether the spring is on its way up faster than a charge at rest moves.
+    pub fn rising(&self) -> bool {
+        self.velocity > REFILLS
     }
 
     fn snap(&mut self, target: f32) -> f32 {
@@ -100,10 +109,12 @@ impl Pulse {
 pub struct Memory {
     /// The frame clock of the last step; `None` before the first.
     frame: Option<f32>,
-    /// The speed the scale shows, in metres per second.
-    pub speed: Spring,
+    /// The share of the rev bar that is lit, 0 to 1.
+    pub revs: Spring,
     /// The nitrous charge the bar shows, 0 to 1.
     pub nos: Spring,
+    /// The speedbreaker's charge, followed only to tell whether it refills.
+    pub speedbreaker: Spring,
     /// The nitrous activation, on the rising edge of the burn.
     pub nos_pulse: Pulse,
     /// The start of a shift cue.
@@ -115,10 +126,13 @@ pub struct Memory {
 /// What the memory shows this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Presented {
-    /// The smoothed speed, in metres per second.
-    pub speed: f32,
+    /// The smoothed share of the rev bar, 0 to 1.
+    pub revs: f32,
     /// The smoothed nitrous charge, 0 to 1.
     pub nos: f32,
+    /// The nitrous and the speedbreaker are filling up again.
+    pub nos_refilling: bool,
+    pub speedbreaker_refilling: bool,
     /// The nitrous activation pulse, 0 to 1 ([`Pulse::level`]).
     pub nos_pulse: f32,
     /// The shift cue's start pulse, 0 to 1.
@@ -143,8 +157,9 @@ impl Memory {
         let hud = &feed.hud;
         let now = feed.elapsed_s;
         let settle = Motion::for_settings(&feed.settings).speed_spring;
-        self.speed.step(hud.speed.max(0.0), feed.delta_s, settle);
+        self.revs.step(rev_fraction(hud), feed.delta_s, settle);
         self.nos.step(hud.nos.clamp(0.0, 1.0), feed.delta_s, settle);
+        self.speedbreaker.step(hud.speedbreaker.clamp(0.0, 1.0), feed.delta_s, settle);
         self.nos_pulse.follow(hud.has_nos && hud.telemetry.nos_burning, now);
         self.cue_pulse.follow(cue, now);
         let free_roam = hud.race.is_none() && hud.pursuit.is_none();
@@ -159,8 +174,10 @@ impl Memory {
         let now = feed.elapsed_s;
         let motion = Motion::for_settings(&feed.settings);
         Presented {
-            speed: self.speed.value().unwrap_or(feed.hud.speed.max(0.0)),
+            revs: self.revs.value().unwrap_or_else(|| rev_fraction(&feed.hud)),
             nos: self.nos.value().unwrap_or(feed.hud.nos.clamp(0.0, 1.0)),
+            nos_refilling: self.nos.rising(),
+            speedbreaker_refilling: self.speedbreaker.rising(),
             nos_pulse: self.nos_pulse.level(now, &motion),
             cue_pulse: self.cue_pulse.level(now, &motion),
             speedbreaker_hidden: self.speedbreaker_full_since.is_some_and(|since| now - since >= SPEEDBREAKER_HIDE_S),

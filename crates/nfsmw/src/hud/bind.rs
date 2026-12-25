@@ -61,6 +61,8 @@ pub struct HudBinding {
     cost_to_state: super::cost_to_state::CostToState,
     total_bounty: super::total_bounty::TotalBounty,
     infractions: super::infractions::Notifier,
+    /// The package's own infraction notifier plays; a look that tells the infractions itself keeps it at rest.
+    infractions_told: bool,
     engage: super::engage::Binding,
     layout: Layout,
     /// The rear-view mirror is shown; the detector chooses its corresponding authored layout.
@@ -125,6 +127,7 @@ impl HudBinding {
             cost_to_state: super::cost_to_state::CostToState::new(rt, package),
             total_bounty: super::total_bounty::TotalBounty::new(rt, package),
             infractions: super::infractions::Notifier::new(rt, package),
+            infractions_told: true,
             engage: super::engage::Binding::new(rt, package),
             layout: Layout::new(rt, package),
             mirror_frames: [None; 2],
@@ -199,6 +202,11 @@ impl HudBinding {
         self.mirror_shown = on;
     }
 
+    /// Whether the package's infraction notifier plays.
+    pub fn set_infractions_told(&mut self, on: bool) {
+        self.infractions_told = on;
+    }
+
     /// Advances the mirror's fade-in by `dt` seconds. Called once per frame, before `apply`.
     pub fn advance_mirror_fade(&mut self, dt: f32) {
         self.police.advance(dt);
@@ -245,7 +253,7 @@ impl HudBinding {
         self.layout.update(rt, shown);
         self.cost_to_state.apply(rt, cost_script);
         self.total_bounty.apply(rt, bounty_script);
-        self.infractions.apply(rt, s.pursuit.map(|p| p.infractions));
+        self.infractions.apply(rt, s.pursuit.filter(|_| self.infractions_told).map(|p| p.infractions));
         self.engage.apply(rt, s.context.engage_texture);
         // The mirror's frame rests at full alpha, every frame: its own colour track would otherwise leave it at zero.
         let alpha = mirror_fade_alpha(self.mirror_elapsed);

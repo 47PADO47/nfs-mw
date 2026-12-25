@@ -186,6 +186,7 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         | Footer::RivalBioContinue
         | Footer::RacePhoto { .. }
         | Footer::RaceResults { .. }
+        | Footer::PursuitResults { .. }
         | Footer::CareerCarSelect { .. }
         | Footer::GarageLoading
         | Footer::GarageManager { .. }

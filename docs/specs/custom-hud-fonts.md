@@ -1,23 +1,20 @@
 # Custom HUD: fonts from the operating system
 
-The Custom HUD draws its numbers in a condensed face and its labels in a neutral one. Both are read from the fonts the
-operating system already has. Nothing is bundled, downloaded or redistributed. This page records the search order, the
-fallback and the tabular digits.
+The Custom HUD draws in its own bundled faces ([custom-hud/typography.md](custom-hud/typography.md)), which hold Latin
+letters only. A string with other letters takes a font the operating system already has. This page records how that font
+is found, the fallback and the tabular digits, which hold for both.
 
 - **Sources read:** `crates/nfsmw/src/ui/raster_text.rs` (the rasterised text the Remastered and Custom themes draw),
   `ui/present/blackbox/mod.rs` (the presenter that draws it), and `ab_glyph` 0.2.32 (`FontVec`, `VariableFont`).
 - **Built in:** `crates/nfsmw/src/ui/system_fonts/` (the finder) and `raster_text.rs` (the font keys, the looks and the
   tabular digits).
-- **Status:** built. The keys exist and draw; the Custom components adopt them in their own PRs.
+- **Status:** built.
 
 ## 1. Why the system's fonts
 
 - **No dependency.** The finder reads files with `std::fs` and parses them with `ab_glyph`, which the crate already
   uses. There is no fontconfig, DirectWrite or Core Text binding.
-- **Nothing redistributed.** A font file is read locally at run time, like the game install. The repository and the
-  release carry no font file and no font licence obligation.
-- **The user's decision.** The design brief asks for a condensed face for numbers and a neutral face for labels, with no
-  runtime download. The user chose to take them from the operating system.
+- **Any script.** A face that covers every script would be many megabytes; the player's system has one for theirs.
 
 ## 2. Roles and font keys
 
@@ -105,3 +102,17 @@ keep their own advance. The rule holds in a system font and in the fallback.
 - Whether `ab_glyph` applies Bahnschrift's horizontal metrics variations (`HVAR`) to the advances at `wdth` 75 is to be
   checked on a Windows machine. If it does not, the condensed digits keep the default width's spacing.
 - The macOS face index of `Avenir Next Condensed.ttc` is taken as 0 without checking which weight that is.
+
+## The game's own screens
+
+A screen the look does not draw itself still shows the game's package, whose text names a bitmap font. With `ui_style`
+at `custom`, `UiAssets::font` answers with a stand-in made from the bundled faces (`ui/fonts/look.rs`): the stencil for a
+font whose name holds `title`, all in capitals, and the reading face for the rest.
+
+- **Same place.** The stand-in has the stock font's name, line, baseline and height of capitals, and whole-pixel
+  advances, so the packages' layout, wrapping and leading hold. A face that would take more room than the stock one over
+  a sample of running text is set smaller, with its capitals in the middle of where the stock ones stood.
+- **Finer picture.** The picture is four times the size its glyph coordinates count in (`LookFont::size`).
+- **Who wins.** A player's own custom font first ([custom-fonts.md](custom-fonts.md)), then the stand-in, then the
+  language's or the stock font. A language whose table brings a font of its own keeps it. A string with a letter the
+  faces lack is drawn in the language's fallback font, as with a stock font.

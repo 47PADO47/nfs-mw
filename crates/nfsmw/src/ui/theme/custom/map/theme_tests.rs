@@ -16,16 +16,18 @@ use crate::ui::theme::custom::tokens::{CustomLook, skin};
 const SCREEN: Screen = Screen { width: 1920.0, height: 1080.0, pixels_per_point: 1.0 };
 
 /// The sources of the map and the full map (not their tests). A colour in them must come from the skin.
-const SOURCES: [(&str, &str); 15] = [
+const SOURCES: [(&str, &str); 17] = [
     ("map/backdrop.rs", include_str!("backdrop.rs")),
-    ("map/chip.rs", include_str!("chip.rs")),
+    ("map/cue.rs", include_str!("cue.rs")),
     ("map/draw.rs", include_str!("draw.rs")),
     ("map/icons.rs", include_str!("icons.rs")),
     ("map/marks.rs", include_str!("marks.rs")),
     ("map/mod.rs", include_str!("mod.rs")),
     ("map/modes.rs", include_str!("modes.rs")),
     ("map/picture.rs", include_str!("picture.rs")),
+    ("map/place.rs", include_str!("place.rs")),
     ("map/roads.rs", include_str!("roads.rs")),
+    ("map/route.rs", include_str!("route.rs")),
     ("full_map/art.rs", include_str!("../full_map/art.rs")),
     ("full_map/card.rs", include_str!("../full_map/card.rs")),
     ("full_map/chrome.rs", include_str!("../full_map/chrome.rs")),

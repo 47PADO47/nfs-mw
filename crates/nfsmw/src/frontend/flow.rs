@@ -22,7 +22,7 @@ use crate::app::Host;
 use crate::career::{CareerHandle, ProfileDir};
 use crate::input::Control;
 use crate::scenes::world::DEFAULT_CAR;
-use crate::settings::Partial;
+use crate::settings::{Partial, UiStyle};
 use nfsmw_career::rapsheet::EndGame;
 
 #[path = "flow_arrival.rs"]
@@ -419,6 +419,12 @@ impl Frontend {
         if let Some(pose) = self.screens.pose() {
             self.camera.show(pose);
         }
+    }
+
+    /// The backdrop of a frame, with the main menu's camera making room for the list the Custom `style` has beside the car.
+    pub(super) fn frame_backdrop(&mut self, host: &mut Host, style: UiStyle) {
+        self.sync_backdrop(host);
+        self.camera.make_room(self.look == Look::Main && style == UiStyle::Custom);
     }
 
     /// Opens the pause menu over the frozen game.

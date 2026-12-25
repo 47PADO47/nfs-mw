@@ -8,7 +8,7 @@ use super::{
 
 /// The string in the bundled proportional font, drawn as `look` says.
 fn render(text: &str, look: Look) -> Option<Image> {
-    Some(super::render_with(text, look, super::font()?, false))
+    Some(super::render_with(text, Face { look, source: Source::Egui, upright: true }, super::font()?))
 }
 
 #[test]
@@ -49,7 +49,7 @@ fn the_custom_keys_measure_what_they_draw() {
 }
 
 #[test]
-fn the_custom_keys_name_the_system_roles_upright() {
+fn the_custom_keys_name_their_roles_upright() {
     let roles = [
         (CUSTOM_NUMERIC_FONT_KEY, Role::Numeric),
         (CUSTOM_LABEL_FONT_KEY, Role::Label),
@@ -75,12 +75,13 @@ fn the_remastered_keys_keep_their_faces() {
 }
 
 #[test]
-fn the_fallback_narrows_the_bundled_font() {
+fn the_fallback_narrows_the_egui_font() {
     for role in Role::ALL {
         let fallback = super::role_look(role, false);
-        assert!(fallback.widen < 1.0, "{role:?}: the bundled font is narrowed to imitate a condensed face");
+        assert!(fallback.widen < 1.0, "{role:?}: the egui font is narrowed to imitate a condensed face");
         let system = super::role_look(role, true);
-        assert!((system.widen - 1.0).abs() < 1e-6, "{role:?}: a system font keeps its own proportions");
+        let drawn = system.widen * super::UNITS_ASPECT;
+        assert!((0.9..=1.0).contains(&drawn), "{role:?}: a system font keeps close to its own proportions: {drawn}");
     }
 }
 
@@ -94,17 +95,21 @@ fn tabular_digits_share_the_advance_of_the_zero() {
     let own = |ch| super::cell(font, ch, false);
     assert!((super::cell(font, 'i', true) - own('i')).abs() < 1e-4, "letters keep their own advance");
     let ones = super::advance(font, "1111", super::PLAIN, true);
-    let eights = super::advance(font, "8888", super::PLAIN, true);
-    assert!((ones - eights).abs() < 1e-3, "four digits are as wide whatever they are");
+    let eights = super::advance(font, "1888", super::PLAIN, true);
+    assert!((ones - eights).abs() < 1e-3, "the digits after the first are as wide whatever they are");
 }
 
 #[test]
 fn tabular_digits_draw_as_wide_as_they_measure() {
     let font = super::font().expect("the bundled font loads");
-    let ones = super::render_with("1111", super::PLAIN, font, true);
-    let zeros = super::render_with("0000", super::PLAIN, font, true);
-    assert_eq!(ones.width, zeros.width);
-    assert_eq!(ones.width, super::advance(font, "1111", super::PLAIN, true).ceil() as u32);
+    // The numbers' face without its caps line, so the string is as wide as its advances.
+    let face = super::face(CUSTOM_NUMERIC_FONT_KEY).expect("a raster key");
+    let ones = super::render_with("1111", face, font);
+    let more = super::render_with("1888", face, font);
+    assert_eq!(ones.width, more.width, "only the first digit takes its own width");
+    let grown = super::Line::of(font, true).grown;
+    let drawn = super::advance(font, "1111", face.look, true) * grown * face.look.widen;
+    assert!((ones.width as f32 - drawn).abs() <= 3.0, "{} against {drawn}", ones.width);
     assert!(ones.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 200), "the centred digits still draw");
 }
 
@@ -127,7 +132,7 @@ fn fallback_text_draws_letters_the_game_fonts_lack() {
 #[test]
 fn a_fengs_font_hash_is_not_rasterised_text() {
     assert!(super::face(0x5455_70c6).is_none());
-    assert!(super::face(0x5241_535F).is_none(), "the key after the Custom ones is free");
+    assert!(super::face(0x5241_5361).is_none(), "the key after the Custom ones is free");
     assert!(super::width_units(0x5455_70c6, "x", 1.0).is_none());
 }
 

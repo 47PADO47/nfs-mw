@@ -68,15 +68,16 @@ fn axes_a_font_lacks_do_not_stop_it_loading() {
 #[test]
 fn windows_tries_bahnschrift_first_with_the_axes_of_each_role() {
     let fonts = Path::new(r"C:\Windows\Fonts");
-    let [numeric, label, wide] = windows::candidates(fonts);
+    let [numeric, label, wide, display, _] = windows::candidates(fonts);
     let bahnschrift = fonts.join("bahnschrift.ttf");
     assert_eq!(numeric[0], Candidate::new(bahnschrift.clone(), 0, windows::NUMERIC_AXES));
     assert_eq!(label[0], Candidate::new(bahnschrift.clone(), 0, windows::LABEL_AXES));
-    assert_eq!(wide[0], Candidate::new(bahnschrift, 0, windows::LABEL_WIDE_AXES));
+    assert_eq!(wide[0], Candidate::new(bahnschrift.clone(), 0, windows::LABEL_WIDE_AXES));
+    assert_eq!(display[0], Candidate::new(bahnschrift, 0, windows::DISPLAY_AXES));
     assert_eq!(numeric[1].path, fonts.join("arialnb.ttf"), "Arial Narrow is the numbers' fallback");
     assert_eq!(label[1].path, fonts.join("segoeui.ttf"), "Segoe UI is the labels' fallback");
     assert_eq!(windows::NUMERIC_AXES[0], (*b"wdth", 75.0));
-    assert_eq!(windows::NUMERIC_AXES[1], (*b"wght", 600.0));
+    assert_eq!(windows::NUMERIC_AXES[1], (*b"wght", 650.0));
 }
 
 #[test]
@@ -85,7 +86,7 @@ fn linux_orders_the_found_files_by_preference_not_by_folder() {
     // The listing order puts the less wanted file first.
     write(&dir.join("a/dejavu/DejaVuSans.ttf"), epaint_default_fonts::UBUNTU_LIGHT);
     write(&dir.join("z/dejavu/DejaVuSansCondensed-Bold.ttf"), epaint_default_fonts::UBUNTU_LIGHT);
-    let [numeric, label, _] = linux::candidates(std::slice::from_ref(&dir));
+    let [numeric, label, ..] = linux::candidates(std::slice::from_ref(&dir));
     let paths: Vec<&Path> = numeric.iter().map(|candidate| candidate.path.as_path()).collect();
     let condensed = dir.join("z/dejavu/DejaVuSansCondensed-Bold.ttf");
     let regular = dir.join("a/dejavu/DejaVuSans.ttf");
@@ -111,5 +112,5 @@ fn the_linux_search_stops_at_its_depth_and_prefers_the_first_root() {
 #[test]
 fn the_roles_index_their_arrays_in_order() {
     let indices: Vec<usize> = Role::ALL.iter().map(|role| role.index()).collect();
-    assert_eq!(indices, [0, 1, 2]);
+    assert_eq!(indices, [0, 1, 2, 3, 4]);
 }

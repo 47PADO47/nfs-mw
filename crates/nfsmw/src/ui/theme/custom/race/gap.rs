@@ -30,6 +30,14 @@ impl Side {
     }
 }
 
+/// The gap's size alone, as a time: `1.42 s`.
+pub fn gap_size(gap: &RivalGap) -> String {
+    match Side::of(gap) {
+        Side::Level => t!("hud-gap-level"),
+        Side::Ahead | Side::Behind => t!("hud-gap-size", seconds = format!("{:.2}", gap.seconds.abs())),
+    }
+}
+
 /// The gap in words, from the catalogue: the unsigned seconds and the side.
 pub fn gap_words(gap: &RivalGap) -> String {
     let seconds = format!("{:.2}", gap.seconds.abs());

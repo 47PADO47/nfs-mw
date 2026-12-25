@@ -1,5 +1,6 @@
-//! Text in the Custom HUD's three font roles (`docs/specs/custom-hud/typography.md`): condensed numerals with tabular
-//! digits, neutral labels, and spaced headings. A [`Label`] names its role, its size in HUD units at scale 1 and a
+//! Text in the Custom look's font roles (`docs/specs/custom-hud/typography.md`). One rule sets the type: what is glanced at
+//! is stencilled (the speed, the place, a page's title, a short call), what is read is not (names, rows, sentences), and
+//! all of it stands upright. The lean belongs to the shapes. A [`Label`] names its role, its size in HUD units at scale 1 and a
 //! token colour; [`Label::laid_out`] turns it into a `blackbox_ui::Text` sized by the HUD scale and `[custom_hud]
 //! text_size`, with its colour faded by the opacity.
 //!
@@ -11,41 +12,77 @@ use blackbox_ui::{Component, DEFAULT_Z, LayoutCx, Rect, Text};
 use super::layout::HudBox;
 use super::tokens::{faded_skin, keys};
 use crate::settings::hud::HudSettings;
-use crate::ui::raster_text::UNITS_PER_SCALE;
+use crate::ui::raster_text::{
+    CUSTOM_DISPLAY_FONT_KEY, CUSTOM_DISPLAY_NUMERIC_FONT_KEY, CUSTOM_LABEL_FONT_KEY, CUSTOM_LABEL_WIDE_FONT_KEY,
+    CUSTOM_NUMERIC_FONT_KEY, UNITS_PER_SCALE, width_units,
+};
 
 /// The sizes of the type hierarchy at scale 1, in HUD units (the height of the text).
 pub mod size {
-    pub const SPEED: f32 = 37.0;
-    pub const GEAR: f32 = 19.0;
-    /// The race strip's values: lap, distance, gap.
-    pub const STRIP_VALUE: f32 = 16.0;
+    pub const SPEED: f32 = 44.0;
     /// The speed unit and short headings (`POS`, `LAP`, `HEAT`).
     pub const HEADING: f32 = 10.0;
     pub const NOTIFICATION_TITLE: f32 = 14.0;
     /// A notification's second line, a chip's text.
     pub const NOTIFICATION_LINE: f32 = 11.0;
-    pub const MENU_ROW: f32 = 16.0;
-    pub const MENU_TITLE: f32 = 22.0;
+    /// An entry of a menu of places to go, an entry of a settings page, a section's name and a page's title.
+    pub const MENU_ROW: f32 = 22.0;
+    pub const SETTING_ROW: f32 = 16.0;
+    pub const SECTION: f32 = 12.0;
+    pub const MENU_TITLE: f32 = 46.0;
 }
 
-/// The three font roles.
+/// The font roles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     /// Condensed, semi-bold, tabular digits: speed, gear, places, counts, timers, distances, gaps.
     Numeric,
     /// Neutral regular: notification text, secondary labels, menu rows.
     Label,
-    /// Regular width, semi-bold, spaced: short uppercase headings.
+    /// Semi-condensed, semi-bold, spaced: short uppercase headings.
     LabelWide,
+    /// Heavy: menu entries, names, the headline of a notice.
+    Display,
+    /// The stencil, with tabular digits: the speed, the place, titles and calls of a word or three.
+    DisplayNumeric,
 }
 
 impl Role {
+    /// The raster font key of the role, which its strings are measured in.
+    fn raster_key(self) -> u32 {
+        match self {
+            Role::Numeric => CUSTOM_NUMERIC_FONT_KEY,
+            Role::Label => CUSTOM_LABEL_FONT_KEY,
+            Role::LabelWide => CUSTOM_LABEL_WIDE_FONT_KEY,
+            Role::Display => CUSTOM_DISPLAY_FONT_KEY,
+            Role::DisplayNumeric => CUSTOM_DISPLAY_NUMERIC_FONT_KEY,
+        }
+    }
+
+    /// The width of `text` in the role, `size` units high at scale 1, in canvas units at `sizing`. An estimate when the
+    /// font did not load.
+    pub fn width(self, text: &str, size: f32, sizing: Sizing) -> f32 {
+        let estimate = text.chars().count() as f32 * 0.45 * sizing.units(size);
+        width_units(self.raster_key(), text, sizing.glyph_scale(size)).unwrap_or(estimate)
+    }
+
+    /// `size`, or less when `text` at that size is wider than `room` canvas units.
+    pub fn fitted(self, text: &str, size: f32, room: f32, sizing: Sizing) -> f32 {
+        let width = self.width(text, size, sizing);
+        match width > room && width > 0.0 {
+            true => size * (room / width).max(0.0),
+            false => size,
+        }
+    }
+
     /// The skin font key of the role (`custom.font.*`).
     pub fn font_key(self) -> &'static str {
         match self {
             Role::Numeric => keys::FONT_NUMERIC,
             Role::Label => keys::FONT_LABEL,
             Role::LabelWide => keys::FONT_LABEL_WIDE,
+            Role::Display => keys::FONT_DISPLAY,
+            Role::DisplayNumeric => keys::FONT_DISPLAY_NUMERIC,
         }
     }
 }
@@ -118,6 +155,27 @@ impl Label {
     /// A short heading in the spaced face, in the secondary text colour.
     pub fn heading(text: impl Into<String>, size: f32) -> Self {
         Self::new(Role::LabelWide, text, size).colour(keys::TEXT_SECONDARY)
+    }
+
+    /// A menu entry, a name or a headline in the heavy face, in the primary text colour.
+    pub fn display(text: impl Into<String>, size: f32) -> Self {
+        Self::new(Role::Display, text, size)
+    }
+
+    /// A big number or a short call in the stencil (tabular digits), in the primary text colour.
+    pub fn stencil(text: impl Into<String>, size: f32) -> Self {
+        Self::new(Role::DisplayNumeric, text, size)
+    }
+
+    /// The label at a smaller size when it would be wider than `room` canvas units at `sizing`.
+    pub fn fitted(self, room: f32, sizing: Sizing) -> Self {
+        let size = self.role.fitted(&self.text, self.size, room, sizing);
+        Self { size, ..self }
+    }
+
+    /// How wide the label is, in canvas units at `sizing`.
+    pub fn width(&self, sizing: Sizing) -> f32 {
+        self.role.width(&self.text, self.size, sizing)
     }
 
     /// Draws in the skin colour `key` (a `custom.*` key) instead.

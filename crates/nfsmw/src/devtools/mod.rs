@@ -124,6 +124,7 @@ fn run_ui(
         devtools: dev.any(),
     };
     if !ui_gate::egui_needed(visible, *settled) {
+        themes.custom().set_readout(0.0);
         // No panel could take the events: drop them rather than let them pile up.
         input.events.clear();
         dev.events.clear();
@@ -227,7 +228,9 @@ fn run_ui(
             trace: trace::notice(&lab.recorder),
             testing: testing && !extra.open,
         };
-        overlay::show(ctx, &view);
+        // The Custom HUD's top left column starts under what stands there.
+        let reach = overlay::show(ctx, &view);
+        themes.custom().set_readout(reach / ctx.content_rect().height().max(1.0));
         platform.show(ctx);
         if let Some(scenario) = scenario.as_deref() {
             hud_scenarios::label(ctx, scenario.0);

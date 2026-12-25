@@ -154,11 +154,14 @@ fn the_chase_notices_give_heat_up_busted_and_escaped() {
     feed.notices(&[
         Notice::HeatChanged { level: 3, old_heat: 2.9, new_heat: 3.0 },
         Notice::HeatChanged { level: 2, old_heat: 3.0, new_heat: 2.9 },
+        Notice::InfractionRecorded { infraction: infraction_of(Infraction::Assault), fine: 350 },
         Notice::Busted { level: 3, bounty: 500 },
         Notice::Escaped { level: 3, duration: 80.0 },
         Notice::PursuitEnded { reason: MwEndReason::Evaded, bounty: 0, duration: 80.0 },
     ]);
-    assert_eq!(feed.events(), [HudEvent::HeatUp { level: 3 }, HudEvent::Busted, HudEvent::Escaped]);
+    let told =
+        [HudEvent::HeatUp { level: 3 }, HudEvent::Infraction(Infraction::Assault), HudEvent::Busted, HudEvent::Escaped];
+    assert_eq!(feed.events(), told);
 }
 
 #[test]

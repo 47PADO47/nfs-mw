@@ -3,6 +3,7 @@
 
 use super::{Category, Cx, Icon, IconMenu, Id, Kind, Pick};
 use crate::frontend::custom_race::state as custom_state;
+use crate::frontend::icon_about::about;
 use crate::i18n::t;
 use crate::ui::theme::remastered::menu::layout::window_start;
 use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuIcon, MenuList, MenuStyle};
@@ -100,7 +101,7 @@ impl IconMenu {
         };
         Some(MenuList {
             title: Text::Game(self.title_label()).resolve().unwrap_or_default(),
-            message: String::new(),
+            message: self.current_icon().and_then(|at| self.icons.get(at)).map(about).unwrap_or_default(),
             entries,
             selected: self.current_icon().unwrap_or(0),
             first: self.top,
