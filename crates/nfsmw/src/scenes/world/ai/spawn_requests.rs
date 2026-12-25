@@ -8,7 +8,7 @@
 
 use blackbox_collision::CollisionWorld;
 use blackbox_pursuit::fleet;
-use blackbox_roads::{LaneType, NavKind, RandomSource, RoadNav, SegmentFilter};
+use blackbox_roads::{LaneType, NavKind, RandomSource, RoadNav, RoadNetwork, SegmentFilter, SegmentIndex};
 use glam::Vec3;
 use nfsmw_data::car::physics::SurfaceTable;
 use nfsmw_data::gameplay::{ChallengeCops, world_heading};
@@ -241,7 +241,8 @@ impl TrafficWorld {
             return None;
         }
         if request.role == RequestRole::Patrol && !nav.can_traffic_spawn(&self.network, &mut self.rng.police) {
-            return None;
+            let joined = nearest_traffic_road(&self.network, &self.index, &mut self.rng.police, request);
+            nav = joined.unwrap_or(nav);
         }
         nav.half_width = model.model.physics.spec.dimension.x;
         nav.enable_trail(&self.network);
@@ -304,4 +305,18 @@ impl TrafficWorld {
             self.cop_models.len(),
         )
     }
+}
+
+/// An authored patrol spot may stand where no traffic starts, in a crossing for one. The original puts the car there all
+/// the same and has it join the nearest road traffic uses; without one the car keeps the road it is on.
+fn nearest_traffic_road(
+    network: &RoadNetwork,
+    index: &SegmentIndex,
+    rng: &mut impl RandomSource,
+    request: &Request,
+) -> Option<RoadNav> {
+    let filter = SegmentFilter { traffic: true, no_decision: true, ..SegmentFilter::default() };
+    let mut nav = RoadNav::new(NavKind::Direction, LaneType::Racing, filter);
+    let found = nav.init_at_point(network, index, request.at, request.forward, false);
+    (found && nav.can_traffic_spawn(network, rng)).then_some(nav)
 }
