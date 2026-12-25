@@ -38,7 +38,7 @@ fn the_extra_picture_keeps_rockports_scale_and_covers_the_box() {
     for corner in [margin[0], margin[1], [margin[0][0], margin[1][1]], [margin[1][0], margin[0][1]]] {
         assert!(covers(&square.calibration, corner), "{corner:?}");
     }
-    assert_eq!(square.side, 11);
+    assert_eq!(square.side, 13);
 }
 
 #[test]
@@ -57,17 +57,28 @@ fn the_world_square_holds_both_pictures() {
 }
 
 #[test]
-fn the_minimap_keeps_rockports_picture_wherever_it_has_the_roads() {
+fn the_minimap_keeps_rockports_picture_away_from_the_way_out() {
     let extra = extra_square(&ROCKPORT, 8, [[-9100.0, -2700.0], [-590.0, 4300.0]]).unwrap().calibration;
-    for own in [[0.0, 0.0], [-567.0, 2590.0], [-946.0, 2655.0], [-1157.0, 2524.0]] {
-        assert!(!extra_shows(&ROCKPORT, &extra, own), "{own:?} is a road of Rockport's");
+    for own in [[100.0, 1000.0], [200.0, 2600.0], [2000.0, 2000.0]] {
+        assert!(!extra_shows(&ROCKPORT, &extra, own), "{own:?} is far from the exit");
     }
-    for new in [[-620.0, 2529.0], [-680.0, 2303.0], [-854.0, 1886.0], [-1109.0, 1393.0]] {
-        assert!(extra_shows(&ROCKPORT, &extra, new), "{new:?} is on the exit or in the canyon");
+    for new in
+        [[-300.0, 2590.0], [-567.0, 2590.0], [-680.0, 2303.0], [-854.0, 1886.0], [-1450.0, 2700.0], [-6000.0, 900.0]]
+    {
+        assert!(extra_shows(&ROCKPORT, &extra, new), "{new:?} is near the exit or past it");
+        // What the minimap shows round the car is on the picture.
+        assert!([-500.0, 500.0].into_iter().all(|by| covers(&extra, [new[0] + by, new[1] + by])));
     }
-    assert!(extra_shows(&ROCKPORT, &extra, [-1450.0, 2700.0]));
-    assert!(extra_shows(&ROCKPORT, &extra, [-6000.0, 900.0]));
     assert!(!extra_shows(&ROCKPORT, &extra, [-30_000.0, 0.0]), "off both pictures");
+}
+
+#[test]
+fn the_tiles_fill_the_picture_from_the_top_left() {
+    let square = extra_square(&ROCKPORT, 8, [[-9100.0, -2700.0], [-590.0, 4300.0]]).unwrap();
+    let Calibration { origin: [left, low], width } = square.calibration;
+    let (first, last) = (tile(&square, 0), tile(&square, square.side * square.side - 1));
+    close([first.origin[0], first.origin[1] + first.width], [left, low + width]);
+    close([last.origin[0] + last.width, last.origin[1]], [left + width, low]);
 }
 
 #[test]

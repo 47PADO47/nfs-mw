@@ -19,6 +19,7 @@ mod part;
 mod pieces;
 mod place;
 mod props;
+mod road_picture;
 mod roads;
 mod source;
 mod track;
@@ -26,6 +27,7 @@ mod zones;
 
 pub use install::{SPEC, open_install};
 pub use model::GLOWS_AT_NIGHT;
+pub use road_picture::RoadPicture;
 pub use source::CarbonSections;
 pub use track::CarbonCity;
 

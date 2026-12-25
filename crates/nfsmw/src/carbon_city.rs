@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result};
+use nfsmw_data::world::carbon::{RoadPicture, open_install};
 use serde::{Deserialize, Serialize};
 
 const TABLE: &str = "carbon";
@@ -62,6 +63,17 @@ fn table(path: &Path) -> Result<toml::Table> {
         Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
     };
     text.parse().context("the config file is not valid TOML")
+}
+
+/// Carbon's own drawing of its city's roads, for the maps. Without it they are drawn from the road network.
+pub fn road_picture() -> Option<RoadPicture> {
+    let read = || -> Result<Option<RoadPicture>> {
+        open_install(CarbonCity::load().install().as_deref())?.map(|carbon| RoadPicture::load(&carbon)).transpose()
+    };
+    read().unwrap_or_else(|e| {
+        log::warn!("the maps show the network's roads in place of Carbon's own drawing: {e:#}");
+        None
+    })
 }
 
 /// Whether the world that is loaded has the city in it.
