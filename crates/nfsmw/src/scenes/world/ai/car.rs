@@ -91,6 +91,8 @@ pub struct AiCar {
     trailer: Option<TrailerCar>,
     driver: Driver,
     pub role: Role,
+    /// A pursuit driver assigned to the non-human race target.
+    pub(super) rival_unit: bool,
     nav: RoadNav,
     previous: CarPose,
     current: CarPose,
@@ -278,6 +280,7 @@ impl AiCar {
             tractor: model.tractor,
             cruise: start.cruise,
             patrol: start.patrol,
+            rival_unit: false,
             searching: false,
             fleeing: false,
             engaged: false,

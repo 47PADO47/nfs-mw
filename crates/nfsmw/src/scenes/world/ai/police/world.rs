@@ -239,7 +239,7 @@ impl super::super::TrafficWorld {
     fn nearest_cop(&self, at: Vec3) -> f32 {
         self.cars
             .iter()
-            .filter(|car| car.is_live_police())
+            .filter(|car| car.is_live_police() && !car.rival_unit)
             .filter(|car| rules::on_level(car.avoidable().position.y - at.y))
             .map(|car| horizontal(car.avoidable().position - at).length())
             .fold(f32::INFINITY, f32::min)

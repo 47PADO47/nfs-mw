@@ -2,15 +2,15 @@
 //! starts a pursuit. Spec: `docs/specs/traffic-sound-events.md`. The rules are pure functions of their inputs so
 //! they can be tested without the simulation.
 
-/// 65 mph in metres per second: the speed above which a cop on patrol reacts at heat 1 to 3.
-pub const SPEEDING_MPS: f32 = 29.06;
+/// 65 mph in metres per second: the minimum speed at which a cop on patrol reacts at heat 1 to 3.
+pub const SPEEDING_MPS: f32 = 29.056_772;
 /// Heat from which being seen is enough to start a pursuit.
 const SEEN_IS_ENOUGH_HEAT: u32 = 4;
 
 /// The thresholds the rules use. The defaults are the verified values where the spec has one.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EventTuning {
-    /// m/s above which a patrol cop reacts to the player's speed.
+    /// Minimum m/s at which a patrol cop reacts to the player's speed.
     pub speeding: f32,
     /// m/s of relative speed between the player and the car it passes for a near miss (traffic-sound-events.md §1.2).
     pub near_miss_speed: f32,
@@ -71,7 +71,7 @@ pub fn starts_pursuit(tuning: &EventTuning, sight: &Sighting) -> bool {
     if sight.heat >= SEEN_IS_ENOUGH_HEAT {
         return true;
     }
-    sight.player_speed > tuning.speeding || sight.recent_hit || sight.has_911
+    sight.player_speed >= tuning.speeding || sight.recent_hit || sight.has_911
 }
 
 #[cfg(test)]
@@ -113,9 +113,9 @@ mod tests {
     }
 
     #[test]
-    fn speeding_over_65_mph_starts_pursuit_at_low_heat() {
+    fn speeding_at_65_mph_starts_pursuit_at_low_heat() {
         let t = EventTuning::default();
-        assert!(starts_pursuit(&t, &sight(3, SPEEDING_MPS + 0.1, true)));
+        assert!(starts_pursuit(&t, &sight(3, SPEEDING_MPS, true)));
         assert!(!starts_pursuit(&t, &sight(3, SPEEDING_MPS + 0.1, false)), "must be seen");
     }
 

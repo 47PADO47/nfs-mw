@@ -297,7 +297,7 @@ impl AiCar {
 
     /// A cop chasing the player.
     pub fn is_cop(&self) -> bool {
-        matches!(self.role, Role::Cop(_)) && !self.is_wrecked()
+        matches!(self.role, Role::Cop(_)) && !self.rival_unit && !self.is_wrecked()
     }
 
     /// A cop car cruising like traffic.

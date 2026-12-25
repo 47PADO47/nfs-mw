@@ -39,6 +39,7 @@ mod police_context;
 mod report;
 pub(in crate::scenes::world) mod reset;
 mod restart;
+mod rival;
 mod road_progress;
 pub(in crate::scenes::world) mod route;
 pub(in crate::scenes::world) mod scene_report;

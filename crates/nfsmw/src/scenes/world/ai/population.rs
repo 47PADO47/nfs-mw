@@ -81,7 +81,7 @@ struct Cars<'a> {
 
 impl Census for Cars<'_> {
     fn active(&self, name: &str) -> u32 {
-        self.cars.iter().filter(|c| !c.is_cop() && !c.is_patrol() && c.name.eq_ignore_ascii_case(name)).count() as u32
+        self.cars.iter().filter(|c| !c.is_police() && c.name.eq_ignore_ascii_case(name)).count() as u32
     }
 
     fn others(&self) -> u32 {

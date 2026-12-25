@@ -97,6 +97,7 @@ impl TrafficWorld {
 
     /// Takes every racer out of the world.
     pub fn clear_racers(&mut self) {
+        self.clear_rival_pursuit();
         self.cars.retain(|car| !car.is_racer() && !car.is_drag_traffic());
         self.drag_traffic = Default::default();
     }

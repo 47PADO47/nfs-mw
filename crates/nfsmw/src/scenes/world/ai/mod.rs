@@ -63,6 +63,7 @@ mod racer_route;
 mod racers;
 mod radar;
 mod release;
+mod rival;
 mod road_barriers;
 mod road_reflection;
 mod roadblock;
@@ -163,6 +164,7 @@ pub struct TrafficWorld {
     /// The nitrous flames of the opponents and police cars (`car_flames.rs`).
     car_flames: car_flames::CarFlames,
     pursuit: Option<Pursuit>,
+    rival: rival::RivalPursuit,
     target_road: target_road::PrimaryRoad,
     backup_rows: Vec<nfsmw_data::pursuit::BackupRow>,
     police: police::Police,
@@ -298,6 +300,7 @@ impl TrafficWorld {
             helicopter_rig: None,
             car_flames: Default::default(),
             pursuit: None,
+            rival: Default::default(),
             target_road: Default::default(),
             backup_rows: Vec::new(),
             police: police::Police::default(),

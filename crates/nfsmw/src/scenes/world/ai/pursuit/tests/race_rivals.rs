@@ -1,0 +1,73 @@
+use super::free_roam::{patrol, renderer};
+use super::traffic_race_budget::race;
+use super::*;
+use crate::scenes::world::ai::PursuitContext;
+
+fn field(heat: f32) -> TrafficWorld {
+    let mut world = race(20, Default::default());
+    let mut context = PursuitContext { racing: true, race_heat_active: true, ..Default::default() };
+    context.event_heat.force_heat = heat;
+    world.police.set_pursuit_context(context);
+    world.release_racers();
+    world.race_opponents([1, 2].into_iter());
+    let at = world.cars[1].physics_position();
+    patrol(&mut world, &mut renderer(), at - Vec3::Z * 5.0);
+    world.player_position = Some(at + Vec3::Z * 500.0);
+    world
+}
+
+#[test]
+fn one_visible_opponent_can_be_busted_without_a_player_pursuit() {
+    let mut world = field(4.0);
+    world.update_sight(0.25, &|_, _| None);
+    assert!(world.cars[3].rival_unit);
+    assert!(!world.is_pursuing());
+    assert!(world.nearest_matched_cop_position(world.cars[1].physics_position()).is_none());
+    for _ in 0..600 {
+        world.update_sight(1.0 / 60.0, &|_, _| None);
+    }
+    assert!(world.opponent_busted(1));
+    assert!(!world.opponent_busted(2));
+    assert_eq!(world.cops_destroyed(), 0);
+    world.clear_racers();
+    assert!(!world.opponent_busted(1));
+}
+
+#[test]
+fn slow_rival_needs_a_trigger_and_a_seen_speeding_player_has_priority() {
+    let mut world = field(1.0);
+    world.update_sight(0.25, &|_, _| None);
+    assert!(world.cars[3].is_patrol());
+    world.rival.traffic_hit(1);
+    world.player_position = Some(world.cars[1].physics_position());
+    world.player_speed = 40.0;
+    world.update_sight(0.25, &|_, _| None);
+    assert!(world.cars[3].is_patrol());
+    world.player_speed = 0.0;
+    world.update_sight(0.25, &|_, _| None);
+    assert!(world.cars[3].rival_unit);
+}
+
+#[test]
+fn rival_cops_do_not_fill_the_player_wave_or_pay_the_player() {
+    let mut world = field(5.0);
+    world.start_pursuit(1, vec![wave()], player());
+    world.update_sight(0.25, &|_, _| None);
+    assert!(world.cars[3].rival_unit);
+    assert_eq!(world.cars.iter().filter(|c| c.is_cop()).count(), 0);
+    assert!(world.cars[3].destroy_by_breaker());
+    world.step(focus(), &floor(), &mut Default::default(), &SurfaceTable::default());
+    assert_eq!(world.cops_destroyed(), 0);
+}
+
+#[test]
+fn finishing_releases_the_unit_in_place() {
+    let mut world = field(4.0);
+    world.update_sight(0.25, &|_, _| None);
+    assert!(world.cars[3].rival_unit);
+    let at = world.cars[3].physics_position();
+    world.race_opponents(std::iter::empty());
+    assert!(world.cars[3].is_patrol());
+    assert!(!world.cars[3].emergency_lights());
+    assert_eq!(world.cars[3].physics_position(), at);
+}
