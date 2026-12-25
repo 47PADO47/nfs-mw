@@ -31,10 +31,15 @@ fn read() -> Result<Option<Arc<CityRaces>>> {
     open_install(CarbonCity::load().install().as_deref())?.map(|dir| CityRaces::cached(&dir)).transpose()
 }
 
-/// The name of the race with this event id (`palmont.2.1.1`); `None` for the game's own races.
+/// The name of the race with this event id (`palmont.2.1.1`); `None` for the game's own races and those without a name.
 pub fn track_name(event: &str) -> Option<String> {
-    event.strip_prefix(REGION)?.strip_prefix('.')?;
-    Some(i18n::text(&format!("race-track-{}", event.replace('.', "-")), &Args::new()))
+    let name = match event.strip_prefix(REGION)?.strip_prefix('.')? {
+        "2.1.1" => "race-track-palmont-2-1-1",
+        "3.3.1" => "race-track-palmont-3-3-1",
+        "4.2.2" => "race-track-palmont-4-2-2",
+        _ => return None,
+    };
+    Some(i18n::text(name, &Args::new()))
 }
 
 #[cfg(test)]
