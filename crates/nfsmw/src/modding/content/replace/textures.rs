@@ -5,7 +5,8 @@
 //!   or smaller than the original is stretched over the same surface; nothing is rescaled by the game unless the mod caps it
 //!   (`max_size`) or the player's texture detail drops top mips, which applies to a mod's texture as to the game's.
 //! - **Format.** BC1, BC2 and BC3 pass through with their mips; PNG, uncompressed DDS and the block formats the engine has no
-//!   slot for are decoded to RGBA8 and stored as BC1 (no alpha), BC3 (alpha) or A8R8G8B8 (`format`); a PNG gets a full mip chain.
+//!   slot for are decoded to RGBA8 and stored as BC1 (no alpha), BC3 (alpha) or A8R8G8B8 (`format`); a PNG gets a full mip chain and is
+//!   kept on disk as it was stored (`prepared.rs`).
 //! - **State.** The replacement keeps the name hash and, by default, the draw state of what it replaces (alpha mode, blend, sidedness,
 //!   tiling), because the game's materials were authored for it ([`StateRule`]).
 //! - **When.** A file is read and decoded **the first time a section holding the texture is loaded**, on a loader thread, and kept
@@ -20,6 +21,7 @@ use blackbox_tpk::{AlphaUsage, Level, PixelFormat, Texture, TextureSource, full_
 use game_install::GameDir;
 use nfsmw_data::world::Picture;
 
+use super::prepared;
 use crate::scenes::world::texture_stream;
 
 /// The most a picture may have on a side, the pack format's own limit.
@@ -175,7 +177,7 @@ pub fn picture(
     max_size: Option<u32>,
 ) -> Result<Texture> {
     let mut texture = match extension {
-        "png" => from_png(name, bytes, convert, max_size)?,
+        "png" => prepared::or_prepare(name, bytes, convert, max_size, || from_png(name, bytes, convert, max_size))?,
         "dds" => read_dds(name, bytes).map_err(|error| anyhow::anyhow!("{error}"))?,
         "bin" => from_pack(name, bytes)?,
         other => bail!("a .{other} file is not a picture the game reads"),
