@@ -295,7 +295,7 @@ impl CareerCarSelectLogic {
 
 /// The notice with an empty title, as the original's one-button dialogs are.
 fn notice(message: Text) -> Alert {
-    Alert { title: Text::Literal(String::new()), message, on_close: None }
+    Alert::untitled(message)
 }
 
 fn safehouse_args() -> Args {
