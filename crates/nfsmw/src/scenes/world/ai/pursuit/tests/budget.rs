@@ -54,6 +54,7 @@ fn a_cop_that_was_engaged_and_leaves_the_chase_counts_as_evaded() {
     world.cars.pop();
     world.update_budget(0.1, focus());
     assert_eq!(world.cops_to_evade(), 4, "one engaged cop left");
+    assert_eq!(world.cops_engaged(), 4, "the pursuit board shows the cops still to evade, not the cars near by");
     world.update_budget(0.1, focus());
     assert_eq!(world.cops_to_evade(), 4, "and is counted once");
 }

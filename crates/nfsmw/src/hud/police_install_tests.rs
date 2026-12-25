@@ -53,9 +53,39 @@ fn installed_pursuit_hud_drives_heat_counts_and_radar_without_template_numbers()
         assert_eq!(node.text.as_deref(), Some(text));
     }
     assert!(!tree.nodes.iter().find(|n| n.name_hash == 0x2419_6AD4).unwrap().visible);
+    counter_reactions(&mut rt, package, &mut binding, &chase);
     authored_layouts(&mut rt, package, &mut binding, &state, &assets);
     signed_meter(&mut rt, package, &mut binding, &assets);
     fractional_heat(&mut rt, package, &mut binding);
+}
+
+/// The counts at rest are dimmed; a change lights the icon and its number, and a cop shaken off leaves.
+fn counter_reactions(
+    rt: &mut Runtime,
+    package: blackbox_feng::PackageId,
+    binding: &mut bind::HudBinding,
+    chase: &HudState,
+) {
+    const ICON: u32 = 0x3787_231C;
+    const LEAVING: u32 = 0x3B99_19A8;
+    let script = |rt: &Runtime, hash| rt.script_of(rt.find(package, hash).unwrap());
+    let alpha = |rt: &Runtime, hash| rt.tree(package).nodes.iter().find(|n| n.name_hash == hash).unwrap().colour[3];
+    for _ in 0..5 {
+        step(rt, binding, chase);
+    }
+    let rest = alpha(rt, 0x8149_18CA);
+    let mut now = chase.clone();
+    now.cops_engaged += 1;
+    now.cops_damaged += 1;
+    step(rt, binding, &now);
+    for hash in [ICON, 0x8149_18CA, 0x5FA7_0D4C] {
+        assert_eq!(script(rt, hash), Some(0x4F90_CF9B), "{hash:#x} lights up");
+    }
+    assert!(alpha(rt, 0x8149_18CA) > rest, "brighter than at rest ({rest})");
+    now.cops_engaged -= 2;
+    step(rt, binding, &now);
+    assert_eq!(script(rt, ICON), Some(0xFB12_D252));
+    assert_eq!(script(rt, LEAVING), Some(0x579D_BC92));
 }
 
 fn fractional_heat(rt: &mut Runtime, package: blackbox_feng::PackageId, binding: &mut bind::HudBinding) {

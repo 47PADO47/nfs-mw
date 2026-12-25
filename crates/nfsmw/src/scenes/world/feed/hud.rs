@@ -56,6 +56,8 @@ pub(in crate::scenes::world) struct HudFeed {
     near_miss_wait: f32,
     /// The line for the latest cop car wrecked.
     takedown: super::takedown::TakedownLine,
+    /// The line for the bust.
+    busted: super::busted::BustedLine,
 }
 
 impl HudFeed {
@@ -101,6 +103,16 @@ impl HudFeed {
     /// The takedown line while it plays.
     pub fn takedown_message(&self) -> Option<&crate::hud::Message> {
         self.takedown.message()
+    }
+
+    /// Whether the police have busted the player, this frame.
+    pub fn busted(&mut self, busted: bool, dt: f32) {
+        self.busted.observe(busted, dt);
+    }
+
+    /// The busted line while it plays.
+    pub fn busted_message(&self) -> Option<&crate::hud::Message> {
+        self.busted.message()
     }
 
     /// The frame's number: it changes once a frame.
