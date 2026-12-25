@@ -37,7 +37,7 @@ the pieces would flicker over the whole model. Every part of a Carbon prop with 
 ## Parked cars **[built]**
 
 Palmont parks the same three kinds of car as Rockport: `XOs_CarbodyA`, `XOs_CarbodyB` and `XOs_Minivan` (270 placements,
-`parked_car` attributes). Their models and the keys of every level of detail in their placements take Rockport's names
+`parked_car` attributes). Their models, and the parts list and the keys of every level of detail in their placements, take Rockport's names
 (`XO_CarbodyA_1b_00`, ...), so they are seated on the ground, take the player's replacement parked cars and behave as
 Rockport's.
 
