@@ -127,10 +127,9 @@ pause) that points along the route to a destination marker.
   `clamp(speed along path × 3 s, 20, 80)` m; the stored look-ahead moves towards it at 10 m/s. Advance the
   navigator by the look-ahead; the arrow aims at that position. Within 30 m of the target raise "GPS finished"
   and go down. While searching, deviation = distance to the arrow point / max deviation; above the maximum, raise
-  "GPS lost".
-- **Drawing:** the arrow is placed in front of the camera at a fixed distance, below centre, turning with
-  `0.125…1.0` turns/s (more the larger the remaining angle), pulsing (scale 1 ± 0.1, rate 1.5 to 3.5 per second
-  by deviation) while searching, and fading its pulse out at 1.5 per second when tracking.
+  "GPS lost". "Speed along path" is the velocity's part along the route's direction at the car.
+- **Drawing:** in front of the camera, above the middle of the picture, flat in the world, a fifth of the model's size;
+  see [gps-route.md](gps-route.md), "Arrow".
 
 ## 8. Constants
 

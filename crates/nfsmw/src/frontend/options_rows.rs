@@ -1,13 +1,10 @@
 //! Category layout for the option screens.
-use super::hd_options::HdSetting;
 use super::hud_options::HudSetting;
+use super::player_row_options::PlayerRow;
 use super::rider_options::RiderSetting;
 use super::{LABEL_TRANSMISSION, Row, Setting, Title, row};
-use crate::frontend::graphics_options::GraphicsSetting;
 use crate::frontend::input_options::InputSetting;
 use crate::frontend::logic::Category;
-use crate::frontend::post_options::PostSetting;
-use crate::frontend::renderer_options::RendererSetting;
 use crate::settings::MinimapContext;
 use crate::settings::game_moments::MomentKind;
 use blackbox_gfx::Capabilities;
@@ -23,8 +20,6 @@ const LABEL_GAME_MOMENT_CAMERA: u32 = 0xF26A_5CBF;
 /// upscalers' quality mode) is left out; ray tracing is always listed, dimmed and reading "Unavailable" on a
 /// renderer without it, so that the player can see it exists. Dependencies of supported options can be dimmed too.
 pub fn rows(category: Category, caps: &Capabilities) -> Vec<Row> {
-    let renderer_row = |setting: RendererSetting| row(Setting::Renderer(setting), setting.title());
-    let offered = |setting: RendererSetting| setting.shown(caps).then(|| renderer_row(setting));
     match category {
         Category::Audio => vec![
             row(Setting::MasterVolume, Title::Label(0x2678_2C3E)),
@@ -34,77 +29,20 @@ pub fn rows(category: Category, caps: &Capabilities) -> Vec<Row> {
             row(Setting::GameMusicVolume, Title::Key("options-game-music-volume")),
             // The speech volume is the police dispatch's radio, so the row says so (`speech_volume` keeps its key).
             row(Setting::SpeechVolume, Title::Key("options-police-dispatch-volume")),
+            player_row(PlayerRow::InteractiveMusic),
+            player_row(PlayerRow::EaTrax),
         ],
-        Category::Video => vec![row(Setting::WindowMode, Title::Key("options-window-mode"))]
-            .into_iter()
-            .chain(offered(RendererSetting::Renderer))
-            .chain(offered(RendererSetting::GraphicsApi))
-            .chain([
-                row(Setting::Vsync, Title::Label(0x6CEB_9CB6)),
-                row(Setting::MaxFps, Title::Key("options-frame-limit")),
-                row(Setting::Graphics(GraphicsSetting::Style), GraphicsSetting::Style.title()),
-                row(Setting::Graphics(GraphicsSetting::Quality), GraphicsSetting::Quality.title()),
-                row(Setting::AdvancedGraphics, Title::Key("options-advanced-graphics")),
-                row(Setting::RenderScale, Title::Key("options-render-scale")),
-                row(Setting::Upscaler, Title::Key("options-upscaler")),
-            ])
-            .chain(offered(RendererSetting::UpscaleQuality))
-            .chain([row(Setting::UpscaleSharpness, Title::Key("options-sharpening"))])
-            .chain(offered(RendererSetting::FrameGeneration))
-            .chain(
-                PostSetting::ALL
-                    .into_iter()
-                    .filter(|setting| matches!(setting, PostSetting::Aa | PostSetting::MotionBlur))
-                    .map(|setting| row(Setting::Post(setting), setting.title())),
-            )
-            .chain([renderer_row(RendererSetting::RayTracing)])
-            .chain(
-                GraphicsSetting::ALL
-                    .into_iter()
-                    .filter(|setting| {
-                        matches!(
-                            setting,
-                            GraphicsSetting::Hdr
-                                | GraphicsSetting::ShadowPreset
-                                | GraphicsSetting::ReflectionPreset
-                                | GraphicsSetting::WorldDetail
-                                | GraphicsSetting::CarGeometry
-                                | GraphicsSetting::TextureFiltering
-                                | GraphicsSetting::AmbientOcclusion
-                        ) && setting.shown(caps)
-                    })
-                    .flat_map(|setting| {
-                        [
-                            Some(row(Setting::Graphics(setting), setting.title())),
-                            (setting == GraphicsSetting::CarGeometry)
-                                .then(|| row(Setting::TrafficPreset, Title::Key("options-traffic-range-preset"))),
-                        ]
-                        .into_iter()
-                        .flatten()
-                    }),
-            )
-            .chain([
-                row(Setting::TireSmoke, Title::Key("options-tire-smoke")),
-                row(Setting::SmokeQuality, Title::Key("options-smoke-quality")),
-                row(Setting::SmokeColorMode, Title::Key("options-smoke-color-mode")),
-                row(Setting::SmokeColor, Title::Key("options-smoke-color")),
-                row(Setting::SkidMarks, Title::Key("options-skid-marks")),
-                row(Setting::CollisionSparks, Title::Key("options-collision-sparks")),
-                row(Setting::SpeedTrails, Title::Key("options-speed-trails")),
-                row(Setting::SpeedTrailStyle, Title::Key("options-speed-trail-style")),
-                row(Setting::ExhaustFlames, Title::Key("options-exhaust-flames")),
-                row(Setting::CustomFonts, Title::Key("options-custom-fonts")),
-                row(Setting::Hd(HdSetting::Fonts), HdSetting::Fonts.title()),
-                row(Setting::Hd(HdSetting::Cursor), HdSetting::Cursor.title()),
-                row(Setting::Hd(HdSetting::Movies), HdSetting::Movies.title()),
-                row(Setting::Metrics, Title::Key("options-performance-overlay")),
-            ])
-            .collect(),
+        Category::Video => super::video_rows::first(caps),
+        Category::VideoAdvanced => super::video_rows::advanced(caps),
         Category::Gameplay => gameplay(),
         Category::Player => vec![
             row(Setting::Transmission, Title::Label(LABEL_TRANSMISSION)),
             row(Setting::Camera, Title::Label(LABEL_CAMERA)),
-            row(Setting::Hud, Title::Label(0xAC14_8579)),
+            player_row(PlayerRow::Gauges),
+            player_row(PlayerRow::RaceInformation),
+            player_row(PlayerRow::SplitTime),
+            player_row(PlayerRow::Score),
+            player_row(PlayerRow::Leaderboard),
         ],
         Category::Controls => {
             InputSetting::ALL.into_iter().map(|setting| row(Setting::Input(setting), setting.title())).collect()
@@ -139,6 +77,8 @@ pub fn rows(category: Category, caps: &Capabilities) -> Vec<Row> {
 pub(super) fn gameplay() -> Vec<Row> {
     let mut rows = vec![
         row(Setting::HudLayout, Title::Key("options-hud-layout")),
+        // The whole HUD at once [ours]; the original only switches its parts (the Player page).
+        row(Setting::Hud, Title::Key("options-show-hud")),
         row(Setting::UiStyle, Title::Key("options-hud-style")),
         row(Setting::CustomHudSkin, Title::Key("options-custom-hud-skin")),
         row(Setting::UiTheme, Title::Key("options-hud-theme")),
@@ -151,6 +91,7 @@ pub(super) fn gameplay() -> Vec<Row> {
     rows.extend([
         row(Setting::ContextMinimap(MinimapContext::FreeRoam), Title::Key("options-free-roam-map-mode")),
         row(Setting::ContextMinimap(MinimapContext::Race), Title::Key("options-race-map-mode")),
+        player_row(PlayerRow::CarDamage),
         row(Setting::RearViewMirror, Title::Label(LABEL_REARVIEW)),
         row(Setting::Autosave, Title::Key("options-autosave")),
         row(Setting::BootToMenu, Title::Key("options-boot-to-menu")),
@@ -171,6 +112,10 @@ pub(super) fn gameplay() -> Vec<Row> {
     // The Free Roam world: only while a mod provides a second world.
     rows.extend(super::world::offered().then(|| row(Setting::World, Title::Key("options-world"))));
     rows
+}
+
+fn player_row(setting: PlayerRow) -> Row {
+    row(Setting::Player(setting), setting.title())
 }
 
 /// The row of one kind of game moment.

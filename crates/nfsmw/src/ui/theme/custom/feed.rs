@@ -8,6 +8,7 @@
 //!
 //! The Remastered theme does not read this cell: it keeps `DriveFeedCell`.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use blackbox_ui::notify::Priority;
@@ -15,10 +16,10 @@ use blackbox_ui::notify::Priority;
 use crate::hud::{ChipKind, HudState, NoticeCategory, NoticeId};
 use crate::settings::hud::HudSettings;
 use crate::settings::{SpeedUnits, Transmission};
-use crate::ui::present::Screen;
+use crate::ui::present::{FENG_HEIGHT, Screen};
 
 use super::cluster::ClusterMemory;
-use super::layout::CANVAS;
+use super::layout::{CANVAS, HudBox, SAFE_INSET};
 use super::map::memory::MapMemoryCell;
 use super::markers::MarkerMemoryCell;
 use super::memory::LayoutMemory;
@@ -94,6 +95,16 @@ pub struct CustomFeed {
     /// The live binding of the Interact action on the device the player uses (`ui/prompts.rs`), for the entry card;
     /// `None` before the input is set up.
     pub interact: Option<Prompt>,
+    /// How far down the top-left corner the performance readout reaches (`devtools/overlay.rs`), canvas units from the
+    /// safe area's top; 0 without one. [`CustomFeedCell::get`] fills it.
+    pub readout: f32,
+}
+
+impl CustomFeed {
+    /// The HUD's frame for the feed's window and scale, clear of the performance readout.
+    pub fn frame(&self) -> HudBox {
+        HudBox::new(self.screen, self.settings.scale).with_top_clearance(self.readout)
+    }
 }
 
 impl Default for CustomFeed {
@@ -109,6 +120,7 @@ impl Default for CustomFeed {
             screen: CANVAS,
             notifications: None,
             interact: None,
+            readout: 0.0,
         }
     }
 }
@@ -125,7 +137,12 @@ pub struct CustomFeedCell {
     memory: LayoutMemory,
     /// The state the map keeps between frames (`map/memory.rs`), since the theme makes a fresh map component every frame.
     map: MapMemoryCell,
+    /// What [`CustomFeed::readout`] is, as the bits of an `f32`: the overlay is drawn by another system than the HUD.
+    readout: Arc<AtomicU32>,
 }
+
+/// The room left under the performance readout, canvas units.
+const READOUT_GAP: f32 = 5.0;
 
 impl CustomFeedCell {
     /// An empty cell: the components read [`CustomFeed::default`] until the plugin sets it.
@@ -140,7 +157,16 @@ impl CustomFeedCell {
 
     /// This frame's feed. The HUD state is shared, so the copy is cheap.
     pub fn get(&self) -> CustomFeed {
-        self.lock().clone()
+        CustomFeed { readout: f32::from_bits(self.readout.load(Ordering::Relaxed)), ..self.lock().clone() }
+    }
+
+    /// Says how much of the window's height, from its top, the readout in the top-left corner takes: 0 for none.
+    pub fn set_readout(&self, share: f32) {
+        let taken = match share > 0.0 {
+            true => (share * FENG_HEIGHT - SAFE_INSET * FENG_HEIGHT + READOUT_GAP).max(0.0),
+            false => 0.0,
+        };
+        self.readout.store(taken.to_bits(), Ordering::Relaxed);
     }
 
     /// What the cluster keeps between frames (its springs and pulses). The theme builds a new cluster each frame, so
@@ -173,6 +199,7 @@ impl CustomFeedCell {
 
 #[cfg(test)]
 mod tests {
+    use super::super::layout::Anchor;
     use super::*;
 
     #[test]
@@ -180,6 +207,18 @@ mod tests {
         let feed = CustomFeedCell::new().get();
         assert_eq!(feed, CustomFeed::default());
         assert!(feed.notifications.is_none(), "no notification view before the plugin fills it");
+    }
+
+    #[test]
+    fn a_readout_in_the_corner_lowers_the_top_left_only() {
+        let cell = CustomFeedCell::new();
+        let top = |anchor| cell.get().frame().place(anchor, (0.0, 0.0), (10.0, 10.0)).min_y();
+        let (left, right) = (top(Anchor::TopLeft), top(Anchor::TopRight));
+        cell.set_readout(0.1);
+        assert!((top(Anchor::TopLeft) - (0.1 * FENG_HEIGHT - FENG_HEIGHT / 2.0 + READOUT_GAP)).abs() < 1e-3);
+        assert_eq!(top(Anchor::TopRight), right);
+        cell.set_readout(0.0);
+        assert_eq!(top(Anchor::TopLeft), left);
     }
 
     #[test]

@@ -75,6 +75,8 @@ pub(super) struct WorldCareer {
     /// The places the scripted chase of 16.2.1 asked cops at (physics space: position and facing), until the police step places
     /// them (`ai::scripted_cops`).
     pub scripted_cops: Vec<(glam::Vec3, glam::Vec3)>,
+    /// The spawn points of the patrols a race script asked for: they join no chase until they notice the player.
+    pub scripted_patrols: Vec<(glam::Vec3, glam::Vec3)>,
     /// The milestones the last chase banked, until the front end takes them for the rewards screen.
     pub rewards: Option<crate::viewer::RewardsReport>,
     /// The speed trap the car has just crossed, until the front end takes it for the photo.

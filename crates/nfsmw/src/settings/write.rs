@@ -23,10 +23,14 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     let traffic = changes.traffic_policy.map(|v| v.merge(table.get("traffic_tuning"))).transpose()?;
     let pursuit = changes.pursuit_options.map(|v| v.merge(table.get("pursuit_options"))).transpose()?;
     let moments = changes.game_moments.map(|v| v.merge(table.get("game_moments"))).transpose()?;
+    let player = changes.player_rows.map(|v| v.merge(table.get("player_options"))).transpose()?;
     let detail = changes.detail.map(|v| v.merge(table.get("detail"))).transpose()?;
     let appearance = changes.appearance.map(|v| v.merge(table.get("appearance"))).transpose()?;
     if let Some(style) = changes.exhaust_style {
         style.write(&mut table)?;
+    }
+    if let Some(weather) = changes.enhanced_weather {
+        weather.write(&mut table)?;
     }
     let mut put = |key: &str, value: Value| {
         table.insert(key.to_owned(), value);
@@ -48,9 +52,8 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     if let Some(v) = pursuit {
         put("pursuit_options", v);
     }
-    if let Some(v) = moments {
-        put("game_moments", v);
-    }
+    moments.into_iter().for_each(|v| put("game_moments", v));
+    player.into_iter().for_each(|v| put("player_options", v));
     if let Some(v) = detail {
         put("detail", v);
     }
@@ -139,9 +142,8 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     if let Some(v) = changes.tire_smoke {
         put("tire_smoke", Value::Boolean(v));
     }
-    if let Some(v) = changes.radio {
-        put("radio", Value::Boolean(v));
-    }
+    changes.radio.into_iter().for_each(|v| put("radio", Value::Boolean(v)));
+    changes.interactive_music.into_iter().for_each(|v| put("interactive_music", Value::Boolean(v)));
     if let Some(v) = changes.traffic {
         put("traffic", Value::Integer(i64::from(v)));
     }
@@ -357,11 +359,11 @@ pub fn write(path: &Path, changes: &Partial) -> Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
     };
-    let text = merge(&existing, changes).with_context(|| path.display().to_string())?;
+    let text = merge(&super::look::marked(existing), changes).with_context(|| path.display().to_string())?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
-    std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+    save_store::replace_file(path, text.as_bytes()).with_context(|| format!("writing {}", path.display()))
 }
 
 #[cfg(test)]

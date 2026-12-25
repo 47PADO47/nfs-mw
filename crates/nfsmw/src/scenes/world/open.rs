@@ -78,6 +78,8 @@ impl WorldScene {
         physics.set_joined_props(index.joined_props.clone());
         let globals = globals?;
         let pending_car = car?;
+        // The files read above know the track's own tunnels and garages; the index also has those of a joined city.
+        let audio_environment = audio_environment.map(|map| map.with_zones(index.track_zones.clone()));
         if let Some(environment) = &audio_environment {
             log::info!(
                 "audio environment: map {}, zones {}",
@@ -99,7 +101,8 @@ impl WorldScene {
             .as_deref()
             .map(crate::weather::rain::Rain::read)
             .and_then(|read| read.map_err(|error| log::warn!("authored rain map unavailable: {error:#}")).ok())
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .with_zones(index.track_zones.clone());
         let wind = track
             .as_deref()
             .map(crate::weather::wind::Wind::read)
@@ -341,6 +344,8 @@ impl WorldScene {
                 rain,
                 wind,
                 wet_road: Default::default(),
+                storm: Default::default(),
+                city_weather: Default::default(),
                 weather_settling: 0.0,
                 explosions: Default::default(),
                 heli_wash: Default::default(),
@@ -406,6 +411,7 @@ fn start_streaming(
         dir.resolve(&index.stream_file).with_context(|| format!("{} is missing", index.stream_file))?.to_path_buf();
     // Before the loader threads start: a tile that loads without the roads would keep trees on the carriageway (`[fit] settle`).
     crate::modding::content::replace::set_roads(index.road_network.as_ref());
+    crate::modding::content::replace::set_cities(&index.sections);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 6));
     let at = at.unwrap_or_else(|| index.centre());
     let started = super::residency::start::begin(stream, joined, &index.sections, &index.visible, at, threads);

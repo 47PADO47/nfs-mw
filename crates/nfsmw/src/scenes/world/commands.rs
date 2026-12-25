@@ -14,7 +14,7 @@ pub(super) const LIST: &[(&str, &str)] = &[
         "F5 preferences and session overrides",
     ),
     (
-        "environment clouds <0..1|location> | hour <0..24> | rain <on|off|0..1> | wet <rain|0..1>",
+        "environment clouds <0..1|location> | hour <0..24> | rain <on|off|0..1> | wet <rain|0..1> | lightning | settle",
         "the weather and the hour of this session; rain off and wet rain: as the place has it",
     ),
     ("drive [car]", "get into a car (a car folder or unique prefix); no name: the last one"),

@@ -2,7 +2,7 @@
 //! along. Headless: the real mixer renders into memory, nothing reaches a device.
 use super::super::nis::NisAudioRequest;
 use super::super::{Audio, Group};
-use crate::viewer::Scene;
+use crate::viewer::{Clip, Scene};
 use ea_audio::Pcm;
 use game_install::GameDir;
 
@@ -15,10 +15,15 @@ fn tone() -> Pcm {
     Pcm { sample_rate: rate, channels: 1, samples, loop_range: None }
 }
 
+/// The tone at the linear gain `gain`.
+fn clip(gain: f32) -> Clip {
+    Clip { pcm: tone(), gain }
+}
+
 /// A scene that plays a movie: it hands its sound over once and says whether the movie still plays.
 #[derive(Default)]
 pub(crate) struct MovieStandIn {
-    pub clip: Option<Pcm>,
+    pub clip: Option<Clip>,
     pub playing: bool,
     pub nis: Option<NisAudioRequest>,
 }
@@ -34,7 +39,7 @@ impl Scene for MovieStandIn {
     fn frame(&mut self, _: f32) -> (blackbox_gfx::FrameParams, &[blackbox_gfx::Instance]) {
         unreachable!()
     }
-    fn take_clip(&mut self) -> Option<Pcm> {
+    fn take_clip(&mut self) -> Option<Clip> {
         self.clip.take()
     }
     fn clip_playing(&self) -> bool {
@@ -100,9 +105,27 @@ fn overlapping_presentations_mute_world_and_engine_until_both_clear() {
 }
 
 #[test]
+fn a_movie_plays_at_its_own_level_whatever_the_volume_options_say() {
+    use super::super::Volumes;
+    let heard = |gain: f32, volumes: Volumes| {
+        let (mut audio, _trace, _dir) = rig("level");
+        audio.set_volumes(volumes);
+        run(&mut audio, &mut MovieStandIn { clip: Some(clip(gain)), playing: true, nis: None }, 1.0)
+    };
+    let full = Volumes { master: 1.0, music: 1.0, sfx: 1.0, engine: 1.0, hud: 1.0 };
+    let story = heard(1.0, full);
+    assert!((story - 12_000.0 / 32_768.0).abs() < 0.01, "full level plays the recording as it is: {story}");
+    let silent = Volumes { master: 1.0, music: 0.0, sfx: 0.0, engine: 0.0, hud: 0.0 };
+    assert!((heard(1.0, silent) - story).abs() < 0.001, "no option but the master moves a movie");
+    let rival = heard(65.0 / 127.0, silent);
+    assert!((rival / story - 65.0 / 127.0).abs() < 0.005, "the clip's gain is heard: {rival} of {story}");
+    assert!((heard(1.0, Volumes { master: 0.5, ..full }) / story - 0.5).abs() < 0.005, "the master moves it");
+}
+
+#[test]
 fn a_skipped_movie_takes_its_sound_along_while_the_scene_stays() {
     let (mut audio, trace, _dir) = rig("skip");
-    let mut scene = MovieStandIn { clip: Some(tone()), playing: true, nis: None };
+    let mut scene = MovieStandIn { clip: Some(clip(1.0)), playing: true, nis: None };
     assert!(run(&mut audio, &mut scene, 2.0) > 0.05, "the movie's sound plays");
     assert_eq!(audio.active_streams(), ["movie"]);
     // Skipped at 2 s: the scene stays in the window (a world story movie), the movie is over.
@@ -122,7 +145,7 @@ fn a_movie_that_runs_out_is_recorded_as_ended() {
     let (mut audio, trace, _dir) = rig("end");
     let mut short = tone();
     short.samples.truncate(22_050);
-    let mut scene = MovieStandIn { clip: Some(short), playing: true, nis: None };
+    let mut scene = MovieStandIn { clip: Some(Clip { pcm: short, gain: 1.0 }), playing: true, nis: None };
     run(&mut audio, &mut scene, 1.5);
     scene.playing = false;
     run(&mut audio, &mut scene, 0.1);
@@ -133,7 +156,7 @@ fn a_movie_that_runs_out_is_recorded_as_ended() {
 #[test]
 fn a_scene_change_stops_the_movie_and_the_nis_take() {
     let (mut audio, trace, _dir) = rig("change");
-    let mut scene = MovieStandIn { clip: Some(tone()), playing: true, nis: None };
+    let mut scene = MovieStandIn { clip: Some(clip(1.0)), playing: true, nis: None };
     run(&mut audio, &mut scene, 0.5);
     let nis = audio.play(Group::Sfx, super::super::pcm::sound(&tone())).unwrap();
     audio.nis.set_voice(nis);

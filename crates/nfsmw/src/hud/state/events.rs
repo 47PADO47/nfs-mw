@@ -2,6 +2,8 @@
 //! (`scenes/world/feed/`) and the HUD state carries the frame's list; the notification manager turns them into notices
 //! (`hud/notify/`). An identical state over many frames makes no event.
 
+use blackbox_pursuit::Infraction;
+
 use super::PursuitPhase;
 
 /// One change the HUD can tell the player of.
@@ -11,6 +13,8 @@ pub enum HudEvent {
     PhaseChanged { from: PursuitPhase, to: PursuitPhase },
     /// The chase's heat rose to `level`.
     HeatUp { level: u32 },
+    /// The police recorded an infraction new to the chase.
+    Infraction(Infraction),
     /// Dispatch put a roadblock in the chase.
     RoadblockReported,
     /// The police helicopter got the player in sight.

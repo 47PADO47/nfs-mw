@@ -9,9 +9,10 @@ use blackbox_feng::ids::{PAD_DOWN, PAD_UP};
 use blackbox_text::label_hash;
 use nfsmw_career::phone::{from_label_for, is_story, label_for, subject_label_for};
 
-use super::sms::{DELETE, REPLAY, delete_question, leave, leave_command, open_message, opened, replay_voice, set_text};
+use super::sms::{DELETE, REPLAY, delete_question, leave, leave_command, open_message, opened, replay_voice};
 use crate::frontend::ids::{EXIT_COMPLETE, INIT_COMPLETE};
 use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
+use crate::frontend::scroll_bar::{self, Span};
 use crate::frontend::text_wrap::wrap;
 use crate::palmont::mail;
 use crate::ui::Text;
@@ -42,8 +43,14 @@ fn lookup(label: &str) -> String {
     Text::Game(label_hash(label)).show()
 }
 
+pub(super) fn set_text(cx: &mut Cx, guid: u32, text: String) {
+    if let Some(o) = cx.guid(guid) {
+        cx.rt.set_text(o, text);
+    }
+}
+
 /// Who sent message `id`, what it is about and what it says: from the language table, or from Palmont's story.
-pub(super) fn sender(id: u32) -> String {
+fn sender(id: u32) -> String {
     mail::sender(id).unwrap_or_else(|| lookup(&from_label_for(id)))
 }
 
@@ -111,6 +118,8 @@ impl MessageView {
                 cx.rt.run_script(object, script);
             }
         }
+        let (window, rows) = (BODY_LINES.len(), self.lines.len());
+        scroll_bar::refresh(cx, Span { window, rows, first: self.first, selected: self.first });
     }
 
     pub fn scroll(&mut self, cx: &mut Cx, delta: i32) {
@@ -120,6 +129,7 @@ impl MessageView {
         }
         self.first = first;
         self.fill(cx);
+        self.scroll_bar(cx);
     }
 
     /// The common messages of the screen: the open action, replay, delete (asking first, then running `then`) and the

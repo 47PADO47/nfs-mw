@@ -17,6 +17,8 @@ use crate::ui::UiAssets;
 pub enum Category {
     Audio,
     Video,
+    /// The Video page's second page (`graphics_page.rs`), opened from its last row.
+    VideoAdvanced,
     Gameplay,
     Player,
     /// The Custom HUD's options (`hud_options.rs`), shown in every style.
@@ -79,6 +81,8 @@ pub enum Command {
     OpenTuning,
     /// Return an eligible career free-roam session to the safe house.
     JumpToSafeHouse,
+    /// Give up the career race in progress and go on in free roam.
+    QuitRaceToFreeRoam,
     /// Replace the top screen with another.
     Switch(String, Args),
     Push(String, Args),

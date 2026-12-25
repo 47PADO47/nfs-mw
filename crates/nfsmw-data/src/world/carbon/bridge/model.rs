@@ -8,31 +8,20 @@ use blackbox_solid::Solid;
 use super::line::Station;
 use super::mesh::Mesh;
 use super::road::Road;
-use super::{cutting, feet, lamps, roads, routes, shore, tunnel};
+use super::walls::DEPTH;
+use super::{casino, crest, cutting, feet, gore, hill, lamps, rail, roads, routes, shore, tunnel, walls};
 
-/// Lane textures from the middle of the road outwards: diffuse and normal map. Their line is on the middle side.
-const LANES: [[&str; 2]; 3] = [
-    ["TRN_PAVA_YL_01_D", "TRN_PAVA_YL_01_N"],
-    ["TRN_PAVA_WD_01_D", "TRN_PAVA_WD_01_N"],
-    ["TRN_PAVA_WD_01_D", "TRN_PAVA_WD_01_N"],
-];
 pub(super) const CONCRETE: [&str; 2] = ["ARC_CONCRETE_FWYBARRIER_05_D", "ARC_CONCRETE_FWYBARRIER_05_N"];
 /// The metres one repeat of a texture takes along the road.
-const REPEAT: f32 = 30.0;
-/// The grey of the roads of both games by day, and that of the parts that face down.
+pub(super) const REPEAT: f32 = 30.0;
+/// The grey of the roads of both games by day.
 pub(super) const LIT: [u8; 4] = [86, 86, 86, 127];
-const SHADED: [u8; 4] = [48, 48, 50, 127];
-
-pub(super) const PARAPET: [f32; 2] = [0.35, 1.0];
-const DEPTH: f32 = 1.8;
 /// Half the width and half the length of a pier's column, how far it stands from the edge, and how far below the sea it ends.
 const COLUMN: [f32; 2] = [2.2, 1.3];
 const COLUMN_IN: f32 = 4.5;
 const SEA_BED: f32 = -20.0;
-/// The bottom of the outside of a parapet where the deck lies on land.
-const FOOT: f32 = 6.0;
 /// The effect of the roads of both games, which are wet in the rain.
-const ROAD: u32 = 1;
+pub(super) const ROAD: u32 = 1;
 /// The effect of a surface with a normal map and no reflection.
 pub(super) const NORMAL_MAPPED: u32 = 3;
 
@@ -76,21 +65,35 @@ impl Face {
 /// The models and where they stand, as section `number`.
 pub fn build(number: u32) -> (Vec<Solid>, ScenerySection) {
     let spans = roads().into_iter().flat_map(|road| road.spans().map(|(index, stations)| span(road, index, &stations)));
-    let shores = [shore::sea(), shore::bed(), shore::bank(), feet::build()];
+    let shores = [shore::sea(), shore::bed(), shore::bank(), feet::build(), gore::build(), casino::shore()];
     let portals = roads().into_iter().flat_map(tunnel::portals);
     let cuttings = roads().into_iter().filter_map(cutting::walls);
-    let closed = routes::CLOSED.iter().enumerate().map(|(index, ends)| block(index, *ends));
+    let closed = routes::CLOSED.iter().enumerate().map(|(index, ends)| {
+        let mut block = walls::block(index, *ends);
+        block.material(NORMAL_MAPPED, CONCRETE);
+        block
+    });
     let (mut solids, mut placements): (Vec<_>, Vec<_>) =
         spans.chain(portals).chain(cuttings).chain(closed).chain(shores).map(Mesh::finish).unzip();
     let (lamps, lamps_at) = lamps::build();
     solids.extend(lamps);
     placements.extend(lamps_at);
+    placements.extend(rail::build());
     (solids, placed(number, &placements))
 }
 
 /// The side of the canyon's last hill, as section `number`.
 pub fn hill(number: u32) -> (Vec<Solid>, ScenerySection) {
-    let (solid, placement) = shore::flank().finish();
+    alone(number, hill::build())
+}
+
+/// The crest over the exit's tunnel, as section `number`.
+pub fn crest(number: u32) -> (Vec<Solid>, ScenerySection) {
+    alone(number, crest::build())
+}
+
+fn alone(number: u32, mesh: Mesh) -> (Vec<Solid>, ScenerySection) {
+    let (solid, placement) = mesh.finish();
     (vec![solid], placed(number, &[placement]))
 }
 
@@ -104,34 +107,9 @@ fn placed(number: u32, placements: &[Placement]) -> ScenerySection {
 fn span(road: &Road, index: usize, stations: &[Station]) -> Mesh {
     let middle = stations[stations.len() / 2];
     let mut mesh = Mesh::new(format!("CARBON_{}_{index:02}", road.name), middle.position);
-    for (at, textures) in LANES.iter().enumerate() {
-        let (near, far) = (at as f32 * road.lane, (at + 1) as f32 * road.lane);
-        if stations.iter().all(|s| road.half_width(s.along) <= near) {
-            continue;
-        }
-        let edge = |right: f32| (Edge::Lane(right), 0.0);
-        let right = Face { from: edge(near), to: edge(far), u: [0.0, 1.0], color: LIT };
-        let left = Face { from: edge(-far), to: edge(-near), u: [1.0, 0.0], color: LIT };
-        extrude(&mut mesh, road, stations, REPEAT, &[left, right]);
-        mesh.material(ROAD, *textures);
-    }
-    let [left, right] = [parapet(-1.0, DEPTH), parapet(1.0, DEPTH)];
-    let [left_foot, right_foot] = [parapet(-1.0, FOOT), parapet(1.0, FOOT)];
+    pave(&mut mesh, road, stations);
     for pair in stations.windows(2) {
-        let along = (pair[0].along + pair[1].along) / 2.0;
-        if road.tunnel.contains(&along) {
-            continue;
-        }
-        let raised = road.raised.contains(&along);
-        let [left, right] = if raised { [&left, &right] } else { [&left_foot, &right_foot] };
-        for (faces, wall) in [(left, &road.walls[0]), (right, &road.walls[1])] {
-            if wall.contains(&along) {
-                extrude(&mut mesh, road, pair, REPEAT, faces);
-            }
-        }
-        if raised {
-            extrude(&mut mesh, road, pair, REPEAT, &[underside()]);
-        }
+        walls::along(&mut mesh, road, pair);
     }
     if road.raised.contains(&middle.along) {
         pier(&mut mesh, road, middle);
@@ -143,31 +121,50 @@ fn span(road: &Road, index: usize, stations: &[Station]) -> Mesh {
     mesh
 }
 
-/// The parapet of one side: its top, its inside and its outside down to `depth` below the deck.
-fn parapet(side: f32, depth: f32) -> Vec<Face> {
-    let [width, top] = PARAPET;
-    let (inner, outer) = (Edge::Side(0.0f32.copysign(side)), Edge::Side(width * side));
-    let mut faces = vec![
-        ((inner, 0.0), (inner, top), [0.7, 0.2]),
-        ((inner, top), (outer, top), [0.2, 0.1]),
-        ((outer, top), (outer, -depth), [0.1, 0.1 + 0.8 * (top + depth) / (top + DEPTH)]),
-    ];
-    if side < 0.0 {
-        faces = faces.into_iter().map(|(from, to, [a, b])| (to, from, [b, a])).collect();
+/// The surface between `stations`: the strips of what the road is paved with at each place.
+fn pave(mesh: &mut Mesh, road: &Road, stations: &[Station]) {
+    let surface = |pair: &[Station]| road.surface((pair[0].along + pair[1].along) / 2.0);
+    let mut from = 0;
+    while from + 1 < stations.len() {
+        let here = surface(&stations[from..from + 2]);
+        let same = stations[from..].windows(2).take_while(|pair| std::ptr::eq(surface(pair), here)).count();
+        let part = &stations[from..=from + same];
+        from += same;
+        for strip in here.strips {
+            let [near, far] = strip.across;
+            if part.iter().all(|s| road.half_width(s.along) <= near) {
+                continue;
+            }
+            let edge = |right: f32| (Edge::Lane(right), 0.0);
+            let [inner, outer] = strip.u;
+            let right = Face { from: edge(near), to: edge(far), u: [inner, outer], color: LIT };
+            let left = Face { from: edge(-far), to: edge(-near), u: [outer, inner], color: LIT };
+            extrude(mesh, road, part, here.repeat, &[left, right]);
+            mesh.glossy(ROAD, strip.textures);
+        }
     }
-    faces.into_iter().map(|(from, to, u)| Face { from, to, u, color: LIT }).collect()
-}
-
-fn underside() -> Face {
-    let edge = |out: f32| (Edge::Side(out), -DEPTH);
-    Face { from: edge(PARAPET[0]), to: edge(-PARAPET[0]), u: [0.2, 0.9], color: SHADED }
 }
 
 /// Draws `faces` along the road; a texture repeats every `repeat` metres.
 pub(super) fn extrude(mesh: &mut Mesh, road: &Road, stations: &[Station], repeat: f32, faces: &[Face]) {
+    extrude_to(mesh, road, stations, repeat, faces, |_| 1.0);
+}
+
+/// The same with what stands above the deck only as high at each place as the part of it that `height` gives.
+pub(super) fn extrude_to(
+    mesh: &mut Mesh,
+    road: &Road,
+    stations: &[Station],
+    repeat: f32,
+    faces: &[Face],
+    height: impl Fn(f32) -> f32,
+) {
     for face in faces {
         for pair in stations.windows(2) {
-            let corner = |s: &Station, (edge, up): (Edge, f32)| s.beside(edge.right(road.half_width(s.along)), up);
+            let corner = |s: &Station, (edge, up): (Edge, f32)| {
+                let up = if up > 0.0 { up * height(s.along) } else { up };
+                s.beside(edge.right(road.half_width(s.along)), up)
+            };
             let [from_u, to_u] = [0, 1].map(|i| face.across(road.half_width(pair[i].along)));
             let corners = [
                 corner(&pair[0], face.from),
@@ -181,24 +178,6 @@ pub(super) fn extrude(mesh: &mut Mesh, road: &Road, stations: &[Station], repeat
             mesh.shaded_quad(corners, uv, [near, near, far, far]);
         }
     }
-}
-
-/// Concrete across a road that is there, from one point of it to another.
-fn block(index: usize, [from, to]: [[f32; 3]; 2]) -> Mesh {
-    let [a, b] = [from, to].map(glam::Vec3::from_array);
-    let along = (b - a).normalize_or_zero();
-    let across = glam::Vec3::new(along.y, -along.x, 0.0).normalize_or_zero();
-    let mut mesh = Mesh::new(format!("CARBON_CLOSED_{index}"), ((a + b) / 2.0).to_array());
-    let [width, top] = PARAPET;
-    let ring = [(-width, -0.5), (-width / 2.0, top), (width / 2.0, top), (width, -0.5)];
-    let corner = |end: glam::Vec3, (side, up): (f32, f32)| (end + across * side + glam::Vec3::Z * up).to_array();
-    let v = a.distance(b) / REPEAT;
-    for pair in ring.windows(2) {
-        let corners = [corner(a, pair[0]), corner(a, pair[1]), corner(b, pair[0]), corner(b, pair[1])];
-        mesh.quad(corners, [[0.2, 0.0], [0.7, 0.0], [0.2, v], [0.7, v]], LIT);
-    }
-    mesh.material(NORMAL_MAPPED, CONCRETE);
-    mesh
 }
 
 /// Two columns down to the bed of the sea.
@@ -229,17 +208,22 @@ fn pier(mesh: &mut Mesh, road: &Road, station: Station) {
 
 #[cfg(test)]
 mod tests {
+    use blackbox_scenery::SceneryInfo;
+
     use super::*;
 
     #[test]
     fn the_deck_faces_up_and_every_index_has_its_vertex() {
         let (solids, scenery) = build(1);
-        assert!(scenery.infos.iter().all(|i| solids.iter().any(|s| s.name_hash == i.solid_keys[0])));
+        let own = |i: &SceneryInfo| i.name.starts_with("CARBON_");
+        assert!(scenery.infos.iter().filter(|i| own(i)).all(|i| solids.iter().any(|s| s.name_hash == i.solid_keys[0])));
+        let paved = roads().into_iter().flat_map(|road| &road.surfaces).flat_map(|surface| surface.1.strips);
+        let paving: Vec<u32> = paved.map(|strip| blackbox_hash::bstring_hash(strip.textures[0])).collect();
         for solid in &solids[..roads().into_iter().map(|road| road.spans().count()).sum()] {
             assert!(solid.indices.iter().all(|i| usize::from(*i) < solid.vertices.len()));
             let lanes = solid.groups.iter().filter(|g| {
                 let hash = solid.texture_hashes[usize::from(g.texture_slots[0])];
-                LANES.iter().any(|lane| blackbox_hash::bstring_hash(lane[0]) == hash)
+                paving.contains(&hash)
             });
             for group in lanes {
                 let range = group.first_index as usize..(group.first_index + group.num_indices) as usize;

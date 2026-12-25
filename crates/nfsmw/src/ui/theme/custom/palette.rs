@@ -34,12 +34,12 @@ pub const SCRIM: [u8; 4] = [0x06, 0x09, 0x0D, 168];
 /// The overlay: the same graphite, nearly opaque, as the plate the full map's picture lies on.
 pub const OVERLAY: [u8; 4] = [0x10, 0x16, 0x1D, 232];
 
-/// The Bevy palette (the one palette that shows the pictures of menu entries): a black panel at 170/255 alpha (the FPS counter's background), white digits and title, a cyan
-/// accent for the rev gauge, the nitrous and the speed breaker, grey labels, and a dim rule.
+/// The Bevy palette (the one palette that shows the pictures of menu entries): a black panel at 170/255 alpha (the FPS counter's background), white digits and title, the signal
+/// amber for the rev gauge, the nitrous and the speed breaker, grey labels, and a dim rule.
 pub fn bevy() -> Tokens {
     Tokens {
         primary: [255, 255, 255, 255],
-        secondary: [120, 220, 255, 255],
+        secondary: SIGNAL,
         background: [0, 0, 0, 170],
         border: [255, 255, 255, 40],
         muted: [150, 160, 172, 255],

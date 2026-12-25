@@ -1,7 +1,7 @@
 # Custom HUD: the Custom menus
 
 Custom covers the menus as well as the HUD (the owner's decision, [ADR 0013](../../decisions/0013-custom-hud.md)
-decision 1). The menus are written from scratch with the Custom tokens and the OS fonts, inspired by Remastered's
+decision 1). The menus are written from scratch with the Custom tokens and faces, inspired by Remastered's
 vertical lists but sharing no code with them. Built in PR 11a and PR 11b (`crates/nfsmw/src/ui/theme/custom/menu/`).
 Index: [README.md](README.md).
 
@@ -15,23 +15,29 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 
 ## 2. Look
 
-- **Layout:** a vertical list, left-aligned inside the content box ([layout.md](layout.md)), starting at 30% of the box
-  height. The title (label-wide key, size 22) sits above it; a description line for the selected row sits at the
-  bottom-left; the button prompts (from the live bindings, `ui/prompts.rs`) at the bottom-right.
-- **Rows:** label key, size 16, sentence case, `text_secondary` when not selected. The selected row is `text`, on a
-  `surface_raised` plate, with a 3-unit `accent` bar on its left. A disabled row is `text_secondary` at 0.5 alpha with
-  its reason in the description line.
-- **Pictures:** an entry that has a picture (the icon menus' own textures) shows it before its label in every HUD theme,
-  not only where a palette asks for pictures; a list in which some entry has one keeps one label column, and an entry
-  without a picture draws the HUD icon set's fallback pictogram (`menu/picture.rs`).
-- **Values** (option rows): right-aligned in the numeric or label key; a cycling value has small chevrons either side;
-  a slider is a 10-segment bar like the HUD's.
-- **Motion:** the selection moves with a 150 ms ease; screens crossfade over `mode_change`. Motion reduction: no
-  movement, instant selection, 150 ms crossfades.
+- **Layout:** a list down the left of the content box ([layout.md](layout.md)) under the page's title; what a page says
+  about the selected row; the keys (from the live bindings, `ui/prompts.rs`) at the bottom right, each of which can be
+  clicked. Ten rows show at once.
+- **Title:** the stencil, over one brush stroke in the accent that is drawn as the page opens.
+- **Rows:** a menu of places to go is set large in the display face, a page of settings in the label face on dark
+  slats with the values in a column. The selected row is the one solid slab of the accent on the page; the slab glides
+  from row to row, leaves an afterglow, and a light crosses it once as it lands. A disabled row is dimmed.
+- **About the selection:** beside a page of settings a card says what the selected setting does
+  (`frontend/options_about.rs`, `options-about.ftl`). In a narrow window it is a line at the bottom left.
+- **Pictures:** an entry that has a picture (the icon menus' own textures) shows it before its label in every HUD theme;
+  a list in which some entry has one keeps one label column, and an entry without a picture draws the HUD icon set's
+  pictogram (`menu/picture.rs`).
+- **Values:** a cycling value stands between small chevrons, a slider is a bar with its number.
+- **Backdrop:** the menu's scene ([menu-backdrop.md](../menu-backdrop.md)) with a shade behind the list that runs out
+  towards the scene, narrow where the rows have no values. On the main menu the camera turns the car out from behind
+  the list (`CameraRig::make_room`).
+- **Results:** the pages after a race and after a pursuit start with the figure (the place, or the time) and a few
+  facts, then the lines. The player's row stands on a tick of the accent, and every other racer has the gap to the
+  player. The racer a page is about changes with the shoulder buttons, left and right, or a click on the arrows beside
+  the name.
+- **Motion:** the rows come in from the left 22 ms apart. Motion reduction: everything at rest.
 - **Scale:** menus have their own scale (1.0) and take `[custom_hud] text_size`, `high_contrast` and `palette`, not
   `[custom_hud] scale` ([visual-identity.md](visual-identity.md) section 6).
-- **Backdrop:** the existing menu backdrop ([menu-backdrop.md](../menu-backdrop.md)) with a `surface` scrim behind the
-  list for contrast.
 
 ## 3. Screens
 
@@ -48,6 +54,7 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 | `Credits` (30) | `Credits` | 11b |
 | `Blacklist` (40) | `Blacklist` | 11b |
 | `LanMenu` (31), `LanHud` (32) | `LanMenu`, `LanHud` | 11b |
+| `RaceResults` (33) | the results of a race (`PostRace_Results.fng`) and of a pursuit (`PostRace_Pursuit.fng`), `menu/report.rs`. Remastered leaves both to the package | |
 | `WorldMapChrome` (26) | a Custom full-screen map: the game's world-map picture and icon textures (as Remastered draws them) with Custom chrome and the GPS route | 11b |
 | `RadioCard` (10) | the radio card, rewritten in the new style | 11b |
 
@@ -97,6 +104,6 @@ settings, in this order:
 
 - `vertical_look` (renamed) is true for Remastered and Custom without a mod theme, false otherwise; the 26 call sites
   still publish for Remastered exactly as before.
-- Each Custom menu component builds from a fixed `MenuListCell` with golden node counts; the selected row's plate and
+- Each Custom menu component builds from a fixed `MenuListCell`; the selected row's plate and
   bar; a disabled row.
 - The HUD rows cycle and clamp their values and write the live settings.

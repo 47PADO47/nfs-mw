@@ -6,7 +6,7 @@ use std::sync::Arc;
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 use nfsmw_data::gameplay::RaceType;
 
-use super::gap::{Side, gap_words};
+use super::gap::{Side, gap_size, gap_words};
 use super::intro::intro_lines;
 use super::leaderboard::board_rows;
 use super::strip::{Figure, Progress, RaceStrip, StripModel};
@@ -51,6 +51,7 @@ fn the_gap_is_a_size_and_a_side_never_a_sign() {
     assert_eq!(gap_words(&gap(0.004, false)), "LEVEL", "the same time at two decimals");
     assert_eq!(Side::of(&gap(0.004, true)), Side::Level);
     assert!(!gap_words(&gap(3.0, false)).contains('-'), "never a signed number");
+    assert_eq!((gap_size(&gap(0.85, false)), gap_size(&gap(0.0, true))), ("0.85 s".into(), "LEVEL".into()));
 }
 
 #[test]
@@ -124,7 +125,7 @@ fn the_board_shows_the_rows_around_the_player_and_the_gap_on_the_rival() {
     let rows = board_rows(&board, 3, Detail::Balanced, Some(&rival));
     let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
     assert_eq!(names, ["Valdez", "Me", "D"], "ahead, the player, behind");
-    assert_eq!(rows[0].status.as_deref(), Some("0.85 s BEHIND"));
+    assert_eq!(rows[0].status.as_deref(), Some("0.85 s"), "the row over the player's says the side");
     assert!(rows[1].player && rows[1].place == 3);
     assert_eq!(board_rows(&board, 3, Detail::Advanced, None).len(), 4, "every row in Advanced");
     assert!(board_rows(&board, 3, Detail::Minimal, None).is_empty(), "hidden in Minimal");

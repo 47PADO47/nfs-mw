@@ -78,7 +78,7 @@ impl WorldScene {
             );
             // The sky probe replaces the rig's ambient fills, so the light the moon gave up comes in as ambient.
             if settings.weather_car_lighting && settings.car_skylight {
-                rig.ambient += self.moon_fill();
+                rig.ambient += self.moon_fill() + self.storm.ambient();
             }
             self.shadow_feed.rig.send(renderer, &rig);
         }

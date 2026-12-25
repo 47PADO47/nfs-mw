@@ -10,7 +10,7 @@ struct Globals {
 // `moon_pic.x` is 1 when the moon is a picture of half the width `moon_pic.y` radians, `moon_pic.z` bright.
 struct Material {
     intensity: vec4<f32>, options: vec4<f32>, appearance: vec4<f32>, celestial: vec4<f32>, moon: vec4<f32>,
-    pano: vec4<f32>, tint_a: vec4<f32>, tint_b: vec4<f32>, moon_pic: vec4<f32>,
+    pano: vec4<f32>, tint_a: vec4<f32>, tint_b: vec4<f32>, moon_pic: vec4<f32>, lightning: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var pano_a: texture_2d<f32>;
@@ -80,11 +80,15 @@ fn sky_encoded(colour: vec3<f32>) -> vec3<f32> {
     return select(1.055*pow(c, vec3(1.0/2.4))-0.055, c*12.92, c <= vec3(0.0031308));
 }
 
+fn fog_colour() -> vec3<f32> {
+    return mix(sky_linear(globals.fog_color.rgb), vec3(0.042, 0.052, 0.070), material.moon.w);
+}
+
 fn atmosphere(ray: vec3<f32>, sun: vec3<f32>, coverage: f32) -> vec3<f32> {
     let horizon = pow(1.0 - max(ray.z, 0.0), 5.0);
     // Keep the horizon and atmospheric fog when the entire daylight contribution vanishes.
     let night_horizon = vec3(0.042, 0.052, 0.070);
-    let fog = mix(sky_linear(globals.fog_color.rgb), night_horizon, material.moon.w);
+    let fog = fog_colour();
     let fog_amount = 1.0 - smoothstep(-0.12, 0.03, ray.z);
     let cycle_night = mix(vec3(0.023, 0.035, 0.060), night_horizon, horizon);
     let night_sky = mix(vec3(0.008, 0.013, 0.027), cycle_night, material.celestial.w);
@@ -104,6 +108,14 @@ fn atmosphere(ray: vec3<f32>, sun: vec3<f32>, coverage: f32) -> vec3<f32> {
     colour += sun_colour(sun) * mie * (0.4 + 0.6 * horizon);
     colour = mix(colour, vec3(dot(colour, vec3(0.24, 0.56, 0.20))) * vec3(0.90, 0.97, 1.05), coverage * 0.55);
     return mix(mix(night_sky, colour, daylight), fog, fog_amount);
+}
+
+// A full overcast has a high grey layer behind its clouds, so no blue shows where the cloud map is thin.
+fn closed(coverage: f32) -> f32 { return smoothstep(0.85, 1.0, coverage); }
+
+fn closed_sky(open: vec3<f32>, ray: vec3<f32>, coverage: f32) -> vec3<f32> {
+    let grey = dot(open, vec3(0.24, 0.56, 0.20)) * vec3(0.97, 1.0, 1.03);
+    return mix(open, grey, closed(coverage) * smoothstep(-0.03, 0.0, ray.z));
 }
 
 fn solar_disk(ray: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
@@ -259,11 +271,24 @@ fn moon_picture_colour(ray: vec3<f32>, moon: vec3<f32>) -> vec3<f32> {
     return sky_linear(pixel.rgb) * pixel.a * material.moon_pic.z * smoothstep(-0.02, 0.04, ray.z);
 }
 
+// Lightning inside the cloud: brightest around the strike, broken up by the thickness of the cloud there, and a dim
+// light over the rest of the cover. By day the clouds are bright already, and less of it leaves the bolt visible.
+fn lightning_glow(ray: vec3<f32>, cover: f32, daylight: f32) -> vec3<f32> {
+    let level = material.lightning.w;
+    if level <= 0.0 || ray.z < -0.05 { return vec3(0.0); }
+    let toward = dot(ray, normalize(vec3(material.lightning.xy, 0.22)));
+    let plane = ray.xy / (max(ray.z, 0.0) + 0.18);
+    let thick = textureSampleLevel(cloud_noise, cloud_sampler, vec3(plane * 0.22, material.lightning.x), 0.0).r;
+    let folds = smoothstep(0.2, 0.8, thick);
+    let glow = 0.05 + 0.20 * exp((toward - 1.0) * 5.0) + 0.50 * exp((toward - 1.0) * 26.0) * (1.0 - 0.6 * daylight);
+    return vec3(0.55, 0.68, 1.0) * glow * mix(0.35, 1.3, folds) * level * cover;
+}
+
 @fragment fn fs_main(in: Output) -> @location(0) vec4<f32> {
     let ray = normalize(in.direction);
     let sun = sun_direction();
     let coverage = material.options.w;
-    let background = atmosphere(ray, sun, coverage);
+    let background = closed_sky(atmosphere(ray, sun, coverage), ray, coverage);
     // The native scene and reflection contracts are display-encoded, including float targets.
     // Integrate radiance in linear light, then encode exactly once at this boundary.
     let uv = vec2(atan2(ray.y, ray.x)/6.2831853+0.5, asin(clamp(ray.z, 0.0, 1.0))/1.5707963);
@@ -293,7 +318,15 @@ fn moon_picture_colour(ray: vec3<f32>, moon: vec3<f32>) -> vec3<f32> {
         let veil = 1.0 - smoothstep(0.55, 0.95, coverage);
         celestial = (moon_colour + vec3(0.35,0.42,0.6)*star) * material.moon.w * cloud.a * veil * smoothstep(0.0, 0.08, ray.z);
     }
-    let colour = sky_output((background * cloud.a + cloud.rgb) * brightness, solar_disk(ray, sun) * cloud.a * brightness + celestial);
+    // Down at the horizon the map has no clouds, but an overcast goes on there.
+    let cover = max(1.0 - cloud.a, coverage * (1.0 - smoothstep(0.0, 0.08, ray.z)));
+    celestial += lightning_glow(ray, cover, smoothstep(-0.12, 0.18, sun.z));
+    // Fog on the ground hides the horizon, and most of what is overhead.
+    let veil = 1.0 - exp(-material.lightning.z * material.lightning.z * 1.6 / max(ray.z, 0.02));
+    let grey = fog_colour() * mix(1.0, 1.25, smoothstep(0.0, 0.8, ray.z));
+    let sky = mix((background * cloud.a + cloud.rgb) * brightness, grey, veil);
+    let lights = (solar_disk(ray, sun) * cloud.a * brightness * (1.0 - closed(coverage)) + celestial) * (1.0 - veil * 0.8);
+    let colour = sky_output(sky, lights);
     return vec4(colour, 1.0);
 }
 

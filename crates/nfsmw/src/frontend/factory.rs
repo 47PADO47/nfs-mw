@@ -161,6 +161,9 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     if is(screen::CREDITS) {
         return Some(ElementId::Credits);
     }
+    if is(screen::POST_RACE_RESULTS) || is(screen::POST_RACE_PURSUIT) {
+        return Some(ElementId::RaceResults);
+    }
     None
 }
 

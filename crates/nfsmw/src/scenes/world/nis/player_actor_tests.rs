@@ -54,3 +54,37 @@ fn the_encounter_after_rog_keeps_the_players_lamps_and_releases_the_rivals() {
     nis.play.as_mut().unwrap().motion[1].lights = Some((false, true));
     assert_eq!(nis.car_motion(rival).unwrap().0.lights, Some((false, true)));
 }
+
+/// `IntroNisDD` ends on keys 59 m behind the car. The channel points the car's nose about 7 degrees below the road it
+/// drives on, so following the channel lifts the eye several metres, over the wall beside the road.
+#[test]
+fn a_car_space_camera_follows_the_placed_players_car() {
+    let mut nis = NisPlayer::default();
+    let mut following = plan("IntroNisDD", NisKind::Intro);
+    let behind = [-50.0, 0.0, 2.0];
+    let chase = Key { space_eye: Space::Car, space_look: Space::Car, ..key([behind; 2], 0) };
+    following.camera = Some(Track { keys: vec![Key { look: [[17.0, 0.0, 0.5]; 2], ..chase }], ..track(3.0, 0) });
+    nis.start(following).unwrap();
+    assert_eq!(nis.camera_target(), None);
+    nis.set_links(vec![(0, Target::Traffic(1)), (1, Target::Player)]);
+    assert_eq!(nis.camera_target(), Some(Target::Player), "the player's car, whichever channel it has");
+    let at = Vec3::new(100.0, 20.0, 110.0);
+    for degrees in [0.0_f32, -7.0] {
+        let rotation = glam::Quat::from_rotation_y(-degrees.to_radians());
+        nis.set_camera_car(CarSpot { position: at, rotation });
+        let eye = nis.lens(16.0 / 9.0).unwrap().position;
+        assert!((eye - (at + rotation * Vec3::from_array(behind))).length() < 1e-2, "{eye:?}");
+        assert_eq!(degrees < 0.0, eye.z > at.z + 7.0, "a nose-down car lifts the eye behind it");
+    }
+    nis.set_links(vec![(0, Target::Traffic(1))]);
+    assert_eq!(nis.camera_target(), Some(Target::Traffic(1)), "a scene without the player");
+}
+
+#[test]
+fn hybrid_points_follow_the_cars_position_alone() {
+    use crate::scenes::world::scene_space::place_on_car;
+    let car = Some((Vec3::new(10.0, 20.0, 5.0), glam::Quat::from_rotation_z(1.0)));
+    let place = |car| place_on_car(&Anchor::IDENTITY, Space::Hybrid, [1.0, 2.0, 3.0], car);
+    assert_eq!(place(car), Some(Vec3::new(11.0, 22.0, 8.0)));
+    assert_eq!(place(None), None);
+}

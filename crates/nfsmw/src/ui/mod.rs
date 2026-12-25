@@ -2,7 +2,7 @@
 //! presenter that turns a [`blackbox_feng::UiTree`] into UI meshes. The HUD and the menus both sit on it
 //! (docs/decisions/0002-ui-presentation.md).
 
-mod assets;
+pub(crate) mod assets;
 pub(crate) use assets::{decode_png_rgba, read_wanted};
 mod catalog;
 pub(crate) mod discord_icon;

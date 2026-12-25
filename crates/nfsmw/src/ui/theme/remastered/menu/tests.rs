@@ -8,7 +8,7 @@ use crate::ui::input_icons::{ATLAS, Glyph};
 use crate::ui::prompts::Prompt;
 use crate::ui::theme::custom::{DriveFeedCell, palette};
 use crate::ui::theme::remastered::{RemasteredTheme, palette_skin, skin};
-use crate::ui::theme::{ElementId, MenuEntry, MenuHint, MenuList, MenuListCell, MenuStyle};
+use crate::ui::theme::{ElementId, MenuEntry, MenuHint, MenuList, MenuListCell, MenuStyle, MenuValue};
 
 const ASPECT: f32 = 16.0 / 9.0;
 
@@ -200,7 +200,6 @@ fn the_title_is_bigger_and_bold_in_the_accent_colour() {
 }
 
 fn settings(selected: usize) -> MenuList {
-    use crate::ui::theme::MenuValue;
     let row = |label: &str, value: MenuValue, enabled: bool| MenuEntry {
         label: label.into(),
         enabled,
@@ -408,6 +407,7 @@ fn a_page_with_a_message_shows_it_at_the_right_of_the_title() {
     let cell = MenuListCell::new();
     let mut page = list(MenuStyle::Sub, 0);
     page.message = "Random order".into();
+    page.entries[0].value = MenuValue::Choice { text: "Everywhere".into(), arrows: false };
     cell.set(ElementId::Jukebox.slot(), page);
     let nodes = built(ElementId::Jukebox, &cell);
     let line = text_at(&nodes, "RANDOM ORDER");

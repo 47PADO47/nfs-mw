@@ -7,7 +7,7 @@
 //! car lot opens (`JumpToCarLot`).
 
 use glam::Vec3;
-use nfsmw_career::story::chase_16_2_1::{Chase, ChaseEvent, ChaseInput, ChaseScript, script_of};
+use nfsmw_career::story::chase_16_2_1::{Chase, ChaseEvent, ChaseInput, ChaseScript, SABOTAGE_SECS, script_of};
 use nfsmw_data::gameplay::{BoxTrigger, GameplayData, PlaneTrigger, SphereTrigger, world_heading};
 
 use super::Stage;
@@ -17,18 +17,6 @@ use crate::scenes::world::{WorldScene, space};
 /// The career event id of the chase that ends in the car lot.
 pub const CHASE_EVENT: &str = "16.2.1";
 pub(super) const OPENING_EVENT: &str = "16.1.0";
-
-/// Seconds the phone takes to load the call's voice before the call starts (`WaitForCallLoad`, `notifycellcallstarted`).
-/// The original waits on the voice stream; the rewrite uses a fixed wait, long enough that the engine gives out before
-/// the call's own timers end the race.
-pub const CALL_LOAD_SECS: f32 = 10.0;
-/// Seconds after the sabotage at which the starved engine counts as blown (`notifyengineblown`), if the car has not
-/// stalled before.
-pub const ENGINE_BLOWN_AFTER_SECS: f32 = 6.0;
-/// The speed in m/s under which a sabotaged car counts as stalled, once it has coasted [`STALL_MIN_SECS`].
-pub const STALL_SPEED: f32 = 3.0;
-/// Seconds a sabotaged car coasts before a low speed counts as the engine blowing.
-pub const STALL_MIN_SECS: f32 = 1.5;
 
 /// The trigger children of the race, in the order [`ChaseRun`] keeps their volumes: the call, the engine kill, the cops
 /// and the bail (`docs/specs/story-flow.md` section 2.4).
@@ -148,12 +136,10 @@ pub struct ChaseRun {
     last_point: Option<Vec3>,
     /// Seconds since the player entered the call trigger, once it did.
     call_secs: Option<f32>,
-    /// Seconds the call's voice still has to load, once the call is requested.
-    call_load_left: Option<f32>,
+    /// The call was requested last frame and starts in this one.
+    call_starting: bool,
     /// Seconds since the engine was sabotaged, once it was.
     sabotaged_for: Option<f32>,
-    /// The player's speed in m/s, as the world last reported it.
-    speed: f32,
     /// Whether the chase has turned the cops on and not yet barred them again.
     cops_allowed: bool,
 }
@@ -186,16 +172,10 @@ impl ChaseRun {
             inside: [false; 4],
             last_point: None,
             call_secs: None,
-            call_load_left: None,
+            call_starting: false,
             sabotaged_for: None,
-            speed: f32::INFINITY,
             cops_allowed: false,
         }
-    }
-
-    /// Tells the run how fast the player drives: a sabotaged car that has coasted to a halt counts as blown.
-    pub fn set_speed(&mut self, speed: f32) {
-        self.speed = speed;
     }
 
     /// Whether the chase has ended: the race went to postrace.
@@ -212,14 +192,11 @@ impl ChaseRun {
     }
 
     /// One frame: `point` is the player's place (physics space) and `dt` the frame's time. Returns what the chase asks
-    /// for, in order. The call starts [`CALL_LOAD_SECS`] after it is requested (the voice load).
+    /// for, in order. The call starts in the frame after it is requested: the original's race ends 11 s after the trigger.
     pub fn update(&mut self, point: Vec3, dt: f32) -> Vec<ChaseEvent> {
-        let call_started = self.call_load_left.is_some_and(|left| left - dt <= 0.0);
-        self.call_load_left = self.call_load_left.map(|left| left - dt).filter(|left| *left > 0.0);
+        let call_started = std::mem::take(&mut self.call_starting);
         let events = self.step(point, dt, call_started);
-        if events.iter().any(|event| matches!(event, ChaseEvent::PlaceCall { .. })) {
-            self.call_load_left = Some(CALL_LOAD_SECS);
-        }
+        self.call_starting = events.iter().any(|event| matches!(event, ChaseEvent::PlaceCall { .. }));
         events
     }
 
@@ -260,11 +237,9 @@ impl ChaseRun {
         events
     }
 
-    /// `notifyengineblown`: the sabotaged engine has run dry. The car blows after [`ENGINE_BLOWN_AFTER_SECS`], or once it
-    /// has coasted down to a crawl.
+    /// `notifyengineblown`: the sabotaged engine has given out, [`SABOTAGE_SECS`] after the sabotage.
     fn engine_blown(&self) -> bool {
-        let Some(secs) = self.sabotaged_for else { return false };
-        secs >= ENGINE_BLOWN_AFTER_SECS || (secs >= STALL_MIN_SECS && self.speed < STALL_SPEED)
+        self.sabotaged_for.is_some_and(|secs| secs >= SABOTAGE_SECS)
     }
 }
 
@@ -291,9 +266,7 @@ impl WorldScene {
             self.career.chase = self.gameplay.as_ref().map(|data| ChaseRun::new(data, &name, script));
         }
         let Some(point) = self.chase_point() else { return };
-        let speed = self.players.lead().map_or(0.0, |drive| drive.speed().abs());
         let Some(run) = self.career.chase.as_mut() else { return };
-        run.set_speed(speed);
         let events = run.update(point, dt);
         let finished = run.is_finished();
         for event in events {
@@ -314,10 +287,10 @@ impl WorldScene {
     fn apply_chase_event(&mut self, event: ChaseEvent) {
         crate::parity::career_trace::record("chase_event", serde_json::json!({"event": format!("{event:?}")}));
         match event {
-            ChaseEvent::SabotageEngine { level } => {
-                log::info!("chase: engine sabotaged at level {level}");
+            ChaseEvent::SabotageEngine { secs } => {
+                log::info!("chase: engine sabotaged, it blows in {secs} s");
                 if let Some(drive) = self.players.lead_mut() {
-                    drive.set_sabotaged(true);
+                    drive.sabotage_engine(secs);
                     self.post_moment("engine_breakdown", None);
                 }
             }
@@ -333,13 +306,13 @@ impl WorldScene {
             ChaseEvent::SpawnCops { count, .. } => {
                 let points = self.chase_cop_points();
                 log::info!("chase: {count} mid-size cop(s) asked for, {} spawn point(s) in the race", points.len());
-                self.career.scripted_cops.extend(points);
+                self.career.scripted_patrols.extend(points);
             }
             ChaseEvent::DispIntroRace => log::info!("chase: the race intro display is not drawn yet"),
             ChaseEvent::BailPursuit { a, b } => {
                 log::info!("chase: bail pursuit ({a}, {b})");
                 if let Some(traffic) = self.traffic.as_mut() {
-                    traffic.stop_pursuit();
+                    traffic.bail_pursuit();
                 }
             }
             ChaseEvent::NoNewPursuits => {
@@ -353,7 +326,7 @@ impl WorldScene {
             }
             ChaseEvent::FadeOut => {
                 log::info!("chase: the screen goes black");
-                self.screen_fade.fade_out(FADE_SECS.min(0.5));
+                self.screen_fade.set_black();
             }
             ChaseEvent::PostRace => self.chase_post_race(),
         }
@@ -382,9 +355,9 @@ impl WorldScene {
 
     /// The chase is over: no cops are still asked for, the engine runs again for whatever comes next, and the sabotage is lifted.
     fn stop_chase_effects(&mut self) {
-        self.career.scripted_cops.clear();
+        self.career.scripted_patrols.clear();
         if let Some(drive) = self.players.lead_mut() {
-            drive.set_sabotaged(false);
+            drive.repair_engine();
         }
     }
 }

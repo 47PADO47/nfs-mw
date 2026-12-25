@@ -285,9 +285,9 @@ impl ThermalState {
         let q =
             [p.g_ss * (ts[1] - ts[0]), p.g_ss * (ts[0] - ts[1]) + p.g_ss * (ts[2] - ts[1]), p.g_ss * (ts[1] - ts[2])];
         let mut d_ts = [0.0; 3];
-        for i in 0..3 {
+        for (i, d_t) in d_ts.iter_mut().enumerate() {
             let heat = shares[i] * (q_f + p.rho_s * q_r);
-            d_ts[i] = (heat
+            *d_t = (heat
                 + q[i]
                 + p.g_sc * (self.t_c - ts[i])
                 + g_air * (tick.t_amb - ts[i])
@@ -296,8 +296,8 @@ impl ThermalState {
         }
         let d_tc =
             (q_c + p.g_sc * ts.iter().map(|t| t - self.t_c).sum::<f64>() + g_ca * (tick.t_amb - self.t_c)) / p.c_c;
-        for i in 0..3 {
-            self.t_s[i] += d_ts[i] * dt;
+        for (t_s, d_t) in self.t_s.iter_mut().zip(d_ts) {
+            *t_s += d_t * dt;
         }
         self.t_c += d_tc * dt;
     }

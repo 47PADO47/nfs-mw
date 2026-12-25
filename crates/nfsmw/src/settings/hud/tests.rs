@@ -10,7 +10,7 @@ fn the_defaults_are_the_balanced_hud() {
     let d = HudSettings::default();
     assert_eq!(d.preset, HudPreset::Balanced);
     assert_eq!((d.scale, d.opacity, d.text_size), (1.0, 0.9, 1.0));
-    assert_eq!((d.map_mode, d.map_opacity, d.map_zoom), (MapMode::Centered, 0.35, 1.0));
+    assert_eq!((d.map_mode, d.map_opacity, d.map_zoom), (MapMode::Compact, 0.35, 1.0));
     assert!(!d.advanced_telemetry && !d.free_roam_extras);
     assert!(d.world_markers && d.race_info && d.pursuit_info);
     assert_eq!(d.notifications, NotificationLevel::All);
@@ -115,7 +115,7 @@ fn applying_a_preset_replaces_only_the_options_it_covers() {
     assert!(!s.advanced_telemetry && !s.free_roam_extras);
     assert_eq!((s.scale, s.palette), (1.25, HudPalette::Tritanopia), "options outside the preset stay");
     s.apply_preset(HudPreset::Balanced);
-    assert_eq!(s.map_mode, MapMode::Centered);
+    assert_eq!(s.map_mode, MapMode::Compact);
     assert_eq!(s.notifications, NotificationLevel::All);
 }
 

@@ -5,9 +5,8 @@
 The original option categories contain Player between Gameplay and Controls in
 both the front end and pause menu. Selecting it opens the shared option-row
 package with the Player category, rather than a separate camera screen. Its
-first implemented controls are Transmission, Camera and Gauges, in that order.
-The supplied original-game screenshot corroborates their order. Existing
-settings and serialization keys remain unchanged when moving these controls.
+controls are Transmission, Camera, Gauges, Race Information, Split Time, Score
+and Leaderboard, in that order.
 
 The main-menu Player header uses language label `0xC055165F`; the pause header
 uses `0xD9DC2F12`. Installed English strings read `player` and `PLAYER`.
@@ -28,11 +27,30 @@ saving as the Player page's) among its untitled rows, so the view can be switche
 every frame, the world follows it at once, and the C hotkey and both rows stay in step. The row steps through the game's
 nine cameras and then the extra views mods registered (`bb.camera` 1.1) that fit the car being driven.
 
-Only implemented controls appear. Race information, split time, score and
-leaderboard controls from the original Player screen remain absent until
-their corresponding behavior exists. Single-player routing does not expose
-inactive player-selection triggers. This is a menu-category correction, not
-a claim of full original settings coverage.
+Which of these settings a career keeps for itself is in [career-player-options](career-player-options.md).
+
+## The original's switches
+
+`[player_options]` in the config file, or in the career's own file. All are on by default, as in the original.
+
+| Row | Key | Off |
+|---|---|---|
+| Gauges | `gauges` | No speedometer, tachometer, gear, nitrous, turbo and speedbreaker meter. In a drag race the speedometer stays **[exe]**. |
+| Race Information | `race_information` | No place, clock and lap or progress, and in a drag race no speedometer **[exe]**. |
+| Split Time | `split_time`: `on`, `lap_record`, `best_lap`, `last_lap`, `off` | No [split line](split-time.md). |
+| Score | `score` | No total bounty and no cost to state, in the Original HUD **[exe]**; no points in the race strip of the Custom HUD. |
+| Leaderboard | `leaderboard` | No leaderboard. |
+| Car Damage (Gameplay page, before Rearview Mirror) | `car_damage` | No car shows dents, broken glass or broken lamps, and hits add none. Sparks, sounds, crash physics and the cars' health stay. Turned on again, the damage a car had shows again. |
+
+Two rows of the Audio page are general settings: Interactive Music (`interactive_music`; off, the songs go on in a pursuit)
+and EA Trax (`radio`).
+
+The switches work in every HUD theme. The Show HUD row of the Gameplay page (`hud`) hides the whole HUD; the original
+has no such row. In a split-screen race the switches count for both players' HUDs. The original keeps them per player.
+
+Evidence: [provenance](../provenance/player-options-switches.md).
+
+Single-player routing does not expose inactive player-selection triggers.
 
 ## Validation
 

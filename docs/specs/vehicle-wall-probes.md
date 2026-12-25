@@ -1,5 +1,9 @@
 # Vehicle wall probe eligibility
 
+These probes serve bikes and bodies whose collision shapes are not known. A car with known shapes meets the barriers with
+its own boxes and spheres ([vehicle-rigid-body.md](vehicle-rigid-body.md#43-walls-and-barriers)); steep terrain faces are
+not walls for it, since the original's wall test reads barriers only.
+
 This specifies the rewrite's outline-probe wall query, not a replacement for the original game's
 box/sphere contact algorithm. The original barrier sidedness, face normals and free-roam group
 exclusion are specified in [collision.md](../formats/collision.md#query-semantics); body primitives
@@ -36,6 +40,4 @@ checking narrow pairs of barriers. No assets or raw dumps belong in the reposito
 
 The report of invisible collisions near leaves, curbs and sidewalks has no reproducible location yet.
 This correction fixes identified query defects; it does not establish that those defects explain that
-report. Scenery is not disabled by name or visual category. The original uses swept boxes/spheres,
-whereas this rewrite still uses outline segments and a root body box for props; that broader parity
-gap remains explicit.
+report. Scenery is not disabled by name or visual category.

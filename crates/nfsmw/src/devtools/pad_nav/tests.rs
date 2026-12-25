@@ -206,7 +206,7 @@ fn the_pad_changes_the_row_it_is_on() {
     let asked = home.press(Nav::Activate);
     let [MenuAction::Option(Action::Environment(sunset))] = &asked[..] else { panic!("the sky does not change") };
     assert_eq!(sunset.hour, 18.0, "right goes to the second look, A takes it");
-    for _ in 0..4 {
+    for _ in 0..5 {
         home.press(Nav::Arrow(Direction::Down));
     }
     home.press(Nav::Arrow(Direction::Right));

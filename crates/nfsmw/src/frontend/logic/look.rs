@@ -29,24 +29,31 @@ pub enum ListScreen {
     Markers,
     /// A rival's rap sheet pages (`career_screens/rep_sheets`).
     RepSheets,
+    /// The results of a race and of a pursuit (`RaceResults`). Custom alone draws them.
+    Results,
 }
 
 impl ListScreen {
     /// Every list screen, for the tests' truth table.
     #[cfg(test)]
-    pub const ALL: [ListScreen; 6] = [
+    pub const ALL: [ListScreen; 7] = [
         ListScreen::Controls,
         ListScreen::Jukebox,
         ListScreen::Credits,
         ListScreen::Blacklist,
         ListScreen::Markers,
         ListScreen::RepSheets,
+        ListScreen::Results,
     ];
 
     /// Whether the Custom look draws this screen as a list.
     fn custom_draws(self) -> bool {
         match self {
-            ListScreen::Controls | ListScreen::Jukebox | ListScreen::Credits | ListScreen::Blacklist => true,
+            ListScreen::Controls
+            | ListScreen::Jukebox
+            | ListScreen::Credits
+            | ListScreen::Blacklist
+            | ListScreen::Results => true,
             ListScreen::Markers | ListScreen::RepSheets => false,
         }
     }
@@ -61,13 +68,13 @@ pub fn list_look_of(style: UiStyle, mod_theme: bool) -> bool {
 }
 
 /// Whether `style` draws `screen` as a list, when no mod theme took over (`mod_theme` false): Remastered draws every
-/// list screen, Custom the ones it has components for.
+/// list screen but the results, Custom the ones it has components for.
 pub fn screen_list_look_of(screen: ListScreen, style: UiStyle, mod_theme: bool) -> bool {
     if !list_look_of(style, mod_theme) {
         return false;
     }
     match style {
-        UiStyle::Remastered => true,
+        UiStyle::Remastered => screen != ListScreen::Results,
         UiStyle::Custom => screen.custom_draws(),
         UiStyle::Original => false,
     }
@@ -129,6 +136,7 @@ mod tests {
             (Blacklist, [false, true, true]),
             (Markers, [false, true, false]),
             (RepSheets, [false, true, false]),
+            (Results, [false, false, true]),
         ];
         assert_eq!(table.len(), ListScreen::ALL.len(), "every screen is in the table");
         for (screen, drawn) in table {
@@ -140,11 +148,12 @@ mod tests {
     }
 
     #[test]
-    fn remastered_draws_every_list_screen_as_it_did() {
+    fn remastered_draws_every_list_screen_but_the_results() {
         // Before PR 11b these screens asked whether the look was Remastered; under Remastered they still all answer yes,
         // and under Original or a mod theme no.
         for screen in ListScreen::ALL {
-            assert!(screen_list_look_of(screen, UiStyle::Remastered, false), "{screen:?}");
+            let drawn = screen != ListScreen::Results;
+            assert_eq!(screen_list_look_of(screen, UiStyle::Remastered, false), drawn, "{screen:?}");
             assert!(!screen_list_look_of(screen, UiStyle::Original, false), "{screen:?}");
         }
     }

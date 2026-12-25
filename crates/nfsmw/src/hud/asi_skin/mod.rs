@@ -71,10 +71,10 @@ fn open(dir: &GameDir, car: &str, assets: &UiAssets) -> Option<Overlay> {
     Loaded::open(dir, source, assets).map(Overlay::new)
 }
 
-/// Whether the skin is wanted this frame: the option is Auto, the HUD is the Original one, and no drag race has its own
-/// package up.
+/// Whether the skin is wanted this frame: the option is Auto, the HUD is the Original one, no drag race has its own
+/// package up, and the player has not hidden the gauges.
 pub(super) fn wanted(settings: &Settings, state: &HudState, original_hud: bool) -> bool {
-    settings.custom_hud_skin == CustomHudSkin::Auto && original_hud && !state.drag
+    settings.custom_hud_skin == CustomHudSkin::Auto && original_hud && !state.drag && !state.gauges_hidden
 }
 
 /// The skin's reference pixels on the presenter's canvas: the window's shape gives the canvas width.

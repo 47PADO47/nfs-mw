@@ -58,6 +58,45 @@ fn every_section_of_the_city_reads_and_finds_its_models() {
     assert_eq!(net.segments[..old.segments.len()], old.segments[..]);
 }
 
+/// A placed prop with a list of parts is drawn from that list. One whose list names a model the world does not have,
+/// while the placement's own keys do, is solid and reflected but never drawn.
+#[test]
+#[ignore = "needs both games (set NFSMW_GAME_DIR and NFSC_GAME_DIR)"]
+fn every_prop_of_the_city_is_drawn_from_a_model_it_has() {
+    let Some(path) = std::env::var_os("NFSMW_GAME_DIR") else { return };
+    let Some(carbon) = open_install(None).unwrap() else { return };
+    let dir = game_install::GameDir::open(path).unwrap();
+    let mut index = WorldIndex::open(&dir, DEFAULT_TRACK).unwrap();
+    let first = index.sections.len();
+    let sections = index.join(CarbonCity::load(&carbon).unwrap()).unwrap();
+    let all: Vec<_> = (first..index.sections.len()).map(|i| (i, sections.load(i).unwrap())).collect();
+    let shared: HashSet<u32> = all
+        .iter()
+        .filter(|(i, _)| !index.sections[*i].is_spatial())
+        .flat_map(|(_, data)| data.solids.iter().map(|s| s.name_hash))
+        .collect();
+    let roots: std::collections::HashMap<u32, u32> =
+        index.model_hierarchies.iter().map(|h| (h.name_hash, h.nodes[0].model_hash)).collect();
+    let (mut checked, mut cars, mut missing) = (0, 0, std::collections::BTreeMap::new());
+    for (_, data) in &all {
+        let own: HashSet<u32> = data.solids.iter().map(|s| s.name_hash).collect();
+        let has = |key: u32| own.contains(&key) || shared.contains(&key);
+        for section in &data.scenery {
+            for info in section.instances.iter().filter_map(|instance| section.info_of(instance)) {
+                let Some(&root) = roots.get(&info.hierarchy_hash) else { continue };
+                checked += 1;
+                cars += usize::from(info.name.starts_with("XO_Carbody"));
+                if root != 0 && !has(root) && has(info.solid_keys[0]) {
+                    *missing.entry(info.name.clone()).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    println!("{checked} placements with a list of parts, {cars} of them parked cars");
+    assert!(cars > 100, "{cars}");
+    assert!(missing.is_empty(), "never drawn: {missing:?}");
+}
+
 #[test]
 #[ignore = "needs both games (set NFSMW_GAME_DIR and NFSC_GAME_DIR)"]
 fn every_race_of_the_city_has_its_gates_and_its_walls() {

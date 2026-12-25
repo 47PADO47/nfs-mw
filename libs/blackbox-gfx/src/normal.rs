@@ -27,6 +27,64 @@ pub struct NormalMaterialDesc {
     /// What the surface is, for the optional road surface detail and road paint (`RenderExperiments::road_detail`,
     /// `RenderExperiments::road_paint`). [`RoadSurface::Other`] keeps the material as authored with both on.
     pub surface: RoadSurface,
+    /// Whose road it is and what it is made of. The default is the road the options were made for.
+    pub road: RoadTraits,
+}
+
+/// What tells the roads of one place from those of another (`RenderBackend::set_road_looks`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct RoadTraits {
+    /// The road's place among the looks, below [`MAX_ROAD_LOOKS`]. The strips of look 0 are 4 m wide with junctions of 10 m;
+    /// those of the others may be up to 6 m wide, with junctions of 10 or 20 m, and are pale enough to need a stricter
+    /// test for paint.
+    pub look: u8,
+    /// Concrete: the asphalt detail shows at a third of its strength.
+    pub concrete: bool,
+}
+
+/// How many looks the roads of a world can have.
+pub const MAX_ROAD_LOOKS: usize = 4;
+
+/// How much of each effect of the road options the roads of one place show, as factors on what the options say: 1 is what
+/// they say, 0 is none.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RoadLook {
+    /// Patches of another tone, and grime.
+    pub tone: f32,
+    pub wheel_paths: f32,
+    /// Worn, dirty and older paint.
+    pub paint_wear: f32,
+    /// Oil, tar and rubber.
+    pub stains: f32,
+    /// Skid marks: how many.
+    pub skids: f32,
+    pub leaves: f32,
+    /// The close-range detail.
+    pub detail: f32,
+    /// A factor on the asphalt's linear light.
+    pub brightness: f32,
+    /// Where these roads begin to look like themselves: along `x * [0] + y * [1] + [2]`, 0 is look 0 and 1 this one.
+    /// `[0, 0, 1]` is this one everywhere.
+    pub join: [f32; 3],
+    /// The factors on the asphalt's linear light where the join is 0: what makes it the colour of look 0's.
+    pub join_tint: [f32; 3],
+}
+
+impl Default for RoadLook {
+    fn default() -> Self {
+        Self {
+            tone: 1.0,
+            wheel_paths: 1.0,
+            paint_wear: 1.0,
+            stains: 1.0,
+            skids: 1.0,
+            leaves: 1.0,
+            detail: 1.0,
+            brightness: 1.0,
+            join: [0.0, 0.0, 1.0],
+            join_tint: [1.0; 3],
+        }
+    }
 }
 
 /// A road material the caller identified, for the enhanced road surface options. The backend only uses it while

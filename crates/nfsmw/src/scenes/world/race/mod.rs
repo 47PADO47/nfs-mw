@@ -253,6 +253,8 @@ pub(super) struct RaceSession {
     pub map_route: Option<crate::hud::RaceRouteHandle>,
     /// The route's shortcuts, found at the start with the walls up (`shortcuts.rs`).
     pub shortcuts: Vec<shortcuts::Shortcut>,
+    /// The seed of the opponents' shortcut decisions, new for every start of the race.
+    pub shortcut_seed: u32,
     /// The session is a restart of a race that ran: the race goes back to its grid and counts down, without its intro
     /// (the restart path of the original enters the pre-race state, `docs/specs/race-wrongway.md` section 3).
     pub restarted: bool,

@@ -10,6 +10,10 @@ impl Setting {
         if self == Setting::Graphics(GraphicsSetting::WorldDetail) {
             return Data::Text(t!("options-world-detail-value", level = s.detail.world.menu_label()));
         }
+        // These name what is asked for: a choice of several values, or one that waits for a restart.
+        if let Setting::Page(setting) = self {
+            return setting.data(s);
+        }
         if self == Setting::Renderer(RendererSetting::RayTracing) && !caps.ray_tracing.is_available() {
             return message("options-unavailable");
         }

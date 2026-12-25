@@ -62,10 +62,8 @@ impl SaveStore {
     /// the old save survives a failed write.
     pub fn write(&self, slot: &str, bytes: &[u8]) -> Result<(), StoreError> {
         let path = self.path(slot)?;
-        let temp = path.with_extension(format!("{EXTENSION}.tmp"));
         fs::create_dir_all(&self.dir).map_err(|source| StoreError::Io { path: self.dir.clone(), source })?;
-        fs::write(&temp, bytes).map_err(|source| StoreError::Io { path: temp.clone(), source })?;
-        fs::rename(&temp, &path).map_err(|source| StoreError::Io { path, source })
+        crate::replace_file(&path, bytes).map_err(|source| StoreError::Io { path, source })
     }
 
     /// Whether the slot has been written.

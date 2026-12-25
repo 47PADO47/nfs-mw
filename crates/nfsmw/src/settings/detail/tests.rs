@@ -60,6 +60,6 @@ fn menu_console_and_quality_choices_share_persistable_detail_settings() {
     assert!(settings.detail.highest_player);
     settings.select_graphics_quality(crate::settings::GraphicsQuality::High);
     assert_eq!(settings.detail.world, WorldDetail::Maximum);
-    assert_eq!(settings.detail.geometry_range, DetailRange::Double);
+    assert_eq!(settings.detail.geometry_range, DetailRange::Extended);
     assert!(settings.detail.highest_player);
 }

@@ -61,6 +61,8 @@ pub struct HudBinding {
     cost_to_state: super::cost_to_state::CostToState,
     total_bounty: super::total_bounty::TotalBounty,
     infractions: super::infractions::Notifier,
+    /// The package's own infraction notifier plays; a look that tells the infractions itself keeps it at rest.
+    infractions_told: bool,
     engage: super::engage::Binding,
     layout: Layout,
     /// The rear-view mirror is shown; the detector chooses its corresponding authored layout.
@@ -125,6 +127,7 @@ impl HudBinding {
             cost_to_state: super::cost_to_state::CostToState::new(rt, package),
             total_bounty: super::total_bounty::TotalBounty::new(rt, package),
             infractions: super::infractions::Notifier::new(rt, package),
+            infractions_told: true,
             engage: super::engage::Binding::new(rt, package),
             layout: Layout::new(rt, package),
             mirror_frames: [None; 2],
@@ -199,6 +202,11 @@ impl HudBinding {
         self.mirror_shown = on;
     }
 
+    /// Whether the package's infraction notifier plays.
+    pub fn set_infractions_told(&mut self, on: bool) {
+        self.infractions_told = on;
+    }
+
     /// Advances the mirror's fade-in by `dt` seconds. Called once per frame, before `apply`.
     pub fn advance_mirror_fade(&mut self, dt: f32) {
         self.police.advance(dt);
@@ -220,10 +228,12 @@ impl HudBinding {
         let cost_script = self.cost_to_state.advance(cost, self.frame_dt);
         let bounty_script = self.total_bounty.advance(s.total_bounty, self.frame_dt);
         let shown = Shown {
-            nitrous: s.has_nos,
-            turbo: s.has_turbo,
+            no_gauges: s.gauges_hidden,
+            no_speedometer: s.speedometer_hidden(),
+            nitrous: s.has_nos && !s.gauges_hidden,
+            turbo: s.has_turbo && !s.gauges_hidden,
             // The race HUD always carries the speed breaker meter; its charge only moves the bar and the icon.
-            speedbreaker: true,
+            speedbreaker: !s.gauges_hidden,
             minimap: map.is_some(),
             laser: s.cop_nearby,
             // The detector's own scripts hide its two layouts and preserve their exit animations.
@@ -234,18 +244,18 @@ impl HudBinding {
             mirror: self.mirror_shown,
             pursuit: chase.is_some(),
             cooldown: chase.is_some_and(|p| p.cooldown_shown()),
-            race: s.race_board(),
+            race: s.race_board() && !s.race_info_hidden,
             countdown: s.race.is_some_and(|r| r.count.is_some()),
             leaders: s.leaders.as_ref().map_or(0, |l| l.shown_rows() as u8),
             message: self.race.show_message(rt, s),
             milestones: s.milestone_board.is_some() && chase.is_some(),
-            cost_to_state: self.cost_to_state.shown(),
-            total_bounty: self.total_bounty.shown(),
+            cost_to_state: self.cost_to_state.shown() && !s.score_hidden,
+            total_bounty: self.total_bounty.shown() && !s.score_hidden,
         };
         self.layout.update(rt, shown);
         self.cost_to_state.apply(rt, cost_script);
         self.total_bounty.apply(rt, bounty_script);
-        self.infractions.apply(rt, s.pursuit.map(|p| p.infractions));
+        self.infractions.apply(rt, s.pursuit.filter(|_| self.infractions_told).map(|p| p.infractions));
         self.engage.apply(rt, s.context.engage_texture);
         // The mirror's frame rests at full alpha, every frame: its own colour track would otherwise leave it at zero.
         let alpha = mirror_fade_alpha(self.mirror_elapsed);
@@ -284,6 +294,9 @@ impl HudBinding {
     pub fn finish_frame(&mut self, rt: &mut Runtime, s: &HudState) {
         if s.second_world {
             self.layout.hide_mapless(rt);
+        }
+        if s.gauges_hidden || s.speedometer_hidden() {
+            self.layout.keep_gauges_hidden(rt);
         }
         self.pursuit_meter.finish_frame(rt, s.pursuit_board());
         if s.race_board() {

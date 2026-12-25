@@ -19,6 +19,7 @@ mod robustness;
 mod settle;
 mod settle_replay;
 mod simple_chassis;
+mod straight_line;
 mod suspension_model;
 mod tuning;
 mod tyre_model;

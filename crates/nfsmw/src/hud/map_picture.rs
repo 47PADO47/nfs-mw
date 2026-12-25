@@ -1,6 +1,6 @@
-//! The map picture the Custom map draws: the 64 tiles of the minimap file the HUD shows now, and where the picture lies
-//! in the world (`docs/formats/minimap.md`). The Original and Remastered looks move the game's own pieces over these
-//! tiles; the Custom look cuts them up itself, so it needs their texture keys and the calibration, not the pieces.
+//! A map picture: the tiles of a minimap file and where the picture lies in the world (`docs/formats/minimap.md`). The
+//! Original and Remastered looks move the game's own pieces over these tiles; the Custom look draws its own redrawing of
+//! them (`map_ink`), so it needs their texture keys and the calibration, not the pieces.
 
 use blackbox_feng::fe_hash_upper;
 use blackbox_minimap::{Calibration, tile_name};
@@ -12,8 +12,8 @@ pub struct MapPicture {
     calibration: Calibration,
     /// Tiles along a side: 8 for the game's own files.
     side: i32,
-    /// The texture key of each tile, numbered along the rows from the top left.
-    tiles: Vec<u32>,
+    /// The texture key of each tile, numbered along the rows from the top left. `None` for a tile with nothing on it.
+    tiles: Vec<Option<u32>>,
 }
 
 impl MapPicture {
@@ -25,8 +25,13 @@ impl MapPicture {
 
     /// The picture of `side` x `side` tiles named after `stem`, placed by `calibration` (a joined world's own).
     pub fn with_side(stem: &str, calibration: Calibration, side: i32) -> Self {
-        let tiles = (0..side * side).map(|number| fe_hash_upper(&tile_name(stem, number))).collect();
+        let tiles = (0..side * side).map(|number| Some(fe_hash_upper(&tile_name(stem, number)))).collect();
         Self { stem: stem.to_owned(), calibration, side, tiles }
+    }
+
+    /// This picture with other textures for its tiles, in the same order.
+    pub fn with_tiles(&self, tiles: Vec<Option<u32>>) -> Self {
+        Self { tiles, ..self.clone() }
     }
 
     /// The map file's stem.
@@ -44,13 +49,14 @@ impl MapPicture {
         self.side
     }
 
-    /// The texture key of the tile in `column` and `row` (from the top left), or `None` outside the picture.
+    /// The texture key of the tile in `column` and `row` (from the top left), or `None` outside the picture
+    /// and where nothing is drawn.
     pub fn tile(&self, column: i32, row: i32) -> Option<u32> {
         let side = self.side;
         if !(0..side).contains(&column) || !(0..side).contains(&row) {
             return None;
         }
-        self.tiles.get((row * side + column) as usize).copied()
+        self.tiles.get((row * side + column) as usize).copied().flatten()
     }
 }
 

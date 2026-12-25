@@ -9,5 +9,8 @@
   penetration, per-surface friction and disabled-ground integration.
 - Cloud support, car contacts and cargo remain on the shared fixed clock;
   full-state render-rate regressions are run after integration.
-- Original cached world-face selection and live ground/wall comparisons remain
-  open; collision rays are used to supply ground height and normal.
+- 2026-12-25: the points a car meets the ground with, and the face each point is held against, were read in the PC
+  executable and the CC0 reference named in the specification, and compared with a running game: the contacts of a
+  stock hatchback and a stock coupe that fell from three metres and that drove over a kerb into a wall. The points were
+  the car's own cloud, unscaled, and the kerb gave no body contact.
+- Props and bodies without prepared terrain still take ground height and normal from collision rays.

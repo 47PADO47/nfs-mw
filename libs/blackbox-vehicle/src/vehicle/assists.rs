@@ -10,7 +10,11 @@ use crate::tires::StepScales;
 impl Vehicle {
     /// Starts the step on every tire and applies the assists. Call before the drive torque is added.
     pub(super) fn begin_tires(&mut self, speed: f32) {
-        let mut scales = StepScales::new(speed, self.powertrain.gear() == GEAR_REVERSE);
+        let reverse = self.powertrain.gear() == GEAR_REVERSE;
+        let mut scales = StepScales::new(speed, reverse);
+        if let Some(config) = self.straight_line {
+            scales = config.scales(scales, reverse);
+        }
         scales.traction_scale += self.launch.traction_addition();
         if self.tire_integration == crate::tires::TireIntegration::Regularized {
             scales.max_slip = StepScales::new(speed, false).max_slip;
@@ -39,7 +43,10 @@ impl Vehicle {
             self.yaw_control = (self.yaw_control + dt).min(1.0);
         }
         let max_speed = self.powertrain.max_speed().max(1.0);
-        let yaw_limit = table(&self.spec.tires.yaw_control, 0.0, 1.0, speed / max_speed);
+        let yaw_limit = match self.straight_line {
+            Some(config) => config.yaw_assist,
+            None => table(&self.spec.tires.yaw_control, 0.0, 1.0, speed / max_speed),
+        };
         let grade = self.body.rotation().z_axis.y.abs();
         let speed_factor = speed / 30.0;
         let driven_front = self.spec.transmission.front_driven();
@@ -92,7 +99,7 @@ impl Vehicle {
                 .fold((0, 0.0_f32), |best, (i, tire)| if tire.slip > best.1 { (i, tire.slip) } else { best });
             self.burnout.update(
                 dt,
-                self.powertrain.gear() == GEAR_FIRST && c.gas >= 1.0,
+                self.straight_line.is_none() && self.powertrain.gear() == GEAR_FIRST && c.gas >= 1.0,
                 self.forward_speed(),
                 self.body_slip,
                 slip,

@@ -1,32 +1,41 @@
 //! Road materials of the enhanced road surface options (`docs/specs/road-surface-detail.md`): which diffuse textures
 //! are plain asphalt and which carry painted lines, and the bundled asphalt detail field.
 
-use blackbox_gfx::{RoadSurface, SurfaceDetail};
+pub(crate) mod palmont;
+
+use crate::modding::content::{replace, roads};
+use blackbox_gfx::{RoadSurface, RoadTraits, SurfaceDetail};
 use std::sync::OnceLock;
 
-/// The road surface of a normal-mapped group drawn with the diffuse texture `hash`. A road strip whose replacement
-/// declares its alpha the paint mask is a masked marking (docs/specs/road-surface-detail.md, "Paint mask channel").
-pub(crate) fn for_diffuse(hash: u32) -> RoadSurface {
-    let road = MARKING.contains(&hash) || ASPHALT.contains(&hash);
-    if road && crate::modding::content::replace::active().is_some_and(|active| active.paints_alpha(hash)) {
-        return RoadSurface::MaskedMarking;
+/// The road surface of a normal-mapped group drawn with the diffuse texture `hash`, and whose road it is. A road strip whose
+/// replacement declares its alpha the paint mask is a masked marking (docs/specs/road-surface-detail.md, "Paint mask channel").
+pub(crate) fn for_diffuse(hash: u32) -> (RoadSurface, RoadTraits) {
+    let Some((painted, road)) = road_of(hash) else { return Default::default() };
+    if replace::active().is_some_and(|active| active.paints_alpha(hash)) {
+        return (RoadSurface::MaskedMarking, road);
     }
-    if MARKING.contains(&hash) {
-        return RoadSurface::Marking;
+    match painted {
+        true => (RoadSurface::Marking, road),
+        false => (RoadSurface::Asphalt, road),
     }
-    if ASPHALT.contains(&hash) {
-        return RoadSurface::Asphalt;
+}
+
+/// Whether the texture is a road and has paint on it: what a mod says of it (`roads/`), else what the game knows.
+fn road_of(hash: u32) -> Option<(bool, RoadTraits)> {
+    if let Some(told) = roads::texture(hash) {
+        return Some(told);
     }
-    RoadSurface::Other
+    if let Some((painted, concrete)) = palmont::of(hash) {
+        return Some((painted, RoadTraits { look: roads::PALMONT, concrete }));
+    }
+    (MARKING.contains(&hash) || ASPHALT.contains(&hash)).then(|| (MARKING.contains(&hash), RoadTraits::default()))
 }
 
 /// The texture a road strip's replacement names as its own shine map (`shine = "NAME"`, docs/specs/road-surface-detail.md,
 /// "Paint mask channel"), used in place of the shared specular map.
 pub(crate) fn shine_for(diffuse: u32) -> Option<u32> {
-    if !(MARKING.contains(&diffuse) || ASPHALT.contains(&diffuse)) {
-        return None;
-    }
-    crate::modding::content::replace::active().and_then(|active| active.shine_of(diffuse))
+    road_of(diffuse)?;
+    replace::active().and_then(|active| active.shine_of(diffuse))
 }
 
 // Diffuse identifiers of the `TRNS_ALL_L*_PAVEMENT*` strips (`docs/modding/road-textures.md`), as the solids name them,
@@ -99,16 +108,23 @@ fn decode(bytes: &[u8]) -> anyhow::Result<SurfaceDetail> {
 mod tests {
     use super::*;
 
+    fn class(hash: u32) -> RoadSurface {
+        for_diffuse(hash).0
+    }
+
     #[test]
     fn line_strips_are_markings_and_lane_strips_asphalt() {
-        assert_eq!(for_diffuse(0xdbd32c25), RoadSurface::Marking, "TRNS_ALL_LB_PAVEMENTA_W");
-        assert_eq!(for_diffuse(0x4921de2e), RoadSurface::Marking, "TRNS_ALL_LA_PAVEMENTA_Y");
-        assert_eq!(for_diffuse(0x914a8455), RoadSurface::Marking, "TRNS_ALL_LZ_PAVEMENTA_Y hazard stripes");
-        assert_eq!(for_diffuse(0x97fbd9bb), RoadSurface::Marking, "TRNS_ALL_LZ_PAVEMENTA_P crosswalk");
-        assert_eq!(for_diffuse(0xdb34b2a4), RoadSurface::Asphalt, "TRNS_ALL_LB_PAVEMENTA_N");
-        assert_eq!(for_diffuse(0xaa52ce6b), RoadSurface::Asphalt, "TRNS_ALL_LW_PAVEMENTB_I");
-        assert_eq!(for_diffuse(0x916c5ac1), RoadSurface::Other, "a sidewalk");
-        assert_eq!(for_diffuse(0xc48ab616), RoadSurface::Other, "a grass-to-pavement transition");
+        assert_eq!(class(0xdbd32c25), RoadSurface::Marking, "TRNS_ALL_LB_PAVEMENTA_W");
+        assert_eq!(class(0x4921de2e), RoadSurface::Marking, "TRNS_ALL_LA_PAVEMENTA_Y");
+        assert_eq!(class(0x914a8455), RoadSurface::Marking, "TRNS_ALL_LZ_PAVEMENTA_Y hazard stripes");
+        assert_eq!(class(0x97fbd9bb), RoadSurface::Marking, "TRNS_ALL_LZ_PAVEMENTA_P crosswalk");
+        assert_eq!(class(0xdb34b2a4), RoadSurface::Asphalt, "TRNS_ALL_LB_PAVEMENTA_N");
+        assert_eq!(class(0xaa52ce6b), RoadSurface::Asphalt, "TRNS_ALL_LW_PAVEMENTB_I");
+        assert_eq!(class(0x916c5ac1), RoadSurface::Other, "a sidewalk");
+        assert_eq!(class(0xc48ab616), RoadSurface::Other, "a grass-to-pavement transition");
+        assert_eq!(for_diffuse(0xdbd32c25).1, RoadTraits::default(), "Rockport's roads take the options as they are");
+        assert_eq!(class(0x7c91_e521), RoadSurface::Marking, "TRN_PAVA_YL_01_D of Palmont");
+        assert_eq!(for_diffuse(0x7c91_e521).1.look, roads::PALMONT);
         assert!(ASPHALT.iter().all(|hash| !MARKING.contains(hash)));
     }
 

@@ -110,9 +110,9 @@ impl Scene for WorldScene {
         self.panels().any()
     }
     fn fullscreen(&mut self) -> Option<Fullscreen> {
-        self.story_movie.picture()
+        self.story_picture()
     }
-    fn take_clip(&mut self) -> Option<ea_audio::Pcm> {
+    fn take_clip(&mut self) -> Option<crate::viewer::Clip> {
         self.story_movie.take_clip()
     }
     fn clip_playing(&self) -> bool {

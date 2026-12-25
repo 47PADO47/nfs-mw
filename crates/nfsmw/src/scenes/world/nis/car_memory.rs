@@ -35,6 +35,8 @@ pub struct CarMemory {
     pub(super) crash: super::opening_crash::OpeningCrash,
     /// The repairs the scene asked for that the world has made, per car.
     repairs: Vec<(Target, u32)>,
+    /// The placed car the camera's car-space keys follow (`docs/specs/nis-player-2.md` section 10.3).
+    pub(super) camera_car: Option<super::cars::CarSpot>,
 }
 
 impl CarMemory {

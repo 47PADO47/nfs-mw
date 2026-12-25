@@ -34,10 +34,10 @@ fn idle(notifications: &mut HudNotifications, n: &mut u64, seconds: f32) {
 #[test]
 fn the_view_resolves_the_visible_notices_most_urgent_first() {
     let mut notifications = HudNotifications::default();
-    step(&mut notifications, 1, vec![HudEvent::ContactLost, HudEvent::HeatUp { level: 4 }]);
+    step(&mut notifications, 1, vec![HudEvent::ContactLost, HudEvent::HelicopterTracking]);
     let view = notifications.view(SpeedUnits::Metric, true);
     let texts: Vec<&str> = view.notices.iter().map(|notice| notice.text.as_str()).collect();
-    assert_eq!(texts, ["Heat level 4", "Visual contact lost"], "High above Medium");
+    assert_eq!(texts, ["Helicopter tracking you", "Visual contact lost"], "High above Medium");
     let lost = &view.notices[1];
     assert_eq!(lost.secondary.as_deref(), Some("Stay out of sight"));
     assert_eq!((lost.id, lost.priority, lost.category), (NoticeId::ContactLost, Priority::Medium, Category::Pursuit));
@@ -52,29 +52,29 @@ fn the_view_resolves_the_visible_notices_most_urgent_first() {
 fn a_repeat_refreshes_the_notice_without_restarting_it() {
     let mut notifications = HudNotifications::default();
     let mut n = 1;
-    step(&mut notifications, n, vec![HudEvent::HeatUp { level: 2 }]);
+    step(&mut notifications, n, vec![HudEvent::Lap { lap: 2, laps: 4 }]);
     idle(&mut notifications, &mut n, 1.0);
     n += 1;
-    step(&mut notifications, n, vec![HudEvent::HeatUp { level: 3 }]);
+    step(&mut notifications, n, vec![HudEvent::Lap { lap: 3, laps: 4 }]);
     let view = notifications.view(SpeedUnits::Metric, true);
     assert_eq!(view.notices.len(), 1, "one notice, refreshed");
-    let heat = &view.notices[0];
-    assert_eq!(heat.text, "Heat level 3", "the newer value wins");
-    assert_eq!(heat.count, 2);
-    assert!(heat.age > 1.0, "the age runs on: the entry is not replayed");
-    assert!(heat.remaining > 2.9, "the time is pushed out");
+    let lap = &view.notices[0];
+    assert_eq!(lap.text, "Lap 3/4", "the newer value wins");
+    assert_eq!(lap.count, 2);
+    assert!(lap.age > 1.0, "the age runs on: the entry is not replayed");
+    assert!(lap.remaining > 2.9, "the time is pushed out");
 }
 
 #[test]
 fn a_notice_plays_its_cue_and_rumble_once_and_not_on_a_refresh() {
     let mut notifications = HudNotifications::default();
-    step(&mut notifications, 1, vec![HudEvent::HeatUp { level: 2 }]);
-    assert_eq!(notifications.take_cues(), [AudioCue::Escalation]);
-    assert_eq!(notifications.take_haptics(), [Haptic::Light]);
+    step(&mut notifications, 1, vec![HudEvent::TirePunctured]);
+    assert_eq!(notifications.take_cues(), [AudioCue::CriticalDamage]);
+    assert_eq!(notifications.take_haptics(), [Haptic::Strong]);
     let mut n = 1;
     idle(&mut notifications, &mut n, 1.0);
     n += 1;
-    step(&mut notifications, n, vec![HudEvent::HeatUp { level: 3 }]);
+    step(&mut notifications, n, vec![HudEvent::TirePunctured]);
     assert!(notifications.take_cues().is_empty(), "a refresh plays nothing");
     assert!(notifications.take_haptics().is_empty());
     idle(&mut notifications, &mut n, 2.0);
@@ -88,8 +88,8 @@ fn a_waiting_notice_plays_when_it_shows_and_a_cue_does_not_stutter() {
     step(&mut notifications, 1, damage);
     assert_eq!(notifications.take_cues(), [AudioCue::CriticalDamage], "three at once play the cue once");
     assert_eq!(notifications.take_haptics(), [Haptic::Strong, Haptic::Strong, Haptic::Strong]);
-    step(&mut notifications, 2, vec![HudEvent::Checkpoint { number: 1, total: 4 }]);
-    assert!(notifications.take_cues().is_empty(), "the checkpoint waits for room, and so does its cue");
+    step(&mut notifications, 2, vec![HudEvent::Lap { lap: 2, laps: 4 }]);
+    assert!(notifications.take_cues().is_empty(), "the lap waits for room, and so does its cue");
     let mut n = 2;
     idle(&mut notifications, &mut n, 4.0);
     assert_eq!(notifications.take_cues(), [AudioCue::Checkpoint], "it plays when the notice comes up");

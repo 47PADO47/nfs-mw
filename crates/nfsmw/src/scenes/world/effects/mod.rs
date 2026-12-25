@@ -1,5 +1,6 @@
 //! The tire visual layer, consuming existing physics intensities (spec: tire-effects.md).
 
+mod body_rain;
 mod contacts;
 pub(super) mod cop_health;
 pub(in crate::scenes::world) mod entry_marks;

@@ -8,6 +8,7 @@ use crate::viewer::Scene;
 use glam::Vec3;
 
 mod recorded;
+mod roads;
 
 #[derive(serde::Deserialize)]
 struct Trace {
@@ -228,6 +229,7 @@ fn run_trace(path: &std::path::Path) {
     let player = scene.players.lead().unwrap().ai_body().position;
     assert!(player.distance(Vec3::from(trace.samples[0].1)) < 50.0, "trace must start on this course");
     eprintln!("PACE_COURSE {:?}", engine.course().checkpoints);
+    roads::log(&scene);
     eprintln!("PACE_GRID {:?}", scene.race.as_ref().unwrap().plan);
     eprintln!("PACE_PLAYER_RATING {}", scene.race.as_ref().unwrap().player_top_speed_rating);
     for id in 1..=opponents {
@@ -288,6 +290,9 @@ fn run_trace(path: &std::path::Path) {
         } else {
             player.place_exactly(spawn(position.to_array(), forward.to_array()), speed);
         }
+        // The run is faster than the clock: without this the rivals outrun the disk and drive as stand-ins.
+        let limit = std::time::Duration::from_secs(5);
+        crate::scenes::world::net::host::settle_streaming(&mut scene, &mut renderer, limit);
         scene.update(&mut renderer, &input, STEP);
         let engine = scene.race.as_ref().unwrap().engine.as_ref().unwrap();
         if (time * 6.0).fract() < 0.103 {
@@ -336,24 +341,51 @@ fn run_trace(path: &std::path::Path) {
             let speed = car.race_speed();
             severe_losses[id - 1] +=
                 u32::from(previous_speeds[id - 1] > 15.0 && previous_speeds[id - 1] - speed > 10.0);
+            if previous_speeds[id - 1] - speed > 2.0 {
+                let at = car.physics_position();
+                let near: Vec<_> = scene
+                    .traffic
+                    .as_ref()
+                    .unwrap()
+                    .cars
+                    .iter()
+                    .filter(|other| other.key() != car.key() && other.physics_position().distance(at) < 12.0)
+                    .map(|other| (other.name.clone(), other.is_police(), other.physics_position() - at, other.speed()))
+                    .collect();
+                eprintln!(
+                    "PACE_HIT t={time:.2} id={id} at={at:.1} speed={:.1}->{speed:.1} near={near:.1?}",
+                    previous_speeds[id - 1]
+                );
+            }
             previous_speeds[id - 1] = speed;
             match car.race_uses_physics() {
                 true => physics_frames[id - 1] += 1,
                 false => stand_in_frames[id - 1] += 1,
             }
         }
-        if time as i32 == last_logged {
+        let fine = time < 3.0 || (7.5..13.0).contains(&time);
+        let slot = if fine { (time * 10.0) as i32 } else { time as i32 * 10 };
+        if slot == last_logged {
             continue;
         }
-        last_logged = time as i32;
+        last_logged = slot;
         let engine = scene.race.as_ref().unwrap().engine.as_ref().unwrap();
         for car in &scene.traffic.as_ref().unwrap().cars {
             let Some(id) = car.racer_id() else { continue };
             eprintln!("PACE t={time:.2} id={id} progress={} {}", engine.racers()[id].percent, car.race_diagnostic());
             eprintln!("PACE_POWER t={time:.2} id={id} {}", car.race_power_diagnostic());
         }
+        let traffic = scene.traffic.as_ref().unwrap();
+        let cops: Vec<_> = traffic
+            .cars
+            .iter()
+            .filter(|car| car.is_police())
+            .map(|car| (car.physics_position(), car.speed(), car.is_cop(), car.is_fleeing()))
+            .collect();
+        eprintln!("PACE_COPS t={time:.2} chase={} heat={:.2} {cops:.1?}", traffic.is_pursuing(), traffic.heat_value());
         for id in 1..=opponents {
-            let state = scene.traffic.as_mut().unwrap().racer_mut(id).unwrap();
+            // A wrecked racer leaves the world after a while.
+            let Some(state) = scene.traffic.as_mut().unwrap().racer_mut(id) else { continue };
             eprintln!(
                 "PACE_GLUE t={time:.2} id={id} base={} glue={} cheat={}",
                 state.base_skill,

@@ -41,7 +41,8 @@ fn a_valid_profile_round_trips() {
     assert_eq!(dir.read("mwo").unwrap(), bytes);
     assert_eq!(dir.path("mwo"), scratch.root.join("mwo").join("mwo"));
     assert!(dir.path("mwo").is_file());
-    assert!(!scratch.root.join("mwo").join("mwo.tmp").exists(), "the temporary file is renamed away");
+    let files = std::fs::read_dir(scratch.root.join("mwo")).unwrap().count();
+    assert_eq!(files, 1, "the temporary file is renamed away");
 }
 
 #[test]
@@ -52,6 +53,17 @@ fn a_second_write_replaces_the_first() {
     let bytes = valid_file();
     dir.write("mwo", &bytes).unwrap();
     assert_eq!(dir.read("mwo").unwrap(), bytes);
+}
+
+#[test]
+fn deleting_a_career_deletes_its_settings() {
+    let scratch = Scratch::new("options");
+    let dir = scratch.dir();
+    dir.write("mwo", &valid_file()).unwrap();
+    super::super::player_options::create(&dir, "mwo");
+    assert!(dir.options_path("mwo").unwrap().is_file());
+    dir.remove("mwo").unwrap();
+    assert!(!scratch.root.join("mwo").exists(), "nothing is left for a later career of the same name");
 }
 
 #[test]

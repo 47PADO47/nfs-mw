@@ -78,6 +78,8 @@ pub enum WorldEvent {
     TireBlown,
     BackupRequested(Backup),
     BackupDenied(Backup),
+    /// A race script called the chase off.
+    ForcedBailout,
 }
 
 /// The most recent events, oldest first, each with a number that only grows.

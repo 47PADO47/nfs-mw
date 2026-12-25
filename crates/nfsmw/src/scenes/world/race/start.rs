@@ -286,6 +286,7 @@ impl WorldScene {
             route,
             map_route,
             shortcuts,
+            shortcut_seed: 0,
             restarted: false,
         });
         Ok(format!("{}: {} racer(s), getting to the grid", race.name, racers))

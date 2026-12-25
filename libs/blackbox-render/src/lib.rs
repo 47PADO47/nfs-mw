@@ -20,6 +20,7 @@
 mod caps;
 mod gpu;
 mod options;
+mod ray_session;
 #[cfg(test)]
 mod shader_tests;
 
@@ -33,8 +34,9 @@ pub use blackbox_gfx::{
     UiTexturePatch, UiVertex, Upscaler, Vertex, clamp_render_scale, clamp_texture_lod_bias, clamp_upscale_sharpness,
     scaled_size, suggested_temporal_texture_lod_bias, suggested_texture_lod_bias,
 };
-pub use gpu::{Renderer, available_apis};
+pub use gpu::{Renderer, available_apis, on_out_of_memory, simulate_out_of_memory};
 pub use options::RendererOptions;
+pub use ray_session::{RaySession, ray_session, want_rays};
 
 /// The shadow receiver WGSL with its bind group set to `group`: the sun, cascade and projected shadows
 /// (`shaders/shadow_receiver.wgsl`), then the local lights (`shaders/local_lights.wgsl`).

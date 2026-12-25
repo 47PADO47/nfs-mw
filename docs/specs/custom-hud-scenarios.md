@@ -42,12 +42,16 @@ nfsmw view-world --drive --at 2150,1399 --no-traffic --ui-style custom --hud-sce
 | `escape` | got away at 4:05, the bounty banked |
 | `takedown` | `pursuit-active` with the takedown line up (a Civic Cruiser, 500 bounty) |
 | `critical-damage` | rear-left tyre blown, front-right punctured, heavy body damage, still driving |
-| `notify-preempt` | a Low notice (bounty) and two Medium ones (a checkpoint and a lap) up; on frame 30 a Critical one (roadblock) displaces the Low |
+| `notify-preempt` | a Low notice (bounty) and two Medium ones (the wrong way and a lap) up; on frame 30 a Critical one (roadblock) displaces the Low |
 | `map-centered` | free roam with a GPS route, left in 300 m then right, the map Centered |
 | `map-expanded` | the same with the map Expanded |
 
 What the state cannot say is left out rather than invented: the puncture's time to the blow-out is not in the HUD state,
 and the police have one last-known place, not one per cop.
+
+**Switching while it runs.** In a `--hud-scenario` run the console command `scenario <name>` shows another fixture from
+its first frame, so one load of the world can show them all (`scenario racing`, `scenario search`). It does nothing in a
+run without the flag.
 
 ## 2. The screenshot matrix
 

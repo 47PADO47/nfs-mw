@@ -37,7 +37,7 @@ use std::str::FromStr;
 pub use common::VIEWPORT;
 #[cfg(test)]
 pub use driving::PREEMPT_FRAME;
-pub use inject::{ActiveScenario, apply, label};
+pub use inject::{ActiveScenario, apply, label, switch};
 
 use crate::hud::HudState;
 use crate::settings::hud::MapMode;

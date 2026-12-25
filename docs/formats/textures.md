@@ -75,6 +75,10 @@ A blob inflates to exactly `UncompressedSize` bytes laid out as:
 pixels (ImageSize bytes, all mips) | [palette] | TextureInfo (0x7C) | platform record (0x20)
 ```
 
+In Carbon (version 8) a blob is cut into blocks ([bchunk.md §2](bchunk.md#blocks-0x55441122)), and the record in the trailer has
+its name behind it, as in the plain packs: it is `0x59` bytes and as many more as its byte `0x58` says **[verified]** on its
+minimap tiles.
+
 The `NameHash` in the trailing `TextureInfo` equals the entry's hash. Checked on every texture of
 `CARS/BMWM3GTR/TEXTURES.BIN` and `CARS/TEXTURES.BIN` (475 textures). Where the palette sits in a compressed
 palettized texture is **[unconfirmed]** (no car texture is palettized).

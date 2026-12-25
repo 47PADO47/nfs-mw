@@ -1,9 +1,12 @@
+use blackbox_collision::ground_reference::GroundReferenceCache;
 use blackbox_collision::{Article, CollisionPack, CollisionWorld, Instance, PackedVert, STRIP_UP_FACING, Strip};
+use blackbox_vehicle::ground::{BodyPlane, Ground};
 use blackbox_vehicle::{FlatGround, NoGround, VehicleSpec};
 use glam::{Quat, Vec3};
 use nfsmw_data::car::physics::{CarBounds, CarPhysics, WallSpec};
 
 use super::super::{CarSim, DriveInput, PropWorld, Spawn};
+use super::BodyGround;
 
 mod installed;
 
@@ -24,9 +27,24 @@ fn physics() -> CarPhysics {
 }
 
 fn ground_face() -> CollisionWorld {
-    let vertex = |x, z| PackedVert { x, y: 0, z, surface: 0, flags: 0 };
     let mut world = CollisionWorld::new(None);
-    world.insert(CollisionPack {
+    world.insert(road_pack());
+    world
+}
+
+/// The road face of [`ground_face`] with a second face half a metre above a part of it.
+fn kerb_over_road() -> CollisionPack {
+    let vertex = |x, z| PackedVert { x, y: 64, z, surface: 0, flags: 0 };
+    let mut pack = road_pack();
+    let mut kerb = pack.articles[0].strips[0].clone();
+    kerb.verts = vec![vertex(128, -640), vertex(1280, -640), vertex(640, 640)];
+    pack.articles[0].strips.push(kerb);
+    pack
+}
+
+fn road_pack() -> CollisionPack {
+    let vertex = |x, z| PackedVert { x, y: 0, z, surface: 0, flags: 0 };
+    CollisionPack {
         section: 1,
         instances: vec![Instance {
             row_x: [1.0, 0.0, 0.0],
@@ -54,8 +72,7 @@ fn ground_face() -> CollisionWorld {
             flags: 0,
         }],
         objects: vec![],
-    });
-    world
+    }
 }
 
 #[test]
@@ -77,6 +94,30 @@ fn terrain_plane_is_available_to_jump_alignment_on_the_first_physics_step() {
     assert!((plane.separation + 4.0 * super::SETTINGS.maximum_normal_y).abs() < 1e-5);
     assert_eq!(car.vehicle.ground_reference.unwrap().normal.to_array(), plane.normal);
     assert!(car.vehicle.body().pending_torque().length() > 0.0, "terrain alignment must run on this first tick");
+}
+
+#[test]
+fn a_body_corner_keeps_the_face_under_the_body_where_a_kerb_lies_over_it() {
+    let mut pack = kerb_over_road();
+    let mut world = CollisionWorld::new(None);
+    world.insert(pack.clone());
+    let mut reference = GroundReferenceCache::default();
+    let mut corner = |world: &CollisionWorld, centre: [f32; 3]| {
+        reference.clear();
+        reference.update(world, centre, 3.0, &super::SETTINGS, |_| false);
+        let ground = BodyGround::new(&NoGround, &reference);
+        match ground.body_plane(Vec3::new(5.0, -0.1, 0.0), 1.0) {
+            BodyPlane::Found(plane) => plane.separation,
+            other => panic!("no plane: {other:?}"),
+        }
+    };
+    // The face of the road reaches under the kerb, so the corner is still on it: the kerb above is not seen.
+    assert!((corner(&world, [0.0, 0.5, 0.0]) - 0.1).abs() < 1e-3);
+    // Without the road under the body's centre there is no face to keep, and the search finds the kerb.
+    pack.articles[0].strips.remove(0);
+    let mut kerb = CollisionWorld::new(None);
+    kerb.insert(pack);
+    assert!((corner(&kerb, [0.0, 0.5, 0.0]) - 0.6).abs() < 1e-3);
 }
 
 #[test]
@@ -122,6 +163,8 @@ fn prepared_wheel_planes_use_resident_faces_even_without_a_ray_ground() {
     let world = ground_face();
     let mut props = PropWorld::default();
     let mut car = CarSim::new(physics(), [0.2; 4]);
+    // Low enough for its wheels, and nothing of the body itself meets the ground.
+    car.vehicle.set_ground_points(vec![]);
     car.vehicle.place(Vec3::new(0.0, 0.49, 0.0), Quat::IDENTITY);
     car.step(&DriveInput::default(), &NoGround, Some((&world, &mut props)));
     assert_eq!(car.vehicle.wheels_on_ground(), 4, "all four wheels must consume prepared planes");

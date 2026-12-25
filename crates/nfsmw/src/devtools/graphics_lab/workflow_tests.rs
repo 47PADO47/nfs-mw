@@ -105,7 +105,7 @@ fn very_high_is_explicit_and_lowering_quality_releases_8k_detail_without_changin
         direct.select_graphics_quality(quality);
         let mut after = settings;
         after.select_graphics_quality(GraphicsQuality::VeryHigh);
-        assert_eq!(after.appearance.lighting.shadow_detail_resolution, 8192);
+        assert_eq!(after.appearance.lighting.shadow_detail_resolution, 4096);
         after.select_graphics_quality(quality);
         assert_eq!(after, direct);
         assert_eq!(after.texture_filtering, TextureFiltering::Anisotropic16);
@@ -118,8 +118,8 @@ fn very_high_is_explicit_and_lowering_quality_releases_8k_detail_without_changin
 #[test]
 fn bevy_quality_and_section_reset_do_not_rewrite_blackbox_experiments() {
     let mut settings = Settings::from(Partial::default());
-    settings.select_visual_style(VisualStyle::Enhanced);
     settings.renderer = RendererKind::Bevy;
+    settings.select_visual_style(VisualStyle::Enhanced);
     let lighting = settings.appearance.lighting;
     for quality in GraphicsQuality::ALL {
         settings.select_graphics_quality(quality);
@@ -161,6 +161,7 @@ fn high_quality_chooses_xegtao_at_eighty_percent_without_enabling_disabled_ao() 
         settings.ao = blackbox_gfx::AoQuality::Low;
         settings.ao_method = crate::settings::AoMethod::Ssao;
         settings.ao_intensity.0 = 29;
+        settings.appearance.style = VisualStyle::OriginalPc;
         settings.select_graphics_quality(quality);
         assert_eq!(settings.ao, blackbox_gfx::AoQuality::High);
         assert_eq!(settings.ao_method, crate::settings::AoMethod::XeGtao);
@@ -194,7 +195,7 @@ fn new_ao_defaults_and_explicit_saved_overrides_are_distinct() {
     let mut lab = GraphicsLab { tab: profiles::Tab::Lighting, ..Default::default() };
     profiles::reset(&mut lab, &mut settings);
     assert_eq!(settings.ao_method, crate::settings::AoMethod::XeGtao);
-    assert_eq!(settings.ao_intensity.0, 80);
+    assert_eq!(settings.ao_intensity.0, 90);
 }
 
 #[test]
@@ -202,7 +203,7 @@ fn bevy_retains_the_shared_detail_page_and_its_reset() {
     let ctx = egui::Context::default();
     let mut settings = Settings::from(Partial::default());
     settings.renderer = RendererKind::Bevy;
-    let mut lab = GraphicsLab { open: true, ..Default::default() };
+    let mut lab = GraphicsLab { open: true, developer: true, ..Default::default() };
     click(&ctx, &mut lab, &mut settings, "Detail");
     choose(&ctx, &mut lab, &mut settings, "Draw distance", "Full");
     assert!(settings.detail.highest_world);

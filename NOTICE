@@ -37,6 +37,11 @@ Controller prompt artwork: Kenney Input Prompts 1.5A — CC0 1.0 Universal.
   Xbox Series icons are packed into assets/input-prompts/kenney-xbox.png and
   embedded in the executable. See that folder's README.md for source and layout.
 
+Fonts of the Custom look: Saira and Saira Stencil One, Copyright The Saira Project Authors — SIL Open Font License 1.1.
+  https://github.com/Omnibus-Type/Saira
+  https://github.com/Omnibus-Type/SairaStencilOne
+  Unmodified files in assets/fonts, embedded in the executable. See that folder's README.md and licence texts.
+
 Asphalt detail field: Poly Haven "Asphalt 03" by Charlotte Baglioni and Dario Barresi — CC0 1.0 Universal.
   https://polyhaven.com/a/asphalt_03
   https://creativecommons.org/publicdomain/zero/1.0/
@@ -462,12 +467,12 @@ madelrandel-blip/NFSMW-Recompiled (Xbox 360 port identification):
 https://github.com/madelrandel-blip/NFSMW-Recompiled
 No code copied. PC bezel contour and bilinear-footprint coverage independently implemented.
 
-Reflection integration filtering references
-
 Jonathan Dupuy and Anis Benyoub, Sampling Visible GGX Normals with Spherical Caps (2023)
   https://arxiv.org/abs/2306.05044
   Mathematical reference for the independently implemented BRDF table in gpu/glossy/dfg.rs.
   No source or precomputed data copied.
+
+Reflection integration filtering references
 -------------------------------------------
 Google Filament (Apache-2.0), pre-filtered importance sampling theory:
 https://google.github.io/filament/main/filament.html

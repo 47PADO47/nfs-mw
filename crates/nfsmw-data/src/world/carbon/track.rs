@@ -228,8 +228,11 @@ impl WorldIndex {
         let numbers = bridge::Numbers::free(&self.visible, |n| self.sections.iter().any(|s| s.number == n))
             .context("no section numbers are left for the roads between the cities")?;
         let numbering = self.visible.numbering();
-        let made =
-            vec![Bridge::build(numbering.far_of(numbers.bridge))?, Bridge::hill(numbering.far_of(numbers.tunnel))];
+        let made = vec![
+            Bridge::build(numbering.far_of(numbers.bridge))?,
+            Bridge::hill(numbering.far_of(numbers.tunnel)),
+            Bridge::crest(numbering.far_of(numbers.crest)),
+        ];
         if let Some(grid) = self.collision_grid.as_mut() {
             let pack = |made: &Bridge| Some((made.section.number, made.collision.clone()?));
             let packs = made.iter().filter_map(pack).collect();

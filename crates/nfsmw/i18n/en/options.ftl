@@ -10,8 +10,9 @@ options-auto = Auto
 options-low = Low
 options-medium = Medium
 options-high = High
-options-very-high = Very High
 options-ultra = Ultra
+# The graphics preset for a weak PC.
+options-preset-performance = Performance
 options-maximum = Maximum
 options-balanced = Balanced
 options-standard = Standard
@@ -27,6 +28,11 @@ options-unavailable = Unavailable
 # The title of a group of rows on an option page, centred between the rows (`frontend/options_sections.rs`). The first group of a
 # page has no title. Experimental rows are the rewrite's own additions that are off by default or still being tuned.
 options-section-experimental = Experimental
+# The sections of the Advanced Graphics page.
+options-section-picture = Picture
+options-section-effects = Effects
+options-section-display = Display
+options-section-extras = Extras
 # The rider rows of the Gameplay page (the gear, the riding styles, the fingers on the levers): RIDE 6's bikes and riders.
 options-section-ride6 = RIDE 6
 
@@ -38,6 +44,7 @@ options-police-dispatch-volume = Police Dispatch
 ## Gameplay
 
 options-hud-layout = HUD Layout
+options-show-hud = Show HUD
 options-hud-layout-centered = Centered
 options-hud-style = HUD style
 # The third-party CustomHUD plugin's gauge skin (`custom_hud_skin`): drawn when the install has the plugin.

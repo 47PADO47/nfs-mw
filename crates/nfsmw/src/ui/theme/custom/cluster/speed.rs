@@ -1,61 +1,32 @@
-//! The speed row: one charcoal plate holding the gear box (drawn by `revs.rs`), the speed in large condensed digits and
-//! the unit (`docs/specs/custom-hud/telemetry.md` section 3).
+//! What the panel says in figures: the speed in stencilled digits with the unit at their foot, and the gear on a tile
+//! beside them.
 //!
-//! The digits are the raw speed floored, exactly as `HudState::display_speed` gives it, so they never lag; only the
-//! speed scale under them is smoothed. They are right-aligned on their last cell, so the unit beside them does not
-//! move. The unit follows the player's `speed_units` setting.
+//! The digits are the raw speed floored, exactly as `HudState::display_speed` gives it, so they never lag. The unit
+//! follows the player's `speed_units` setting.
+//!
+//! **Shift cue.** The gear's tile is white with a dark number; while it is time to change up it turns to the danger
+//! colour, grows a little and throws a light. The gear is dimmed to [`SHIFTING_ALPHA`] while a shift is in progress.
 
-use blackbox_ui::{Rect, justify};
-
-use super::super::plate::{Plate, PlateStyle};
+use super::super::parts::{Parts, centred, left, on, right};
+use super::super::shape::Shape;
 use super::super::text::{Label, size};
 use super::super::tokens::keys;
-use super::frame::{Canvas, Frame, SPEED_PAD, WIDTH};
+use super::frame::Frame;
 use crate::hud::HudState;
 use crate::i18n::t;
 use crate::settings::SpeedUnits;
 
-/// The space between the plate's edge and the gear box, and between the parts of the row, at scale 1.
-pub const PAD: f32 = 6.0;
-/// The gear box's side at text size 1.
-pub const GEAR_BOX: f32 = 30.0;
-/// The unit's box width at text size 1.
-pub const UNIT_WIDTH: f32 = 34.0;
-/// How far above the plate's lower padding the unit's box starts, at text size 1: the unit sits low, near the
-/// digits' foot.
-const UNIT_LIFT: f32 = 6.0;
-
-/// The rectangles of the speed row, in canvas units.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpeedRow {
-    /// The plate behind the whole row.
-    pub plate: Rect,
-    /// The gear box, at the row's left.
-    pub gear: Rect,
-    /// The speed digits, right-aligned in this box.
-    pub digits: Rect,
-    /// The unit, right of the digits.
-    pub unit: Rect,
-}
-
-impl SpeedRow {
-    /// The speed row of `frame`.
-    pub fn of(frame: &Frame) -> Self {
-        let band = frame.rows.speed;
-        let t = frame.text_size();
-        let side = GEAR_BOX * t;
-        let unit_width = UNIT_WIDTH * t;
-        let unit_x = WIDTH - PAD - unit_width;
-        let digits_x = PAD + side + PAD;
-        let digits_width = (unit_x - PAD / 2.0 - digits_x).max(0.0);
-        Self {
-            plate: frame.band(band),
-            gear: frame.rect(PAD, band.bottom + (band.height - side) / 2.0, side, side),
-            digits: frame.rect(digits_x, band.bottom, digits_width, band.height),
-            unit: frame.rect(unit_x, band.bottom + SPEED_PAD / 2.0 + UNIT_LIFT * t, unit_width, size::HEADING * t),
-        }
-    }
-}
+/// The gear's alpha while a shift is in progress.
+pub const SHIFTING_ALPHA: f32 = 0.45;
+/// The digits' and the unit's cells on the panel, in its units, and the unit's size.
+const DIGITS: ((f32, f32), (f32, f32)) = ((6.0, 24.0), (98.0, 67.0));
+const UNIT: ((f32, f32), (f32, f32)) = ((101.0, 49.0), (129.0, 62.0));
+const UNIT_SIZE: f32 = 9.5;
+/// The gear's tile: its middle, its size, how much it grows for the cue, and the number's size.
+const TILE_AT: (f32, f32) = (143.0, 45.5);
+const TILE: (f32, f32) = (28.0, 32.0);
+const TILE_GROWS: f32 = 0.12;
+const GEAR_SIZE: f32 = 28.0;
 
 /// The digits the cluster shows for `hud`: whole units, floored, as `display_speed` gives them.
 pub fn digits(hud: &HudState) -> String {
@@ -70,26 +41,40 @@ pub fn unit(units: SpeedUnits) -> String {
     }
 }
 
-/// Adds the plate behind the speed row. Drawn first, so everything else in the row sits on it.
-pub fn plate(canvas: &mut Canvas<'_>, row: &SpeedRow) {
-    let style = PlateStyle::SURFACE.scaled(canvas.frame.scale()).with_opacity(canvas.opacity());
-    let plate = Plate::new(row.plate, style, &canvas.cx);
-    canvas.push(plate);
+/// The gear's text: `R`, `N` or the number.
+pub fn gear_text(gear: i32) -> String {
+    match gear {
+        g if g < 0 => t!("hud-cluster-gear-reverse"),
+        0 => t!("hud-cluster-gear-neutral"),
+        g => g.to_string(),
+    }
 }
 
-/// Adds the speed digits and the unit.
-pub fn readout(canvas: &mut Canvas<'_>, hud: &HudState, units: SpeedUnits, row: &SpeedRow) {
-    let sizing = canvas.frame.sizing;
-    let opacity = canvas.opacity();
-    let speed = Label::numeric(digits(hud), size::SPEED)
-        .justify(justify::H_RIGHT | justify::V_CENTRE)
-        .opacity(opacity)
-        .laid_out(row.digits, sizing, &canvas.cx);
-    canvas.push(speed);
-    let label = Label::heading(unit(units), size::HEADING)
-        .colour(keys::TEXT_SECONDARY)
-        .justify(justify::V_BOTTOM)
-        .opacity(opacity)
-        .laid_out(row.unit, sizing, &canvas.cx);
-    canvas.push(label);
+/// Adds the digits and the unit.
+pub fn draw(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState, units: SpeedUnits) {
+    let speed = Label::stencil(digits(hud), size::SPEED).justify(right());
+    parts.text(speed, frame.cell(DIGITS.0, DIGITS.1));
+    let unit = Label::heading(unit(units), UNIT_SIZE).justify(left());
+    parts.text(unit, frame.cell(UNIT.0, UNIT.1));
+}
+
+/// Adds the gear on its tile; `cue` is the shift cue's start pulse (0 to 1) while the cue is up.
+pub fn gear(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState, cue: Option<f32>) {
+    let pulse = cue.unwrap_or(0.0);
+    let key = match cue {
+        Some(_) => keys::DANGER,
+        None => keys::TEXT,
+    };
+    let grown = 1.0 + TILE_GROWS * pulse;
+    let half = (TILE.0 / 2.0 * grown, TILE.1 / 2.0 * grown);
+    let tile = frame.cell((TILE_AT.0 - half.0, TILE_AT.1 - half.1), (TILE_AT.0 + half.0, TILE_AT.1 + half.1));
+    let light = parts.colour(keys::DANGER, 0.9 * pulse);
+    parts.shape(Shape::new().light((tile.x, tile.y), (1.5 * tile.w, 1.5 * tile.h), light));
+    parts.tile(tile, key);
+    let dim = match hud.shifting {
+        true => SHIFTING_ALPHA,
+        false => 1.0,
+    };
+    let number = Label::stencil(gear_text(hud.gear), GEAR_SIZE).colour(on(key)).justify(centred());
+    parts.dim(dim, |parts| parts.text(number, tile));
 }

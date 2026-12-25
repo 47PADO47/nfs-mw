@@ -23,8 +23,8 @@ fn t1_the_heat_shares() {
     ];
     for (gamma, pressure, want) in rows {
         let got = p.shares(gamma, pressure);
-        for i in 0..3 {
-            assert_close(&format!("shares({gamma}, {pressure})[{i}]"), got[i], want[i], 0.0, 2e-5);
+        for (i, want) in want.into_iter().enumerate() {
+            assert_close(&format!("shares({gamma}, {pressure})[{i}]"), got[i], want, 0.0, 2e-5);
         }
         assert_close("sum", got.iter().sum::<f64>(), 1.0, 0.0, 1e-12);
     }
@@ -159,8 +159,8 @@ fn t10_warm_up_in_a_sustained_circle_and_t11_cool_down() {
             second += 1;
         }
         let (got_ts, got_tc, got_p, got_cp, got_eff, got_grip, got_w) = row(&p, &state, -0.035);
-        for i in 0..3 {
-            assert_close(&format!("t {t} T_s[{i}]"), got_ts[i], ts[i], 0.0, 0.1);
+        for (i, ts) in ts.into_iter().enumerate() {
+            assert_close(&format!("t {t} T_s[{i}]"), got_ts[i], ts, 0.0, 0.1);
         }
         assert_close(&format!("t {t} T_c"), got_tc, tc, 0.0, 0.1);
         assert_close(&format!("t {t} P"), got_p, pressure, 0.0, 0.2);
@@ -185,8 +185,8 @@ fn t10_warm_up_in_a_sustained_circle_and_t11_cool_down() {
             state.step(&p, &rest);
             second += 1;
         }
-        for i in 0..3 {
-            assert_close(&format!("cool {t} T_s[{i}]"), state.t_s[i], ts[i], 0.0, 0.1);
+        for (i, ts) in ts.into_iter().enumerate() {
+            assert_close(&format!("cool {t} T_s[{i}]"), state.t_s[i], ts, 0.0, 0.1);
         }
         assert_close(&format!("cool {t} T_c"), state.t_c, tc, 0.0, 0.1);
         assert_close(&format!("cool {t} P"), state.pressure(&p), pressure, 0.0, 0.2);

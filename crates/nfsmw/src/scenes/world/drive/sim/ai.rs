@@ -27,12 +27,14 @@ impl CarSim {
     pub(in crate::scenes::world) fn race_power_diagnostic(&self) -> String {
         let power = self.vehicle.powertrain();
         format!(
-            "rpm={} gear={} throttle={} torque={} shifting={} {}",
+            "rpm={} gear={} throttle={} torque={} shifting={} slip={} nos={} {}",
             power.rpm(),
             power.gear(),
             power.throttle(),
             power.drive_torque(),
             power.shifting(),
+            (0..4).map(|i| self.vehicle.wheel(i).slip).fold(0.0, f32::max),
+            power.nos.boost,
             self.terrain_diagnostic()
         )
     }

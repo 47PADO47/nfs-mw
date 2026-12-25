@@ -57,6 +57,7 @@ fn every_option_category_has_current_prompts_and_no_legacy_duplicates() {
         for category in [
             Category::Audio,
             Category::Video,
+            Category::VideoAdvanced,
             Category::Gameplay,
             Category::Player,
             Category::Controls,
@@ -291,25 +292,25 @@ fn a_category_opens_its_rows_and_a_row_changes_a_setting_at_once() {
 }
 
 #[test]
-fn the_video_rows_change_vsync_and_the_hud_row_the_hud() {
+fn the_video_rows_change_vsync_and_the_gauges_row_the_gauges() {
     let args = Args { category: Category::Video, ..Args::default() };
     let Some(mut h) = Harness::open(screen::OPTIONS, args) else { return };
     use super::options::Setting;
     h.wait(1.0);
-    down_from_to(&mut h, Category::Video, Setting::WindowMode, Setting::Vsync);
+    let rows = super::options::rows(Category::Video, &crate::settings::test_caps::native());
+    down_from_to(&mut h, Category::Video, rows[0].setting, Setting::Vsync);
     h.press(pad::RIGHT);
     assert!(!h.settings.vsync);
-    h.press(pad::DOWN);
+    h.press(pad::UP);
     h.press(pad::RIGHT);
     assert_eq!(h.settings.max_fps.to_string(), "30");
-    // Down from Frame Limit past the end of the list: the selection wraps to the first row (window mode).
-    let rows = super::options::rows(Category::Video, &crate::settings::test_caps::native());
+    // Down from Frame Limit past the end of the list: the selection wraps to the first row (the preset).
     let max_fps = rows.iter().position(|row| row.setting == Setting::MaxFps).expect("frame limit row");
     for _ in max_fps..rows.len() {
         h.press(pad::DOWN);
     }
     h.press(pad::RIGHT);
-    assert!(h.changed.window_mode.is_some(), "the selection wrapped to the first row: window mode changes");
+    assert!(h.changed.appearance.is_some(), "the selection wrapped to the first row: the preset changes");
     let args = Args { category: Category::Player, ..Args::default() };
     let mut h = Harness::open(screen::OPTIONS, args).unwrap();
     h.wait(1.0);
@@ -320,10 +321,11 @@ fn the_video_rows_change_vsync_and_the_hud_row_the_hud() {
     assert_eq!(h.changed.transmission, Some(crate::settings::Transmission::Manual));
     h.press(pad::DOWN);
     h.press(pad::DOWN);
-    assert!(h.settings.hud);
+    assert!(h.settings.player_rows.gauges);
     h.press(pad::LEFT);
-    assert!(!h.settings.hud);
-    assert_eq!(h.changed.hud, Some(false));
+    assert!(!h.settings.player_rows.gauges);
+    assert!(h.changed.player_rows.is_some_and(|rows| !rows.gauges));
+    assert!(h.settings.hud, "the Gauges row leaves the rest of the HUD alone");
 }
 
 #[test]
@@ -400,28 +402,28 @@ fn the_title_screen_waits_five_seconds_for_a_press() {
 }
 
 #[test]
-fn main_and_pause_video_options_change_and_save_display_and_tire_settings() {
-    use crate::settings::{SmokeQuality, WindowMode};
+fn main_and_pause_advanced_video_options_change_and_save_tire_settings() {
+    use crate::frontend::graphics_page::PageSetting;
+    use crate::settings::SmokeQuality;
+    use crate::settings::levels::Group;
     for (name, pause) in [(screen::OPTIONS, false), (screen::PAUSE_OPTIONS, true)] {
-        let args = Args { pause, category: Category::Video, ..Args::default() };
+        let args = Args { pause, category: Category::VideoAdvanced, ..Args::default() };
         let Some(mut h) = Harness::open(name, args) else { return };
-        use super::options::Setting::{SkidMarks, SmokeQuality as Smoke, TireSmoke, WindowMode as Window};
+        use super::options::Setting::{Page, SkidMarks, SmokeQuality as Smoke, TireSmoke};
+        let first = Page(PageSetting::Level(Group::Shadows));
         h.wait(1.0);
-        h.press(pad::RIGHT);
-        assert_eq!(h.settings.window_mode, WindowMode::Borderless);
         // Smoke quality is dimmed while tire smoke is off, so it is set first.
-        down_from_to(&mut h, Category::Video, Window, Smoke);
+        down_from_to(&mut h, Category::VideoAdvanced, first, Smoke);
         h.press(pad::RIGHT);
         assert_eq!(h.settings.smoke_quality, SmokeQuality::High);
         h.press(pad::UP);
         h.press(pad::RIGHT);
-        down_from_to(&mut h, Category::Video, TireSmoke, SkidMarks);
+        down_from_to(&mut h, Category::VideoAdvanced, TireSmoke, SkidMarks);
         h.press(pad::RIGHT);
         assert!(!h.settings.tire_smoke && !h.settings.skid_marks);
         h.press(pad::BACK);
         h.wait(1.5);
         assert!(h.said(&Command::SaveSettings), "{name}: {:?}", h.commands);
-        assert_eq!(h.changed.window_mode, Some(WindowMode::Borderless));
         assert_eq!(h.changed.tire_smoke, Some(false));
         assert_eq!(h.changed.skid_marks, Some(false));
         assert_eq!(h.changed.smoke_quality, Some(SmokeQuality::High));

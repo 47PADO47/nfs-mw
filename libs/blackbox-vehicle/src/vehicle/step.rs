@@ -41,10 +41,21 @@ impl Vehicle {
 
     /// Finishes body collision and drag before any engine or suspension response.
     pub fn finish_body_step(&mut self, dt: f32, ground: &dyn Ground) {
+        self.finish_body(dt, Some(ground));
+    }
+
+    /// As [`Vehicle::finish_body_step`] for a car no player drives: while it stands on all its wheels and met no other body
+    /// this tick, only the suspension carries it and its body passes over kerbs and crests without touching them.
+    pub fn finish_ai_body_step(&mut self, dt: f32, ground: &dyn Ground) {
+        let carried = self.wheels_on_ground == self.contacts.len() && !self.retirement.object_collision;
+        self.finish_body(dt, (!carried).then_some(ground));
+    }
+
+    fn finish_body(&mut self, dt: f32, ground: Option<&dyn Ground>) {
         if !dt.is_finite() || dt <= 0.0 || self.body.state != BodyState::Awake {
             return;
         }
-        let corner_contacts = self.collide_body_with_ground(ground, dt);
+        let corner_contacts = ground.map_or(0, |ground| self.collide_body_with_ground(ground, dt));
         self.body_ground_contact = corner_contacts > 0;
         self.body.apply_drag();
         if self.tire_integration == crate::tires::TireIntegration::Reference {
@@ -117,7 +128,7 @@ impl Vehicle {
             let mut torque = out.torque;
             // The yaw component of the tire torque is scaled by YAW_SPEED.
             let yaw = up.dot(torque);
-            torque += up * (yaw * self.spec.tires.yaw_speed - yaw);
+            torque += up * (yaw * self.yaw_torque_scale() - yaw);
             self.body.apply_force(out.force);
             self.body.apply_torque(torque);
         }
@@ -282,7 +293,7 @@ impl Vehicle {
         }
         let aero = crate::aero::AeroSpec {
             drag_coefficient: self.spec.aero.drag_coefficient * self.maneuver.drag_scale * self.force_scales.drag,
-            aero_coefficient: self.spec.aero.aero_coefficient * self.force_scales.downforce,
+            aero_coefficient: self.spec.aero.aero_coefficient * self.downforce_scale(),
             ..self.spec.aero
         };
         let aero_forces = match self.tire_integration {

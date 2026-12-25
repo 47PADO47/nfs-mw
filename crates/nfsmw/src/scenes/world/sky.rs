@@ -46,8 +46,12 @@ impl WorldScene {
         sky.sky_wind_speed = options.sky_wind_speed;
         sky.sky_sun_size = options.sky_sun_size;
         sky.sky_sun_brightness = options.sky_sun_brightness * (1.0 - night);
-        sky.sky_brightness = options.sky_brightness * (1.0 - night) + options.night_sky_brightness * night;
+        let day_sky = options.sky_brightness * self.storm.gloom(self.rain.visible_intensity());
+        sky.sky_brightness = day_sky * (1.0 - night) + options.night_sky_brightness * night;
         sky.sky_sunset_warmth = options.sky_sunset_warmth * (1.0 - night);
+        sky.lightning = self.storm.sky();
+        sky.fog = self.city_weather.fog();
+        sky.leaf_shade = self.city_weather.leaf_shade(self.visible_overcast());
         renderer.set_sky_state(sky);
         // The game's own pictures go with its own sky. Their bright points are not all in the middle.
         let appearance = [

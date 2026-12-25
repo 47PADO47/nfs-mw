@@ -1,5 +1,5 @@
 //! Tests for the map's logic, with no drawing: the mode cycle and the keys, the mode change and the zoom spring, the
-//! local set's cache rule, fair knowledge in the marks, and the chip's distances.
+//! local set's cache rule, fair knowledge in the marks, the route's bends and the turn's distances.
 
 use crate::hud::{
     CHECKPOINT, COP, HELICOPTER, HelicopterIntel, HudState, LastKnown, MapBlip, MapRoad, MapRoads, MapRoadsHandle,
@@ -8,15 +8,15 @@ use crate::hud::{
 use crate::settings::hud::MapMode;
 use crate::settings::{MinimapMode, Partial, Settings, SpeedUnits};
 
-use super::chip::distance_text;
-use super::draw::split_route;
+use super::cue::distance_text;
 use super::marks::{CAR_LOT, LAST_KNOWN_ALPHA, MarkKind, SHOP, last_known_alpha, marks};
 use super::memory::{ModeFade, ZoomSpring};
 use super::modes::{
-    CENTERED_RADII, COMPACT_RADII, EXPANDED_RADII, MapKeys, MapPresses, Overlay, expanded_opacity, flip_orientation,
+    CENTERED_HALF, COMPACT_HALF, EXPANDED_HALF, MapKeys, MapPresses, Overlay, Spot, expanded_opacity, flip_orientation,
     next_mode, transition,
 };
 use super::roads::{LocalSet, MOVE_SHARE};
+use super::route::{bends, split_route};
 
 fn settings() -> Settings {
     Partial::default().into()
@@ -79,44 +79,46 @@ fn the_keys_zoom_within_the_range_turn_the_map_and_hide_the_hud() {
 fn expanded_is_larger_and_more_opaque_and_off_shows_nothing() {
     let centered = Overlay::of(MapMode::Centered, 0.35);
     let expanded = Overlay::of(MapMode::Expanded, 0.35);
-    assert_eq!((centered.radii, expanded.radii), (CENTERED_RADII, EXPANDED_RADII));
+    assert_eq!((centered.half, expanded.half), (CENTERED_HALF, EXPANDED_HALF));
     assert!(expanded.base_m > centered.base_m);
     assert!((expanded.road_opacity - 0.6).abs() < 1e-5);
     assert_eq!(expanded_opacity(0.9), 0.9, "never below the setting");
     assert_eq!(expanded_opacity(0.7), 0.85, "capped");
-    assert_eq!((Overlay::of(MapMode::Off, 0.35).shown, Overlay::of(MapMode::Off, 0.35).chip), (0.0, 0.0));
+    assert_eq!(Overlay::of(MapMode::Off, 0.35).shown, 0.0);
 }
 
 #[test]
-fn compact_is_a_small_faint_overlay_with_the_turn_chip() {
+fn compact_is_a_small_map_in_the_corner_with_clearer_roads() {
     let (compact, centered) = (Overlay::of(MapMode::Compact, 0.35), Overlay::of(MapMode::Centered, 0.35));
-    assert_eq!((compact.shown, compact.chip, compact.radii), (1.0, 1.0, COMPACT_RADII));
-    assert!(compact.radii[0] < centered.radii[0] && compact.base_m < centered.base_m);
-    assert!(compact.road_opacity < centered.road_opacity, "fainter than Centered");
-}
-
-#[test]
-fn the_overlays_are_the_widths_the_design_asks_for_at_1080p() {
-    // The box is 480 units high for 1080 pixels: 2.25 pixels a unit, and the ellipse's width is twice its half-axis.
-    let width = |radii: [f32; 2]| 2.0 * radii[0] * 480.0 * 2.25;
-    assert!((300.0..=380.0).contains(&width(COMPACT_RADII)), "{}", width(COMPACT_RADII));
-    assert!((430.0..=560.0).contains(&width(CENTERED_RADII)), "{}", width(CENTERED_RADII));
-    assert!((620.0..=760.0).contains(&width(EXPANDED_RADII)), "{}", width(EXPANDED_RADII));
+    assert_eq!((compact.shown, compact.spot, centered.spot), (1.0, Spot::Corner, Spot::Screen));
+    assert_eq!(compact.half, COMPACT_HALF);
+    assert!(compact.half[0] < centered.half[0] && compact.base_m < centered.base_m);
+    assert!(compact.road_opacity > centered.road_opacity, "small lines need more to read");
 }
 
 #[test]
 fn a_mode_change_glides_with_full_motion_and_only_fades_with_reduced_motion() {
     let (from, to) = (Overlay::of(MapMode::Centered, 0.35), Overlay::of(MapMode::Expanded, 0.35));
     let half = transition(from, to, 0.5, false);
-    assert!(half.radii[0] > from.radii[0] && half.radii[0] < to.radii[0]);
+    assert!(half.half[0] > from.half[0] && half.half[0] < to.half[0]);
     let reduced = transition(from, to, 0.5, true);
-    assert_eq!(reduced.radii, to.radii, "the shape jumps");
+    assert_eq!(reduced.half, to.half, "the shape jumps");
     assert_eq!(reduced.base_m, to.base_m);
     let off = transition(from, Overlay::of(MapMode::Off, 0.35), 0.5, true);
     assert!(off.shown > 0.0 && off.shown < 1.0, "the overlay fades out");
     let done = transition(from, to, 1.0, false);
-    assert!((done.radii[0] - to.radii[0]).abs() < 1e-5 && (done.base_m - to.base_m).abs() < 1e-3);
+    assert!((done.half[0] - to.half[0]).abs() < 1e-5 && (done.base_m - to.base_m).abs() < 1e-3);
     assert_eq!((done.shown, done.detail), (1.0, 1.0));
+}
+
+#[test]
+fn a_change_of_place_fades_the_old_map_out_and_then_the_new_one_in() {
+    let (from, to) = (Overlay::of(MapMode::Compact, 0.35), Overlay::of(MapMode::Centered, 0.35));
+    let early = transition(from, to, 0.25, false);
+    assert!(early.spot == Spot::Corner && early.half == from.half && early.shown < 1.0, "{early:?}");
+    let late = transition(from, to, 0.75, false);
+    assert!(late.spot == Spot::Screen && late.half == to.half && late.shown < 1.0, "{late:?}");
+    assert_eq!(transition(from, to, 1.0, false), to);
 }
 
 #[test]
@@ -260,7 +262,14 @@ fn the_route_splits_where_the_car_is() {
 }
 
 #[test]
-fn the_chip_rounds_the_distance_in_the_players_unit() {
+fn a_route_bends_where_it_leaves_the_straight_line() {
+    let path = [[0.0, 0.0], [50.0, 1.0], [100.0, 0.0], [100.0, 100.0]];
+    assert_eq!(bends(&path, 5.0), [[100.0, 0.0]], "a wobble under the tolerance is no bend");
+    assert!(bends(&path[..1], 5.0).is_empty() && bends(&[], 5.0).is_empty());
+}
+
+#[test]
+fn the_turn_rounds_the_distance_in_the_players_unit() {
     assert_eq!(distance_text(347.0, SpeedUnits::Metric), "350 m");
     assert_eq!(distance_text(-3.0, SpeedUnits::Metric), "0 m");
     assert_eq!(distance_text(100.0, SpeedUnits::Imperial), "350 ft");

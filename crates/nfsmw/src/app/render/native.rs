@@ -22,6 +22,7 @@ pub fn create(
         pipeline_cache_dir: game_install::cache_dir(&nfsmw_data::game::SPEC).map(|dir| dir.join("pipelines")),
         ..RendererOptions::default()
     };
+    blackbox_render::want_rays(settings.ray_tracing != crate::settings::RayTracingLevel::Off);
     // SAFETY: this runs in a system that takes `NonSendMut`, so it is on the main thread, which is
     // what `get_handle` requires.
     let handle = unsafe { raw.get_handle() };

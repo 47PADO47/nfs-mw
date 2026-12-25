@@ -93,8 +93,18 @@ The pause menu names its Quit after the menu the game was started from, and in a
 | the Quick Race menu | Quit to Quick Race Menu | "...quit to the quick race menu? All race progress will be lost." |
 | the career menu | Quit to Career Main Menu | "...quit to the career main menu? All race progress will be lost." |
 
-Items, in order **[ours]**: Resume Race (Resume Free Roam when no race is running), Restart (a race only), Options, Quit. The
-original puts Quit before Options and has a Tuning item; this build keeps its Options-before-Quit order and has no Tuning.
+Items, in order **[ours]**: Resume Race (Resume Free Roam when no race is running), Restart (a race only), Blacklist, Jump to
+Safe House, Quit to Free Roam, Options, Performance Tuning, Quit. The original puts its Quit items before Options.
+
+- A career race past the prologue offers Jump to Safe House (`0x3C14C420`) and Quit to Free Roam (`0x9DC599B0`) **[exe]**.
+  Both give the race up with no result; Quit to Free Roam goes on driving where the car stands. The original has no Quit to
+  Career Main Menu in such a race; it stays here as the last entry **[ours]**.
+- The prologue and the final pursuit have neither. The prologue has no Performance Tuning either **[exe]**.
+- Free roam has no Jump to Safe House during a pursuit **[exe]**.
+
+Every question that gives something up is the attention dialog with OK and Cancel, Cancel focused **[exe]**: "Are you sure you
+want to quit to free roam? All race progress will be lost." (`0x9887EB98`), and for the safe house `0xCDE4CAE8` in a race,
+`0x15A1B5A9` in a pursuit and `0x6925D0BE` otherwise.
 Restart asks "Are you sure you want to restart the race? All race progress will be lost." and then runs the race again from
 its grid ([race-restart.md](race-restart.md)). Quit leaves for the menu it names, with the loaded profile still loaded and no
 career playing.

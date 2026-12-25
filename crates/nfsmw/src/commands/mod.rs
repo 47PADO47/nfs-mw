@@ -183,6 +183,7 @@ pub fn run(cli: Cli) -> Result<()> {
             let category = match category.to_ascii_lowercase().as_str() {
                 "audio" => crate::frontend::Category::Audio,
                 "video" => crate::frontend::Category::Video,
+                "video-advanced" => crate::frontend::Category::VideoAdvanced,
                 "gameplay" => crate::frontend::Category::Gameplay,
                 "player" => crate::frontend::Category::Player,
                 "hud" => crate::frontend::Category::Hud,
@@ -191,7 +192,7 @@ pub fn run(cli: Cli) -> Result<()> {
                 "mods" => crate::frontend::Category::Mods,
                 other => {
                     anyhow::bail!(
-                        "unknown category {other:?} (audio, video, gameplay, player, hud, controls, discord, mods)"
+                        "unknown category {other:?} (audio, video, video-advanced, gameplay, player, hud, controls, discord, mods)"
                     )
                 }
             };

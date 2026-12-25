@@ -326,6 +326,7 @@ impl Bridge {
         scene.set_effect_variants(&self.effect_variants());
         self.handling_frame(scene);
         self.publish_replacements();
+        self.publish_road_looks();
         let lines = std::mem::take(&mut *self.queued_lines.borrow_mut());
         console.queue_lines(lines);
     }

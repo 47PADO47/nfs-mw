@@ -116,7 +116,6 @@ impl Drive {
         .cinematic(self.cinematic_input)
         .during_arrest(self.arrested)
         .on_grid(self.gridded)
-        .sabotaged(self.sabotaged)
         .engine_stopped(!self.engine.is_running());
         let assist = self.assist_aim.as_mut().filter(|_| self.cinematic_input.is_none() && !self.arrested);
         let (input, lane_steering) = Self::assisted(assist, sim, input, dt);
@@ -255,6 +254,7 @@ impl Drive {
             log::info!("the car stayed on its roof; putting it back on its path");
         }
         self.check_road(collision, finite, dt);
+        self.check_left_road(collision, dt);
         self.check_under_map(collision, finite, dt);
     }
 

@@ -1,25 +1,72 @@
-//! The pieces the contextual layouts draw with: plates, labels, solid fills, segmented and continuous bars, small line
-//! icons and key caps, each laid out at the HUD scale and faded by `[custom_hud] opacity` times the element's own fade.
+//! The pieces the HUD draws with: solid leaning panels with their slash, tiles, cards, labels, bars, small line icons and
+//! key caps, each laid out at the HUD scale and faded by `[custom_hud] opacity` times the element's own fade.
 //! A component collects them in [`Parts`] while it lays out, and draws the [`Drawn`] list in the order they were added,
-//! so a plate added before its text draws under it.
+//! so a panel added before its text draws under it.
 
-use blackbox_ui::{Component, DrawList, Image, LayoutCx, LineJoin, Panel, Polyline, Rect};
+use blackbox_ui::{Component, DEFAULT_Z, DrawList, Image, LayoutCx, LineJoin, Polyline, Rect};
 use glam::Vec2;
 
+use super::art;
 use super::layout::{Anchor, HudBox};
-use super::plate::{Plate, PlateStyle};
+use super::shape::{Rgba, Shape, deep, mix};
 use super::text::{Label, Sizing, size};
-use super::tokens::{fade, faded_skin, keys};
+use super::tokens::{fade, keys};
 use crate::settings::hud::HudSettings;
 use crate::ui::input_icons::{ATLAS, Glyph};
 use crate::ui::prompts::Prompt;
 
-/// The gap between two segments of a segmented bar, at scale 1.
-const SEGMENT_GAP: f32 = 1.5;
+/// How far a bare label's shadow lies from it at scale 1, its share of the label's opacity, and the share of the thinner
+/// one on the other side.
+const SHADOW_DROP: f32 = 0.8;
+const SHADOW: f32 = 0.72;
+const HALO: f32 = 0.42;
+/// How solid a panel is, and with high contrast; the share of the text colour its dust has; and how much of a panel one
+/// whole picture of the grit covers, at scale 1.
+const PANEL: f32 = 0.97;
+const PANEL_CONTRAST: f32 = 1.0;
+const DUST: f32 = 0.07;
+const GRIT_SPAN: f32 = 260.0;
+/// The slash that closes a panel at its outer side, at scale 1: its width, and the gap between the two.
+const SLASH: f32 = 4.2;
+const SLASH_GAP: f32 = 5.0;
+/// The room a slash takes beside its panel, at scale 1.
+pub const SLASH_ROOM: f32 = SLASH + SLASH_GAP;
+/// How solid a card's ground is at its icon and at its other end, and the room beside its text at scale 1.
+const CARD: (f32, f32) = (0.94, 0.62);
+const CARD_PAD: f32 = 7.0;
+/// The depth of bare text.
+const TEXT_Z: f32 = DEFAULT_Z - 0.5;
+
+/// How a card is drawn: the width of its icon's tile at scale 1, the tile's colour, whether it is a warning that stands on
+/// a full ground, and its depth.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Card {
+    pub tab: f32,
+    pub key: &'static str,
+    pub solid: bool,
+    pub z: f32,
+}
+
+/// Where a card's contents go: the cell for its icon, the room for its text, and the icon's colour key.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardFaces {
+    pub tab: Rect,
+    pub text: Rect,
+    pub icon: &'static str,
+}
 
 /// The laid-out parts of a component for one frame.
 #[derive(Default)]
 pub struct Drawn(Vec<Box<dyn Component>>);
+
+impl Component for Drawn {
+    /// The parts are laid out as they are added.
+    fn layout(&mut self, _cx: &LayoutCx<'_>, _bounds: Rect) {}
+
+    fn build(&self, out: &mut DrawList) {
+        Drawn::build(self, out);
+    }
+}
 
 impl Drawn {
     /// Emits every part, in the order it was added.
@@ -54,6 +101,14 @@ impl<'a> Parts<'a> {
         self.opacity = self.base * fade.clamp(0.0, 1.0);
     }
 
+    /// Draws what `draw` adds at `share` (0 to 1) of the parts' opacity.
+    pub fn dim(&mut self, share: f32, draw: impl FnOnce(&mut Self)) {
+        let whole = self.opacity;
+        self.opacity = whole * share;
+        draw(self);
+        self.opacity = whole;
+    }
+
     /// Draws the parts that follow at least at `floor`, whatever the HUD's opacity (a safety warning).
     pub fn at_least(&mut self, floor: f32) {
         self.opacity = self.opacity.max(floor);
@@ -63,21 +118,126 @@ impl<'a> Parts<'a> {
         self.frame.scale()
     }
 
+    /// The text sizing the parts are drawn at.
+    pub fn sizing(&self) -> Sizing {
+        self.sizing
+    }
+
+    /// Draws the parts that follow at `fade` times the HUD's opacity, which counts as at least `floor`: a warning that
+    /// must be read whatever the player set.
+    pub fn fade_from(&mut self, floor: f32, fade: f32) {
+        self.opacity = self.base.max(floor) * fade.clamp(0.0, 1.0);
+    }
+
+    /// A panel over `rect`: a solid, leaning slab of the look's near-black with dust in it. What the HUD says stands on one.
+    pub fn panel(&mut self, rect: Rect) {
+        self.panel_at(rect, DEFAULT_Z);
+    }
+
+    /// A panel at depth `z`.
+    pub fn panel_at(&mut self, rect: Rect, z: f32) {
+        self.ground(rect, (self.solidity(PANEL), self.solidity(PANEL)), z);
+    }
+
+    /// `share`, or nearly solid with high contrast.
+    fn solidity(&self, share: f32) -> f32 {
+        match self.high_contrast() {
+            true => PANEL_CONTRAST,
+            false => share,
+        }
+    }
+
+    /// The near-black over `rect`, as solid as the two numbers at its left and at its right, with its dust.
+    fn ground(&mut self, rect: Rect, (left, right): (f32, f32), z: f32) {
+        let ends = [self.colour(keys::INK, left), self.colour(keys::INK, right)];
+        let [bright, dim] = [left, right].map(|share| self.colour(keys::TEXT, DUST * share));
+        let uv = self.grit(rect);
+        self.shape(Shape::new().at_depth(z).shaded(rect, ends).part_of(
+            art::GRIT,
+            rect,
+            uv,
+            [bright, dim, dim, bright],
+        ));
+    }
+
+    /// The part of the grit's picture that lies on `rect`, so its grain is the same size on every slab.
+    fn grit(&self, rect: Rect) -> [f32; 4] {
+        let span = GRIT_SPAN * self.scale();
+        let (w, h) = ((rect.w / span).min(0.95), (rect.h / span).min(0.65));
+        [0.03, 0.30, 0.03 + w, 0.30 + h]
+    }
+
+    /// A solid leaning tile of `key` over `rect` with grit in its paint: what a panel wants seen first.
+    pub fn tile(&mut self, rect: Rect, key: &str) {
+        self.tile_at(rect, key, DEFAULT_Z);
+    }
+
+    /// A tile at depth `z`.
+    pub fn tile_at(&mut self, rect: Rect, key: &str, z: f32) {
+        let (paint, grit) = (self.paint(key), self.colour(keys::INK, 0.45));
+        let uv = self.grit(rect);
+        self.shape(Shape::new().at_depth(z).shaded(rect, paint).part_of(art::GRIT, rect, uv, [grit; 4]));
+    }
+
+    /// The colours a solid fill of `key` runs between, left to right: the accent deepens, as on a menu's selected row.
+    pub fn paint(&self, key: &str) -> [Rgba; 2] {
+        let colour = self.colour(key, 1.0);
+        match key == keys::ACCENT {
+            true => [mix(colour, [255, 255, 255, colour[3]], 0.10), deep(colour)],
+            false => [colour; 2],
+        }
+    }
+
+    /// The slash that closes `panel` at its left (`side` -1) or right (1), in `key`.
+    pub fn slash(&mut self, panel: Rect, side: f32, key: &str, z: f32) {
+        let s = self.scale();
+        let away = panel.w / 2.0 + (SLASH_GAP + SLASH / 2.0) * s;
+        let slash = Rect::new(panel.x + side * away, panel.y, SLASH * s, panel.h);
+        self.shape(Shape::new().at_depth(z).shaded(slash, self.paint(key)));
+    }
+
+    /// A card over `rect` and where its contents go: a tile in the card's colour for the icon, and a dark ground that gets
+    /// lighter towards its end (a solid one for a warning and with high contrast).
+    pub fn card(&mut self, rect: Rect, card: Card) -> CardFaces {
+        let s = self.scale();
+        let tab = edges(rect.min_x(), rect.min_y(), rect.min_x() + card.tab * s, rect.max_y());
+        let end = match card.solid {
+            true => CARD.0,
+            false => CARD.1,
+        };
+        self.ground(rect, (self.solidity(CARD.0), self.solidity(end)), card.z);
+        self.tile_at(tab, card.key, card.z);
+        let text = edges(tab.max_x() + CARD_PAD * s, rect.min_y(), rect.max_x() - CARD_PAD * s, rect.max_y());
+        CardFaces { tab, text, icon: on(card.key) }
+    }
+
+    /// The ground of a call across the middle of the screen: a panel over `rect` between two slashes in `key`.
+    pub fn band(&mut self, rect: Rect, key: &str) {
+        self.panel(rect);
+        for side in [-1.0, 1.0] {
+            self.slash(rect, side, key, DEFAULT_Z);
+        }
+    }
+
+    /// A bar over `rect` filled from the left to `fraction` in `key`.
+    pub fn gauge(&mut self, rect: Rect, fraction: f32, key: &str) {
+        let fraction = match fraction.is_nan() {
+            true => 0.0,
+            false => fraction.clamp(0.0, 1.0),
+        };
+        let full = Rect::new(rect.min_x() + rect.w * fraction / 2.0, rect.y, rect.w * fraction, rect.h);
+        let track = self.colour(keys::INK, self.solidity(PANEL));
+        self.shape(Shape::new().slab(rect, track).shaded(full, self.paint(key)));
+    }
+
+    /// `label` at a smaller size when it is wider than `room` canvas units.
+    pub fn fitted(&self, label: Label, room: f32) -> Label {
+        label.fitted(room, self.sizing)
+    }
+
     /// The rectangle of an element `size` units across at scale 1, at `anchor`, moved by `offset` (`HudBox::place`).
     pub fn place(&self, anchor: Anchor, offset: (f32, f32), size: (f32, f32)) -> Rect {
         self.frame.place(anchor, offset, size)
-    }
-
-    /// As [`Parts::place`], but a top-centre card is pushed down only as far as it needs to clear the map
-    /// (`HudBox::place_clear`).
-    pub fn place_clear(&self, anchor: Anchor, offset: (f32, f32), size: (f32, f32)) -> Rect {
-        self.frame.place_clear(anchor, offset, size)
-    }
-
-    /// A plate over `rect` in `style` (its own opacity times the parts' opacity).
-    pub fn plate(&mut self, rect: Rect, style: PlateStyle) {
-        let style = style.scaled(self.scale()).with_opacity(style.opacity * self.opacity);
-        self.drawn.push(Box::new(Plate::new(rect, style, &self.cx)));
     }
 
     /// `label` laid out in `rect`.
@@ -86,63 +246,73 @@ impl<'a> Parts<'a> {
         self.drawn.push(Box::new(text));
     }
 
-    /// `rect` filled with the skin colour `key`.
-    pub fn fill(&mut self, key: &'static str, rect: Rect) {
-        let skin = faded_skin(self.cx.skin, &[key], &[], self.opacity);
-        let mut panel = Panel::new(key);
-        panel.layout(&LayoutCx::new(&skin, self.cx.time_s), rect);
-        self.drawn.push(Box::new(panel));
+    /// `label` in `rect` straight over the world, with no panel: a dark copy just behind it and a thinner one on its other
+    /// side keep it readable on a bright ground.
+    pub fn bare(&mut self, label: Label, rect: Rect) {
+        let drop = SHADOW_DROP * self.scale();
+        for (away, share) in [(drop, SHADOW), (-0.7 * drop, HALO)] {
+            let shadow = label.clone().colour(keys::INK).opacity(self.opacity * share).z(TEXT_Z + 0.1);
+            let below = Rect::new(rect.x + away, rect.y + away, rect.w, rect.h);
+            self.drawn.push(Box::new(shadow.laid_out(below, self.sizing, &self.cx)));
+        }
+        self.text(label.z(TEXT_Z), rect);
     }
 
-    /// A bar of `count` segments across `rect`, the first `lit` in `on` and the rest in the rule colour.
-    pub fn segments(&mut self, rect: Rect, count: usize, lit: usize, on: &'static str) {
-        if count == 0 {
-            return;
-        }
-        let gap = SEGMENT_GAP * self.scale();
-        let width = ((rect.w - gap * (count - 1) as f32) / count as f32).max(0.0);
-        for i in 0..count {
-            let left = rect.min_x() + i as f32 * (width + gap);
-            let key = match i < lit {
-                true => on,
-                false => keys::RULE,
-            };
-            self.fill(key, edges(left, rect.min_y(), left + width, rect.max_y()));
-        }
+    /// How wide `label` is drawn, canvas units.
+    pub fn width(&self, label: &Label) -> f32 {
+        label.width(self.sizing)
     }
 
-    /// A track across `rect` in the rule colour, filled from the left to `fraction` (0 to 1) in `on`.
-    pub fn bar(&mut self, rect: Rect, fraction: f32, on: &'static str) {
-        self.fill(keys::RULE, rect);
-        let fraction = match fraction.is_nan() {
-            true => 0.0,
-            false => fraction.clamp(0.0, 1.0),
-        };
-        if fraction <= 0.0 {
-            return;
+    /// The skin colour `key` at the parts' opacity times `share`, for a [`Shape`]. Clear when the skin lacks it.
+    pub fn colour(&self, key: &str, share: f32) -> Rgba {
+        self.cx.skin.colour(key).map_or([0; 4], |colour| fade(colour, self.opacity * share))
+    }
+
+    /// Whether the look is the high-contrast one, which makes every ground nearly solid.
+    pub fn high_contrast(&self) -> bool {
+        self.cx.skin.colour(keys::OUTLINE).is_some()
+    }
+
+    /// Adds a part already laid out.
+    pub fn push(&mut self, part: impl Component + 'static) {
+        self.drawn.push(Box::new(part));
+    }
+
+    /// Adds `shape`, in the colours it was made with.
+    pub fn shape(&mut self, shape: Shape) {
+        if !shape.is_empty() {
+            self.drawn.push(Box::new(shape));
         }
-        self.fill(on, edges(rect.min_x(), rect.min_y(), rect.min_x() + rect.w * fraction, rect.max_y()));
     }
 
     /// A line through `points` (canvas units), `width` units wide at scale 1, in the skin colour `key`. Nothing when the
     /// skin lacks the colour.
     pub fn stroke(&mut self, points: Vec<Vec2>, width: f32, key: &'static str) {
         let Some(colour) = self.cx.skin.colour(key) else { return };
-        let line = Polyline::new(points, width * self.scale(), fade(colour, self.opacity))
-            .with_join(LineJoin::Mitre { limit: 2.0 });
+        let line = Polyline::new(points, width * self.scale() / art::LINE_BODY, fade(colour, self.opacity))
+            .with_join(LineJoin::Mitre { limit: 2.0 })
+            .with_texture(art::LINE);
         self.drawn.push(Box::new(line));
     }
 
     /// The key cap of an action's live binding (`ui/prompts.rs`) in `rect`: the controller's glyph, or the key's name
-    /// on a small raised plate.
+    /// on a white tile.
     pub fn key(&mut self, prompt: &Prompt, rect: Rect) {
         match prompt {
             Prompt::Icon(glyph) => self.glyph(*glyph, rect),
             Prompt::Key(name) => {
-                self.plate(rect, PlateStyle::RAISED.with_accent(keys::ACCENT));
-                let label = Label::label(name.clone(), size::NOTIFICATION_LINE).justify(centred());
-                self.text(label, rect);
+                self.shape(Shape::new().slab(rect, self.colour(keys::TEXT, 1.0)));
+                self.text(key_label(name), rect);
             }
+        }
+    }
+
+    /// How wide the key cap of `prompt` is, `height` units high at scale 1, in canvas units.
+    pub fn key_width(&self, prompt: &Prompt, height: f32) -> f32 {
+        let side = height * self.scale();
+        match prompt {
+            Prompt::Icon(_) => side,
+            Prompt::Key(name) => (self.width(&key_label(name)) + 10.0 * self.scale()).max(side),
         }
     }
 
@@ -161,6 +331,21 @@ impl<'a> Parts<'a> {
         }
         Drawn(self.drawn)
     }
+}
+
+/// The colour of what stands on a solid fill of `key`.
+pub fn on(key: &str) -> &'static str {
+    match key {
+        keys::ACCENT => keys::ON_ACCENT,
+        keys::CRITICAL => keys::CRITICAL_TEXT,
+        keys::DANGER | keys::POLICE => keys::TEXT,
+        _ => keys::INK,
+    }
+}
+
+/// The name on a key cap.
+fn key_label(name: &str) -> Label {
+    Label::heading(name.to_uppercase(), size::HEADING).colour(keys::INK).justify(centred())
 }
 
 /// Text centred both ways in its rectangle.

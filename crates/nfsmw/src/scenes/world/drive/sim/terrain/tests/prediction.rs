@@ -12,6 +12,8 @@ fn prediction_restore_keeps_retained_face_history_under_overlapping_roads() {
     world.insert(pack);
     let mut props = PropWorld::default();
     let mut car = CarSim::new(physics(), [0.2; 4]);
+    // Low enough for its wheels, and nothing of the body itself meets the ground.
+    car.vehicle.set_ground_points(vec![]);
     car.vehicle.place(Vec3::new(0.0, 0.49, 0.0), Quat::IDENTITY);
     car.step(&DriveInput::default(), &NoGround, Some((&world, &mut props)));
     assert!(car.ground_reference.plane().valid);

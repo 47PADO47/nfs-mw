@@ -16,9 +16,9 @@ pub const MODS_FOLDER: &str = "mods";
 /// one of them loads only when the game offers it.
 ///
 /// A part of the game that can be switched and that mods build on (another city) is listed in `features` under the id mods write in
-/// `[requires] features`. There is none yet.
+/// `[requires] features`: Carbon's city.
 pub fn offer() -> HostOffer {
-    HostOffer::new(GAME_ID, env!("CARGO_PKG_VERSION"))
+    HostOffer { features: vec![crate::carbon_city::feature()], ..HostOffer::new(GAME_ID, env!("CARGO_PKG_VERSION")) }
 }
 
 /// The policy the settings ask for: `off` loads nothing, `allowlist` the listed ids, `all` every mod except the ones

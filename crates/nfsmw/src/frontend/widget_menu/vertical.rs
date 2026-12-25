@@ -6,6 +6,7 @@ use blackbox_ui::menu::nav;
 
 use super::options::{self, Control, Data, Row, Title};
 use super::{Cx, Pick, Way, WidgetMenu, mod_options};
+use crate::frontend::options_about;
 use crate::i18n::t;
 use crate::ui::Text;
 use crate::ui::theme::remastered::menu::layout::{MAX_ROWS, window_start};
@@ -36,7 +37,7 @@ impl WidgetMenu {
         self.change(cx, forward);
         if std::mem::take(&mut self.changed_value) {
             let message = match row.setting {
-                options::Setting::AdvancedGraphics => blackbox_feng::ids::BUTTON_PRESSED,
+                setting if setting.opens() => blackbox_feng::ids::BUTTON_PRESSED,
                 _ => blackbox_feng::ids::PAD_RIGHT,
             };
             crate::audio::menu::request(message);
@@ -63,9 +64,10 @@ impl WidgetMenu {
         let title = self.with_title(self.selected);
         self.top = window_start(window_start(self.top, title, self.rows.len()), self.selected, self.rows.len());
         self.entries = self.rows.iter().map(|row| entry_of(cx, row)).collect();
+        let about = self.rows.get(self.selected).map(|row| options_about::about(row.setting)).unwrap_or_default();
         self.note = match self.args.category {
-            super::super::logic::Category::Hud => options::hud_options::note(cx.settings),
-            _ => String::new(),
+            super::super::logic::Category::Hud => options::hud_options::note(cx.settings, about),
+            _ => about,
         };
     }
 
@@ -132,6 +134,7 @@ pub(super) fn heading(_cx: &Cx, category: super::super::logic::Category, label: 
         Category::Controls => t!("menus-control-options"),
         Category::Discord => "Discord".into(),
         Category::Hud => t!("menus-hud"),
+        Category::VideoAdvanced => t!("options-advanced-graphics"),
         Category::Mods => t!("menus-mods"),
         Category::CustomRace => Text::Game(TRACK_OPTIONS).show(),
         _ => Text::Game(label).resolve().unwrap_or_default(),
@@ -158,7 +161,7 @@ fn entry_of(cx: &Cx, row: &Row) -> MenuEntry {
                 Data::Text(text) => text,
             };
             // A row that opens something or runs a command has no values to cycle, so no chevrons.
-            let acts = matches!(row.setting, options::Setting::AdvancedGraphics);
+            let acts = row.setting.opens();
             MenuValue::Choice { text, arrows: !acts }
         }
     };

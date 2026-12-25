@@ -316,20 +316,23 @@ impl Palette {
         self.choose(cx, next);
     }
 
-    fn close(&mut self, save: bool) {
+    /// Puts the shown colour in the cart. The palette stays open with the cart marker; Back leaves it.
+    fn add(&mut self, cx: &mut Cx) {
+        if !self.handle.model().selection_locked {
+            self.handle.add_to_cart();
+            self.entry = self.handle.model().draft.clone();
+        }
+        self.refresh(cx);
+        cx.rt.post_to_package(cx.package, crate::frontend::ids::INPUT_ENABLE);
+    }
+
+    /// Leaves with what the cart got here, or with what the page opened with.
+    fn close(&mut self) {
         if self.done {
             return;
         }
-        if save && self.handle.model().selection_locked {
-            return;
-        }
         self.done = true;
-        if save {
-            self.handle.add_to_cart();
-        }
-        if !save {
-            self.handle.restore(self.entry.clone());
-        }
+        self.handle.restore(self.entry.clone());
         self.handle.request(Request::Pop);
     }
 }
@@ -423,9 +426,9 @@ impl ScreenLogic for Palette {
             PAD_RTRIGGER => self.change_finish(cx, 1),
             PAD_ACCEPT | BUTTON_PRESSED => {
                 self.choose(cx, self.picked);
-                self.close(true);
+                self.add(cx);
             }
-            PAD_BACK => self.close(false),
+            PAD_BACK => self.close(),
             PAD_START => {
                 self.handle.show_cart();
             }
@@ -450,7 +453,7 @@ impl ScreenLogic for Palette {
         // The native HUD swatches have no BUTTON_PRESSED/PAD_ACCEPT response.
         if matches!(self.page, Page::GaugeColors { .. }) && bits & blackbox_feng::runtime::pad::ACCEPT != 0 {
             self.choose(cx, self.picked);
-            self.close(true);
+            self.add(cx);
         }
         if bits & blackbox_feng::runtime::pad::BUTTON0 != 0 {
             self.handle.request(Request::Push(Page::Showcase));

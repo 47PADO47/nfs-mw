@@ -1,50 +1,48 @@
-# Custom HUD: typography and the OS fonts
+# Custom HUD: typography and the fonts
 
-Which faces the Custom HUD and menus draw in, where they come from, what happens when they are missing, and how numbers
-keep a stable width. Built in PR 5 (`crates/nfsmw/src/ui/system_fonts.rs` and new raster keys in
-`ui/raster_text.rs`). Index: [README.md](README.md).
+Which faces the Custom HUD and menus draw in, where they come from, what happens when a letter is missing, and how
+numbers keep a stable width (`crates/nfsmw/src/ui/system_fonts/`, the raster keys in `ui/raster_text.rs`, the roles in
+`ui/theme/custom/text.rs`). Index: [README.md](README.md).
 
 ## 1. Roles
 
-The brief asks for a modern condensed sans-serif for numbers and a neutral sans-serif for labels. Three raster font keys
-serve three roles:
+Two faces of one family: **Saira Stencil One** for what is glanced at, **Saira** for what is read.
 
-| Key (PR 5) | Role | Used for |
+| Role | Face | Used for |
 |---|---|---|
-| `CUSTOM_NUMERIC_FONT_KEY` | condensed, semi-bold | speed, gear, position, lap and checkpoint counts, timers, distances, gaps |
-| `CUSTOM_LABEL_FONT_KEY` | neutral regular | notification text, secondary labels, menu rows, settings |
-| `CUSTOM_LABEL_WIDE_FONT_KEY` | regular width, semi-bold, tracked | short uppercase headings: `POS`, `LAP`, `HEAT`, menu titles |
+| `DisplayNumeric` | the stencil, tabular digits | the speed, the place, the heat, page titles, calls of up to three words |
+| `Display` | Saira, condensed, 800 | menu entries, names, the headline of a notice, longer calls |
+| `Numeric` | Saira, condensed, 700, tabular digits | times, distances, gaps, counts |
+| `Label` | Saira, condensed, 520 | sentences, settings, rows of a table |
+| `LabelWide` | Saira, 620, spaced | short uppercase headings: `LAP`, `HEAT` |
 
-The keys sit beside the existing `RASTER_*_FONT_KEY` constants and are drawn by the same raster path the presenter uses
-for the Remastered text (`ui/raster_text.rs`, `ui/present/blackbox.rs`). No FEng bitmap font is used by Custom.
+A size is the height of the text in HUD units at scale 1 (the 480-unit-high canvas); its capitals are size / 1.66 high.
 
-**Hierarchy** at scale 1, in HUD units (the 480-unit-high canvas):
-
-| Element | Key | Size |
+| Element | Role | Size |
 |---|---|---|
-| Speed digits | numeric | 37 |
-| Gear | numeric | 19 |
-| Race position (`2`) | numeric | 30 |
-| Strip values (lap, distance, gap) | numeric | 16 |
-| Speed unit, headings | label wide | 10 |
-| Notification title | label | 14 |
-| Notification secondary line, chips | label | 11 |
-| Menu rows | label | 16 |
-| Menu titles | label wide | 22 |
+| Speed | stencil | 44 |
+| Place in the race | stencil | 38 |
+| Heat | stencil | 29 |
+| A call / a longer one | stencil / display | 23 / 18 |
+| Menu title | stencil | 46 |
+| Menu entry | display | 22 |
+| Settings row | label | 16 |
+| Notice | display, label | 13, 11 |
+| Headings and the unit | label wide | 10 |
 
-Long messages are sentence case; uppercase is kept for headings of one or two words, as the brief asks. **[ours]**
+The stencil is never used for lists or sentences: its cuts cost legibility below about 14 units and past a few words.
+**[ours]**
 
-## 2. Why OS fonts
+## 2. Where the faces come from
 
-The owner's decision ([ADR 0013](../../decisions/0013-custom-hud.md), decision 2):
+Both files are bundled in `assets/fonts/` under the SIL Open Font License 1.1, with the licence beside
+them, and compiled into the game (`system_fonts/bundled.rs`). They cover Latin letters. A string with any other letter
+is drawn whole in the system's font for its role, by the search of section 3, so a translation or a player's name is
+never drawn with holes. The first version of the Custom style used the system's fonts alone; the owner found the result
+without character, and it looked different on every machine ([ADR 0013](../../decisions/0013-custom-hud.md)).
 
-- **No new dependency.** `ab_glyph` 0.2.32 is already a dependency of `crates/nfsmw`; its default features include
-  `variable-fonts`, so `ab_glyph::VariableFont::set_variation` is available on `FontVec`, and
-  `FontVec::try_from_vec_and_index` reads one face of a `.ttc` collection. No font-discovery crate is added: a short
-  list of known paths is enough.
-- **Nothing redistributed.** No font file enters the repository (its `.gitignore` is a whitelist and the leak check
-  refuses binaries). The face is read at run time from the player's own machine, the same way the game install is read.
-- **No download at run time,** as the brief requires.
+A string is rasterised at the height it is drawn at (`raster_text::render_at`), so it is sharp at any resolution and
+scale.
 
 ## 3. The search order
 

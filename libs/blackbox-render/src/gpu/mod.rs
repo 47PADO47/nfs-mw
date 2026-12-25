@@ -18,9 +18,11 @@ mod display_power;
 mod dlss;
 mod draw_list;
 mod draw_mask;
+mod dx12_compiler;
 #[cfg(test)]
 mod effect_shadow_tests;
 mod effects;
+mod errors;
 mod filtering;
 #[cfg(test)]
 mod flame_tests;
@@ -103,6 +105,7 @@ mod world_light;
 mod world_material_tests;
 
 pub use adapters::available_apis;
+pub use errors::{on_out_of_memory, simulate_out_of_memory};
 
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
@@ -141,6 +144,7 @@ pub struct Renderer {
     planar_receivers: Vec<usize>,
     surface_water: blackbox_gfx::SurfaceWater,
     experiments: blackbox_gfx::RenderExperiments,
+    road_looks: [blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS],
     experiment_stats: blackbox_gfx::ExperimentStats,
     shadows: Option<shadows::Shadows>,
     local_shadows: Option<shadows::local::Local>,

@@ -23,6 +23,10 @@ pub struct MenuLook {
 }
 
 impl MenuLook {
+    /// Text at its own size, and nothing moves.
+    #[cfg(test)]
+    pub(super) const AT_REST: Self = Self { text_size_pct: 100, reduce_motion: true };
+
     /// The look `[custom_hud]` chooses.
     pub fn of(settings: &HudSettings) -> Self {
         Self::new(settings.text_size, settings.motion_reduction)

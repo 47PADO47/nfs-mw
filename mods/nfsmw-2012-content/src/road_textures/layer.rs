@@ -231,10 +231,10 @@ pub fn draw(canvas: &mut Rgba, layer: &Layer, pictures: &dyn Pictures) -> Result
                 continue;
             }
             let to = (((y0 + y) * canvas.width + x0 + x) * 4) as usize;
-            for channel in 0..3 {
-                let below = f32::from(canvas.pixels[to + channel]);
-                let value = below + (f32::from(pixel[channel]) - below) * amount;
-                canvas.pixels[to + channel] = value.round().clamp(0.0, 255.0) as u8;
+            for (channel, colour) in canvas.pixels[to..to + 3].iter_mut().zip(pixel) {
+                let below = f32::from(*channel);
+                let value = below + (f32::from(colour) - below) * amount;
+                *channel = value.round().clamp(0.0, 255.0) as u8;
             }
         }
     }

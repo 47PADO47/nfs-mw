@@ -48,6 +48,7 @@ fn native_alias_click_selects_the_clicked_row_of_the_scrolled_list() {
         first: 0,
         selected: 0,
         highlighted: None,
+        vertical: false,
     };
     list.show(&mut cx);
     cx.rt.update(0.0);

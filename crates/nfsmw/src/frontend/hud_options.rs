@@ -303,14 +303,18 @@ impl HudSetting {
     }
 }
 
-/// The line the HUD page's list carries (the Custom menus' description line, the Remastered page's line beside its
-/// title). Under the Custom style it is the result in words, as the rows change ("Centered map, balanced information,
-/// high contrast"); under another style it says that most rows are for the Custom style.
-pub fn note(s: &Settings) -> String {
+/// The line the HUD page's list carries (the Custom menus' card about the row, the Remastered page's line beside its
+/// title). Under the Custom style it is what the row does (`about`), and where that says nothing the options in words, as
+/// the rows change ("On-screen map, balanced information, high contrast"); under another style it says that most rows are for
+/// the Custom style.
+pub fn note(s: &Settings, about: String) -> String {
     if s.ui_style != UiStyle::Custom {
         return text("options-hud-note-other-style");
     }
-    preview(&s.hud_options)
+    if about.is_empty() {
+        return preview(&s.hud_options);
+    }
+    about
 }
 
 /// The options in words: the map, how much information (the preset whose six options they match, else custom), and

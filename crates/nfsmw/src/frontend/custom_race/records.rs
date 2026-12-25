@@ -6,6 +6,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use anyhow::{Context, Result};
+
+use crate::player_file::{Shared, Stored};
+
 const FILE: &str = "records.toml";
 
 /// What the player did best on one event.
@@ -66,8 +70,10 @@ impl Records {
         }
         new_average || new_top
     }
+}
 
-    fn to_toml(&self) -> String {
+impl Stored for Records {
+    fn text(&self) -> String {
         let mut events = toml::Table::new();
         for (event, record) in &self.0 {
             let mut entry = toml::Table::new();
@@ -93,10 +99,10 @@ impl Records {
         toml::to_string(&table).unwrap_or_default()
     }
 
-    /// The records a file's text holds; text that does not parse holds none.
-    fn from_toml(text: &str) -> Self {
-        let Ok(table) = text.parse::<toml::Table>() else { return Self::default() };
-        let Some(events) = table.get("events").and_then(toml::Value::as_table) else { return Self::default() };
+    fn parse(text: &str) -> Result<Self> {
+        let table: toml::Table = text.parse()?;
+        let Some(events) = table.get("events") else { return Ok(Self::default()) };
+        let events = events.as_table().context("`events` is not a table")?;
         let number = |entry: &toml::Table, key: &str| entry.get(key).and_then(toml::Value::as_float).map(|n| n as f32);
         let read = |(event, value): (&String, &toml::Value)| {
             let entry = value.as_table()?;
@@ -111,7 +117,16 @@ impl Records {
                 },
             ))
         };
-        Self(events.iter().filter_map(read).collect())
+        Ok(Self(events.iter().filter_map(read).collect()))
+    }
+
+    fn merge(&mut self, file: Self) {
+        for (event, old) in file.0 {
+            self.note_time(&event, old.time.unwrap_or_default());
+            self.note_lap(&event, old.lap.unwrap_or_default());
+            self.note_speed(&event, old.speed.unwrap_or_default());
+            self.note_run(&event, old.average.unwrap_or_default(), old.top.unwrap_or_default());
+        }
     }
 }
 
@@ -119,51 +134,37 @@ fn path() -> Option<PathBuf> {
     Some(crate::settings::Settings::config_path()?.parent()?.join(FILE))
 }
 
-static SHARED: Mutex<Option<Records>> = Mutex::new(None);
+static SHARED: Mutex<Shared<Records>> = Mutex::new(Shared::new(Records(BTreeMap::new())));
 
-fn with_shared<T>(f: impl FnOnce(&mut Records) -> T) -> T {
-    let mut guard = SHARED.lock().unwrap_or_else(|e| e.into_inner());
-    let records = guard.get_or_insert_with(|| {
-        Records::from_toml(&path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default())
-    });
-    f(records)
+/// Lets `note` change the records and writes the file when it says one is better.
+fn change(note: impl FnOnce(&mut Records) -> bool) {
+    SHARED.lock().unwrap_or_else(|e| e.into_inner()).change(path, note);
 }
 
 /// The best of an event (nothing for an event never raced).
 pub fn best(event: &str) -> Record {
-    with_shared(|records| records.0.get(event).copied().unwrap_or_default())
+    let mut shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    shared.view(path).0.get(event).copied().unwrap_or_default()
 }
 
 /// Notes a finish time and writes the file when it is the best.
 pub fn note_time(event: &str, seconds: f32) {
-    write(with_shared(|records| records.note_time(event, seconds).then(|| records.to_toml())));
+    change(|records| records.note_time(event, seconds));
 }
 
 /// Notes the time of a lap and writes the file when it is the best.
 pub fn note_lap(event: &str, seconds: f32) {
-    write(with_shared(|records| records.note_lap(event, seconds).then(|| records.to_toml())));
+    change(|records| records.note_lap(event, seconds));
 }
 
 /// Notes the average and the top speed (km/h) of a finished run and writes the file when either is the best.
 pub fn note_run(event: &str, average: f32, top: f32) {
-    write(with_shared(|records| records.note_run(event, average, top).then(|| records.to_toml())));
+    change(|records| records.note_run(event, average, top));
 }
 
 /// Notes the speed of a pass through a speed trap and writes the file when it is the best.
 pub fn note_speed(event: &str, kmh: f32) {
-    write(with_shared(|records| records.note_speed(event, kmh).then(|| records.to_toml())));
-}
-
-fn write(text: Option<String>) {
-    let (Some(text), Some(path)) = (text, path()) else { return };
-    if let Some(folder) = path.parent()
-        && let Err(e) = std::fs::create_dir_all(folder)
-    {
-        return log::warn!("records: cannot make {}: {e}", folder.display());
-    }
-    if let Err(e) = std::fs::write(&path, text) {
-        log::warn!("records: cannot write {}: {e}", path.display());
-    }
+    change(|records| records.note_speed(event, kmh));
 }
 
 /// A time as the track list shows it: `0.00` for none, else minutes, seconds and hundredths (`1:23.45`) **[ours]**.
@@ -200,12 +201,27 @@ mod tests {
     }
 
     #[test]
-    fn the_file_text_round_trips_and_bad_text_holds_nothing() {
+    fn the_file_text_round_trips_and_bad_text_is_an_error() {
         let mut records = Records::default();
         records.note_time("10.2.1", 83.25);
         records.note_speed("4.1.2", 212.0);
-        assert_eq!(Records::from_toml(&records.to_toml()), records);
-        assert_eq!(Records::from_toml("not toml ["), Records::default());
+        assert_eq!(Records::parse(&records.text()).unwrap(), records);
+        assert!(Records::parse("not toml [").is_err());
+        assert!(Records::parse("events = 5").is_err());
+    }
+
+    #[test]
+    fn records_read_late_are_joined_with_the_sessions_and_the_better_one_stays() {
+        let mut session = Records::default();
+        session.note_time("10.2.1", 80.0);
+        let mut file = Records::default();
+        file.note_time("10.2.1", 90.0);
+        file.note_run("10.2.1", 120.0, 190.0);
+        file.note_time("4.1.2", 70.0);
+        session.merge(file);
+        let (joined, other) = (session.0["10.2.1"], session.0["4.1.2"]);
+        assert_eq!((joined.time, joined.average, joined.top), (Some(80.0), Some(120.0), Some(190.0)));
+        assert_eq!(other, Record { time: Some(70.0), ..Record::default() });
     }
 
     #[test]

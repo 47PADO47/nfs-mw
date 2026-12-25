@@ -5,6 +5,8 @@ use super::options::{Data, Title, message};
 use crate::settings::motion_blur::MOTION_BLUR_STRENGTH_RANGE;
 use crate::settings::{Partial, PostAa, PostBloom, PostTonemap, Settings};
 
+// The Video pages show fewer rows than before; the others go when the new pages are settled.
+#[cfg_attr(not(test), expect(dead_code, reason = "rows that are only in the graphics panel now"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PostSetting {
     Tonemap,
@@ -17,9 +19,6 @@ pub enum PostSetting {
 }
 
 impl PostSetting {
-    pub const ALL: [Self; 6] =
-        [Self::Aa, Self::Tonemap, Self::Bloom, Self::MotionBlur, Self::MotionBlurStrength, Self::GradingStrength];
-
     pub fn title(self) -> Title {
         Title::Key(match self {
             Self::Tonemap => "options-tonemap",

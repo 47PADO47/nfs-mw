@@ -196,6 +196,9 @@ pub struct Scattering {
     pub distance_scale: f32,
     /// Authored multiplier of the in-scattered light.
     pub in_scatter_scale: f32,
+    /// How foggy the air is, 0 to 1. Fog looks alike on every material and lights up at night; clear air keeps each
+    /// material family's own rules.
+    pub fog: f32,
 }
 
 /// Scene surface lighting. Materials select the ambient, diffuse and specular terms they support.

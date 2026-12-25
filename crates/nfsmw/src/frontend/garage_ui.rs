@@ -1,6 +1,7 @@
 //! The installed garage packages and their game-side controllers.
 //! Spec: `docs/specs/garage-game-ui.md`. No developer widgets participate here.
 
+mod backroom;
 mod carousel;
 mod choices;
 mod chrome;

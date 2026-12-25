@@ -14,7 +14,7 @@ fn an_alert_remembers_what_to_run_when_closed() {
 
 #[test]
 fn game_answers_are_the_original_labels() {
-    let c = Confirm::quit_to(QuitTo::Main, false);
+    let c = Confirm::new(Text::Game(QUIT_MESSAGE), Command::QuitTo(QuitTo::Main));
     assert_eq!(c.message, Text::Game(QUIT_MESSAGE));
     assert_eq!(c.yes, Text::Game(YES));
     assert_eq!(c.no, Text::Game(NO));
@@ -31,6 +31,17 @@ fn the_restart_question_is_the_attention_dialog_with_ok_and_cancel() {
     assert!(!c.focus_yes, "Cancel has the focus");
     assert_eq!(*c.on_yes, Command::RestartRace);
     assert_eq!(c.on_no, None, "Cancel only closes the dialog");
+}
+
+#[test]
+fn the_pause_menus_quit_questions_look_like_the_restart_question() {
+    for to in [QuitTo::Main, QuitTo::QuickRace, QuitTo::Career] {
+        let c = Confirm::quit_to(to, true);
+        assert_eq!((c.yes, c.no), (Text::Game(OK), Text::Game(CANCEL)), "{to:?}");
+        assert_eq!(c.look, Some(Look::Attention), "{to:?}");
+        assert!(!c.focus_yes, "Cancel has the focus");
+        assert_eq!(*c.on_yes, Command::QuitTo(to));
+    }
 }
 
 #[test]

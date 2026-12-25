@@ -31,7 +31,10 @@ pub use roles::roles_skin;
 use blackbox_ui::Skin;
 
 use crate::settings::hud::{HudPalette, HudSettings};
-use crate::ui::raster_text::{CUSTOM_LABEL_FONT_KEY, CUSTOM_LABEL_WIDE_FONT_KEY, CUSTOM_NUMERIC_FONT_KEY};
+use crate::ui::raster_text::{
+    CUSTOM_DISPLAY_FONT_KEY, CUSTOM_DISPLAY_NUMERIC_FONT_KEY, CUSTOM_LABEL_FONT_KEY, CUSTOM_LABEL_WIDE_FONT_KEY,
+    CUSTOM_NUMERIC_FONT_KEY,
+};
 
 /// The skin keys of the Custom tokens. Components read these, never a palette.
 pub mod keys {
@@ -58,12 +61,24 @@ pub mod keys {
     /// A critical warning's solid plate, and the dark text on it.
     pub const CRITICAL: &str = "custom.critical";
     pub const CRITICAL_TEXT: &str = "custom.critical_text";
+    /// Text on an accent fill: the ink or the paper, whichever reads on the theme's accent.
+    pub const ON_ACCENT: &str = "custom.on_accent";
+    /// The near-black the menus' backdrops and the HUD's plates shade from. Opaque: a component picks its own alpha.
+    pub const INK: &str = "custom.ink";
+    /// The police's blue, beside [`DANGER`]'s red on a light bar.
+    pub const POLICE: &str = "custom.police";
+    /// The nitrous, and the speedbreaker: what the player spends. Nothing else has these colours.
+    pub const NITROUS: &str = "custom.nitrous";
+    pub const SPEEDBREAKER: &str = "custom.speedbreaker";
     /// The one-unit outline round every plate. Present in the skin only with high contrast on.
     pub const OUTLINE: &str = "custom.outline";
     /// The three font roles (`ui/raster_text.rs`): condensed numerals, neutral labels, spaced headings.
     pub const FONT_NUMERIC: &str = "custom.font.numeric";
     pub const FONT_LABEL: &str = "custom.font.label";
     pub const FONT_LABEL_WIDE: &str = "custom.font.label_wide";
+    /// The leaning display face, and the same with tabular digits.
+    pub const FONT_DISPLAY: &str = "custom.font.display";
+    pub const FONT_DISPLAY_NUMERIC: &str = "custom.font.display_numeric";
 }
 
 /// The least alpha a safety message keeps (a critical notification, the vehicle-disabled warning), whatever
@@ -102,11 +117,27 @@ pub fn skin(look: CustomLook, accent: [u8; 4]) -> Skin {
         .with_colour(keys::DANGER, c.danger)
         .with_colour(keys::CRITICAL, c.critical)
         .with_colour(keys::CRITICAL_TEXT, c.critical_text)
+        .with_colour(keys::ON_ACCENT, on_accent(accent))
+        .with_colour(keys::INK, colours::INK)
+        .with_colour(keys::POLICE, colours::POLICE)
+        .with_colour(keys::NITROUS, c.nitrous)
+        .with_colour(keys::SPEEDBREAKER, c.speedbreaker)
         .with_font(keys::FONT_NUMERIC, CUSTOM_NUMERIC_FONT_KEY)
+        .with_font(keys::FONT_DISPLAY, CUSTOM_DISPLAY_FONT_KEY)
+        .with_font(keys::FONT_DISPLAY_NUMERIC, CUSTOM_DISPLAY_NUMERIC_FONT_KEY)
         .with_font(keys::FONT_LABEL, CUSTOM_LABEL_FONT_KEY)
         .with_font(keys::FONT_LABEL_WIDE, CUSTOM_LABEL_WIDE_FONT_KEY);
     let Some(outline) = c.outline else { return skin };
     skin.with_colour(keys::OUTLINE, outline)
+}
+
+/// The colour of text on a fill of `accent`: the ink on a light one, white on a dark one.
+fn on_accent([r, g, b, _]: [u8; 4]) -> [u8; 4] {
+    let light = 0.30 * f32::from(r) + 0.59 * f32::from(g) + 0.11 * f32::from(b);
+    match light > 110.0 {
+        true => colours::INK,
+        false => [255; 4],
+    }
 }
 
 /// `rgba` with its alpha multiplied by `opacity` (clamped to 0 to 1).
@@ -133,9 +164,4 @@ pub fn faded_skin(skin: &Skin, colours: &[&str], fonts: &[&str], opacity: f32) -
         }
     }
     out
-}
-
-/// The opacity a safety message draws at: the HUD's `opacity`, but never below [`SAFETY_OPACITY`].
-pub fn safety_opacity(opacity: f32) -> f32 {
-    opacity.max(SAFETY_OPACITY)
 }

@@ -7,9 +7,7 @@ impl AiCar {
         if self.rig.model().driving_lods.damage.enabled {
             return nfsmw_data::car::damage_parts::glass_mask(events.source_levels());
         }
-        (0..events.damage.zone_count())
-            .filter(|&zone| events.damage.zone(zone).glass > 0)
-            .fold(0, |mask, zone| mask | (1 << zone))
+        (0..events.damage.zone_count()).filter(|&zone| events.cracked(zone)).fold(0, |mask, zone| mask | (1 << zone))
     }
 
     fn surface_sources(&self) -> impl Iterator<Item = (Rc<CarRig>, SurfaceDamage)> + '_ {

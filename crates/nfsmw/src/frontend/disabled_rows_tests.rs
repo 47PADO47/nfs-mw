@@ -53,6 +53,7 @@ fn the_other_rows_are_always_enabled() {
                         | Setting::SmokeColor
                         | Setting::Renderer(_)
                         | Setting::Graphics(_)
+                        | Setting::Page(_)
                         | Setting::Autosave
                 ) {
                     assert!(row.setting.enabled(&s), "{:?}", row.setting);

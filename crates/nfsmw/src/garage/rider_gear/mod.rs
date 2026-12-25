@@ -18,6 +18,6 @@ mod tests;
 pub(crate) use catalogue::{Catalogue, Entry, Part, position};
 pub(crate) use choice::Choice;
 pub(crate) use state::{
-    catalogue as loaded, commit, committed, current, enabled, generation, kept, owns, purchase, reload, scan,
-    set_enabled, set_preview, validate_change,
+    catalogue as loaded, check_file, commit, committed, current, enabled, generation, kept, owns, purchase, reload,
+    scan, set_enabled, set_preview, validate_change,
 };

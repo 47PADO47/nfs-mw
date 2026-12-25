@@ -2,7 +2,7 @@
 //! and their fines. The fines are data (the caller passes the install's values in [`Fines`]).
 
 /// The offences a chase can record, in the order the HUD lists them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Infraction {
     Speeding,
     Racing,

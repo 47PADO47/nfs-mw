@@ -47,6 +47,8 @@ pub struct CarState {
     pub exhaust_load: f32,
     /// The nitrous burns: the pipes flame blue for as long as it does.
     pub nitrous: bool,
+    /// What is left in the nitrous bottle, 0 to 1.
+    pub bottle: f32,
 }
 
 /// A particle texture on the GPU and how it blends.
@@ -294,6 +296,12 @@ impl ExhaustFlames {
         }
     }
 
+    pub fn set_distant(&mut self, distant: bool) {
+        if let State::Ready(active) = &mut self.state {
+            active.enhanced.distant = distant;
+        }
+    }
+
     pub fn set_preview(&mut self, on: bool) {
         if let State::Ready(active) = &mut self.state {
             active.enhanced.set_preview(on);
@@ -487,6 +495,6 @@ mod tests;
 impl CarState {
     /// Animated cars do not shift gears or use their parked engine's throttle.
     pub(in crate::scenes::world) fn animated(pose: super::drive::CarPose, velocity: glam::Vec3, nitrous: bool) -> Self {
-        Self { to_world: pose.transform(), velocity, gear: 0, throttle: 0.0, exhaust_load: 0.0, nitrous }
+        Self { to_world: pose.transform(), velocity, gear: 0, throttle: 0.0, exhaust_load: 0.0, nitrous, bottle: 1.0 }
     }
 }
