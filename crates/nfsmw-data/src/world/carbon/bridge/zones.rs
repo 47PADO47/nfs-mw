@@ -25,6 +25,8 @@ const SEEN_BACK: f32 = 1500.0;
 /// The zones of the canyon this near to the start of the bridge see what the bridge's does: Palmont is in view from there,
 /// and loads before the bridge is reached.
 const SEEN_BEFORE: f32 = 500.0;
+/// The zones of the canyon this near to the end of the exit draw the crest over its tunnel.
+const SEEN_BEHIND: f32 = 1300.0;
 
 /// The zones of the roads made here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,10 +35,12 @@ pub struct Numbers {
     pub bridge: i16,
     /// Its far section holds the side of the canyon's last hill.
     pub tunnel: i16,
+    /// No zone: its far section holds the crest over the tunnel.
+    pub crest: i16,
 }
 
 impl Numbers {
-    /// Two zone numbers of the joined map's that nothing uses, nor their far sections'.
+    /// Three zone numbers of the joined map's that nothing uses, nor their far sections'.
     pub fn free(visible: &VisibleSections, taken: impl Fn(i16) -> bool) -> Option<Self> {
         let numbering = visible.numbering();
         let used = |n: i16| taken(n) || visible.boundary(n).is_some() || visible.drivable(n).is_some();
@@ -44,7 +48,7 @@ impl Numbers {
             .rev()
             .filter(|&n| numbering.is_drivable(n) && Numbering::is_regular(n))
             .filter(|&n| !used(n) && !used(numbering.far_of(n)));
-        Some(Self { bridge: free.next()?, tunnel: free.next()? })
+        Some(Self { bridge: free.next()?, tunnel: free.next()?, crest: free.next()? })
     }
 }
 
@@ -52,6 +56,7 @@ impl Numbers {
 pub fn join(visible: &mut VisibleSections, numbers: Numbers) {
     let section = visible.numbering().far_of(numbers.bridge);
     let hill = visible.numbering().far_of(numbers.tunnel);
+    let crest = visible.numbering().far_of(numbers.crest);
     let (bridge, exit) = (&bridge().line, exit());
     let near: Vec<i16> = visible
         .drivable
@@ -84,20 +89,25 @@ pub fn join(visible: &mut VisibleSections, numbers: Numbers) {
     let canyon: Vec<i16> = of_canyon.into_iter().filter(|&s| s >= JOINED).chain([hill]).collect();
     let mut from_bridge = view(ends.into_iter().flatten().chain(beyond.map(|d| d.section)).collect());
     from_bridge.push(hill);
-    let round = |along: f32, reach: f32| -> Vec<i16> {
-        let [x, y, _] = bridge.at(along).position;
+    let round = |line: &Line, along: f32, reach: f32| -> Vec<i16> {
+        let [x, y, _] = line.at(along).position;
         let is_near = |s: i16| visible.boundary(s).is_some_and(|b| b.distance_outside([x, y]) < reach);
         near.iter().copied().filter(|&s| s >= JOINED && is_near(s)).collect()
     };
-    let (before, back) = (round(0.0, SEEN_BEFORE), round(bridge.length, SEEN_BACK));
+    let (before, back) = (round(bridge, 0.0, SEEN_BEFORE), round(bridge, bridge.length, SEEN_BACK));
+    let under_the_crest = round(&exit.line, exit.line.length, SEEN_BEHIND);
     // In the tunnel what lies at either end of the exit is loaded; the highway is in view from its first mouth.
     let mouths = [zone_at(&exit.line, 0.0), zone_at(&exit.line, exit.tunnel.end + TUNNEL_OUT + 10.0)];
-    let from_tunnel = view(mouths.into_iter().flatten().collect());
+    let mut from_tunnel = view(mouths.into_iter().flatten().collect());
+    from_tunnel.push(crest);
     log::info!("Carbon: the bridge joins {ends:?} and the tunnel {mouths:?}; {} zones see them", near.len());
     for drivable in visible.drivable.iter_mut().filter(|d| near.contains(&d.section)) {
         drivable.visible.push(section);
         if before.contains(&drivable.section) {
             drivable.visible.extend(&from_bridge);
+        }
+        if under_the_crest.contains(&drivable.section) {
+            drivable.visible.push(crest);
         }
         if back.contains(&drivable.section) {
             drivable.visible.extend(&canyon);
@@ -171,6 +181,6 @@ mod tests {
             loading: Vec::new(),
         };
         let numbers = Numbers::free(&visible, |n| n == JOINED + 2078);
-        assert_eq!(numbers, Some(Numbers { bridge: JOINED + 2037, tunnel: JOINED + 2036 }));
+        assert_eq!(numbers, Some(Numbers { bridge: JOINED + 2037, tunnel: JOINED + 2036, crest: JOINED + 2035 }));
     }
 }

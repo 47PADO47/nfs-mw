@@ -7,10 +7,11 @@ use blackbox_solid::{PositionMarker, Solid};
 
 use super::line::Station;
 use super::mesh::Mesh;
-use super::model::{CONCRETE, LIT, NORMAL_MAPPED, PARAPET};
+use super::model::{CONCRETE, LIT, NORMAL_MAPPED};
 use super::road::Road;
 use super::roads;
 use super::tunnel::CEILING;
+use super::walls::PARAPET;
 
 /// Named as Carbon's lamps are, which is how the lights of a night know them.
 const POST: &str = "XOS_CARBONROADLAMP";
@@ -72,7 +73,11 @@ fn posts(road: &Road) -> Vec<Place> {
         let half = road.half_width(along);
         for (side, turned) in [(0, true), (1, false)] {
             let skipped = half < NARROW && i % 2 != side;
-            if skipped || !road.walls[side].contains(&along) || road.tunnel.contains(&along) {
+            if skipped
+                || road.parapet(side, along) < 1.0
+                || !road.walls[side].range.contains(&along)
+                || road.tunnel.contains(&along)
+            {
                 continue;
             }
             let right = (half + PARAPET[0] / 2.0) * if turned { -1.0 } else { 1.0 };

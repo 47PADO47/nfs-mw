@@ -16,6 +16,11 @@ use crate::world::{DEFAULT_TRACK, WorldIndex};
 const FROM: [f32; 3] = [-558.0, 2790.0, 220.0];
 const TO: [f32; 3] = [-3900.0, 1381.0, 80.0];
 const STEP: f32 = 2.0;
+/// The wall of the bridge begins at this x, and the exit ends at this y, on the canyon road.
+const BRIDGE_FROM: f32 = -1808.0;
+const EXIT_TO: f32 = 1868.0;
+/// How far to each side it is looked where a car can get.
+const OUT: f32 = 30.0;
 /// How far to the right of the middle of the road each run goes.
 const LANES: [f32; 3] = [-3.5, 0.0, 3.5];
 
@@ -107,13 +112,13 @@ fn the_road_from_rockport_to_palmont_has_a_floor_and_nothing_across_it() {
     let lanes = LANES
         .into_iter()
         .flat_map(|right| way.windows(2).map(move |w| w[0] + (w[1] - w[0]).cross(Vec3::Y).normalize_or_zero() * right));
+    let down = |p: Vec3| world.ray_cast(up(p, 3.0), up(p, -4.0), &faces);
     for (i, p) in lanes.enumerate() {
         if i % (way.len() - 1) == 0 {
             last = None;
         }
         // A ray down the very edge two triangles share may miss both.
         let beside = p + Vec3::new(0.1, 0.0, 0.1);
-        let down = |p: Vec3| world.ray_cast(up(p, 3.0), up(p, -4.0), &faces);
         let Some(hit) = down(p).or_else(|| down(beside)) else {
             holes.push(p);
             last = None;
@@ -144,9 +149,33 @@ fn the_road_from_rockport_to_palmont_has_a_floor_and_nothing_across_it() {
         let gap = near.iter().find(|(_, owner)| !loaded.contains(owner));
         missing.extend(gap.map(|(gap, owner)| (place, zone, *gap, *owner)));
     }
+    // From the middle of the road to both sides: where a car could leave the roads made here. The canyon's own has barriers
+    // that break along its cliffs.
+    let is_made = |[x, y]: [f32; 2]| super::between_the_cities([x, y]) && (x < BRIDGE_FROM || y > EXIT_TO);
+    let middle = &floors[way.len() - 1..2 * (way.len() - 1)];
+    let mut open = Vec::new();
+    for pair in middle.windows(2).filter(|pair| is_made([pair[0].0.z, -pair[0].0.x])) {
+        let (at, across) = (pair[0].0, (pair[1].0 - pair[0].0).cross(Vec3::Y).normalize_or_zero());
+        for (side, across) in [("left", across), ("right", -across)] {
+            // Outwards as far as a wall or the rock lets a car, and whether the ground ends before that.
+            let falls = |at: Vec3| {
+                let end = (at + across * OUT + Vec3::Y * 0.6).to_array();
+                let hits = [&walls, &faces].map(|kind| world.ray_cast(up(at, 0.6), end, kind));
+                let far = hits.iter().flatten().map(|hit| at.distance(hit.point.into())).fold(OUT, f32::min);
+                let mut outwards = (1..).map(|step| step as f32 * STEP).take_while(|out| *out < far - 1.0);
+                outwards.find(|out| down(at + across * *out).is_none())
+            };
+            // A ray may pass where two walls join.
+            let falls = falls(at).filter(|_| falls(at + across.cross(Vec3::Y) * 0.3).is_some());
+            open.extend(falls.map(|out| (side, [at.z, -at.x].map(f32::round), out)));
+        }
+    }
+    println!("open sides: {open:?}");
     println!("at most {deepest:.1} m below the last road");
     println!("not loaded nearby: {missing:?}");
     println!("no floor: {holes:?}\nblocked: {blocked:?}\nsteps: {steps:?}");
     assert!(way.len() > 2000 && holes.is_empty() && blocked.is_empty() && steps.is_empty());
-    assert!(missing.is_empty() && deepest < 10.0);
+    assert!(missing.is_empty(), "not loaded nearby: {missing:?}");
+    assert!(deepest < 10.0, "{deepest} m below the last road");
+    assert!(open.is_empty(), "a car can leave the road made here at {open:?}");
 }

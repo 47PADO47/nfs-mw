@@ -90,6 +90,8 @@ pub struct SolidLayout {
     pub tangents: TangentLayout,
     /// Effects whose vertices have the normal last of the common 36 bytes: position, colour, uv, normal.
     pub normal_last_effects: &'static [u32],
+    /// Effects whose vertices store the UV, the colour and then the normal after the position.
+    pub uv_first_effects: &'static [u32],
     /// Effect declarations whose 60-byte vertices carry blend weights and blend slots (WorldBoneShader).
     pub skinned_effects: &'static [u32],
 }

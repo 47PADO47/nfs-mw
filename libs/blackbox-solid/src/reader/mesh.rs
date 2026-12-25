@@ -137,9 +137,10 @@ fn read_vertex_buffers(buffers: &[&[u8]], layout: &SolidLayout, solid: &mut Soli
             g.vertex_buffer = index as u32;
             g.base_vertex = first_vertex;
         }
-        let read = match layout.normal_last_effects.contains(&effect_id) {
-            true => read_vertex_normal_last,
-            false => read_vertex,
+        let read = match effect_id {
+            id if layout.normal_last_effects.contains(&id) => read_vertex_normal_last,
+            id if layout.uv_first_effects.contains(&id) => read_vertex_uv_first,
+            _ => read_vertex,
         };
         solid.vertices.extend(data.chunks_exact(stride).map(read));
         let appended = Appended { vertices: &solid.vertices, before, data, stride, total };
@@ -210,6 +211,15 @@ fn read_vertex_normal_last(v: &[u8]) -> Vertex {
         position: vec3_at(v, 0),
         color_bgra: [v[12], v[13], v[14], v[15]],
         uv: [f32_at(v, 16), f32_at(v, 20)],
+        normal: vec3_at(v, 24),
+    }
+}
+
+fn read_vertex_uv_first(v: &[u8]) -> Vertex {
+    Vertex {
+        position: vec3_at(v, 0),
+        uv: [f32_at(v, 12), f32_at(v, 16)],
+        color_bgra: [v[20], v[21], v[22], v[23]],
         normal: vec3_at(v, 24),
     }
 }

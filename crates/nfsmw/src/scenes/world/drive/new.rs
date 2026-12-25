@@ -89,6 +89,7 @@ impl Drive {
             last_good: None,
             strict_since: None,
             fall: FallWatch::default(),
+            left_road: Default::default(),
             under_map: Default::default(),
             road_check_elapsed: 0.0,
             presses: Presses::default(),

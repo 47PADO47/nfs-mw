@@ -49,6 +49,8 @@ pub struct MapRoad {
 pub struct MapRoads {
     roads: Vec<MapRoad>,
     grid: RoadGrid,
+    /// Where the network's roads meet and end, with the height there (x, y, height).
+    places: Vec<[f32; 3]>,
 }
 
 impl MapRoads {
@@ -57,19 +59,29 @@ impl MapRoads {
     pub fn build(net: &RoadNetwork, to_render: impl Fn(Vec3) -> [f32; 2]) -> Self {
         let segments = (0..net.segments.len()).filter_map(|i| u16::try_from(i).ok());
         let drawable = |segment| Some(junction::Drawable { segment, road: road(net, segment, &to_render)? });
-        Self::from_roads(junction::tidy(net, segments.filter_map(drawable).collect()))
+        let roads = junction::tidy(net, segments.filter_map(drawable).collect());
+        let places = net.nodes.iter().map(|node| {
+            let [x, y] = to_render(node.position);
+            [x, y, node.position.y]
+        });
+        Self { places: places.collect(), ..Self::from_roads(roads) }
     }
 
     /// The roads given, with their grid. A road of fewer than two points is dropped.
     pub fn from_roads(roads: Vec<MapRoad>) -> Self {
         let roads: Vec<MapRoad> = roads.into_iter().filter(|road| road.points.len() >= 2).collect();
         let grid = RoadGrid::new(&roads);
-        Self { roads, grid }
+        Self { roads, grid, places: Vec::new() }
     }
 
     /// Every road; a road's id is its index here.
     pub fn roads(&self) -> &[MapRoad] {
         &self.roads
+    }
+
+    /// Where the roads meet and end, with the height there; none for roads that were given.
+    pub fn places(&self) -> &[[f32; 3]] {
+        &self.places
     }
 
     /// The ids of the roads in the grid cells a circle of `radius` metres round `centre` touches, sorted, each once.

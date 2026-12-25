@@ -1,17 +1,24 @@
-//! The maps of a world with NFS: Carbon's city joined to Rockport (`docs/specs/carbon-map.md`). Neither game has a
-//! picture of the other city or of the road between them, so they are painted from the joined road network when the
-//! world opens, on a worker thread: minimap tiles at the scale of Rockport's, shown wherever Rockport's picture does not
-//! have the roads, and world map pictures with Rockport's own picture in its place and the rest of the roads round it.
+//! The maps of a world with NFS: Carbon's city joined to Rockport (`docs/specs/carbon-map.md`). They are drawn when the
+//! world opens, on a worker thread: Rockport's picture in its place, Palmont's roads from Carbon's own drawing of them, and
+//! the road between the cities from the joined network, all in the look of Rockport's picture. The minimap shows them from
+//! before the exit on, the world map always.
 //!
 //! Nothing is made when the city is not joined: the maps are then the game's alone.
 //!
 //! - [`layout`]: where the pictures lie and which one the minimap shows.
-//! - [`raster`]: the roads painted into a picture.
+//! - `drawing`: the colour of each place; `land` and `shores` the ground and the coast, `home` Rockport's picture, `look` its
+//!   colours, `raster` the roads of the network, `field` numbers over the ground.
 //! - `build`: the textures.
 
 mod build;
+mod drawing;
+mod field;
+mod home;
+mod land;
 pub mod layout;
-pub mod raster;
+mod look;
+mod raster;
+mod shores;
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex, RwLock};
@@ -124,7 +131,7 @@ impl JoinedMaps {
     }
 
     /// Follows the world (see [`JoinedMaps::update`]) and switches `minimap` to the picture for the car: the joined
-    /// world's own tiles where Rockport's picture does not have the roads, else the map file `stem` the HUD chose.
+    /// world's own tiles from before the exit on, else the map file `stem` the HUD chose.
     pub fn show(&mut self, minimap: &mut MinimapBinding, stem: &str, state: &HudState, assets: &Arc<UiAssets>) {
         self.update(crate::carbon_city::joined(), state.map_roads.as_ref(), Some(minimap.home()), assets);
         let car = state.minimap.map(|at| at.position);
@@ -147,7 +154,8 @@ impl JoinedMaps {
         let (send, receive) = channel();
         let spawned = std::thread::Builder::new().name("joined-map".into()).spawn(move || {
             let started = std::time::Instant::now();
-            let built = build::build(roads.roads(), rockport, side, &assets);
+            let city = crate::carbon_city::road_picture();
+            let built = build::build(roads.roads(), city.as_ref(), rockport, side, &assets);
             log::info!("joined map: pictures made in {:.1} s", started.elapsed().as_secs_f32());
             let _ = send.send(built);
         });
