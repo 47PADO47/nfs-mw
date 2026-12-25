@@ -70,7 +70,12 @@ A voice entering part-way through a line inherits its current attenuation. Each 
 decides which events actually affect its channels. **[ours]** The vehicle updates
 receive the latest complete stream frame, before the next stream evaluation.
 
-Still open are menu and game ambience, some state fades, the jump camera's and the visual pulse's
+The jump and roadblock tracking shots select sound camera 3. Main controller 0 input 9 stays high
+through the shot, then releases. Event 9 lowers game and pursuit music by about 6 dB. The vehicle
+mixers share the same controller's events, including 16. The police zoom retains the driving mix.
+The breaker track uses ICE camera 4 and its recording retains its separate reduction **[verified]**.
+
+Still open are menu and game ambience, some state fades and the visual pulse's
 reductions of the music, the panning and distance of
 speech, and the low-pass of a line. A positioned six-channel recording would be folded before it is panned; the game pans
 each channel. A PC energy meter confirmed audible menu cues and quiet gameplay pauses. Individual sources have not been compared by ear.

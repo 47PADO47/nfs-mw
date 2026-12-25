@@ -315,3 +315,21 @@ fn installed_vehicle_mixers_inherit_live_speech_and_phone_envelopes() {
         assert_eq!(gain(audio.mix_view(AudioView::default())), normal);
     }
 }
+
+#[test]
+#[ignore = "needs the game (set NFSMW_GAME_DIR)"]
+fn installed_car_camera_reduces_the_music_and_releases_it_on_return() {
+    let mut mixer = mixer();
+    let normal = run(&mut mixer, Signals::default(), 1.0);
+    let mut signals = Signals::default();
+    signals.view.camera_state = 3;
+    let shot = run(&mut mixer, signals, 1.0);
+    eprintln!("car camera: {normal:?} -> {shot:?}");
+    assert!((db(shot.game_song / normal.game_song) + 5.99).abs() < 0.4);
+    assert!((db(shot.pursuit / normal.pursuit) + 5.99).abs() < 0.4);
+    assert_eq!(shot.speech, normal.speech);
+    assert_eq!(mixer.mixer.event_output(0, 0, 16).unwrap().level, 1666);
+    signals.view.camera_state = 4;
+    assert_eq!(run(&mut mixer, signals, 1.0).pursuit, normal.pursuit);
+    assert_eq!(mixer.mixer.event_output(0, 0, 16).unwrap().level, 0);
+}
