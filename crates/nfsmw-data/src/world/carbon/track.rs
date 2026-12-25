@@ -37,6 +37,8 @@ pub struct CarbonCity {
     /// The static collision by the number of the section it comes with.
     pub collision: HashMap<i16, CollisionPack>,
     pub stream: std::path::PathBuf,
+    /// The walls of the city's races, off until one runs (`walls.rs`).
+    pub walls: Vec<blackbox_scenery::SceneryGroup>,
     /// The track path zones the police and the cameras read (`zones.rs`).
     pub zones: Vec<blackbox_roads::TrackZone>,
     /// The pursuit breakers' collections, engines and markers (`breakers/`).
@@ -110,12 +112,27 @@ impl CarbonCity {
         });
         let stream = dir.resolve(&stream_file).with_context(|| format!("{stream_file} is missing"))?.to_path_buf();
         let zones = super::zones::read(&meta);
+        let walls = super::walls::read(&meta).unwrap_or_else(|e| {
+            log::warn!("Carbon: its races have no walls: {e:#}");
+            Vec::new()
+        });
         let breakers = Breakers::load(dir, &meta).unwrap_or_else(|e| {
             log::warn!("Carbon: its pursuit breakers stay as its other props: {e:#}");
             Breakers::default()
         });
-        let city =
-            Self { sections, visible, canyon, roads, prop_bounds, hierarchies, collision, stream, zones, breakers };
+        let city = Self {
+            sections,
+            visible,
+            canyon,
+            roads,
+            prop_bounds,
+            hierarchies,
+            collision,
+            stream,
+            walls,
+            zones,
+            breakers,
+        };
         log::info!(
             "Carbon: {} sections, {} zones, {} collision packs, {} roads' segments, {} MB of shared sets",
             city.sections.len(),
@@ -186,6 +203,8 @@ impl WorldIndex {
             }
             _ => log::warn!("Carbon: its roads are not joined"),
         }
+        self.override_groups.extend(blackbox_scenery::override_group_numbers(&city.walls));
+        self.scenery_groups.extend(city.walls);
         let adopted = city.breakers.adopted();
         super::breakers::join(self, city.breakers);
         let mut zones = city.zones;
@@ -229,17 +248,18 @@ impl WorldIndex {
 }
 
 /// Grows the grid over `packs` and lists their instances in it. Carbon's own grid file is not read: it lists only a few
-/// instances, and each pack says where its instances are. The instances of a scenery group stay out: no group of Carbon's
-/// is ever on.
+/// instances, and each pack says where its instances are. What nothing switches on stays out.
 fn grow_grid(grid: &mut blackbox_collision::Grid, packs: &HashMap<i16, CollisionPack>) -> Result<()> {
     let boxes: Vec<_> = packs
         .values()
         .flat_map(|pack| {
-            pack.instances.iter().enumerate().filter(|(_, i)| i.group == 0).filter_map(|(index, instance)| {
-                let at = InstanceRef::new(u16::try_from(pack.section).ok()?, u16::try_from(index).ok()?);
-                let (c, r) = (instance.position(), instance.broad_radius());
-                Some((at, [c[0] - r, c[2] - r], [c[0] + r, c[2] + r]))
-            })
+            pack.instances.iter().enumerate().filter(|(_, i)| i.group != place::NO_GROUP).filter_map(
+                |(index, instance)| {
+                    let at = InstanceRef::new(u16::try_from(pack.section).ok()?, u16::try_from(index).ok()?);
+                    let (c, r) = (instance.position(), instance.broad_radius());
+                    Some((at, [c[0] - r, c[2] - r], [c[0] + r, c[2] + r]))
+                },
+            )
         })
         .collect();
     let low = boxes.iter().fold([f32::INFINITY; 2], |l, b| [l[0].min(b.1[0]), l[1].min(b.1[1])]);
