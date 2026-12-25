@@ -73,10 +73,11 @@ fn parts(radio: &RadioFeed, feed: &CustomFeed, cx: &LayoutCx<'_>) -> Drawn {
     if opacity <= 0.0 {
         return Drawn::default();
     }
-    // The drag strip has no map to stand clear of.
+    // The radio is a package of its own: the Speedbreaker leaves it up. The drag strip has no map to stand clear of.
+    let whole = feed.frame().with_shown(1.0);
     let frame = match feed.hud.drag {
-        true => feed.frame(),
-        false => place::cleared(feed.frame(), settings),
+        true => whole,
+        false => place::cleared(whole, settings),
     };
     let mut parts = Parts::new(cx, frame, settings);
     parts.fade(opacity);

@@ -32,7 +32,7 @@ fn the_names_parse_back_and_are_unique() {
     let mut names: Vec<&str> = HudScenario::ALL.iter().map(|s| s.name()).collect();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 18);
+    assert_eq!(names.len(), 19);
 }
 
 #[test]

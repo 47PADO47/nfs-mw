@@ -75,8 +75,13 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         return Drawn::default();
     }
     let motion = Motion::for_settings(&feed.settings);
-    let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     let hud = &feed.hud;
+    // The original's drag package keeps its messages up through the Speedbreaker; the other one fades them with the rest.
+    let hud_box = match hud.drag {
+        true => feed.frame().with_shown(1.0),
+        false => feed.frame(),
+    };
+    let mut parts = Parts::new(cx, hud_box, &feed.settings);
     let count = hud.race.and_then(|race| race.count);
     // The top-left column: the intro card until the countdown starts, else the discovery chips.
     let introduced = frame.mode() == HudMode::RaceIntro && count.is_none();

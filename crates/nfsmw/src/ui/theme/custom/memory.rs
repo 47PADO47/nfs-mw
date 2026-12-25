@@ -13,6 +13,7 @@ use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
 use super::mode::{HudMode, ModeClock, resolve};
 use super::pursuit::goal_track::Goals;
+use super::speedbreaker;
 use super::tokens::Motion;
 use crate::hud::{Count, HudState, NavMarker, PursuitPhase};
 
@@ -94,6 +95,8 @@ pub struct Frame {
     /// The discovery chips up, staying or leaving.
     pub chips: Vec<Chip>,
     pub marks: Marks,
+    /// How far the Speedbreaker's bar has taken the HUD's place, 0 to 1.
+    pub breaker: f32,
 }
 
 impl Frame {
@@ -120,6 +123,7 @@ pub struct Memory {
     clock: ModeClock,
     discovery: Discovery,
     marks: Marks,
+    breaker: f32,
 }
 
 impl Memory {
@@ -131,6 +135,7 @@ impl Memory {
         }
         self.stamp = Some(now);
         let hud = &*feed.hud;
+        self.breaker = speedbreaker::step(self.breaker, hud.visible && hud.speedbreaker_active, feed.delta_s);
         let mode = resolve(hud);
         // Back in free roam nothing of a race or a chase is kept: a restarted race starts its strip afresh.
         if self.clock.update(mode, now) && mode == HudMode::FreeRoam {
@@ -148,7 +153,8 @@ impl Memory {
 
     /// What the layouts read on the frame it last advanced to, `now`.
     pub fn frame(&self, now: f32) -> Frame {
-        Frame { now, clock: self.clock, chips: self.discovery.chips().to_vec(), marks: self.marks }
+        let chips = self.discovery.chips().to_vec();
+        Frame { now, clock: self.clock, chips, marks: self.marks, breaker: self.breaker }
     }
 }
 

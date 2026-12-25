@@ -37,7 +37,7 @@ fn words(age: f32) -> f32 {
 /// The card, `age` seconds after it came up. It is at full strength whatever the HUD's opacity is.
 pub fn draw(feed: &CustomFeed, age: f32, cx: &LayoutCx<'_>) -> Drawn {
     let settings = HudSettings { opacity: 1.0, ..feed.settings };
-    let mut parts = Parts::new(cx, feed.frame().with_top_clearance(0.0), &settings);
+    let mut parts = Parts::new(cx, feed.frame().with_top_clearance(0.0).with_shown(1.0), &settings);
     let s = parts.scale();
     let whole = window(feed.screen);
     let black = [0, 0, 0, (255.0 * ramp(age, BLACK)).round() as u8];

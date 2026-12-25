@@ -22,6 +22,7 @@
 //! - [`free_roam`], [`race`], [`pursuit`], [`banner`]: the discovery chips and extras, the race strip and leaderboard, the
 //!   pursuit panel and end cards, and the transient banner.
 //! - [`markers`]: the world-space markers and the police threat indicators (`WorldMarkers`).
+//! - [`speedbreaker`]: the bar the HUD makes way for while the Speedbreaker runs.
 //! - [`notify`]: the notification stack and the feedback lane (`Notifications`).
 //! - [`police_camera`]: the arrest as the police filmed it (`BustedOverlay`).
 //! - [`radio_card`], [`radio_placement`]: the radio card and its place; [`radio_feed`] the song it reads, which the
@@ -72,6 +73,7 @@ mod radio_feed;
 mod radio_placement;
 pub mod shape;
 mod skin;
+mod speedbreaker;
 #[cfg(test)]
 mod tests;
 pub mod text;
@@ -189,13 +191,14 @@ pub fn hud_component(
     // A slot id outside the catalogue has no component, and neither does any slot the look does not re-express.
     match ElementId::from_slot(slot)? {
         ElementId::RadioCard => Some(Box::new(RadioCard::new(radio.clone(), feed.clone()))),
-        // The telemetry cluster draws the speed, the revs, the gear and the bars from one slot (PR 6).
+        // The telemetry cluster draws the speed, the revs, the gear and the charges from one slot; the bar the Speedbreaker
+        // shows while it runs is a slot of its own.
         ElementId::Speedometer => Some(Box::new(Cluster::new(feed.clone()))),
         ElementId::Tachometer => Some(Box::new(Empty)),
         ElementId::GearIndicator => Some(Box::new(Empty)),
         ElementId::Nitrous => Some(Box::new(Empty)),
         ElementId::Turbo => Some(Box::new(Empty)),
-        ElementId::Speedbreaker => Some(Box::new(Empty)),
+        ElementId::Speedbreaker => Some(Box::new(speedbreaker::SpeedbreakerBar::new(feed.clone()))),
         ElementId::WorldMarkers => Some(Box::new(markers::WorldMarkers::new(feed.clone()))),
         ElementId::Notifications => Some(Box::new(notify::Notifications::new(feed.clone()))),
         ElementId::RaceStatus => Some(Box::new(race::RaceStrip::new(feed.clone()))),

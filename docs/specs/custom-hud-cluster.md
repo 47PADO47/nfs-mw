@@ -7,7 +7,7 @@ are in [../HUD_DESIGN_SYSTEM.md](../HUD_DESIGN_SYSTEM.md), the data in
 ## 1. Slots
 
 One component, `Cluster` (`cluster/mod.rs`), draws the whole cluster from the `Speedometer` slot. The Custom theme
-claims `Tachometer`, `GearIndicator`, `Nitrous`, `Turbo` and `Speedbreaker` with `Empty`, so the Original pieces do not
+claims `Tachometer`, `GearIndicator`, `Nitrous` and `Turbo` with `Empty`, so the Original pieces do not
 draw under it. The arms are in `hud_component` (`custom/mod.rs`), so a mod theme that declares tokens gets the cluster
 too.
 

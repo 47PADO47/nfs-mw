@@ -133,7 +133,7 @@ pub fn compose(
 ) {
     let (hud, settings) = (&*feed.hud, &feed.settings);
     // The drag strip is a straight line to its end: like the original's, its HUD has no map.
-    if !hud.visible || hud.drag {
+    if !hud.visible || hud.drag || feed.shown <= 0.0 {
         return;
     }
     let motion = Motion::for_settings(settings);
@@ -142,10 +142,11 @@ pub fn compose(
     let from = Overlay::of(memory.mode.previous(), settings.map_opacity);
     let to = Overlay::of(memory.mode.current(), settings.map_opacity);
     let overlay = transition(from, to, progress, settings.motion_reduction);
-    let frame = feed.frame();
     if let Some(route) = hud.route.as_ref().filter(|_| cue::shown(feed)) {
-        parts.push(Box::new(cue::cue(route, hud.map_car.or(hud.minimap), feed, frame, cx)));
+        parts.push(Box::new(cue::cue(route, hud.map_car.or(hud.minimap), feed, feed.frame(), cx)));
     }
+    // What shows of the HUD is in `alpha` here, for the pieces that are not drawn as `Parts`.
+    let frame = feed.frame().with_shown(1.0);
     if overlay.shown <= 0.0 {
         return;
     }
@@ -160,7 +161,8 @@ pub fn compose(
         true => COVERED_SHARE,
         false => 1.0,
     };
-    let alpha = stand_back * overlay.shown * memory.zoom.crossfade(feed.elapsed_s, motion.map_zoom, reduced);
+    let alpha =
+        feed.shown * stand_back * overlay.shown * memory.zoom.crossfade(feed.elapsed_s, motion.map_zoom, reduced);
     let area = Area::of(&overlay, &frame, heading_up);
     let view_radius = overlay.base_m / zoom.max(0.01);
     let view = MapView::new(car.position, car.heading, heading_up, area.half.x / view_radius, area.car);

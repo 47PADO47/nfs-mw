@@ -75,6 +75,8 @@ pub enum HudScenario {
     Takedown,
     /// A career chase with four milestones: one rises, and is reached a while later.
     Milestones,
+    /// The chase with the Speedbreaker used until little is left of it, then let go, over and over.
+    Speedbreaker,
     /// The arrest: the HUD hidden under the police camera, whose flash fires a while later.
     Busted,
     /// A race's message card ("Six days later") over a hidden HUD.
@@ -93,7 +95,7 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::FreeRoam,
         Self::RaceIntro,
         Self::Racing,
@@ -105,6 +107,7 @@ impl HudScenario {
         Self::Escape,
         Self::Takedown,
         Self::Milestones,
+        Self::Speedbreaker,
         Self::Busted,
         Self::MessageCard,
         Self::CriticalDamage,
@@ -128,6 +131,7 @@ impl HudScenario {
             Self::Escape => "escape",
             Self::Takedown => "takedown",
             Self::Milestones => "milestones",
+            Self::Speedbreaker => "speedbreaker",
             Self::Busted => "busted",
             Self::MessageCard => "message-card",
             Self::CriticalDamage => "critical-damage",
@@ -153,6 +157,7 @@ impl HudScenario {
     pub fn state(self, frame: u64, viewport: [f32; 2]) -> HudState {
         let mut state = match self {
             Self::Milestones => pursuit::milestones(frame, viewport),
+            Self::Speedbreaker => pursuit::speedbreaker(frame, viewport),
             Self::RaceIntro => race::intro(frame, viewport),
             Self::Drag => race::drag(frame, viewport),
             Self::Busted => arrest::busted(frame, viewport),
@@ -177,6 +182,7 @@ impl HudScenario {
             Self::Escape => pursuit::escape(viewport),
             Self::Takedown => pursuit::takedown(viewport),
             Self::Milestones => pursuit::milestones(0, viewport),
+            Self::Speedbreaker => pursuit::speedbreaker(0, viewport),
             Self::Busted => arrest::busted(0, viewport),
             Self::MessageCard => race::message_card(viewport),
             Self::CriticalDamage => driving::critical_damage(viewport),

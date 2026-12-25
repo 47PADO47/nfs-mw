@@ -63,6 +63,23 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 An arc in `speedbreaker` up the right side of the ring, across from the nitrous. In free roam it dims 3 s after it is full
 and not active, and is back as soon as it is used; in races and pursuits it stays bright. **[ours]**
 
+**While it runs, the HUD makes way for one bar** (`custom/speedbreaker.rs`, slot `Speedbreaker`), as in the original
+**[install]**:
+
+- `HUD_SingleRace.fng` answers the Speedbreaker's fade-out message in six groups, which hold everything it draws: the
+  minimap with its icons, the panel round it, the gauge with the race panels, the mirror's frame, and the middle with the
+  radar, the pursuit panel, the busted, evade and cooldown bars and the message line. Each fades in 600 ms while the bar's
+  group comes in, and back when the Speedbreaker ends.
+- `HUD_Drag.fng` does the same with the rev counter, the panels and the shift light. Its message line stays.
+
+Custom fades the same: every HUD slot, the world markers and the notifications too, with the messages staying in a drag
+race. The radio card is not part of that package and stays. The original starts its scripts again on every press; here one
+level runs between the two, so a quick tap turns round half way **[ours]**.
+
+The bar stands at the bottom centre, over the place of the chase's bars: the Speedbreaker's sign on a tile and one bar in
+four parts that runs down to its left end, its end burning white. From a charge of 0.3 on, as in the original, it blinks in
+`danger`.
+
 ## 7. Boost
 
 A fine arc over the digits, filled at 20 psi, and a number in the advanced row; only with `has_turbo`.

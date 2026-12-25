@@ -156,10 +156,12 @@ fn draw(feed: &CustomFeed, up: Option<(Call, f32)>, cx: &LayoutCx<'_>) -> Drawn 
         row(&mut parts, pairs, verdict, dark);
         heat(&mut parts, drag.heat, feed.elapsed_s, &motion);
     }
+    // The original's drag package keeps its messages up through the Speedbreaker.
+    let mut calls = Parts::new(cx, feed.frame().with_shown(1.0), &feed.settings);
     if let Some((call, age)) = up {
-        rate(&mut parts, call, age, &motion);
+        rate(&mut calls, call, age, &motion);
     }
-    parts.finish()
+    parts.finish().then(calls.finish())
 }
 
 /// Adds the soft shade round `at` that keeps light parts readable over a bright view, reaching `reach` units at scale 1.

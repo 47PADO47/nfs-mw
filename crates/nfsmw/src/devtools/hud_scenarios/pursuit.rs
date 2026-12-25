@@ -123,6 +123,18 @@ Combo Bounty: 500",
     HudState { message: Some(message), ..active(viewport) }
 }
 
+/// The frames of [`speedbreaker`]'s round: when it is used, when it is let go, and when the round starts again.
+const USED: u64 = 120;
+const LET_GO: u64 = 480;
+const ROUND: u64 = 600;
+
+/// The chase under way: the Speedbreaker comes on after two seconds, runs down from nine tenths to one, and rests again.
+pub fn speedbreaker(frame: u64, viewport: [f32; 2]) -> HudState {
+    let at = frame % ROUND;
+    let spent = (at.clamp(USED, LET_GO) - USED) as f32 / (LET_GO - USED) as f32;
+    HudState { speedbreaker: 0.9 - 0.8 * spent, speedbreaker_active: (USED..LET_GO).contains(&at), ..active(viewport) }
+}
+
 /// The frames on which the third and the fourth cop car of [`milestones`] are damaged; the fourth reaches the goal.
 pub const RISE_FRAME: u64 = 300;
 pub const REACHED_FRAME: u64 = 600;

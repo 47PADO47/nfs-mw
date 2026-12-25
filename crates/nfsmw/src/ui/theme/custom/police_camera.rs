@@ -108,7 +108,7 @@ impl Component for PoliceCamera {
 fn draw(feed: &CustomFeed, shot: &Shot, cx: &LayoutCx<'_>) -> Drawn {
     let settings = HudSettings { opacity: 1.0, ..feed.settings };
     let motion = Motion::for_settings(&settings);
-    let mut parts = Parts::new(cx, feed.frame().with_top_clearance(0.0), &settings);
+    let mut parts = Parts::new(cx, feed.frame().with_top_clearance(0.0).with_shown(1.0), &settings);
     let whole = window(feed.screen);
     parts.fade(ramp(shot.age, 2.0 * motion.fade_in));
     picture(&mut parts, whole, shot.age, motion.pulse_moves);
