@@ -30,8 +30,10 @@ of the lamp, brightest straight on) and its x axis points up, as on the game's o
 - The flares use the game-wide flare profiles (`light_flares_cg` of the gameplay database: size, colour, texture), the same
   for every car. A mod car with no `[[lamp_flare]]` table cannot change the colour or size of its flares; it chooses where they are and
   which way they face. With the table it gives them itself ([below](#lamp-flares-and-glows)).
-- Turn signals are drawn by the game from the head and brake lamp markers, when the `turn_signals` setting is on; a car
-  needs no marker for them.
+- Traffic cars signal when the `turn_signals` setting is on. No marker is needed: the game looks for an amber lens in the
+  lamp texture beside each head and brake lamp marker (within about 0.5 m), and flashes the outer end of the lamp when there is
+  none. Paint the lens clearly amber, about `(230, 120, 20)`, and keep it apart from the red
+  ([traffic-signals.md](../specs/traffic-signals.md#4-indicators)).
 - A car with none of these markers has no flares. It still drives and shows its lamp surfaces.
 
 ## Lamp flares and glows

@@ -137,7 +137,7 @@ lamp moves up for red and down for green by the pitch of the lenses (0.42 m and 
 of the old heads (a lens every third of the slab) and are checked by the screenshots of the two games' heads side by side
 ([the variant's pictures](#what-was-looked-at)); the **marker's** own heights (`-0.73` and `-0.59`) agree with a red lens a pitch above the
 middle for the 2005 heads **[verified]**. `signals force red|amber|green|off` shows every lit lamp in one colour (a debug aid for looking at a
-light in each state; the cars follow the clock).
+light in each state; the cars follow the clock). `signals near <x> <y>` prints the stop lines, colours and heads of the closest junction.
 
 ## What the variant does
 

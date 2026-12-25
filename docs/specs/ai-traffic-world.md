@@ -194,7 +194,7 @@ type has an "is parked car" query. Neither is in the sources read, so parked car
   nothing here changes that. The rewrite adds one anyway as an optional extension (the `traffic_lights` setting,
   on by default, because it was asked for): `blackbox_roads::SignalController` builds fixed-time lights for the
   junction groups and traffic cars stop at red. It is not a reading of the game, so it never feeds back into
-  the data or the specs; see [ai-drivers.md](../ai-drivers.md#traffic-lights-a-rewrite-extension).
+  the data or the specs; see [traffic-signals.md](traffic-signals.md).
 - Put the horn / whoosh logic in the audio layer, driven by the player's speed and the distance and angle to each
   traffic car; share one `last_honk_time` across cars. It needs only positions, forward vectors and the clock.
 - Read `HornType`, `TrafficEngType`, `WooshType` from the car's `pvehicle` and pass them on as sample ids.
@@ -211,6 +211,8 @@ approach with no matched prop shows no light (the synthetic posts were removed).
   over the road, `mast_arm`), `XO_TrafficLightCableB` (a cable across the road, `mast_arm`) or `SGN_Trafficlights_Pole`
   (pole). Arrow and cross signs (`XS_TrafficSignal*`, `SGN_Signal_*`) are lane-control signs over the lanes and are not
   candidates. **Open question:** whether they should be; they are left as scenery until the data says otherwise.
+  Palmont's heads are `XOS_TRAFFICLIGHTD`, with the extent and the flare marker of head `D` **[verified]**. Its poles
+  (`XOS_TRAFFICLIGHTA`) have no lenses and are left as scenery.
 - **Lamp head.** A per-model offset in model axes (`lamp_left` along y, `lamp_up` above the origin, `lamp_ahead` in front of it), placed
   with the instance transform. Values: poles 4.5 m, the arm of B 7.5 m at 1.7 m along the arm, the cable 6.0 m; **the heads `XO_TrafficLightC`
   and `D`**, which hang below their origin (their solids reach down to -2.4 and -1.75 m, with one red flare marker at -0.73 and -0.59), are
@@ -226,6 +228,7 @@ approach with no matched prop shows no light (the synthetic posts were removed).
   direction group. A light is matched once per build, so a light that drives out of range drops its match at the next build.
 - **Knocked props.** A knocked-over prop is hidden (`PropWorld::hidden`). While it is hidden, the matched approach draws
   nothing: the head lamp is not drawn. It is drawn again when the prop stands again. Knock-over does
-  not change `visual_revision`, so the check runs at draw time. The cars still obey the signal while its pole is down.
+  not change `visual_revision`, so the check runs at draw time. Cars stop obeying a junction when its last head is down
+  ([traffic-signals.md](traffic-signals.md#2-the-lights)).
 - **Drawing.** A matched approach shows its state colour (box and glow) at the lamp head. Unmatched approaches show no
   light and no stop-line bar. Console: `signals props` prints the approach counts.

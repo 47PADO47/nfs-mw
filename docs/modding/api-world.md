@@ -140,7 +140,7 @@ AI goals, `near`, `set_velocity`, `set_nos`, `set_tuning`, `damage`, lights, hor
 | Switch player car | `vehicles.set_player_car(CarId)` **W**, the `drive <car>` path (a car of the install or from `bb.content`) | G | `scenes/world/commands.rs` (`drive`), `car_loader.rs`, `garage/` |
 | Nearby | `vehicles.near(pos: Vec3, radius: f32, out: &mut Vec<VehicleId>)` | G | `scenes/world/ai/population.rs` |
 | Traffic density | `vehicles.set_traffic(count: u32, cop_share: f32)` **W**; the same fields as the traffic settings | G | `Scene::set_traffic`, `settings` `TrafficSettings` |
-| Set AI goal | `vehicles.set_ai(VehicleId, AiGoal)` **W** (Idle, Follow(VehicleId), Chase(VehicleId), Flee, GoTo(Vec3)) | G | `scenes/world/ai/` (`pursuit.rs`, `stop.rs`) |
+| Set AI goal | `vehicles.set_ai(VehicleId, AiGoal)` **W** (Idle, Follow(VehicleId), Chase(VehicleId), Flee, GoTo(Vec3)) | G | `scenes/world/ai/` (`pursuit.rs`, `manners/`) |
 | Lights and horn | `vehicles.set_lights(VehicleId, headlights: bool)`; `vehicles.honk(VehicleId)` | G | `scenes/world/car_lights.rs`, `cop_lights.rs` |
 | Cop lights | `vehicles.set_siren(VehicleId, on: bool)` | G | `ai/cop_lights.rs` |
 
