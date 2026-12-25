@@ -163,6 +163,9 @@ mod tests {
         assert_eq!((storm.thunder(1.0), storm.clap.number), (None, 0));
         storm.lightning.strike_ahead(Vec3::X);
         assert!(struck(&mut storm, options, 1), "a strike by command still shows");
+        (0..60).for_each(|_| storm.step(options, 1.0, Vec3::X, 0.1));
+        assert!(!storm.striking());
+        assert_eq!(storm.clap.number, 0, "and has no thunder");
         options.mode = WeatherMode::Storm;
         assert!(struck(&mut storm, options, 600));
         // The sound of the farthest strike takes 18 seconds.
