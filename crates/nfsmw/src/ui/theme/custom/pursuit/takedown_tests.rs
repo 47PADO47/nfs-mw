@@ -32,7 +32,7 @@ fn drawn(slot: ElementId, states: &[(f32, HudState)], settings: &HudSettings) ->
     for (now, state) in states {
         cell.set(CustomFeed {
             hud: Arc::new(state.clone()),
-            settings: settings.clone(),
+            settings: *settings,
             screen: SCREEN,
             elapsed_s: *now,
             ..CustomFeed::default()
@@ -62,7 +62,7 @@ fn it_is_on_screen_at_once_and_leaves_when_the_originals_line_does() {
     let at = |age| pose(age, 1, false, &Motion::FULL);
     assert!(at(0.0).opacity > 0.3, "seen on its first frame");
     assert_eq!(at(0.04).opacity, 1.0);
-    assert!(at(0.0).size > 1.8, "it falls from large");
+    assert!(at(0.0).size > 1.7, "it falls from large");
     assert!((at(FALL_S).size - 1.0).abs() < 1e-4, "and has landed after a tenth of a second");
     for age in [0.35, 1.0, 2.2] {
         assert_eq!(at(age), Pose { opacity: 1.0, size: 1.0, shake: (0.0, 0.0), flash: 0.0, slashes: 1.0 });

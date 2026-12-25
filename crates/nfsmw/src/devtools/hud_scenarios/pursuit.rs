@@ -127,10 +127,10 @@ const WRECKS_ROUND: u64 = 720;
 /// loaded.
 pub fn takedown(frame: u64, viewport: [f32; 2]) -> HudState {
     let (round, at) = (frame / WRECKS_ROUND, frame % WRECKS_ROUND);
-    let wrecks = WRECKS.iter().filter(|(when, ..)| *when <= at);
+    let mut wrecks = WRECKS.iter().filter(|(when, ..)| *when <= at);
     let told = wrecks.clone().count() as u32;
     let earned: u32 = wrecks.clone().map(|&(_, _, points, combo)| points * combo).sum();
-    let message = wrecks.last().filter(|(when, ..)| at < when + LINE_UP).map(|&(_, car, points, combo)| {
+    let message = wrecks.next_back().filter(|(when, ..)| at < when + LINE_UP).map(|&(_, car, points, combo)| {
         let (serial, bounty) = (round as u32 * WRECKS.len() as u32 + told, points * combo);
         crate::hud::takedown::message(serial, car, bounty, combo).unwrap_or_else(|| {
             let wreck = Wreck { car: "Cop Car".to_owned(), bounty, combo };

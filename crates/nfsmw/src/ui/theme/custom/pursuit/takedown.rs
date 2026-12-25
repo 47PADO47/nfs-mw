@@ -38,11 +38,12 @@ const LEAVE_S: f32 = 0.18;
 const FLASH_S: f32 = 0.20;
 const COME_S: f32 = 0.04;
 /// How much larger the card starts, how far it gives when it lands, and how far it shakes at scale 1.
-const FALL: f32 = 0.85;
+const FALL: f32 = 0.75;
 const GIVE: f32 = 0.09;
 const SHAKE: f32 = 5.0;
-/// What each step of the combo adds to the hit and to the card's size, and the highest multiplier of the game.
-const HARDER: f32 = 0.4;
+/// What each step of the combo adds to the hit and to the card's size, and the highest multiplier of the game. The hardest
+/// hit stays clear of the pursuit panel, where the count of wrecks lights up at the same moment.
+const HARDER: f32 = 0.2;
 const LARGER: f32 = 0.08;
 const HIGHEST: u32 = 3;
 /// How long after the card its multiplier lands, and how much larger that starts.
@@ -52,7 +53,7 @@ const COMBO_FALL: f32 = 1.3;
 const HEIGHT: f32 = 46.0;
 const TILE: f32 = 46.0;
 const COMBO_TILE: f32 = 50.0;
-const ICON: f32 = 38.0;
+const ICON: f32 = 44.0;
 const PAD: f32 = 13.0;
 const GAP: f32 = 2.0;
 /// The widest the words may get, and where the name ends and the bounty starts down the card.
@@ -172,7 +173,7 @@ pub fn draw(parts: &mut Parts<'_>, wreck: &Wreck, (hit, age): (Hit, f32), motion
     let panel = edges(tile.max_x() + GAP * u, card.min_y(), tile.max_x() + GAP * u + body, card.max_y());
     parts.panel(panel);
     parts.tile(tile, key);
-    wrecked_icon(parts, Rect::new(tile.x, tile.y, ICON * u, ICON * u), on(key));
+    wrecked_icon(parts, Rect::new(tile.x, tile.y, ICON * u, ICON * u));
     let row = |from: f32, down: f32, to: f32| {
         let left = panel.min_x() + PAD * u + from;
         let cell = edges(left, card.min_y() + down * card.h, panel.max_x(), card.min_y() + to * card.h);
@@ -201,10 +202,10 @@ fn slashes(parts: &mut Parts<'_>, card: Rect, (combo, key): (u32, &str), out: f3
     parts.shape(shape);
 }
 
-/// The original's icon of a cop taken out.
-fn wrecked_icon(parts: &mut Parts<'_>, rect: Rect, key: &str) {
-    let ink = parts.colour(key, 1.0);
-    let mut icon = Image::raw(fe_hash_upper("COPS_TAKENOUT_ICON")).with_tint(ink).with_z(DEFAULT_Z);
+/// The original's icon of a cop taken out. It has a dark edge of its own, so it is white on every tile.
+fn wrecked_icon(parts: &mut Parts<'_>, rect: Rect) {
+    let white = parts.colour(keys::TEXT, 1.0);
+    let mut icon = Image::raw(fe_hash_upper("COPS_TAKENOUT_ICON")).with_tint(white).with_z(DEFAULT_Z);
     icon.layout(&LayoutCx::new(&Skin::new(), 0.0), rect);
     parts.push(icon);
 }

@@ -171,7 +171,7 @@ pub(super) fn custom_career() -> Harness {
 /// How the safe house and the pause menu open the Blacklist.
 fn routes() -> [Args; 2] {
     let safehouse = Args { safehouse: true, ..Args::default() };
-    [safehouse.clone(), Args { pause: true, ..safehouse }]
+    [safehouse, Args { pause: true, ..safehouse }]
 }
 
 #[test]

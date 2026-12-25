@@ -212,12 +212,12 @@ fn installed_custom_safehouse_offers_a_sale_for_every_owned_car() {
         &mut career.milestones,
         &mut career.traps,
     );
-    for index in 0..owned {
+    for (index, car) in cars.iter().enumerate().take(owned) {
         let handle = 7 + index as u32;
         assert!(
             matches!(super::super::car_lot::sell_start(&career, handle), super::super::car_lot::Start::Ask(_)),
             "{} can be sold",
-            cars[index].name
+            car.name
         );
     }
     CareerHandle::shared().set(career);
