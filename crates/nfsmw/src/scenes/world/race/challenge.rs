@@ -203,9 +203,7 @@ impl WorldScene {
         if final_pursuit {
             challenge.final_run = Some(self.final_run_for(race, Place { spawn, speed })?);
         }
-        if let Some(drive) = self.players.lead_mut() {
-            drive.place_exactly(spawn, speed);
-        }
+        self.ready_race_start(spawn, speed, false, false);
         self.view = crate::scenes::world::View::Chase;
         let previous_traffic = self.traffic_manual;
         self.flush_race_traffic();

@@ -101,6 +101,26 @@ fn installed_finale_audio_posts_one_fly_in_as_the_chase_starts() {
             advance(&mut scene);
             assert!(posts(&mut scene).is_empty(), "does not repeat while driving");
         }
+        // A restart prepares the car and the world as a race's does (`docs/specs/race-restart.md` section 2).
+        let drive = scene.players.lead_mut().unwrap();
+        drive.inflict(0, 6, false);
+        *drive.test_breaker_meter() = 0.25;
+        advance(&mut scene);
+        assert!(scene.players.lead().unwrap().test_damage().unwrap().is_damaged(), "the last try left its mark");
+        assert!(scene.restart_race_now());
+        let drive = scene.players.lead_mut().unwrap();
+        assert!(!drive.test_damage().unwrap().is_damaged());
+        assert_eq!(*drive.test_breaker_meter(), 1.0);
+        let began = |scene: &WorldScene| {
+            scene.race.as_ref().and_then(|race| race.challenge.as_ref()).is_some_and(|challenge| challenge.began)
+        };
+        assert!((0..20_000).any(|_| {
+            advance(&mut scene);
+            began(&scene)
+        }));
+        let rolling = scene.race.as_ref().unwrap().origin.race.params.initial_speed;
+        let speed = scene.players.lead().unwrap().speed();
+        assert!(speed >= rolling * 0.8, "the rolling start keeps its speed: {speed} of {rolling}");
         scene.close(&mut renderer);
         return;
     }

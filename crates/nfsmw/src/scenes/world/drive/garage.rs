@@ -13,6 +13,11 @@ impl Drive {
     }
 
     #[cfg(test)]
+    pub(in crate::scenes::world) fn test_breaker_meter(&mut self) -> &mut f32 {
+        &mut self.breaker.meter
+    }
+
+    #[cfg(test)]
     pub(in crate::scenes::world) fn test_model(&self) -> &CarModel {
         self.rig.model()
     }
