@@ -100,6 +100,19 @@ category is one of `PARTS_BODYKITS`, `PARTS_SPOILERS`, `PARTS_HOODS`, `PARTS_ROO
 `VISUAL_NUMBERS`, `VISUAL_HUDS`, `VISUAL_VINYLS` and `VISUAL_DECALS`. Performance packages use the global level. When
 the text is missing the original shows its default-string error text.
 
+### A refused Accept
+
+Accept on a locked choice, on one in the cart or on the installed one does not add anything: the mark that says why (the
+lock's `0xCFFB7033`, or `0xD0582FEB` for the other two) plays its script `0x0280164F` again and the front end's "wrong"
+sound plays (cue 7) **[exe]** (`0x007AA200`, `0x007AA230`, `0x007AA260`). On the installed choice the part that would
+have replaced it leaves the cart first **[decomp]**.
+
+### The backroom
+
+The button needs a marker, and an ordinary car. A turbo or supercharger marker without such a part on the car, or an N2O
+marker without nitrous, first brings a notice (`0x003B3E83`, one button OK). After it the backroom opens only when the
+player holds more markers than there are such unusable kinds **[decomp]**.
+
 ## Not yet matched by the remake
 
 - Vinyl groups and rim brands are listed only when the car has parts in them; the original lists all and locks the
