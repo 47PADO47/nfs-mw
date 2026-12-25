@@ -90,7 +90,7 @@ pub fn record_win(event: &str) {
         log::warn!("challenge series: cannot make {}: {e}", folder.display());
         return;
     }
-    if let Err(e) = std::fs::write(&path, text) {
+    if let Err(e) = save_store::replace_file(&path, text.as_bytes()) {
         log::warn!("challenge series: cannot write {}: {e}", path.display());
     }
 }

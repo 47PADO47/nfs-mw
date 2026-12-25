@@ -91,8 +91,8 @@ impl ProfileDir {
         }
     }
 
-    /// Writes the profile of `alias`, creating its folder. The bytes go to `<file>.tmp` first and are then renamed
-    /// over the profile, so a failed write leaves the old file in place. The bytes are not checked here.
+    /// Writes the profile of `alias`, creating its folder. The file is replaced as a whole
+    /// ([`save_store::replace_file`]), so a failed write leaves the old one in place. The bytes are not checked here.
     pub fn write(&self, alias: &str, bytes: &[u8]) -> Result<()> {
         super::paired_save::recover(self, alias)?;
         self.write_native(alias, bytes)
@@ -102,14 +102,7 @@ impl ProfileDir {
         let file = self.file_of(alias)?;
         let dir = file.parent().context("the profile has no folder")?;
         fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-        let tmp = PathBuf::from(format!("{}.tmp", file.display()));
-        fs::write(&tmp, bytes).with_context(|| format!("cannot write {}", tmp.display()))?;
-        let renamed = fs::rename(&tmp, &file);
-        if renamed.is_err() {
-            // Best effort: the temporary file is not the profile, and the rename error is the one to report.
-            let _ = fs::remove_file(&tmp);
-        }
-        renamed.with_context(|| format!("cannot replace {}", file.display()))
+        save_store::replace_file(&file, bytes).with_context(|| format!("cannot replace {}", file.display()))
     }
 
     /// The folder that holds the mod data of `alias`: `<root>/<alias>/mods` (`docs/specs/mod-save-data.md`, section 2).

@@ -161,7 +161,7 @@ fn write(text: Option<String>) {
     {
         return log::warn!("records: cannot make {}: {e}", folder.display());
     }
-    if let Err(e) = std::fs::write(&path, text) {
+    if let Err(e) = save_store::replace_file(&path, text.as_bytes()) {
         log::warn!("records: cannot write {}: {e}", path.display());
     }
 }

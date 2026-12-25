@@ -41,7 +41,8 @@ fn a_valid_profile_round_trips() {
     assert_eq!(dir.read("mwo").unwrap(), bytes);
     assert_eq!(dir.path("mwo"), scratch.root.join("mwo").join("mwo"));
     assert!(dir.path("mwo").is_file());
-    assert!(!scratch.root.join("mwo").join("mwo.tmp").exists(), "the temporary file is renamed away");
+    let files = std::fs::read_dir(scratch.root.join("mwo")).unwrap().count();
+    assert_eq!(files, 1, "the temporary file is renamed away");
 }
 
 #[test]

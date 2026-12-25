@@ -115,7 +115,7 @@ impl Bindings {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(path, text).with_context(|| format!("saving {}", path.display()))
+        save_store::replace_file(path, text.as_bytes()).with_context(|| format!("saving {}", path.display()))
     }
 }
 
