@@ -34,6 +34,7 @@ mod shader_tests;
 #[cfg(test)]
 mod soft_particle_tests;
 mod soft_particles;
+mod sun_shafts;
 mod textured_effects;
 mod ui;
 #[cfg(test)]
@@ -72,6 +73,7 @@ pub use filter::{Blend, Draw, Filter, POST_COMMON_WGSL, Params, filter_source};
 pub use fsr1::{FSR1_EASU, FSR1_RCAS, Fsr1Io, Fsr1Pass, Fsr1Stage, RcasScale, fsr1_passes};
 pub use radial_blur::{RADIAL_MAX_TAPS, RadialBlur, RadialBlurIo, RadialBlurSettings};
 pub use soft_particles::SoftParticles;
+pub use sun_shafts::SunShafts;
 pub use textured_effects::TexturedEffects;
 pub use ui::{UiPass, UiTextureError};
 pub use world::{DEPTH_FORMAT, EFFECT_VERTEX_ATTRIBUTES, Globals, HDR_FORMAT, WorldBindings, create_depth, write_mask};

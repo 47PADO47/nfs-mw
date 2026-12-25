@@ -128,7 +128,7 @@ fn build_volume(@builtin(global_invocation_id) id:vec3<u32>) {
     let index=(id.z*params.grid.y+id.y)*params.grid.x+id.x;
     let mask=masks[id.y*params.grid.x+id.x];
     // No light reaches this column: its scattered light is zero and its transmission never reaches the image.
-    if params.temporal.z==0.0 && all(mask==vec4(0u)) { cells[index]=vec4(0.0); return; }
+    if all(mask==vec4(0u)) { cells[index]=vec4(0.0); return; }
     let uv=(vec2<f32>(id.xy)+0.5)/vec2<f32>(params.grid.xy);
     let h=params.inverse*vec4(uv*vec2(2.0,-2.0)+vec2(-1.0,1.0),0.000001,1.0);
     let direction=normalize(h.xyz/h.w-globals.camera_pos.xyz);
@@ -165,25 +165,13 @@ fn build_volume(@builtin(global_invocation_id) id:vec3<u32>) {
     var source=light*amount*0.012;
     // A lamp above the camera lights the first cells of almost every ray at once.
     // Ease in over the first pool of light and taper distant rows before they pile up.
-    // Only local in-scattering changes. Sun shafts and transmission stay independent.
+    // Only local in-scattering changes. Transmission stays independent.
     if params.temporal.w>0.0 {
         let near_weight=mix(0.10,1.0,smoothstep(2.0,26.0,t));
         let far_weight=1.0-0.60*smoothstep(55.0,210.0,t);
         source*=mix(1.0,near_weight*far_weight,params.temporal.w);
     }
-    var extinction=amount*0.004;
-    if params.temporal.z>0.0 {
-        let sun=-globals.light_dir.xyz;
-        let g=0.65;
-        let phase=(1.0-g*g)/(12.56637*pow(max(1.0+g*g-2.0*g*dot(direction,sun),0.01),1.5));
-        let twilight=1.0-smoothstep(0.05,0.5,abs(sun.z));
-        let haze=clamp((params.options.w-globals.fog_range.x)/max(globals.fog_range.y-globals.fog_range.x,1.0),0.0,1.0);
-        let medium=density*(0.00008+0.0005*haze+0.002*weather+0.0006*twilight);
-        let jitter=fract(52.9829189*fract(dot(vec2<f32>(id.xy),vec2(0.06711056,0.00583715))))-0.5;
-        let offset=jitter*2.0*slice*params.options.w/f32(params.grid.z);
-        source+=params.temporal.z*medium*phase*sun_visibility(p+direction*offset)*cloud_visibility(p,sun)*mix(vec3(1.0),globals.surface_diffuse.rgb,globals.surface_ambient.w);
-        extinction=max(extinction,medium);
-    }
+    let extinction=amount*0.004;
     let current=vec4(source,extinction);
     // An unlit cell takes no history colour (any lit history fails the confidence test), so skip its loads.
     if all(source==vec3(0.0)) { cells[index]=current; return; }
@@ -195,7 +183,7 @@ fn build_volume(@builtin(global_invocation_id) id:vec3<u32>) {
 fn integrate_volume(@builtin(global_invocation_id) id:vec3<u32>) {
     if any(id.xy>=params.grid.xy) { return; }
     // An unlit column adds nothing; the composite ignores transmission.
-    if params.temporal.z==0.0 && all(masks[id.y*params.grid.x+id.x]==vec4(0u)) {
+    if all(masks[id.y*params.grid.x+id.x]==vec4(0u)) {
         for(var z=0u;z<params.grid.z;z++) { integrated[(z*params.grid.y+id.y)*params.grid.x+id.x]=vec4(0.0,0.0,0.0,1.0); }
         return;
     }

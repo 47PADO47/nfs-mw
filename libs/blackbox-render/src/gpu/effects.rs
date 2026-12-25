@@ -2,9 +2,10 @@
 //! them to the device and exposes the layer on [`Renderer`].
 
 use super::Renderer;
+use super::timing::pair;
 use crate::EffectLayer;
 
-pub(super) use blackbox_gpu_passes::{Effects, ShadowReceiver, SoftDraw};
+pub(super) use blackbox_gpu_passes::{Effects, ShadowReceiver, SoftDraw, SunShafts};
 
 impl Renderer {
     /// Replace the world effects drawn in every following scene/capture, until replaced again.
@@ -15,10 +16,6 @@ impl Renderer {
         self.post.set_distortion(&self.device, view, regions);
         self.effects.upload(&self.device, &self.queue, layer);
         self.lamp_glare.sources.clone_from(&layer.flares);
-        self.effects.set_sun_shaft_strength(match self.experiments.sun_shafts {
-            true => self.experiments.sun_shaft_strength,
-            false => 0.0,
-        });
         self.effects.upload_light_fog(
             layer.light_fog,
             &layer.fog_shelters,
@@ -69,6 +66,20 @@ impl Renderer {
         self.effects.draw_marker_rings(&self.device, &self.queue, encoder, &soft);
         if let Some(view) = self.fog_view {
             self.effects.draw_light_fog(&self.device, &self.queue, encoder, &soft, view);
+            let shafts = SunShafts {
+                strength: match self.experiments.sun_shafts {
+                    true => self.experiments.sun_shaft_strength,
+                    false => 0.0,
+                },
+                clear: frame.surface_light.map_or(1.0, |light| light.reflective_specular_scale),
+            };
+            if let Some(timing) = &mut self.timing {
+                timing.open(encoder, pair::SUN_SHAFTS);
+            }
+            self.effects.draw_sun_shafts(&self.device, &self.queue, encoder, &soft, shafts);
+            if let Some(timing) = &mut self.timing {
+                timing.close(encoder, pair::SUN_SHAFTS);
+            }
         }
         self.effects.draw_soft(&self.device, &self.queue, encoder, &soft);
         self.effects.draw_flames(&self.device, &self.queue, encoder, &soft, |t| self.textures.get(t.raw()));

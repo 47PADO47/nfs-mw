@@ -8,8 +8,7 @@ use blackbox_gfx::LocalLight;
 
 use crate::{SoftDraw, WorldBindings, world::write_mask};
 
-pub(crate) const GRID_SHADER: &str =
-    concat!(include_str!("shaders/light_fog_grid.wgsl"), "\n", include_str!("shaders/sun_shafts.wgsl"));
+pub(crate) const GRID_SHADER: &str = include_str!("shaders/light_fog_grid.wgsl");
 
 mod grid;
 mod params;
@@ -54,7 +53,6 @@ pub struct LightFog {
     lights: Vec<LocalLight>,
     source_lights: Vec<LocalLight>,
     shelters: Vec<blackbox_gfx::FogShelter>,
-    pub(crate) sun_strength: f32,
     pub(crate) night_optics: f32,
     selection: crate::fog_lights::FogLights,
     last_upload: Option<std::time::Instant>,
@@ -74,7 +72,6 @@ impl LightFog {
             lights: Vec::new(),
             source_lights: Vec::new(),
             shelters: Vec::new(),
-            sun_strength: 0.0,
             night_optics: 0.0,
             selection: Default::default(),
             last_upload: None,
@@ -117,12 +114,12 @@ impl LightFog {
         };
         self.lights = self.selection.update(lights, limit, dt);
         self.lights.truncate(MAX_LIGHTS);
-        if !enabled && self.sun_strength == 0.0 {
+        if !enabled {
             // Switched off: release every view's buffers now.
             self.views.clear();
             return;
         }
-        if self.lights.is_empty() && self.sun_strength == 0.0 {
+        if self.lights.is_empty() {
             self.views.iter_mut().for_each(ViewFog::forget_history);
         }
         // A view not drawn for a while (no lit fog, or the view went away) releases its buffers.
@@ -141,7 +138,7 @@ impl LightFog {
         view: FogView,
     ) {
         let Some(gpu) = &mut self.gpu else { return };
-        if self.sun_strength == 0.0 && (self.options[0] <= 0.0 || self.lights.is_empty()) {
+        if self.options[0] <= 0.0 || self.lights.is_empty() {
             return;
         }
         let size = draw.depth.texture().size();
@@ -167,7 +164,6 @@ impl LightFog {
             shelters: &self.shelters,
             previous: state.previous(&frame),
         });
-        params.temporal[2] = self.sun_strength;
         params.temporal[3] = self.night_optics;
         state.encode((device, queue), gpu, encoder, draw, (&params, &frame));
     }
