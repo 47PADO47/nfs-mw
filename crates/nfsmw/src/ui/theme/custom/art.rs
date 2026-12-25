@@ -7,6 +7,7 @@
 
 use glam::Vec2;
 
+use super::radar;
 use crate::ui::assets::Image;
 
 /// A round light: bright in the middle, gone at the edge.
@@ -32,6 +33,9 @@ pub const CHECK_EDGE: u32 = 0xE0C0_0019;
 /// A dial's shade: even over the dial's face, then fading smoothly to nothing at the edge (`dial.rs`).
 pub const SHADE: u32 = 0xE0C0_0017;
 
+/// The band the police detector's lights stand on, with its shadow (`radar.rs`).
+pub const FAN: u32 = 0xE0C0_001A;
+
 /// The ring's thickness as a share of its radius.
 pub const RING_WIDTH: f32 = 0.11;
 /// The share of [`LINE`]'s height that reads as the stroke's width: its edges are half clear there.
@@ -50,6 +54,7 @@ pub fn image(key: u32) -> Option<Image> {
         CHECK => Some(paint(64, 64, |u, v| check(u, v, 0.15))),
         CHECK_EDGE => Some(paint(64, 64, |u, v| check(u, v, 0.31))),
         SHADE => Some(paint(256, 256, |u, v| shade(radius(u, v)))),
+        FAN => Some(paint(672, 264, radar::band_at)),
         _ => None,
     }
 }
@@ -175,7 +180,7 @@ mod tests {
 
     #[test]
     fn every_key_paints_a_picture_and_no_other_key_does() {
-        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE] {
+        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE, FAN] {
             let image = image(key).expect("one of the look's textures");
             assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
             assert!(image.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0), "{key:#x} shows something");

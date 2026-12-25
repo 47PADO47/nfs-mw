@@ -26,6 +26,8 @@ pub(super) struct Sources<'a> {
     pub input: Option<&'a InputPresentation>,
     /// Seconds the race's message card has been up (`message_card.rs`).
     pub card_age: Option<f32>,
+    /// Seconds since the police detector's last click.
+    pub radar_beat: f32,
 }
 
 /// Stores this frame's feed for `themes`' components: the state is cloned once here and shared after.
@@ -49,6 +51,8 @@ pub(super) fn fill(themes: &UiThemes, from: &Sources<'_>) {
             crate::ui::prompts::for_action(bindings, Action::Interact, device)
         }),
         card_age: from.card_age,
+        radar_beat: from.radar_beat,
+        mirror: from.settings.rear_view_mirror,
     });
 }
 

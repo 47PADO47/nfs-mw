@@ -38,6 +38,8 @@ The brief asks to keep these separate; each has its own look:
    (`HudState::cops_engaged`, the pursuit board's figure), not the number of cops alive in the world.
 7. **Pursuit breakers** are marked only within sight distance ([world-markers.md](world-markers.md)).
 8. **Heat** is the game's own number, which the original also shows; it is not intel.
+9. **The detector** ([radar.md](radar.md)) is a device in the car: it gives a direction and a distance within its cone and range,
+   and is quiet in a chase, as the original's. It puts nothing on the map.
 
 ## 3. Timings the HUD may claim
 

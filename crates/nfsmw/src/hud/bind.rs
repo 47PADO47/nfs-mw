@@ -216,6 +216,11 @@ impl HudBinding {
         self.frame_dt = dt;
     }
 
+    /// Seconds since the police detector's last click, or since it saw the cop.
+    pub fn radar_beat(&self) -> f32 {
+        self.police.radar_beat()
+    }
+
     pub fn advance_blips(&mut self, dt: f32) {
         self.blips.advance(dt);
     }

@@ -1,18 +1,31 @@
-//! The free-roam scenarios: cruising, the damaged car, and the notification preemption.
+//! The free-roam scenarios: cruising, the police detector, the damaged car, and the notification preemption.
 
 use nfsmw_data::gameplay::RaceType;
 
 use super::common::{at, car, career};
-use crate::hud::{HudEvent, HudState, NavMarker, NavMarkerKind, TireCondition, VehicleCondition};
+use crate::hud::{HudEvent, HudState, NavMarker, NavMarkerKind, RadarHud, TireCondition, VehicleCondition};
 
 /// The frame of `notify-preempt` on which the Critical event arrives, counted from the first frame the HUD is up: half
 /// a second at 60 frames a second, while the three notices of the first frame are still up.
 pub const PREEMPT_FRAME: u64 = 30;
 
+/// How long `detector` shows each of its steps: four seconds at 60 frames a second.
+pub const DETECTOR_FRAMES: u64 = 240;
+/// The steps of `detector`: the cop's bearing, degrees to the right of straight ahead, and its distance in metres.
+const DETECTOR_STEPS: [Option<(f32, f32)>; 4] = [None, Some((5.0, 260.0)), Some((-38.0, 130.0)), Some((12.0, 45.0))];
+
 /// Cruising at 128 km/h in 4th, nitrous half full, no race and no chase, with a race start nearby still to discover
 /// and a safe house on the map.
 pub fn free_roam(viewport: [f32; 2]) -> HudState {
     HudState { markers: places(), ..career(car(128.0, 4, 5200.0, viewport)) }
+}
+
+/// Free roam with the police detector going through [`DETECTOR_STEPS`], over and over.
+pub fn detector(frame: u64, viewport: [f32; 2]) -> HudState {
+    let step = (frame / DETECTOR_FRAMES) as usize % DETECTOR_STEPS.len();
+    // The HUD's angle is positive to the left.
+    let radar = DETECTOR_STEPS[step].map(|(right, distance)| RadarHud { angle: -right.to_radians(), distance });
+    HudState { radar, ..free_roam(viewport) }
 }
 
 /// The places on the free-roam map: an undiscovered race start ahead and to the right, a safe house behind.

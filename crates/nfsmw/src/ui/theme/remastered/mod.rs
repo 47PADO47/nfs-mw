@@ -42,6 +42,8 @@ pub use radio::RadioCard;
 pub use readout::Readout;
 pub use skin::{hud_dress, palette_skin, skin};
 
+pub(in crate::ui::theme) use radar::reveal;
+
 use blackbox_ui::{BuildCx, Component, Empty, SlotId, Theme, ThemeId};
 
 use crate::ui::theme::custom::{DriveFeedCell, RadioFeedCell};

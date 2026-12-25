@@ -9,8 +9,8 @@
 //! - [`end_card`]: the escape and busted cards (drawn in the `Banner` slot).
 //! - [`takedown`]: the card of a cop car wrecked (in the `Banner` slot too).
 //!
-//! The bounty is folded into the panel, so the `BountyRow` slot draws the free-roam extras instead; the `PoliceRadar`
-//! slot draws nothing, since the map and the edge arrows show what the player can know of the police.
+//! The bounty is folded into the panel, so the `BountyRow` slot draws the free-roam extras instead. The
+//! `PoliceRadar` slot has the detector (`custom/radar.rs`), which is quiet in a chase.
 
 pub mod end_card;
 pub mod goal_track;

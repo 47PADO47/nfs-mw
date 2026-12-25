@@ -15,7 +15,7 @@
 //! through is the fixture's own, and the events are stepped by the frame count since the HUD came up.
 //!
 //! - `common`: the fixture car, its camera and the state every scenario starts from.
-//! - `driving`: free roam, the damaged car and the notification preemption.
+//! - `driving`: free roam, the police detector, the damaged car and the notification preemption.
 //! - `race`: the race intro, the race under way, the results and the drag strip.
 //! - `pursuit`: the chase, the search, the cool-down, the escape and the milestones of a career chase.
 //! - `arrest`: the police camera of a bust.
@@ -40,7 +40,7 @@ pub use arrest::FLASH_FRAME;
 #[cfg(test)]
 pub use common::VIEWPORT;
 #[cfg(test)]
-pub use driving::PREEMPT_FRAME;
+pub use driving::{DETECTOR_FRAMES, PREEMPT_FRAME};
 pub use inject::{ActiveScenario, apply, label, switch};
 #[cfg(test)]
 pub use pursuit::{REACHED_FRAME, RISE_FRAME};
@@ -55,6 +55,8 @@ use crate::settings::hud::MapMode;
 pub enum HudScenario {
     /// Cruising in free roam, no race and no chase, with a place to discover on the map.
     FreeRoam,
+    /// Free roam with the police detector: nothing found, then a cop far off, at one side and close by.
+    Detector,
     /// A circuit's grid: the countdown at three.
     RaceIntro,
     /// A circuit under way: second of six on lap two, the leader a little ahead.
@@ -95,8 +97,9 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::FreeRoam,
+        Self::Detector,
         Self::RaceIntro,
         Self::Racing,
         Self::RaceResults,
@@ -121,6 +124,7 @@ impl HudScenario {
     pub fn name(self) -> &'static str {
         match self {
             Self::FreeRoam => "free-roam",
+            Self::Detector => "detector",
             Self::RaceIntro => "race-intro",
             Self::Racing => "racing",
             Self::RaceResults => "race-results",
@@ -156,6 +160,7 @@ impl HudScenario {
     /// pixels. The events of a frame are new on that frame only: `events_frame` moves on every frame.
     pub fn state(self, frame: u64, viewport: [f32; 2]) -> HudState {
         let mut state = match self {
+            Self::Detector => driving::detector(frame, viewport),
             Self::Milestones => pursuit::milestones(frame, viewport),
             Self::Speedbreaker => pursuit::speedbreaker(frame, viewport),
             Self::Takedown => pursuit::takedown(frame, viewport),
@@ -173,6 +178,7 @@ impl HudScenario {
     fn fixture(self, viewport: [f32; 2]) -> HudState {
         match self {
             Self::FreeRoam => driving::free_roam(viewport),
+            Self::Detector => driving::detector(0, viewport),
             Self::RaceIntro => race::intro(0, viewport),
             Self::Racing => race::racing(viewport),
             Self::RaceResults => race::results(viewport),
