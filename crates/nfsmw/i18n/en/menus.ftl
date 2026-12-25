@@ -22,7 +22,7 @@ menus-won = Won
 # The inbox without a message on the open tab.
 menus-inbox-empty = No messages.
 # On the rap sheet: a total of the fines, and whether a ranking counts one pursuit or the whole career.
-menus-rap-fines-paid = Fines paid
+menus-rap-fines-paid = FINES PAID
 menus-rap-one-pursuit = One pursuit
 menus-rap-career = Career
 # The track list of a region without a race of the kind that was chosen.

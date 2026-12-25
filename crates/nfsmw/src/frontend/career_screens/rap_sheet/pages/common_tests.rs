@@ -42,3 +42,11 @@ fn the_switch_label_names_the_other_ranking_view() {
     assert_eq!(switch_label(true), "RAP_RANKINGS_SINGLE_PURSUIT_VIEW_TOGGLE");
     assert_eq!(switch_label(false), "RAP_RANKINGS_CAREER_PURSUIT_VIEW_TOGGLE");
 }
+
+#[test]
+fn a_car_is_written_with_its_maker_once() {
+    let full = |name: &str, maker: &str| with_maker((name.to_owned(), maker.to_owned()));
+    assert_eq!(full("Elise", "Lotus"), "Lotus Elise");
+    assert_eq!(full("Porsche 911 Turbo", "Porsche"), "Porsche 911 Turbo");
+    assert_eq!(full("Elise", ""), "Elise");
+}

@@ -51,6 +51,9 @@ pub(super) fn row_colour(entry: &MenuEntry, selected: bool) -> (&'static str, f3
     }
 }
 
+/// How much higher the title stands over a list with something between the two.
+const TITLE_LIFT: f32 = 8.0;
+
 impl Parts<'_, '_> {
     /// The list, with the selection slab at `plate_y` (where its glide has it), or no slab when the selected entry is
     /// out of view.
@@ -61,7 +64,10 @@ impl Parts<'_, '_> {
         let first = layout::first_shown(list.first, count);
         let shown = layout::shown(count - first);
         self.backdrop(list.style, frame.row_right(wide), wide);
-        self.title(&list.title);
+        // Filters and the count stand between the title's stroke and the rows.
+        let between = count > layout::MAX_ROWS || shop::card(list).is_some_and(|card| !card.filters.is_empty());
+        let lift = if between { frame.sizing().units(TITLE_LIFT) } else { 0.0 };
+        self.heading(&list.title, frame.title_y() - lift);
         self.counter(list, wide);
         if wide || shop::sells(list) {
             self.slats(list, (first, shown), wide);
