@@ -15,6 +15,7 @@ use nfsmw_career::milestones::{Milestone, MilestoneSet, MilestoneState, StatType
 use nfsmw_data::gameplay::GameplayData;
 
 use super::common::write;
+use super::page::fact;
 use super::{Ask, Page, Status, pin};
 use crate::career::CareerHandle;
 use crate::frontend::challenge_series::Crop;
@@ -23,6 +24,7 @@ use crate::i18n::fmt::grouped;
 use crate::i18n::t;
 use crate::settings::SpeedUnits;
 use crate::ui::Text;
+use crate::ui::theme::PartCard;
 
 /// Objects of `SafeHouseMilestones.fng` by name hash: the header (and its shadow), the description, and the bounty reward.
 const HEADER: [u32; 2] = [0xCFA2_3A2D, 0xB511_7FDE];
@@ -34,6 +36,8 @@ const RECORDED: [u32; 6] = [0xEBD7_F926, 0x4B4D_89F5, 0xDEDC_8803, 0x8FD4_1BB4, 
 const KPH_LABEL: u32 = 0x8569_A25F;
 const MPH_LABEL: u32 = 0x8569_AB44;
 const KMH_TO_MPH: f32 = 0.621_371;
+/// The package's caption of the reward.
+const BOUNTY_LABEL: u32 = 0xCE6B_99B1;
 
 /// Every object of the in-game twin the page writes.
 #[cfg(test)]
@@ -65,6 +69,13 @@ pub struct MilestoneRow {
 }
 
 impl MilestoneRow {
+    /// The bounty it pays.
+    fn bounty(&self) -> u32 {
+        match self.entry {
+            Entry::Pursuit { bounty, .. } | Entry::Trap { bounty, .. } => bounty,
+        }
+    }
+
     pub fn status(&self) -> Status {
         match &self.entry {
             Entry::Pursuit { state, .. } => match state {
@@ -206,16 +217,11 @@ impl Page for MilestonePage {
         self.rows.get(at).map(|row| words(&row.entry, true).0).unwrap_or_default()
     }
 
-    fn summary(&self, at: usize) -> String {
-        let Some(row) = self.rows.get(at) else { return String::new() };
-        let bounty = match row.entry {
-            Entry::Pursuit { bounty, .. } | Entry::Trap { bounty, .. } => bounty,
-        };
-        match row.status() {
-            Status::Done => t!("career-sheet-complete"),
-            Status::Locked => t!("career-sheet-locked"),
-            Status::Open => grouped(i64::from(bounty)),
-        }
+    fn card(&self, at: usize, metric: bool) -> PartCard {
+        let Some(row) = self.rows.get(at) else { return PartCard::default() };
+        let (name, body) = words(&row.entry, metric);
+        let bounty = grouped(i64::from(row.bounty()));
+        PartCard { name, lines: vec![body], price: vec![fact(BOUNTY_LABEL, bounty)], ..PartCard::default() }
     }
 
     fn heading(&self) -> u32 {
@@ -230,10 +236,7 @@ impl Page for MilestonePage {
             write(cx, name, &title);
         }
         write(cx, DESCRIPTION, &body);
-        let bounty = match row.entry {
-            Entry::Pursuit { bounty, .. } | Entry::Trap { bounty, .. } => bounty,
-        };
-        write(cx, REWARD, &grouped(i64::from(bounty)));
+        write(cx, REWARD, &grouped(i64::from(row.bounty())));
         for hidden in RECORDED {
             cx.hide(hidden, true);
         }

@@ -19,7 +19,7 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | Name | What it sets up |
 |---|---|
 | `free-roam` | cruising at 128 km/h in 4th, nitrous half full, no race, no pursuit, map Centered, one discovery chip |
-| `race-intro` | a 3-lap circuit, 5 opponents, the intro card and countdown step 3 |
+| `race-intro` | a 3-lap circuit, 5 opponents, the intro card and countdown step 3; the revs stand under, in and over the band of a perfect start, 240 frames each |
 | `racing` | place 2 of 6, lap 2 of 3, progress 0.55, 4.2 km left, rival gap 1.42 s ahead at checkpoint 7 |
 | `race-results` | a finished race handing off to the results screens |
 | `drag` | a drag race: the revs climb through each gear's window, every kind of shift in turn |
@@ -28,7 +28,10 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | `cooldown` | the cool-down meter at 0.4, hiding at 0.6 |
 | `escape` | the escape card, 4:05, bounty earned |
 | `milestones` | `pursuit-active` with four milestones on the board: one rises, then is reached |
+| `takedown` | `pursuit-active` with cop cars wrecked: one alone at 1 s, then three in a row (x1, x2, x3) from 5 s, every 12 s |
+| `speedbreaker` | `pursuit-active` with the Speedbreaker used from 2 s to 8 s of every 10 s |
 | `busted` | the police camera of an arrest, with a flash |
+| `message-card` | a race's "Six days later" card |
 | `critical-damage` | rear-left tyre blown, front-right punctured with 12 s left, heavy body damage |
 | `notify-preempt` | three Medium notifications visible, then a Critical arrives and displaces the oldest |
 | `map-compact` | free roam with a GPS route and two turns ahead, a shop and a discovered race, map Compact |

@@ -22,6 +22,7 @@
 mod advanced;
 mod charges;
 mod frame;
+mod launch;
 #[cfg(test)]
 mod logic_tests;
 mod memory;

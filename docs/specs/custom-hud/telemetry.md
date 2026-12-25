@@ -19,6 +19,7 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 | unit | `speed_units` setting (`SpeedUnits::Metric` / `Imperial`) | |
 | rpm, `max_rpm`, `red_line` | `HudState` | |
 | `shift_up_rpm` (PR 3a) | `Powertrain::shift_points()` for the current gear | `None`: the amber band starts at 0.85 of `red_line` |
+| the perfect start's revs | `HudTelemetry::launch_band`; `HudState::perfect_launch_range` says the revs are there | `None`: the car is not on the line |
 | gear, `shifting`, `shift_light` | `HudState` | |
 | nitrous | `has_nos`, `nos`; `nos_burning` (PR 3a) | hidden when `!has_nos` |
 | speedbreaker | `speedbreaker`, `speedbreaker_active` | |
@@ -38,6 +39,12 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 
 - **Revs:** a round of ticks from 0 to `max_rpm`. A tick past the shift point (`shift_up_rpm`, or 0.85 of `red_line` without
   one) is taller and in the accent; past `red_line` it is `danger` as well. So the bands read by shape, not by colour alone.
+- **The perfect start**, while the car waits on the line in first gear, in a normal race and on the drag strip: the band of
+  revs that earns it ([../player-launch.md](../player-launch.md)) is an arc behind the ticks, which ends where the band ends
+  and not at whole ticks, with a line at each end. It is there before the revs are. A thin needle shows the revs themselves,
+  without the row's spring. With the revs in the band the arc goes from a faint tint to a solid, thicker band with a light
+  round it and dark ticks on it, so it reads without its colour. All of it is gone as the car leaves the line. Until then
+  no shift is cued, and the drag strip's shift window is not marked. The Original colours its needle in the band.
 - **Gear:** `R`, `N` or the number. While `shifting` the digit is dimmed.
 - **Shift cue:** shown when the gearbox wants the next gear (`shift_light`), or the player drives a manual box
   (`Transmission::Manual`) and rpm is at or past `shift_up_rpm`. It is steady while the condition holds (no blinking)
@@ -55,6 +62,23 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 
 An arc in `speedbreaker` up the right side of the ring, across from the nitrous. In free roam it dims 3 s after it is full
 and not active, and is back as soon as it is used; in races and pursuits it stays bright. **[ours]**
+
+**While it runs, the HUD makes way for one bar** (`custom/speedbreaker.rs`, slot `Speedbreaker`), as in the original
+**[install]**:
+
+- `HUD_SingleRace.fng` answers the Speedbreaker's fade-out message in six groups, which hold everything it draws: the
+  minimap with its icons, the panel round it, the gauge with the race panels, the mirror's frame, and the middle with the
+  radar, the pursuit panel, the busted, evade and cooldown bars and the message line. Each fades in 600 ms while the bar's
+  group comes in, and back when the Speedbreaker ends.
+- `HUD_Drag.fng` does the same with the rev counter, the panels and the shift light. Its message line stays.
+
+Custom fades the same: every HUD slot, the world markers and the notifications too, with the messages staying in a drag
+race. The radio card is not part of that package and stays. The original starts its scripts again on every press; here one
+level runs between the two, so a quick tap turns round half way **[ours]**.
+
+The bar stands at the bottom centre, over the place of the chase's bars: the Speedbreaker's sign on a tile and one bar in
+four parts that runs down to its left end, its end burning white. From a charge of 0.3 on, as in the original, it blinks in
+`danger`.
 
 ## 7. Boost
 

@@ -4,12 +4,17 @@
 
 use std::sync::Arc;
 
+use blackbox_vehicle::drivetrain::{DragReadout, DragShift, DragWindow};
+
 use super::super::feed::CustomFeed;
 use super::super::tokens::Motion;
 use super::advanced::{Field, fields, load_percent, rpm_text};
 use super::charges::{nitrous, speedbreaker};
+use super::launch::{covers, zone};
 use super::memory::{Memory, Pulse, SPEEDBREAKER_HIDE_S, Spring};
-use super::revs::{Band, HOT_OF_RED_LINE, SEGMENTS, band, hot_start, lit, rev_fraction, segment_band, shift_cue};
+use super::revs::{
+    Band, HOT_OF_RED_LINE, SEGMENTS, angle, band, hot_start, lit, rev_fraction, segment_band, shift_cue,
+};
 use super::speed::{digits, gear_text, unit};
 use crate::hud::{HudState, HudTelemetry, PursuitHud, TireCondition, VehicleCondition};
 use crate::settings::hud::HudSettings;
@@ -26,6 +31,52 @@ fn revving(rpm: f32, shift_up: Option<f32>) -> HudState {
         telemetry: HudTelemetry { shift_up_rpm: shift_up, ..HudTelemetry::default() },
         ..HudState::default()
     }
+}
+
+/// A car on the line at `rpm`, with the perfect start from 5000 to 6500 rpm.
+fn on_the_line(rpm: f32) -> HudState {
+    let state = revving(rpm, Some(6000.0));
+    let telemetry = HudTelemetry { launch_band: Some((5000.0, 6500.0)), ..state.telemetry };
+    HudState { perfect_launch_range: (5000.0..=6500.0).contains(&rpm), telemetry, ..state }
+}
+
+#[test]
+fn the_perfect_starts_zone_has_the_bands_own_ends() {
+    let (from, to) = zone(&on_the_line(900.0)).expect("shown before the revs are there");
+    assert!((from - angle(5000.0 / 8000.0)).abs() < 1e-4 && (to - angle(6500.0 / 8000.0)).abs() < 1e-4);
+    assert_eq!(zone(&revving(5500.0, None)), None, "gone once the car has left the line");
+}
+
+#[test]
+fn the_ticks_on_the_zone_turn_only_with_the_revs_in_it() {
+    let middle = angle(5700.0 / 8000.0);
+    assert_eq!(
+        [4900.0, 5000.0, 6500.0, 6600.0].map(|rpm| covers(&on_the_line(rpm), middle)),
+        [false, true, true, false]
+    );
+    assert!(!covers(&on_the_line(5500.0), angle(0.5)), "a tick beside it stays as it is");
+}
+
+#[test]
+fn on_the_line_no_shift_is_called_and_the_drag_window_waits() {
+    assert!(!shift_cue(&on_the_line(6800.0), Transmission::Manual));
+    let window = DragWindow { good: 5500.0, perfect: 6000.0 };
+    let drag = DragReadout { heat: 0.0, potential: Some(DragShift::Perfect), last: None, window: Some(window) };
+    let mut hud = on_the_line(6200.0);
+    hud.telemetry.drag = Some(drag);
+    assert!((0..SEGMENTS).all(|index| !matches!(segment_band(index, &hud), Band::Good | Band::Perfect)));
+    assert!(!shift_cue(&hud, Transmission::Manual));
+    hud.telemetry.launch_band = None;
+    assert!((0..SEGMENTS).any(|index| segment_band(index, &hud) == Band::Perfect), "back when the car has left");
+    assert!(shift_cue(&hud, Transmission::Manual));
+}
+
+#[test]
+fn the_revs_do_not_trail_on_the_line() {
+    let mut memory = Memory::default();
+    memory.step(&frame(&on_the_line(1000.0), 0.0, HudSettings::default()), false);
+    let shown = memory.step(&frame(&on_the_line(5000.0), 1.0 / 60.0, HudSettings::default()), false);
+    assert_eq!(shown.revs, 5000.0 / 8000.0);
 }
 
 /// The feed of `hud` at `elapsed` seconds on the frame clock, one 60 Hz frame long.

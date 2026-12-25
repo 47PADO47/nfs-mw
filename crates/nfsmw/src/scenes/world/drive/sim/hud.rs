@@ -39,6 +39,7 @@ impl CarSim {
                 nos_burning: false,
                 shift_up_rpm: None,
                 drag: None,
+                launch_band: None,
                 throttle: self.controls().gas.clamp(0.0, 1.0),
                 lateral_g,
             };
@@ -48,6 +49,7 @@ impl CarSim {
             nos_burning: vehicle.nos_burning(),
             drag: powertrain.drag_readout(),
             shift_up_rpm: shift_up_rpm(&powertrain.shift_points().up, powertrain.gear(), powertrain.top_gear()),
+            launch_band: vehicle.staged_launch_band().map(|(lower, width)| (lower, lower + width)),
             throttle: powertrain.throttle().clamp(0.0, 1.0),
             lateral_g,
         }

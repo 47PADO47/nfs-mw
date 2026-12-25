@@ -186,6 +186,55 @@ fn career_batch13_owned_car_footer_has_only_supported_bound_actions() {
     CareerHandle::shared().clear();
 }
 
+/// The lot shows the cars for sale alone under Custom, so this is where a car is sold.
+#[test]
+#[ignore = "requires installed car selection, language and dialog packages"]
+fn installed_custom_safehouse_offers_a_sale_for_every_owned_car() {
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut career, _) = fixture();
+    let template = career.stable.cars[0];
+    let cars = career.data.cars.clone();
+    for (index, car) in cars.iter().enumerate().take(20) {
+        career.stable.cars[index] = CarRecord {
+            handle: 7 + index as u32,
+            frontend_key: car.frontend_key,
+            vehicle_key: car.vehicle_key,
+            career_index: index as u8,
+            customization_index: index as u8,
+            ..template
+        };
+        career.stable.careers[index] = CareerRecord::new(index as u8);
+    }
+    let owned = cars.len().min(20);
+    nfsmw_career::blacklist::enter_first_bin(
+        &mut career.settings,
+        &mut career.blacklist,
+        &mut career.milestones,
+        &mut career.traps,
+    );
+    for (index, car) in cars.iter().enumerate().take(owned) {
+        let handle = 7 + index as u32;
+        assert!(
+            matches!(super::super::car_lot::sell_start(&career, handle), super::super::car_lot::Start::Ask(_)),
+            "{} can be sold",
+            car.name
+        );
+    }
+    CareerHandle::shared().set(career);
+    CareerHandle::shared().begin_play();
+    let mut h = Harness::installed().custom();
+    open(&mut h);
+    for index in 0..owned {
+        assert!(h.list().hints.iter().any(|hint| hint.action == Some(Action::MenuButton1)), "a Sell hint, car {index}");
+        h.press(pad::BUTTON0 << 5);
+        assert_eq!(h.screens.top(), Some(screen::DIALOG), "car {index} asks before it is sold");
+        h.press(pad::BACK);
+        assert_eq!(h.screens.top(), Some(screen::CAR_SELECT));
+        h.press(pad::RIGHT);
+    }
+    CareerHandle::shared().clear();
+}
+
 #[test]
 #[ignore = "requires installed car selection, language and dialog packages"]
 fn installed_safehouse_sale_confirms_the_shown_car_and_refreshes_the_list() {

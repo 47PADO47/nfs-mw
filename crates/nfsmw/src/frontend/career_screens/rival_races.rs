@@ -7,7 +7,9 @@ use nfsmw_career::blacklist::{Blacklist, FINAL_RACE_EVENT};
 
 use super::blacklist::{legs, media};
 use super::{RIVAL_OPENED_PLAIN, post_opening};
-use crate::frontend::logic::{Command, Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
+use crate::ui::UiAssets;
+use crate::ui::theme::MenuList;
 use crate::viewer::RaceAnswer;
 
 /// Posted when the page opens between two races: only Continue is left of the buttons.
@@ -26,6 +28,8 @@ pub enum Place {
 pub struct RivalRaces {
     pub bin: u8,
     pub place: Place,
+    /// Whether the look in use draws the page itself (`ListScreen::RivalRaces`).
+    listed: bool,
 }
 
 /// The rival whose page follows the photo of the boss race `event`, just won: none when it was the last one, and none
@@ -44,6 +48,10 @@ fn race_left(events: &[String], won: &[String], event: &str) -> bool {
 }
 
 impl RivalRaces {
+    pub fn new(bin: u8, place: Place) -> Self {
+        Self { bin, place, listed: false }
+    }
+
     fn accept(&self) -> Command {
         match self.place {
             Place::BetweenRaces => Command::RaceAnswer(RaceAnswer::Exit),
@@ -61,6 +69,7 @@ impl ScreenLogic for RivalRaces {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::RivalRaces);
         let opened = match self.place {
             Place::BetweenRaces => BETWEEN_RACES,
             Place::StartPoint => RIVAL_OPENED_PLAIN,
@@ -68,6 +77,25 @@ impl ScreenLogic for RivalRaces {
         post_opening(cx, &[opened]);
         media::bind_in_game(cx, self.bin);
         legs::bind(cx, self.bin, false);
+    }
+
+    fn tick(&mut self, cx: &mut Cx, _dt: f32) {
+        self.listed = cx.screen_list_look(ListScreen::RivalRaces);
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, assets: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| super::rival_card::races_page(assets, self.bin, false, false))
+    }
+
+    /// The races are not a choice: a press on one is the page's button.
+    fn pick_row(&mut self, cx: &mut Cx, _row: usize, pick: Pick) {
+        if matches!(pick, Pick::Press(..)) {
+            cx.press_sound(|cx| cx.send(self.accept()));
+        }
     }
 
     fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {

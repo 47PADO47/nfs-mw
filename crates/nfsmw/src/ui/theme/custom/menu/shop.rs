@@ -104,11 +104,17 @@ pub fn filter_at(point: Vec2, list: &MenuList, aspect: f32, text_size: f32) -> O
     filter_places(card, &frame).into_iter().find(over).map(|(i, ..)| FIRST_FILTER + i)
 }
 
+/// How wide [`Parts::fact_column`] sets `fact` with its value `tall`.
+pub(super) fn fact_width(fact: &CarFact, tall: f32, sizing: Sizing) -> f32 {
+    let name = Label::heading(fact.name.trim_end_matches(':').to_uppercase(), size::HEADING);
+    name.width(sizing).max(Label::numeric(fact.value.clone(), tall).width(sizing))
+}
+
 /// The room the end of a row keeps for its marks.
 pub(super) fn mark_room(entry: &MenuEntry, sizing: Sizing, s: f32) -> f32 {
     let MenuValue::Part(row) = &entry.value else { return 0.0 };
     let mark = match row.mark {
-        PartMark::None => 0.0,
+        PartMark::None | PartMark::Turning => 0.0,
         _ => MARK_IN * s,
     };
     let new = match row.new {
@@ -138,11 +144,12 @@ pub(super) fn sells(list: &MenuList) -> bool {
 /// The word and the pictogram of a mark.
 fn told(mark: PartMark) -> Option<(String, &'static str)> {
     match mark {
-        PartMark::None => None,
+        PartMark::None | PartMark::Turning => None,
         PartMark::Installed => Some((t!("garage-installed"), "checkpoint")),
         PartMark::InCart => Some((t!("garage-in-cart"), "cart")),
         PartMark::Locked => Some((t!("garage-locked"), "locked")),
         PartMark::Won => Some((t!("menus-won"), "checkpoint")),
+        PartMark::Done => Some((t!("career-sheet-complete"), "checkpoint")),
     }
 }
 
@@ -156,7 +163,7 @@ impl Parts<'_, '_> {
         if let Some((_, pictogram)) = told(row.mark) {
             let side = MARK * s;
             let key = match (selected, row.mark) {
-                (false, PartMark::Installed | PartMark::Won) => keys::SUCCESS,
+                (false, PartMark::Installed | PartMark::Won | PartMark::Done) => keys::SUCCESS,
                 (false, PartMark::InCart) => keys::ACCENT,
                 _ => own,
             };
@@ -222,7 +229,7 @@ impl Parts<'_, '_> {
     }
 
     /// The money at the top right, the last fact at the edge.
-    fn wallet(&mut self, facts: &[CarFact]) {
+    pub(super) fn wallet(&mut self, facts: &[CarFact]) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
         let come = ease_out(self.pace().open - 0.06, 0.24);
@@ -316,15 +323,29 @@ impl Parts<'_, '_> {
     /// The word of `mark` with its right end at `at`. Returns the room it takes from the name beside it.
     pub(super) fn mark_word(&mut self, mark: PartMark, at: (f32, f32), come: f32) -> f32 {
         let Some((word, _)) = told(mark) else { return 0.0 };
+        let (ground, text) = match mark {
+            PartMark::Installed | PartMark::Won | PartMark::Done => ((keys::SUCCESS, 0.92), keys::ON_ACCENT),
+            PartMark::Locked => ((keys::TEXT, 0.20), keys::TEXT),
+            _ => ((keys::ACCENT, 1.0), keys::ON_ACCENT),
+        };
+        self.chip(word, ground, text, at, come)
+    }
+
+    /// `word` in the colour `text` on a small slab of `ground` (a colour and its alpha), its right end at `at`. Returns
+    /// the room it takes from what stands beside it.
+    pub(super) fn chip(
+        &mut self,
+        word: String,
+        ground: (&str, f32),
+        text: &'static str,
+        at: (f32, f32),
+        come: f32,
+    ) -> f32 {
         let (s, sizing) = (self.frame().scale(), self.frame().sizing());
         let label = Label::display(word.to_uppercase(), 11.0);
         let width = label.width(sizing) + 12.0 * s;
         let chip = Rect::new(at.0 - width / 2.0, at.1, width, sizing.units(16.0));
-        let (ground, text) = match mark {
-            PartMark::Installed | PartMark::Won => (self.colour(keys::SUCCESS, 0.92 * come), keys::ON_ACCENT),
-            PartMark::Locked => (self.colour(keys::TEXT, 0.20 * come), keys::TEXT),
-            _ => (self.colour(keys::ACCENT, come), keys::ON_ACCENT),
-        };
+        let ground = self.colour(ground.0, ground.1 * come);
         self.shape(Shape::new().slab(chip, ground));
         self.text(label.colour(text).opacity(come), (chip.x, chip.y), Align::Centre);
         width + 10.0 * s

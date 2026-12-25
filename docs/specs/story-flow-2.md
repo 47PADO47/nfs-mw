@@ -267,6 +267,25 @@ free-roam autosave. Carry the defeated rank into this read-only result screen. T
 the newly entered stage. This compensates for applying stage advance immediately at the race result.
 The exact request timing still needs a matched live capture.
 
+#### The marker screen's timing **[exe]**
+
+The package owns the time of `SafeHouseMarkers.fng`. It switches its own input off while something plays and tells the
+game when that is over. The clock is 1200 ticks a second.
+
+| Part | What plays | Input |
+|---|---|---|
+| Opening, 6.07 s | The congratulations. Then the cards come one after the other: the first after 0.57 s of the second script, the next each 0.33 s later, 0.5 s per card. | Off. No card is selected. It ends with the message that the screen has opened, and then the first card is selected. |
+| A pick, 1.75 s | The chosen card turns. Its new picture and name come 1.58 s after the press. | Off until the turn ends. The reward is applied at the press. |
+| Continue, 0.5 s | The cards and the panels go away. | Off. The sequence goes on when the package says that the screen has closed. |
+
+- Left on the first card selects the last one, and Right on the last card the first one. A held direction moves once.
+- After the second pick the prompt becomes Continue at once. The selection stays on the card that was picked.
+- A card that lies face up has its own two looks, selected and not selected.
+
+**[ours]** The Remastered list and the Custom row of cards keep the same times for the opening and the turns, and leave
+at once. A package that never answers does not lock the player in: each part has a longest time (9, 2.5 and 1 second).
+The icons for newly unlocked cars, parts and performance are not shown yet.
+
 ### 4.7 The bin advance (rewrite rule) **[unconfirmed]**
 
 No script or native path was found that moves `CurrentBin` from N to N-1 (CB 5.3, CS 5). The rewrite uses:

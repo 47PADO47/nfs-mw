@@ -66,10 +66,17 @@ it; its halves breathe in turn while a cop has the player in sight and rest when
 ```
 
 Which way the chase is going is not in the panel but at the bottom centre, under the road the player watches
-(`pursuit/meter.rs`): a panel with two runs of leaning ticks from a white middle. The left one fills outward in `danger` as a bust
-nears, the right one as the cooldown runs (`nav`) or a hiding spot takes the player in (`success`), and the word of
-the side that fills (`BUSTED`, `ESCAPING`, `HIDING`) stands at its end. The ticks grow outward, so the shape says how
-close it is.
+(`pursuit/meter.rs`). As in the original ([../hud-pursuit-state.md](../hud-pursuit-state.md)) one of two is up through the
+whole chase, and they change places with one light over their ticks:
+
+- **The meter**, until the cooldown begins: two runs of leaning ticks from a white middle, for the original's signed value.
+  The left one fills outward in `danger` as a bust nears (`BUSTED`), the right one in `nav` as the police fall behind
+  (`ESCAPING`). The ticks grow outward, so the shape says how close it is. It is there with nothing to say too.
+- **The cooldown bar**, from the first moment of the cooldown, empty or not: `COOLDOWN` and one run of tall ticks over the
+  whole width, which fills from the left. While a hiding spot takes the player in (`PursuitHud::hiding_shown`) the bar
+  turns to `success` and a tile `HIDING` stands on its end. Being seen again brings the meter back.
+
+With `pursuit_info` off only the cooldown bar is left of the two.
 
 | Field | Source | Shown |
 |---|---|---|
@@ -80,9 +87,9 @@ close it is.
 | bounty earned in this chase | `HudContext::chase_bounty` | career only |
 | backup | `PursuitHud::backup_eta`, in `danger` for its last 10 s | while it is on its way, not in the cooldown |
 | milestones | `HudState::milestone_board`, on a plate of their own under the panel (section 2.1) | career chases outside a race |
-| cooldown progress | `PursuitHud::evade`, the meter's right side | `Cooldown` only |
-| hiding | `PursuitHud::hiding`: `HIDING` and its latch progress on the meter's right side | while `Some` |
-| bust | the positive part of `PursuitHud::busted`, the meter's left side | while above zero |
+| cooldown progress | `PursuitHud::evade`, the cooldown bar | while `cooldown_shown()`, from 0 on |
+| hiding | `PursuitHud::hiding_shown()`: the tile on the cooldown bar | in the cooldown |
+| busted or away | `PursuitHud::busted`, the meter's left side above zero and its right side below | every running phase but the cooldown |
 | cost to state | the police's `cost_to_state()` | for a moment when it rises; all the time in Advanced |
 | last sighting | how long ago the police saw the player | Advanced, in the search |
 
@@ -95,8 +102,8 @@ Heat levels above 5 (possible with tuning or mods) fill the bar and show their n
 - **Search:** the panel turns down its decoration: `danger` becomes `text_secondary`, the status reads `SEARCH`, and
   the map and edge arrows switch from tracking to last-known marks ([fair-knowledge.md](fair-knowledge.md)). No
   cooldown bar.
-- **Cooldown:** the status reads `COOLDOWN` in `nav`, and the cooldown bar appears and fills. It appears only when the
-  meter is actually shown, never earlier.
+- **Cooldown:** the status reads `COOLDOWN` in `nav`, and the cooldown bar takes the meter's place and fills. It appears
+  when the original's does, never earlier.
 - **Escaped:** the panel leaves; the `Banner` slot shows an escape card for 3 s: `ESCAPED`, the duration, the bounty
   earned and the new total (career), in `success`. The rewards and the statistics follow ([menus.md](menus.md)). Then the mode returns to free roam.
 - **Busted:** the panel leaves; the police camera (slot 11, [police-camera.md](police-camera.md)) and the existing bust flow take over; its ticket has the look of the results pages. The
@@ -124,6 +131,29 @@ What the original's board shows ([hud-milestone-board.md](../hud-milestone-board
 - **All done:** only the icons and the count stay.
 
 Without motion the tick does not grow; the colours still change.
+
+### 2.2 A cop car wrecked
+
+The original's takedown line ([../hud-pursuit-takedown.md](../hud-pursuit-takedown.md)) is a card of its own in the
+`Banner` slot, in the upper third where the countdown and the escape card stand (`pursuit/takedown.rs`):
+
+```
+ ▟▟ [icon] CIVIC CRUISER   [x2] ▛▛
+ ▟▟ [icon] +5,000 BOUNTY   [x2] ▛▛
+```
+
+- **The bounty is read first**, the multiplier included; over it the car's name, beside it the game's own icon of a cop
+  taken out.
+- **The rhythm is the original's**: seen on the first frame, full at 40 ms, it falls from large to its size in 100 ms,
+  shakes until 300 ms, holds, and fades from 2220 to 2400 ms. A short flash over the card and a light behind it mark the
+  hit; nothing covers the rest of the screen.
+- **A combo** (the destruction multiplier, 1 to 3) strikes the card that is still up. Each step falls and shakes harder,
+  the card is a little larger, and one slash more closes it at each end; the multiplier lands on a white tile 70 ms after
+  the card. At x3 the card is in `danger`. A wreck on its own says no multiplier.
+- The wrecked count in the panel is stamped and lit at the same moment.
+- With motion reduced it only fades: no fall, no shake, no flash.
+- The priority is the original's: a race's line replaces it. It gives way to the countdown and to the end of the chase, and
+  leaves with the HUD while the Speedbreaker runs. The original plays no sound with its line, so neither does this.
 
 ## 3. Police awareness
 

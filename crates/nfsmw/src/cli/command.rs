@@ -123,7 +123,7 @@ pub enum Command {
         /// For Pause_Main.fng and MainMenu_Sub.fng: the option categories.
         #[arg(long)]
         options: bool,
-        /// Preview the safe-house menu with an in-memory career, without reading or writing a profile.
+        /// Preview a safe-house screen with an in-memory career, without reading or writing a profile.
         #[arg(long, hide = true, conflicts_with_all = ["pause", "options"])]
         safehouse: bool,
         /// Preview the SMS inbox with an in-memory career holding these delivered messages, oldest first: `--sms 15,17,123`.

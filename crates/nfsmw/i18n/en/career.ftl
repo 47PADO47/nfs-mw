@@ -28,11 +28,8 @@ career-marker-card = Marker { $n }
 
 ## The rep sheets' vertical list (Remastered look).
 
-# A won race event: the race kind, then the mark.
-career-sheet-won = { $kind }  (won)
 career-sheet-speed-trap = Speed Trap
 career-sheet-complete = Complete
-career-sheet-locked = Locked
 
 ## The race kinds of the quick race board: a track's title, and its kind when the language table has no name for it.
 
@@ -48,10 +45,6 @@ career-race-kind-race = Race
 
 car-select-title = Car select
 car-select-add = Add a car
-# The list of the cars the player owns, beside the car lot's.
-car-select-owned = Your cars
-# What the lot pays for one of the player's cars.
-car-select-sale = Sells for
 car-select-strikes = Impound strikes
 car-select-strike-markers = Strike markers
 car-select-release-markers = Release markers

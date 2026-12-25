@@ -26,15 +26,17 @@ impl TakedownLine {
     /// The frame's look at the chase, `dt` seconds after the last: `latest` is the chase's latest wreck (`None` before
     /// the first). A wreck count above the last look's puts the line up.
     pub fn observe(&mut self, latest: Option<&Takedown>, dt: f32) {
-        self.observe_with(latest, dt, crate::hud::takedown::message);
+        self.observe_with(latest, dt, |serial, wreck| {
+            crate::hud::takedown::message(serial, &wreck.line_car, wreck.bounty(), wreck.multiplier)
+        });
     }
 
-    /// [`Self::observe`] with the line made by `line_of(serial, car, bounty)`.
+    /// [`Self::observe`] with the line made by `line_of(serial, wreck)`.
     fn observe_with(
         &mut self,
         latest: Option<&Takedown>,
         dt: f32,
-        line_of: impl Fn(u32, &str, u32) -> Option<Message>,
+        line_of: impl Fn(u32, &Takedown) -> Option<Message>,
     ) {
         if dt.is_finite() && dt > 0.0 {
             self.left = (self.left - dt).max(0.0);
@@ -49,7 +51,7 @@ impl TakedownLine {
         }
         let Some(takedown) = latest else { return };
         let serial = SERIAL_BASE.wrapping_add(self.told);
-        let Some(message) = line_of(serial, &takedown.line_car, takedown.bounty()) else { return };
+        let Some(message) = line_of(serial, takedown) else { return };
         self.told = self.told.wrapping_add(1);
         self.line = Some(message);
         self.left = LINE_SECS;
@@ -70,8 +72,11 @@ mod tests {
     }
 
     /// The line without the language table: the car's name and the bounty.
-    fn plain(serial: u32, car: &str, bounty: u32) -> Option<Message> {
-        crate::hud::takedown::label_of(car).map(|_| Message::takedown(serial, format!("{car} {bounty}")))
+    fn plain(serial: u32, wreck: &Takedown) -> Option<Message> {
+        let (car, bounty, combo) = (wreck.line_car.clone(), wreck.bounty(), wreck.multiplier);
+        let text = format!("{car} {bounty}");
+        crate::hud::takedown::label_of(&car)?;
+        Some(Message::takedown(serial, text, crate::hud::Wreck { car, bounty, combo }))
     }
 
     #[test]
@@ -83,6 +88,7 @@ mod tests {
         let shown = line.message().cloned().expect("the wreck is told");
         assert_eq!(shown.text, "copmidsize 500", "the points times the multiplier");
         assert_eq!(shown.kind, crate::hud::MessageKind::Takedown);
+        assert_eq!(shown.wreck.as_ref().map(|wreck| (wreck.bounty, wreck.combo)), Some((500, 2)));
         line.observe_with(Some(&wreck(1, "copmidsize")), 1.0, plain);
         assert_eq!(line.message(), Some(&shown), "the same count keeps the line while it plays");
         line.observe_with(Some(&wreck(1, "copmidsize")), LINE_SECS, plain);

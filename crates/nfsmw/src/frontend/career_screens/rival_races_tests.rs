@@ -28,7 +28,7 @@ fn the_final_pursuit_starts_without_the_page() {
 
 #[test]
 fn accept_goes_on_or_starts_the_first_race() {
-    let page = |place| RivalRaces { bin: 15, place };
+    let page = |place| RivalRaces::new(15, place);
     assert!(matches!(page(Place::BetweenRaces).accept(), Command::RaceAnswer(RaceAnswer::Exit)));
     assert!(matches!(page(Place::StartPoint).accept(), Command::ChallengeRival { bin: 15 }));
 }
@@ -60,7 +60,7 @@ fn the_installed_page_shows_the_rows_and_one_set_of_prompts() {
     let back = HintLabel::Back.text();
     for (place, backs) in [(Place::BetweenRaces, 0), (Place::StartPoint, 1)] {
         let mut h = Harness::installed();
-        h.open(IN_GAME_RIVAL_CHALLENGE, Box::new(RivalRaces { bin: 15, place }));
+        h.open(IN_GAME_RIVAL_CHALLENGE, Box::new(RivalRaces::new(15, place)));
         let shown = h.presented(InputDevice::Xbox);
         let drawn = || shown.draw_order.iter().map(|&i| &shown.nodes[i]).filter(|n| n.visible && n.world_colour[3] > 0);
         let texts: Vec<_> = drawn().filter_map(|n| n.text.as_deref()).collect();

@@ -5,8 +5,8 @@
 //! Two looks draw lists: Remastered and Custom (`ui/theme/remastered/menu`, `ui/theme/custom/menu`). Both draw the main
 //! menu, the option categories, the pause menu, the safe house, the option pages and the dialogs, which ask
 //! [`Cx::list_look`]. The other list screens are named by a [`ListScreen`]: Custom draws the key list, the jukebox, the
-//! credits and the Blacklist (PR 11b), and leaves the marker cards and the rap sheet pages to their FEng packages, which
-//! Remastered alone lays out as lists.
+//! credits, the Blacklist (PR 11b) and every other screen the stack has; the ones Remastered has no page for keep their FEng
+//! packages under it.
 
 use super::Cx;
 use crate::settings::UiStyle;
@@ -29,6 +29,15 @@ pub enum ListScreen {
     Markers,
     /// A rival's rap sheet pages (`career_screens/rep_sheets`).
     RepSheets,
+    /// The races of one rival (`rival_card.rs`): the way into the next one, and the pages between them and after them.
+    /// Custom alone draws them.
+    RivalRaces,
+    /// The photo of a won race or of a speed trap (`photo.rs`). Custom alone draws it.
+    Photo,
+    /// The pages that tell something and wait: a region that opens, the end of the career. Custom alone draws them.
+    Story,
+    /// The title screen (`splash.rs`). Custom alone draws it.
+    Title,
     /// The results of a race and of a pursuit (`RaceResults`). Custom alone draws them.
     Results,
     /// The car selects (`Car_Select.fng`: the career's, the car lot, the custom race's and the garage's Add Car). Custom
@@ -51,13 +60,17 @@ pub enum ListScreen {
 impl ListScreen {
     /// Every list screen, for the tests' truth table.
     #[cfg(test)]
-    pub const ALL: [ListScreen; 14] = [
+    pub const ALL: [ListScreen; 18] = [
         ListScreen::Controls,
         ListScreen::Jukebox,
         ListScreen::Credits,
         ListScreen::Blacklist,
         ListScreen::Markers,
         ListScreen::RepSheets,
+        ListScreen::RivalRaces,
+        ListScreen::Photo,
+        ListScreen::Story,
+        ListScreen::Title,
         ListScreen::Results,
         ListScreen::Cars,
         ListScreen::Brief,
@@ -68,13 +81,19 @@ impl ListScreen {
         ListScreen::RapSheet,
     ];
 
-    /// Whether the Custom look draws this screen as a list.
-    fn custom_draws(self) -> bool {
+    /// Whether the Remastered look draws this screen as a list. Custom draws every one.
+    fn remastered_draws(self) -> bool {
         match self {
             ListScreen::Controls
             | ListScreen::Jukebox
             | ListScreen::Credits
             | ListScreen::Blacklist
+            | ListScreen::Markers
+            | ListScreen::RepSheets => true,
+            ListScreen::RivalRaces
+            | ListScreen::Photo
+            | ListScreen::Story
+            | ListScreen::Title
             | ListScreen::Results
             | ListScreen::Cars
             | ListScreen::Brief
@@ -82,8 +101,7 @@ impl ListScreen {
             | ListScreen::Loading
             | ListScreen::Messages
             | ListScreen::Tracks
-            | ListScreen::RapSheet => true,
-            ListScreen::Markers | ListScreen::RepSheets => false,
+            | ListScreen::RapSheet => false,
         }
     }
 }
@@ -96,18 +114,15 @@ pub fn list_look_of(style: UiStyle, mod_theme: bool) -> bool {
     matches!(style, UiStyle::Remastered | UiStyle::Custom)
 }
 
-/// Whether `style` draws `screen` as a list, when no mod theme took over (`mod_theme` false): Remastered draws every
-/// list screen but the ones only Custom has, Custom the ones it has components for.
+/// Whether `style` draws `screen` as a list, when no mod theme took over (`mod_theme` false): Custom draws every list
+/// screen, Remastered the ones it has a page for.
 pub fn screen_list_look_of(screen: ListScreen, style: UiStyle, mod_theme: bool) -> bool {
     if !list_look_of(style, mod_theme) {
         return false;
     }
     match style {
-        UiStyle::Remastered => {
-            use ListScreen::*;
-            !matches!(screen, Results | Cars | Brief | Garage | Loading | Messages | Tracks | RapSheet)
-        }
-        UiStyle::Custom => screen.custom_draws(),
+        UiStyle::Remastered => screen.remastered_draws(),
+        UiStyle::Custom => true,
         UiStyle::Original => false,
     }
 }
@@ -166,8 +181,12 @@ mod tests {
             (Jukebox, [false, true, true]),
             (Credits, [false, true, true]),
             (Blacklist, [false, true, true]),
-            (Markers, [false, true, false]),
-            (RepSheets, [false, true, false]),
+            (Markers, [false, true, true]),
+            (RepSheets, [false, true, true]),
+            (RivalRaces, [false, false, true]),
+            (Photo, [false, false, true]),
+            (Story, [false, false, true]),
+            (Title, [false, false, true]),
             (Results, [false, false, true]),
             (Cars, [false, false, true]),
             (Brief, [false, false, true]),
@@ -183,18 +202,6 @@ mod tests {
                 assert_eq!(screen_list_look_of(screen, style, false), expected, "{screen:?} under {style:?}");
                 assert!(!screen_list_look_of(screen, style, true), "{screen:?} under a mod theme over {style:?}");
             }
-        }
-    }
-
-    #[test]
-    fn remastered_draws_every_list_screen_but_those_only_custom_has() {
-        // Before PR 11b these screens asked whether the look was Remastered; under Remastered they still all answer yes,
-        // and under Original or a mod theme no.
-        for screen in ListScreen::ALL {
-            use ListScreen::*;
-            let drawn = !matches!(screen, Results | Cars | Brief | Garage | Loading | Messages | Tracks | RapSheet);
-            assert_eq!(screen_list_look_of(screen, UiStyle::Remastered, false), drawn, "{screen:?}");
-            assert!(!screen_list_look_of(screen, UiStyle::Original, false), "{screen:?}");
         }
     }
 }

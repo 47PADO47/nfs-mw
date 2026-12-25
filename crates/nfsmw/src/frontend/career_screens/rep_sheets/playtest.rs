@@ -33,6 +33,50 @@ impl Harness {
         }
     }
 
+    /// The screens opened from now on are drawn in the Custom look.
+    pub fn custom(mut self) -> Self {
+        self.settings.ui_style = crate::settings::UiStyle::Custom;
+        self.screens.set_list_geometry(crate::frontend::screens::ListGeometry::of(&self.settings));
+        self
+    }
+
+    /// The list a look draws the top screen from.
+    pub fn list(&self) -> crate::ui::theme::MenuList {
+        let shown = self.screens.presented(&Default::default(), crate::input::InputDevice::Xbox);
+        shown.last().and_then(|top| top.list.clone()).expect("the look draws a list")
+    }
+
+    /// Selects a row of the top screen's list and presses it, with the pad or with the mouse.
+    pub fn choose(&mut self, row: usize, mouse: bool) {
+        if mouse {
+            let point = self.row_point(row);
+            self.hover(point);
+            self.click(point);
+        } else {
+            let from = self.list().selected;
+            for _ in 0..from.abs_diff(row) {
+                self.press(if from < row { pad::DOWN } else { pad::UP });
+            }
+            self.press(pad::ACCEPT);
+        }
+        self.run(0, 60);
+    }
+
+    /// A point on a row, where the look draws it.
+    fn row_point(&self, row: usize) -> Vec2 {
+        let (list, look) = (self.list(), crate::frontend::screens::ListGeometry::of(&self.settings));
+        let points = (0..480 * 60).map(|i| Vec2::new((i / 480) as f32 * 14.0 - 420.0, (i % 480) as f32 - 240.0));
+        let on: Vec<Vec2> = points.filter(|&at| look.row_at(at, &list, list.aspect) == Some(row)).collect();
+        *on.get(on.len() / 2).unwrap_or_else(|| panic!("row {row} is not on the screen"))
+    }
+
+    pub fn hover(&mut self, point: Vec2) {
+        let mut env =
+            Env { settings: &mut self.settings, changed: &mut self.changed, caps: test_caps::native(), mods: None };
+        self.screens.hover_row(Some(point), &mut env);
+        self.run(0, 1);
+    }
+
     pub fn open(&mut self, name: &str, logic: Box<dyn ScreenLogic>) {
         let mut env =
             Env { settings: &mut self.settings, changed: &mut self.changed, caps: test_caps::native(), mods: None };
@@ -99,8 +143,8 @@ impl Page for FixturePage {
     fn name(&self, at: usize) -> String {
         format!("row {at}")
     }
-    fn summary(&self, at: usize) -> String {
-        format!("details {at}")
+    fn card(&self, at: usize, _: bool) -> crate::ui::theme::PartCard {
+        crate::ui::theme::PartCard { name: format!("details {at}"), ..Default::default() }
     }
     fn heading(&self) -> u32 {
         blackbox_text::label_hash("REP_SHEET_RACE_EVENTS")
@@ -128,6 +172,8 @@ fn sheet(kind: Kind) -> Sheet {
         maps: Maps::default(),
         zoom: Zoom::at(Crop::WHOLE),
         shown_map: None,
+        first: 0,
+        metric: true,
         vertical: false,
         args: Args::default(),
     }

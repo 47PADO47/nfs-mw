@@ -327,9 +327,10 @@ impl CarLotLogic {
         crate::parity::career_trace::record("car_lot_list", line);
     }
 
-    /// Switches between the Lot and Owned tabs, starting at the tab's first car.
+    /// Switches between the Lot and Owned tabs, starting at the tab's first car. A look that draws the lot itself has the
+    /// cars for sale alone, as the original has.
     fn switch_tab(&mut self, cx: &mut Cx) {
-        if self.from_world {
+        if self.from_world || self.listed {
             return;
         }
         self.tab = self.tab.other();
@@ -406,6 +407,7 @@ impl ScreenLogic for CarLotLogic {
         // The lot opens on its first row (`career-car-lot.md` section 1.2: the original opens on 1/32, a car it lets the player
         // buy, since the buyable cars come first); back from the Showcase it stands where it was left.
         match super::car_lot_look::take_return() {
+            Some((Tab::Owned, _)) if self.listed => self.cursor = 0,
             Some((tab, cursor)) => (self.tab, self.cursor) = (tab, cursor),
             None => self.cursor = 0,
         }
@@ -427,16 +429,13 @@ impl ScreenLogic for CarLotLogic {
         if !self.listed {
             return None;
         }
-        let lists = !self.from_world;
-        let place = Place { tab: self.tab, cursor: self.cursor, lists, first_car: self.first_car };
+        let place = Place { cursor: self.cursor, first_car: self.first_car };
         CareerHandle::shared().with(|career| lot_page(career, place))
     }
 
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
-        match press(row, pick) {
-            Some(Press::Step(forward)) => self.move_car(cx, forward),
-            Some(Press::List(index)) if index != usize::from(self.tab == Tab::Owned) => self.switch_tab(cx),
-            Some(Press::List(_)) | None => {}
+        if let Some(Press::Step(forward)) = press(row, pick) {
+            self.move_car(cx, forward);
         }
     }
 
@@ -490,3 +489,7 @@ mod refusal;
 #[cfg(test)]
 #[path = "car_lot_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "car_lot_playtest.rs"]
+mod playtest;

@@ -59,8 +59,9 @@ The line is one language label per cop vehicle, with the bounty put in **[exe]**
   destruction points it banks; a new chase clears it.
 - `scenes/world/feed/takedown.rs` diffs the count each frame as in section 1 and holds the line for 2.4 s;
   `hud/takedown.rs` picks the label and fills it (section 2).
-- `hud/race.rs` plays the line's scripts (section 3). The Custom HUD draws the same line in its banner under the strip
-  ([../decisions/0013-custom-hud.md](../decisions/0013-custom-hud.md)); its notices and chips are unchanged.
+- `hud/race.rs` plays the line's scripts (section 3). The Custom HUD draws it as a card of its own
+  ([custom-hud/pursuit.md](custom-hud/pursuit.md) section 2.2) from the parts the message carries (`Wreck`: the name, the
+  bounty, the multiplier).
 - Split screen: the original sends the line to the first player's HUD **[exe]**; the rewrite shows the lead's chase on
   the lead's HUD.
 

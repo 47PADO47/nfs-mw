@@ -33,7 +33,7 @@ impl BustedLine {
         let text = crate::i18n::game(LABEL).unwrap_or_else(|| "BUSTED".to_owned());
         let serial = SERIAL_BASE.wrapping_add(self.told);
         self.told = self.told.wrapping_add(1);
-        self.line = Some(Message { serial, text, kind: MessageKind::Busted });
+        self.line = Some(Message::of(serial, text, MessageKind::Busted));
         self.left = LINE_SECS;
     }
 

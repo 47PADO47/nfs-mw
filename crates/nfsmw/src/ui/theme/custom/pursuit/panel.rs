@@ -73,6 +73,9 @@ const LIGHTS_LOW: f32 = 0.28;
 /// How long the cost to the state stays up after it rose, seconds, and how long it takes to go.
 const COST_SECS: f32 = 3.0;
 const COST_FADE: f32 = 0.4;
+/// How long the count of wrecked cops stays lit after a wreck, seconds, and how much larger it starts.
+const STRUCK_SECS: f32 = 0.6;
+const STRUCK_GROWTH: f32 = 0.9;
 
 /// The Custom `PursuitMeter` component.
 pub struct PursuitPanel {
@@ -159,7 +162,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     };
     match in_race {
         true => status_word(&mut parts, line(0.0, BODY_COMPACT), model.status),
-        false => board(&mut parts, line, &model),
+        false => board(&mut parts, line, &model, struck(frame), &motion),
     }
     let mut foot = body.max_y();
     if !rows.is_empty() {
@@ -234,7 +237,7 @@ fn body_height(model: &PanelModel) -> f32 {
 
 /// The board's rows, one under the other: the status with the chase's clock, the counts of cops, the bounty and the backup.
 /// `line` gives a row's cell from how far down it is and its height.
-fn board(parts: &mut Parts<'_>, line: impl Fn(f32, f32) -> Rect, model: &PanelModel) {
+fn board(parts: &mut Parts<'_>, line: impl Fn(f32, f32) -> Rect, model: &PanelModel, struck: f32, motion: &Motion) {
     let head = line(1.0, STATUS_ROW);
     let clock = model.duration.map(|secs| Label::stencil(clock(secs), CLOCK_SIZE).justify(right()));
     let taken = clock.as_ref().map_or(0.0, |label| parts.width(label) + 6.0 * parts.scale());
@@ -244,7 +247,7 @@ fn board(parts: &mut Parts<'_>, line: impl Fn(f32, f32) -> Rect, model: &PanelMo
     }
     let mut top = STATUS_ROW;
     if let Some(cops) = model.cops {
-        cops_row(parts, line(top, COPS_ROW), cops);
+        cops_row(parts, line(top, COPS_ROW), cops, struck, motion);
         top += COPS_ROW;
     }
     if let Some(bounty) = model.bounty {
@@ -278,19 +281,33 @@ fn headed(parts: &mut Parts<'_>, row: Rect, heading: String, value: String, key:
     parts.text(Label::stencil(value, BOUNTY_SIZE).colour(key).justify(right()), row);
 }
 
-/// The three counts of cops side by side in `row`, each over its heading.
-fn cops_row(parts: &mut Parts<'_>, row: Rect, cops: Cops) {
+/// What is left of the light of the last wreck, 1 to 0.
+fn struck(frame: &Frame) -> f32 {
+    let rose = frame.marks.wrecked.filter(|mark| mark.previous.is_some_and(|before| before < mark.value));
+    rose.map_or(0.0, |mark| 1.0 - ramp(frame.age(mark.since), STRUCK_SECS))
+}
+
+/// The three counts of cops side by side in `row`, each over its heading. The wrecked ones are stamped and lit by what is
+/// left of the wreck that `struck`.
+fn cops_row(parts: &mut Parts<'_>, row: Rect, cops: Cops, struck: f32, motion: &Motion) {
     let counts = [
-        (cops.engaged, t!("hud-pursuit-to-evade")),
-        (cops.damaged, t!("hud-pursuit-damaged")),
-        (cops.wrecked, t!("hud-pursuit-wrecked")),
+        (cops.engaged, t!("hud-pursuit-to-evade"), 0.0),
+        (cops.damaged, t!("hud-pursuit-damaged"), 0.0),
+        (cops.wrecked, t!("hud-pursuit-wrecked"), struck * struck),
     ];
     let width = row.w / counts.len() as f32;
-    for (i, (count, heading)) in counts.into_iter().enumerate() {
+    for (i, (count, heading, lit)) in counts.into_iter().enumerate() {
         let from = row.min_x() + i as f32 * width;
         let cell =
             |a: f32, b: f32| leaned(edges(from, row.min_y() + a * row.h, from + width, row.min_y() + b * row.h), row.y);
-        parts.text(Label::stencil(count.to_string(), COUNT_SIZE).justify(left()), cell(0.0, 0.64));
+        let grow = match motion.pulse_moves {
+            true => 1.0 + STRUCK_GROWTH * lit,
+            false => 1.0,
+        };
+        let light = parts.colour(keys::ACCENT, 0.8 * lit);
+        let ground = edges(from - 4.0 * parts.scale(), row.min_y(), from + width, row.max_y());
+        parts.shape(Shape::new().slab(ground, light));
+        parts.text(Label::stencil(count.to_string(), COUNT_SIZE * grow).justify(left()), cell(0.0, 0.64));
         let heading =
             Label::heading(heading.to_uppercase(), COUNT_HEADING).colour(keys::TEXT_SECONDARY).justify(left());
         let heading = parts.fitted(heading, width - 3.0 * parts.scale());

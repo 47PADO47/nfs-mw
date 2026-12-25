@@ -110,8 +110,8 @@ fn compose(feed: &CustomFeed, memory: &mut MarkerMemory, cx: &LayoutCx<'_>) -> O
     let now = feed.elapsed_s;
     let dt = memory.observe(&feed.hud, now);
     let frame = feed.frame();
-    let paint =
-        Paint { opacity: feed.settings.opacity, scale: frame.scale(), sizing: Sizing::of(&frame, &feed.settings) };
+    let opacity = feed.settings.opacity * feed.shown;
+    let paint = Paint { opacity, scale: frame.scale(), sizing: Sizing::of(&frame, &feed.settings) };
     let pass = Pass { paint, grid: PixelGrid::of(feed.screen), units: feed.units, dt };
     let window = window(feed.screen);
     let candidates = rules::gather(&feed.hud, &feed.settings, memory.recovering(now));

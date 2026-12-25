@@ -64,6 +64,7 @@ pub fn car(kmh: f32, gear: i32, rpm: f32, viewport: [f32; 2]) -> HudState {
         telemetry: HudTelemetry {
             nos_burning: false,
             drag: None,
+            launch_band: None,
             shift_up_rpm: (1..6).contains(&gear).then_some(7200.0),
             throttle: 0.45,
             lateral_g: 0.12,

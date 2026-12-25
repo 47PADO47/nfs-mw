@@ -9,6 +9,7 @@ use nfsmw_career::blacklist::{BinRecord, BinState, Blacklist};
 use nfsmw_data::gameplay::{Race, RaceType};
 
 use super::common::write;
+use super::page::fact;
 use super::{Ask, Page, Status};
 use crate::career::{CareerHandle, race_event_id};
 use crate::frontend::challenge_series::{Crop, map_texture};
@@ -16,9 +17,9 @@ use crate::frontend::custom_race::records;
 use crate::frontend::logic::{Command, Cx};
 use crate::frontend::quick_play::text;
 use crate::frontend::quick_race::{self, Board};
-use crate::i18n::t;
 use crate::settings::SpeedUnits;
 use crate::ui::Text;
+use crate::ui::theme::PartCard;
 use nfsmw_career::settings::NodeState;
 
 /// Objects of `SafeHouseRaceSheet.fng` by name hash.
@@ -44,6 +45,14 @@ const DISTANCE: u32 = 0x080C_9DAA;
 const LAPS_GROUP: u32 = 0xEDE0_7C9B;
 const LAPS: u32 = 0x0018_B36F;
 const UNLOCK_LABEL: u32 = 0xBD56_3BE5;
+/// The package's own captions, for a look that sets them itself.
+const DISTANCE_LABEL: u32 = 0xB640_5466;
+const LAPS_LABEL: u32 = 0x4B5B_52C7;
+const BEST_LABEL: u32 = 0x5D40_B809;
+const AVERAGE_LABEL: u32 = 0x9592_D4FA;
+const TOP_LABEL: u32 = 0x79CE_88AF;
+const CASH_LABEL: u32 = 0xD7D1_B14F;
+const POLICE_LABEL: u32 = 0xDF69_0965;
 
 /// Every object of the in-game twin the page writes. It has no race icon and no track name.
 #[cfg(test)]
@@ -168,6 +177,19 @@ fn game_text(label: u32) -> String {
     Text::Game(label).resolve().unwrap_or_default()
 }
 
+/// How much police the race has, as the package writes it.
+fn police_text(row: &RaceRow) -> String {
+    game_text(if row.cops { POLICE_MAXIMUM } else { POLICE_MINIMUM })
+}
+
+/// The best time on the race, or the game's word for none.
+fn best_text(row: &RaceRow) -> String {
+    match row.time() {
+        Some(time) => records::time_text(Some(time)),
+        None => game_text(EMPTY_TIME),
+    }
+}
+
 fn track_name(event: &str) -> String {
     Text::Game(label_hash(&text::track_label_key(event))).resolve().unwrap_or_else(|| event.to_owned())
 }
@@ -189,13 +211,25 @@ impl Page for RacePage {
         self.rows.get(at).map(|row| track_name(&row.event)).unwrap_or_default()
     }
 
-    fn summary(&self, at: usize) -> String {
-        let Some(row) = self.rows.get(at) else { return String::new() };
-        let kind = game_text(text::mode_label(row.kind));
-        match row.status {
-            Status::Done => t!("career-sheet-won", kind = kind),
-            Status::Open => kind,
-            Status::Locked => unlock_sentence(self.bin),
+    fn card(&self, at: usize, metric: bool) -> PartCard {
+        let Some(row) = self.rows.get(at) else { return PartCard::default() };
+        let unit = game_text(text::unit_label(metric));
+        let speed_unit = game_text(if metric { KPH_LABEL } else { MPH_LABEL });
+        let price = vec![
+            fact(DISTANCE_LABEL, text::length_text(row.length, metric, &unit)),
+            fact(LAPS_LABEL, row.laps.to_string()),
+            fact(CASH_LABEL, crate::i18n::fmt::grouped(i64::from(row.cash))),
+            fact(BEST_LABEL, best_text(row)),
+            fact(AVERAGE_LABEL, speed_text(row.score.average_speed_kmh(), metric, &speed_unit)),
+            fact(TOP_LABEL, speed_text(row.score.top_speed_kmh(), metric, &speed_unit)),
+            fact(POLICE_LABEL, police_text(row)),
+        ];
+        PartCard {
+            name: track_name(&row.event),
+            lines: vec![game_text(text::mode_label(row.kind))],
+            refusal: (row.status == Status::Locked).then(|| unlock_sentence(self.bin)),
+            price,
+            ..PartCard::default()
         }
     }
 
@@ -212,13 +246,8 @@ impl Page for RacePage {
             cx.rt.set_texture(icon, text::mode_icon(row.kind));
         }
         write(cx, TRACK_NAME, &track_name(&row.event));
-        let police = if row.cops { POLICE_MAXIMUM } else { POLICE_MINIMUM };
-        write(cx, POLICE[1], &game_text(police));
-        let best = match row.time() {
-            Some(time) => records::time_text(Some(time)),
-            None => game_text(EMPTY_TIME),
-        };
-        write(cx, BEST, &best);
+        write(cx, POLICE[1], &police_text(row));
+        write(cx, BEST, &best_text(row));
         let speed_unit = game_text(if metric { KPH_LABEL } else { MPH_LABEL });
         write(cx, AVERAGE, &speed_text(row.score.average_speed_kmh(), metric, &speed_unit));
         write(cx, TOP, &speed_text(row.score.top_speed_kmh(), metric, &speed_unit));

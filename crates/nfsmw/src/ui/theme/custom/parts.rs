@@ -67,6 +67,12 @@ impl Component for Drawn {
 }
 
 impl Drawn {
+    /// These parts, then `more`.
+    pub fn then(mut self, more: Drawn) -> Self {
+        self.0.extend(more.0);
+        self
+    }
+
     /// Emits every part, in the order it was added.
     pub fn build(&self, out: &mut DrawList) {
         for part in &self.0 {
@@ -80,7 +86,7 @@ pub struct Parts<'a> {
     cx: LayoutCx<'a>,
     frame: HudBox,
     sizing: Sizing,
-    /// `[custom_hud] opacity`.
+    /// `[custom_hud] opacity`, at what shows of the frame's elements.
     base: f32,
     /// What the next parts draw at: the base times the element's fade.
     opacity: f32,
@@ -91,7 +97,8 @@ impl<'a> Parts<'a> {
     /// Parts laid out against `cx`'s skin in `frame`, sized and faded by `settings`.
     pub fn new(cx: &LayoutCx<'a>, frame: HudBox, settings: &HudSettings) -> Self {
         let sizing = Sizing::of(&frame, settings);
-        Self { cx: *cx, frame, sizing, base: settings.opacity, opacity: settings.opacity, drawn: Vec::new() }
+        let base = settings.opacity * frame.shown();
+        Self { cx: *cx, frame, sizing, base, opacity: base, drawn: Vec::new() }
     }
 
     /// Draws the parts that follow at `fade` (0 to 1) times the HUD's opacity.
@@ -119,7 +126,7 @@ impl<'a> Parts<'a> {
     /// Draws the parts that follow at `fade` times the HUD's opacity, which counts as at least `floor`: a warning that
     /// must be read whatever the player set.
     pub fn fade_from(&mut self, floor: f32, fade: f32) {
-        self.opacity = self.base.max(floor) * fade.clamp(0.0, 1.0);
+        self.opacity = self.base.max(floor * self.frame.shown()) * fade.clamp(0.0, 1.0);
     }
 
     /// A panel over `rect`: a solid, leaning slab of the look's near-black with dust in it. What the HUD says stands on one.

@@ -13,8 +13,8 @@ fn every_scenario_builds_on_any_frame() {
     for scenario in HudScenario::ALL {
         for frame in [0, 1, PREEMPT_FRAME, 10_000] {
             let state = scenario.state(frame, VIEWPORT);
-            let hidden = scenario == HudScenario::Busted;
-            assert_eq!(state.visible, !hidden, "{scenario}: the arrest alone hides the HUD");
+            let hidden = matches!(scenario, HudScenario::Busted | HudScenario::MessageCard);
+            assert_eq!(state.visible, !hidden, "{scenario}: the arrest and the message card hide the HUD");
             assert!(state.minimap.is_some() && state.camera.is_some(), "{scenario}: a map place and a camera");
         }
         // A window of no height still builds a camera.
@@ -32,7 +32,7 @@ fn the_names_parse_back_and_are_unique() {
     let mut names: Vec<&str> = HudScenario::ALL.iter().map(|s| s.name()).collect();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 17);
+    assert_eq!(names.len(), 19);
 }
 
 #[test]

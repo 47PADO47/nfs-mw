@@ -16,6 +16,7 @@ use crate::career::{CareerHandle, JumpPoint};
 use crate::frontend::challenge_series::Crop;
 use crate::frontend::logic::{Command, Cx};
 use crate::ui::Text;
+use crate::ui::theme::PartCard;
 
 /// Objects of `SafeHouseBounty.fng` by name hash: the header (and its shadow) and the description.
 const HEADER: [u32; 2] = [0xCFA2_3A2D, 0x2D90_7846];
@@ -147,8 +148,10 @@ impl Page for BountyPage {
         self.rows.get(at).map(|row| game_text(place_key(row.number, ""))).unwrap_or_default()
     }
 
-    fn summary(&self, at: usize) -> String {
-        self.rows.get(at).map(|row| game_text(place_key(row.number, "_DESC"))).unwrap_or_default()
+    fn card(&self, at: usize, _metric: bool) -> PartCard {
+        let Some(row) = self.rows.get(at) else { return PartCard::default() };
+        let lines = vec![game_text(place_key(row.number, "_DESC"))];
+        PartCard { name: game_text(place_key(row.number, "")), lines, ..PartCard::default() }
     }
 
     fn heading(&self) -> u32 {

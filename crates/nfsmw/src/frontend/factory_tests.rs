@@ -34,6 +34,7 @@ fn option_tables_share_the_option_table_slot() {
 #[test]
 fn the_lists_of_races_share_the_track_select_slot() {
     assert_eq!(slot_for("Track_Select.fng", &plain()), Some(ElementId::TrackSelect));
+    assert_eq!(slot_for("Track_Options.fng", &plain()), Some(ElementId::TrackSelect));
     assert_eq!(slot_for("ChallengeSeries.fng", &plain()), Some(ElementId::TrackSelect));
     assert_eq!(slot_for("Quick_Race_Brief.fng", &plain()), Some(ElementId::CarLot));
 }
@@ -47,6 +48,8 @@ fn career_screens_take_their_career_slots() {
         ("RapSheetMain.fng", ElementId::RapSheet),
         ("RapSheetRankingsDetail.fng", ElementId::RapSheet),
         ("SafehouseRegionUnlock.fng", ElementId::RegionUnlock),
+        ("GameWon.fng", ElementId::RegionUnlock),
+        ("SafehouseMarkers.fng", ElementId::RaceResults),
         ("MC_Main.fng", ElementId::MemoryCard),
         ("MC_List.fng", ElementId::MemoryCard),
         ("SMS_Mailboxes.fng", ElementId::Sms),
@@ -64,9 +67,23 @@ fn names_match_in_any_case() {
 }
 
 #[test]
+fn the_pages_about_one_rival_are_lists_as_the_races_are() {
+    for name in super::REPUTATION_PAGES {
+        assert_eq!(slot_for(name, &plain()), Some(ElementId::TrackSelect), "{name}");
+    }
+}
+
+#[test]
+fn the_photo_and_the_title_screens_have_their_slots() {
+    assert_eq!(slot_for("InGamePhotoMaster.fng", &plain()), Some(ElementId::Photo));
+    for name in ["MW_LS_Splash.fng", "WS_MW_LS_Splash.fng"] {
+        assert_eq!(slot_for(name, &plain()), Some(ElementId::Loading), "{name}");
+    }
+}
+
+#[test]
 fn screens_outside_the_catalogue_take_no_slot() {
-    let names = ["Track_Options.fng", "WorldMapMain.fng", "MW_LS_Splash.fng", "WS_MW_LS_Splash.fng"];
-    for name in names {
+    for name in ["WorldMapMain.fng", super::screen::PRESS_START] {
         assert_eq!(slot_for(name, &plain()), None, "{name}");
     }
 }

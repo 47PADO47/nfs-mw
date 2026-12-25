@@ -19,14 +19,18 @@
 //! - [`showroom`]: a car select.
 //! - [`shop`]: what the garage's pages have besides their rows; `bars` the car's bars they share with [`showroom`].
 //! - [`swatches`]: the garage's paint pages.
+//! - `rival_sheet`: a rival beside the pages behind the Blacklist.
 //! - `tracks`: the lists of races; [`letter`]: an open message; `record`: the rap sheet.
 //! - `loading`: the loading screens.
+//! - `cards`: the marker cards of a beaten rival; `story`: the pages that tell something and the title screen; `photo`: the
+//!   photo of a won race and of a speed trap.
 //! - [`lan`]: the LAN page (`LanMenu`), a list with the LAN's own lines round it.
 
 mod backdrop;
 mod bars;
 pub mod blacklist;
 mod brief;
+mod cards;
 mod credits;
 mod dialog;
 mod field;
@@ -41,16 +45,19 @@ mod list;
 mod loading;
 pub mod look;
 mod pace;
+mod photo;
 mod picture;
 mod record;
 pub mod report;
 #[cfg(test)]
 mod report_tests;
 mod rival;
+mod rival_sheet;
 #[cfg(test)]
 mod screens_tests;
 pub mod shop;
 pub mod showroom;
+mod story;
 pub mod swatches;
 #[cfg(test)]
 mod tests;
@@ -58,6 +65,7 @@ mod tracks;
 mod value;
 
 pub use blacklist::row_at as blacklist_row_at;
+pub use cards::row_at as cards_row_at;
 pub use dialog::row_at as dialog_row_at;
 pub use footer::{footer_parts, hint_at};
 pub use glide::GlideCell;
@@ -80,7 +88,7 @@ use super::tokens::fade;
 use crate::ui::theme::{ElementId, MenuList, MenuListCell, MenuStyle};
 
 /// The slots the Custom menus draw from the menu list cell. The LAN page is drawn from its own cell ([`LanMenu`]).
-pub const SLOTS: [ElementId; 18] = [
+pub const SLOTS: [ElementId; 20] = [
     ElementId::MainMenu,
     ElementId::Categories,
     ElementId::PauseMenu,
@@ -99,6 +107,8 @@ pub const SLOTS: [ElementId; 18] = [
     ElementId::Sms,
     ElementId::TrackSelect,
     ElementId::RapSheet,
+    ElementId::RegionUnlock,
+    ElementId::Photo,
 ];
 
 /// Whether the Custom menus draw `slot`.
@@ -143,6 +153,7 @@ fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &G
     let look = MenuLook::from_skin(cx.skin);
     let step = match list.style {
         MenuStyle::Showroom => showroom::step_of(list),
+        MenuStyle::Cards => cards::step_of(list),
         _ => list.selected,
     };
     let pace = glide.pace.of(slot, (&list.title, step), cx.time_s, look.reduce_motion());
@@ -158,6 +169,10 @@ fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &G
         MenuStyle::Dialog => parts.dialog(list),
         MenuStyle::Credits => parts.credits(list),
         MenuStyle::Loading => parts.loading(list),
+        MenuStyle::Cards => parts.cards(list),
+        MenuStyle::Story => parts.story(list),
+        MenuStyle::Photo => parts.photo(list),
+        MenuStyle::Splash => parts.splash(list),
         MenuStyle::Rival => parts.rival_bio(list),
         MenuStyle::Letter => parts.letter(list),
         MenuStyle::Report => parts.report(list),

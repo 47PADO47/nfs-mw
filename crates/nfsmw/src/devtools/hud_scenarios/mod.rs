@@ -71,12 +71,16 @@ pub enum HudScenario {
     Cooldown,
     /// The player got away.
     Escape,
-    /// A cop car wrecked in the chase: the takedown line up.
+    /// Cop cars wrecked in the chase: one alone, then three in a row, each with its takedown line.
     Takedown,
     /// A career chase with four milestones: one rises, and is reached a while later.
     Milestones,
+    /// The chase with the Speedbreaker used until little is left of it, then let go, over and over.
+    Speedbreaker,
     /// The arrest: the HUD hidden under the police camera, whose flash fires a while later.
     Busted,
+    /// A race's message card ("Six days later") over a hidden HUD.
+    MessageCard,
     /// A blown tyre, a punctured one and heavy body damage.
     CriticalDamage,
     /// A Low notice and two Medium ones up, then a Critical event that displaces the Low one.
@@ -91,7 +95,7 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::FreeRoam,
         Self::RaceIntro,
         Self::Racing,
@@ -103,7 +107,9 @@ impl HudScenario {
         Self::Escape,
         Self::Takedown,
         Self::Milestones,
+        Self::Speedbreaker,
         Self::Busted,
+        Self::MessageCard,
         Self::CriticalDamage,
         Self::NotifyPreempt,
         Self::MapCompact,
@@ -125,7 +131,9 @@ impl HudScenario {
             Self::Escape => "escape",
             Self::Takedown => "takedown",
             Self::Milestones => "milestones",
+            Self::Speedbreaker => "speedbreaker",
             Self::Busted => "busted",
+            Self::MessageCard => "message-card",
             Self::CriticalDamage => "critical-damage",
             Self::NotifyPreempt => "notify-preempt",
             Self::MapCompact => "map-compact",
@@ -149,6 +157,9 @@ impl HudScenario {
     pub fn state(self, frame: u64, viewport: [f32; 2]) -> HudState {
         let mut state = match self {
             Self::Milestones => pursuit::milestones(frame, viewport),
+            Self::Speedbreaker => pursuit::speedbreaker(frame, viewport),
+            Self::Takedown => pursuit::takedown(frame, viewport),
+            Self::RaceIntro => race::intro(frame, viewport),
             Self::Drag => race::drag(frame, viewport),
             Self::Busted => arrest::busted(frame, viewport),
             _ => self.fixture(viewport),
@@ -162,7 +173,7 @@ impl HudScenario {
     fn fixture(self, viewport: [f32; 2]) -> HudState {
         match self {
             Self::FreeRoam => driving::free_roam(viewport),
-            Self::RaceIntro => race::intro(viewport),
+            Self::RaceIntro => race::intro(0, viewport),
             Self::Racing => race::racing(viewport),
             Self::RaceResults => race::results(viewport),
             Self::Drag => race::drag(0, viewport),
@@ -170,9 +181,11 @@ impl HudScenario {
             Self::Search => pursuit::search(viewport),
             Self::Cooldown => pursuit::cooldown(viewport),
             Self::Escape => pursuit::escape(viewport),
-            Self::Takedown => pursuit::takedown(viewport),
+            Self::Takedown => pursuit::takedown(0, viewport),
             Self::Milestones => pursuit::milestones(0, viewport),
+            Self::Speedbreaker => pursuit::speedbreaker(0, viewport),
             Self::Busted => arrest::busted(0, viewport),
+            Self::MessageCard => race::message_card(viewport),
             Self::CriticalDamage => driving::critical_damage(viewport),
             Self::NotifyPreempt => driving::free_roam(viewport),
             Self::MapCompact | Self::MapCentered | Self::MapExpanded => map::route(viewport),

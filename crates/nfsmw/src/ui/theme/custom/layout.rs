@@ -96,6 +96,8 @@ pub struct HudBox {
     corner_clearance: f32,
     /// How far down the performance readout takes the top left, in canvas units.
     top_clearance: f32,
+    /// The share of their opacity the elements in the frame are drawn at.
+    shown: f32,
 }
 
 impl HudBox {
@@ -110,7 +112,7 @@ impl HudBox {
             false => 1.0,
         };
         let narrow = (aspect / MAX_ASPECT).clamp(NARROW_SCALE_FLOOR, 1.0);
-        Self { content, safe, scale: hud_scale * narrow, corner_clearance: 0.0, top_clearance: 0.0 }
+        Self { content, safe, scale: hud_scale * narrow, corner_clearance: 0.0, top_clearance: 0.0, shown: 1.0 }
     }
 
     /// This frame with the bottom-left corner cleared up by `units` canvas units (the corner minimap and the gap over it):
@@ -123,6 +125,16 @@ impl HudBox {
     /// [`HudBox::with_corner_clearance`] does for the bottom left.
     pub fn with_top_clearance(self, units: f32) -> Self {
         Self { top_clearance: room(units), ..self }
+    }
+
+    /// This frame with its elements at `shown` (0 to 1) of their opacity, warnings too.
+    pub fn with_shown(self, shown: f32) -> Self {
+        Self { shown: shown.clamp(0.0, 1.0), ..self }
+    }
+
+    /// The share of their opacity the elements in the frame are drawn at.
+    pub fn shown(&self) -> f32 {
+        self.shown
     }
 
     /// The content box: the window, or its central 16:9 part on a wider window.

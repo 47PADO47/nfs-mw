@@ -44,6 +44,7 @@ nfsmw view-world --drive --at 2150,1399 --no-traffic --ui-style custom --hud-sce
 | `takedown` | `pursuit-active` with the takedown line up (a Civic Cruiser, 500 bounty) |
 | `milestones` | `pursuit-active` in the career with four milestones: a cop damaged on frame 300, the goal of four reached on frame 600, the bounty climbing, the roadblocks done before |
 | `busted` | the police camera of an arrest with the HUD hidden, its flash on frame 240 |
+| `message-card` | a race's "Six days later" card (`message_card`), alone over a hidden HUD |
 | `critical-damage` | rear-left tyre blown, front-right punctured, heavy body damage, still driving |
 | `notify-preempt` | a Low notice (bounty) and two Medium ones (the wrong way and a lap) up; on frame 30 a Critical one (roadblock) displaces the Low |
 | `map-centered` | free roam with a GPS route, left in 300 m then right, the map Centered |

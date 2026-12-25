@@ -206,6 +206,48 @@ fn controller_holds_wait_half_a_second_then_repeat_every_fifth_of_a_second() {
     assert_eq!(game_messages(&mut rt), [PAD_UP]);
 }
 
+/// Buttons and a package that answer no direction, as the original's Blacklist has.
+fn deaf() -> (Runtime, PackageId) {
+    let bytes = package("Deaf.fng", &[], &[button(1, -70.0, 0), button(2, 70.0, 0)], &responses(&[]), &[]);
+    let mut rt = Runtime::new();
+    let id = rt.load(Package::parse(&bytes).unwrap());
+    rt.set_focus(id, 1);
+    rt.update(FRAME);
+    rt.take_outgoing();
+    (rt, id)
+}
+
+#[test]
+fn directions_nobody_answers_go_to_a_host_that_asks_for_them() {
+    let (mut rt, id) = deaf();
+    step(&mut rt, pad::RIGHT | pad::LTRIGGER, 1);
+    assert!(game_messages(&mut rt).is_empty(), "the package never mentions them");
+    step(&mut rt, 0, 1);
+
+    rt.set_focus(id, 1);
+    rt.update(FRAME);
+    rt.take_outgoing();
+    rt.set_host_directions(id, true);
+    step(&mut rt, pad::RIGHT, 1);
+    let game = Outgoing::Game { message: PAD_RIGHT, package: id, from: None };
+    assert_eq!(rt.take_outgoing(), [game], "the message and no sound");
+    assert_eq!(rt.focus(id), Some(1), "the package's own button stays");
+    step(&mut rt, pad::RIGHT, 20);
+    assert_eq!(game_messages(&mut rt), [PAD_RIGHT], "held, it repeats");
+    step(&mut rt, 0, 1);
+    step(&mut rt, pad::LTRIGGER, 30);
+    assert_eq!(game_messages(&mut rt), [PAD_LTRIGGER], "a trigger goes once");
+}
+
+#[test]
+fn a_direction_the_package_answers_is_not_sent_twice() {
+    let (mut rt, id) = row(&[]);
+    rt.set_host_directions(id, true);
+    step(&mut rt, pad::RIGHT, 1);
+    assert_eq!(game_messages(&mut rt), [PAD_RIGHT]);
+    assert_eq!(rt.focus(id), Some(2), "and the package moves its focus as before");
+}
+
 #[test]
 fn manual_navigation_leaves_focus_alone_and_sends_one_direction_per_press() {
     let (mut rt, id) = row(&[]);

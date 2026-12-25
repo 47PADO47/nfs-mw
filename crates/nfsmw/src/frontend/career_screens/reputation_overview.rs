@@ -8,7 +8,7 @@
 //! Accept opens it; key 2 (`PAD_BUTTON4`) opens the rival challenge when the button is on; Back leaves for the safe
 //! house menu. The rules are pure functions below, tested in `reputation_overview_tests.rs`.
 
-use blackbox_feng::ids::{PAD_BACK, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
+use blackbox_feng::ids::{PAD_BACK, PAD_DOWN, PAD_LEFT, PAD_LTRIGGER, PAD_RIGHT, PAD_RTRIGGER, PAD_UP};
 use blackbox_feng::runtime::pad;
 use blackbox_feng::{ObjectRef, fe_hash_upper};
 use blackbox_text::label_hash;
@@ -16,7 +16,7 @@ use glam::Vec2;
 
 mod model;
 pub use model::*;
-use nfsmw_career::settings::FIRST_RIVAL_STAGE;
+use nfsmw_career::settings::{FIRST_RIVAL_STAGE, Flags};
 
 use super::blacklist::{career_rows, current_bin, rank_title, rival_key};
 use super::{RIVAL_LIST_READY, safehouse_menu::money_text};
@@ -25,7 +25,7 @@ use crate::frontend::disabled;
 use crate::frontend::icon_strip::Hit;
 use crate::frontend::ids::{EXIT_STARTED, screen};
 use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, Plain, ScreenLogic};
-use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle};
+use crate::ui::theme::MenuList;
 use crate::ui::{Text, UiAssets};
 
 /// Objects of the package by name hash. The title, alias, challenge text and ticker lines are groups whose strings get
@@ -120,6 +120,10 @@ struct Overview {
 mod row;
 use row::Row;
 
+#[path = "reputation_overview_page.rs"]
+mod page;
+use crate::ui::theme::custom::menu::shop::FIRST_FILTER;
+
 #[cfg(test)]
 #[path = "reputation_return_tests.rs"]
 mod return_tests;
@@ -152,6 +156,23 @@ fn text_of(label: u32) -> String {
 }
 
 impl Overview {
+    /// Asks the look in use whether it draws the page as a list, whose way to the next rival the package has no answer for.
+    fn ask_look(&mut self, cx: &mut Cx) {
+        self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        cx.rt.set_host_directions(cx.package, self.vertical);
+    }
+
+    /// The last rival the page can be turned to. A list look opens it from the list of all the rivals, so it has a page
+    /// for the ones still to come too, with everything on it locked.
+    fn lowest_offered(&self) -> u8 {
+        let completed = || CareerHandle::shared().with(|c| c.settings.flags.contains(Flags::CAREER_COMPLETE));
+        let rematches = || crate::modding::content::career_mods::active().rematches && completed().unwrap_or(false);
+        if self.vertical || rematches() {
+            return 1;
+        }
+        lowest(current_bin().unwrap_or(FIRST_RIVAL_STAGE))
+    }
+
     fn fill_rival(&self, cx: &mut Cx) {
         if let Some(title) = rank_title(self.shown) {
             cx.text_group(TITLE, &title);
@@ -254,6 +275,21 @@ impl Overview {
         cx.script(PORTRAIT, if up { PORTRAIT_UP } else { PORTRAIT_DOWN });
         self.fill_rival(cx);
         self.fill_panel(cx);
+        self.keep_cursor();
+    }
+
+    /// Steps with the sound of a direction, for a way to step that the package has no sound for.
+    fn step_rival_aloud(&mut self, cx: &mut Cx, up: bool) {
+        let before = self.shown;
+        self.step_rival(cx, up);
+        if before != self.shown {
+            crate::audio::menu::request(if up { PAD_UP } else { PAD_DOWN });
+        }
+    }
+
+    /// A beaten rival has no challenge to stand on.
+    fn keep_cursor(&mut self) {
+        self.cursor = self.cursor.min(self.list_entries().len().saturating_sub(1));
     }
 
     fn step_sheet(&mut self, cx: &mut Cx, right: bool) {
@@ -296,16 +332,9 @@ impl ScreenLogic for Overview {
     }
 
     fn start(&mut self, cx: &mut Cx) {
-        self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        self.ask_look(cx);
         self.row.start(cx, self.sheet);
-        let completed = CareerHandle::shared()
-            .with(|c| c.settings.flags.contains(nfsmw_career::settings::Flags::CAREER_COMPLETE))
-            .unwrap_or(false);
-        self.low = if completed && crate::modding::content::career_mods::active().rematches {
-            1
-        } else {
-            lowest(current_bin().unwrap_or(FIRST_RIVAL_STAGE))
-        };
+        self.low = self.lowest_offered();
         self.shown = first_shown(self.asked, self.low);
         // Nothing to step through while the career is at rival 15.
         let single = self.low == FIRST_RIVAL_STAGE;
@@ -317,7 +346,7 @@ impl ScreenLogic for Overview {
     }
 
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
-        self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        self.ask_look(cx);
         // Back starts a package fade that clears the root's hidden bit. Keep a locked challenge hidden through exit.
         cx.hide(BUTTON_GROUP, !self.challenge_available);
         if self.challenge_available {
@@ -350,36 +379,19 @@ impl ScreenLogic for Overview {
         self.vertical
     }
 
-    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
-        if !self.vertical {
-            return None;
-        }
-        let text = |label: u32| Text::Game(label).resolve().unwrap_or_default();
-        let entries = self
-            .list_entries()
-            .into_iter()
-            .map(|(entry, enabled)| match entry {
-                Entry::Sheet(sheet) => MenuEntry::plain(text(sheet.label()), enabled),
-                Entry::Challenge => MenuEntry::plain(text(0x3bf2_cf8c), enabled),
-            })
-            .collect();
-        let template = text(label_hash("TITLE_BLACKLIST_NUMBER"));
-        let title = blackbox_text::printf::fill(&template, &[self.shown.to_string().as_str()]);
-        Some(MenuList {
-            title,
-            message: String::new(),
-            entries,
-            selected: self.cursor,
-            first: 0,
-            hints: Vec::new(),
-            style: MenuStyle::Sub,
-            nudge: None,
-            scroll: 0.0,
-            aspect: DEFAULT_ASPECT,
-        })
+    fn list(&self, assets: &UiAssets) -> Option<MenuList> {
+        self.vertical.then(|| self.page(assets))
+    }
+
+    /// Left and right go to the next rival, as Up and Down do on the package's page.
+    fn sideways_filters(&self) -> bool {
+        self.vertical
     }
 
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        if row >= FIRST_FILTER {
+            return self.pick_rival(cx, row - FIRST_FILTER, pick);
+        }
         if row >= self.list_entries().len() {
             return;
         }
@@ -420,19 +432,11 @@ impl ScreenLogic for Overview {
             return true;
         }
         if hit(cx, STEPPER_UP, point) {
-            let before = self.shown;
-            self.step_rival(cx, true);
-            if before != self.shown {
-                crate::audio::menu::request(PAD_UP);
-            }
+            self.step_rival_aloud(cx, true);
             return true;
         }
         if hit(cx, STEPPER_DOWN, point) {
-            let before = self.shown;
-            self.step_rival(cx, false);
-            if before != self.shown {
-                crate::audio::menu::request(PAD_DOWN);
-            }
+            self.step_rival_aloud(cx, false);
             return true;
         }
         if hit(cx, ARROW_LEFT, point) {
@@ -471,6 +475,8 @@ impl ScreenLogic for Overview {
                     false => self.cursor.saturating_sub(1),
                 };
             }
+            PAD_LTRIGGER if self.vertical => self.step_rival_aloud(cx, true),
+            PAD_RTRIGGER if self.vertical => self.step_rival_aloud(cx, false),
             PAD_UP => self.step_rival(cx, true),
             PAD_DOWN => self.step_rival(cx, false),
             PAD_LEFT => self.step_sheet(cx, false),

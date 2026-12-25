@@ -10,7 +10,7 @@ use crate::ui::theme::ElementId;
 use super::{FengSource, FrameCell, OriginalTheme};
 
 /// The menu and career slots, the ones the menu cell feeds (raw 20 and up).
-const MENU_SLOTS: [ElementId; 19] = [
+const MENU_SLOTS: [ElementId; 20] = [
     ElementId::MainMenu,
     ElementId::Categories,
     ElementId::PauseMenu,
@@ -30,6 +30,7 @@ const MENU_SLOTS: [ElementId; 19] = [
     ElementId::RaceResults,
     ElementId::Garage,
     ElementId::Loading,
+    ElementId::Photo,
 ];
 
 fn node(index: usize, name: u32, parent: Option<usize>, kind: NodeKind, z: f32) -> UiNode {

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use blackbox_ui::{BuildCx, DrawList, Skin, Theme, UiNode};
+use blackbox_ui::{BuildCx, DrawList, NodeKind, Skin, Theme, UiNode};
 
 use super::calls::Calls;
 use super::*;
@@ -122,4 +122,17 @@ fn the_call_and_the_heat_are_drawn_when_there_are_any() {
 fn nothing_is_drawn_outside_a_drag_race() {
     let sprint = HudState { drag: false, ..racing(2, 6600.0, readout(Some(DragShift::Perfect))) };
     assert!(built(&CustomFeedCell::new(), sprint, 1.0).is_empty());
+}
+
+#[test]
+fn a_soft_shade_lies_behind_the_lamps_and_the_call() {
+    let is_shade = |node: &UiNode| matches!(node.kind, NodeKind::Image { texture: art::SHADE, .. });
+    let shades = |nodes: &[UiNode]| nodes.iter().filter(|node| is_shade(node)).count();
+    let cell = CustomFeedCell::new();
+    let waiting = built(&cell, racing(1, 6600.0, readout(Some(DragShift::Perfect))), 1.0);
+    assert_eq!(shades(&waiting), 1);
+    assert!(waiting.first().is_some_and(is_shade), "behind the lamps");
+    let after = DragReadout { last: Some(DragShift::Perfect), ..readout(None) };
+    built(&cell, racing(2, 5000.0, after), 1.1);
+    assert_eq!(shades(&built(&cell, racing(2, 5000.0, after), 1.6)), 2);
 }

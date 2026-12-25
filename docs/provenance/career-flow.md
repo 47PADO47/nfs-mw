@@ -162,6 +162,7 @@ only; the private symbol map for names. Checked against the first car lot observ
 | Item | Address | Note |
 |---|---|---|
 | Car select list build (`UIQRCarSelect::RefreshCarList`) | `0x007BF7B0` | stable slots 0..199 (`GetCarByIndex` `0x0056ECF0`), filter `0x0056F180`, availability `0x0058A9F0`; sorts for filter `& 0xFFFF` in {1, 2, 8, 0x10} |
+| Step to the next list (`UIQRCarSelect::ScrollLists`) | `0x007BF970` | returns at once when the front end's mode word has the career bit (`0x1`) or the customize bit (`0x20`); read 2026-12-25 |
 | Lot comparison (`SortCarsByUnlock`, no function defined) | `0x007AE450` | both cars' `frontend` records; returns `rank(a) > rank(b)` (layout byte `+0x59`) |
 | List sort (`bList::Sort`) | `0x00462830` | first pass moving a node before a predecessor that is not before it; merge sort only when it moved something |
 | Merge sort (`bList::MergeSort`) | `0x0045D490` | bottom-up, widths 1, 2, 4...; takes the left node only when the comparison is positive; stops after a pass with fewer than two merges |
@@ -228,9 +229,11 @@ screen and language packages. See [the sequence](../specs/story-flow-2.md#46-the
 
 ### Imported garage and marker selection
 
-The installed marker package positions an inner bracket group relative to its container.
-Both layers can move independently. The host places the container at the selected card
-and neutralizes the inner offset. The observed save contained a flag-8 entry with the
+The installed marker package moves its own selection bracket. The host makes the selected
+card the package's button and runs the card's selected script, and changes no position
+itself. The opening, the turn of a card and the exit are the package's scripts, with the
+input off until each ends; the times come from those scripts and the PC screen's message
+handler. See [the timing](../specs/story-flow-2.md#the-marker-screens-timing). The observed save contained a flag-8 entry with the
 rival preset handle, a customization record with that preset identity, and no career index.
 See career-save sections 4.1 and 4.2 for the record layout. The independent owned copy
 and duplicate guard are the remake's policy for retaining the original bonus entry.

@@ -96,15 +96,20 @@ pub struct CustomFeed {
     /// The live binding of the Interact action on the device the player uses (`ui/prompts.rs`), for the entry card;
     /// `None` before the input is set up.
     pub interact: Option<Prompt>,
+    /// Seconds the race's message card ("Six days later") has been up; it covers the whole window (`message_card.rs`).
+    pub card_age: Option<f32>,
     /// How far down the top-left corner the performance readout reaches (`devtools/overlay.rs`), canvas units from the
     /// safe area's top; 0 without one. [`CustomFeedCell::get`] fills it.
     pub readout: f32,
+    /// How much of the HUD shows, 0 to 1: it makes way for the Speedbreaker's bar (`speedbreaker.rs`).
+    /// [`CustomFeedCell::get`] fills it.
+    pub shown: f32,
 }
 
 impl CustomFeed {
-    /// The HUD's frame for the feed's window and scale, clear of the performance readout.
+    /// The HUD's frame for the feed's window and scale, clear of the performance readout, at what shows of the HUD.
     pub fn frame(&self) -> HudBox {
-        HudBox::new(self.screen, self.settings.scale).with_top_clearance(self.readout)
+        HudBox::new(self.screen, self.settings.scale).with_top_clearance(self.readout).with_shown(self.shown)
     }
 }
 
@@ -121,7 +126,9 @@ impl Default for CustomFeed {
             screen: CANVAS,
             notifications: None,
             interact: None,
+            card_age: None,
             readout: 0.0,
+            shown: 1.0,
         }
     }
 }
@@ -160,7 +167,9 @@ impl CustomFeedCell {
 
     /// This frame's feed. The HUD state is shared, so the copy is cheap.
     pub fn get(&self) -> CustomFeed {
-        CustomFeed { readout: f32::from_bits(self.readout.load(Ordering::Relaxed)), ..self.lock().clone() }
+        let readout = f32::from_bits(self.readout.load(Ordering::Relaxed));
+        let feed = CustomFeed { readout, ..self.lock().clone() };
+        CustomFeed { shown: 1.0 - self.memory.frame(&feed).breaker, ..feed }
     }
 
     /// Says how much of the window's height, from its top, the readout in the top-left corner takes: 0 for none.

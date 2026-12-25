@@ -3,9 +3,12 @@
 //!
 //! - **Top-left column**: the race's intro card during the intro (with the Advanced preset; the original has none); otherwise the discovery chips (`free_roam/chips.rs`).
 //! - **Bottom centre**: the entry prompt of the place the car stands in.
-//! - **Upper third, top-centre**: the countdown (`race/intro.rs`), or the escape and busted cards (`pursuit/end_card.rs`).
+//! - **Upper third, top-centre**: the countdown (`race/intro.rs`), the escape and busted cards (`pursuit/end_card.rs`), or
+//!   the card of a cop car wrecked (`pursuit/takedown.rs`).
 //! - **Top centre**: the calls: the race's banner line (a checkpoint, a lap, the race-over line) and a mod's line
 //!   (`bb.hud`), the lines the HUD package's message group and the world's egui card showed.
+//!
+//! A race's message card (`message_card.rs`) takes the whole window and stands alone.
 //!
 //! Under Custom the world leaves its egui cards out (`hud/cards.rs`), so this is where the player reads them. Nothing
 //! shows while the HUD is hidden.
@@ -17,14 +20,15 @@ use super::free_roam::chips;
 use super::layout::Anchor;
 use super::map::cue;
 use super::memory::Frame;
+use super::message_card;
 use super::mode::{Detail, HudMode};
 use super::parts::{Drawn, Parts, centred, edges};
-use super::pursuit::end_card;
+use super::pursuit::{end_card, takedown};
 use super::race::intro::{countdown, intro_card};
 use super::shape::ease_out;
 use super::text::Label;
 use super::tokens::{Motion, keys, ramp};
-use crate::hud::ModMessageTone;
+use crate::hud::{HudState, Message, MessageKind, ModMessageTone};
 
 /// A call's box at scale 1, how far down the first one sits, and the words' size, plain and big.
 const CALL_BOX: (f32, f32) = (340.0, 24.0);
@@ -55,8 +59,10 @@ impl Component for Banner {
     /// The cards place themselves in the HUD's frame, not in `bounds`.
     fn layout(&mut self, cx: &LayoutCx<'_>, _bounds: Rect) {
         let feed = self.feed.get();
-        let frame = self.feed.memory().frame(&feed);
-        self.drawn = draw(&feed, &frame, cx);
+        self.drawn = match feed.card_age {
+            Some(age) => message_card::draw(&feed, age, cx),
+            None => draw(&feed, &self.feed.memory().frame(&feed), cx),
+        };
     }
 
     fn build(&self, out: &mut DrawList) {
@@ -70,8 +76,13 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         return Drawn::default();
     }
     let motion = Motion::for_settings(&feed.settings);
-    let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     let hud = &feed.hud;
+    // The original's drag package keeps its messages up through the Speedbreaker; the other one fades them with the rest.
+    let hud_box = match hud.drag {
+        true => feed.frame().with_shown(1.0),
+        false => feed.frame(),
+    };
+    let mut parts = Parts::new(cx, hud_box, &feed.settings);
     let count = hud.race.and_then(|race| race.count);
     // The top-left column: the intro card until the countdown starts, else the discovery chips.
     let introduced = frame.mode() == HudMode::RaceIntro && count.is_none();
@@ -99,14 +110,26 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
             end_card::Bounty { earned: frame.marks.chase_bounty, total: hud.total_bounty.or(hud.career_bounty) };
         end_card::draw(&mut parts, end, kind, bounty, &motion);
     }
-    // The calls at the top: the race's, then a mod's.
+    let wreck = hud.message.as_ref().and_then(|message| message.wreck.as_ref());
+    if let (Some(wreck), Some(hit), None, None) = (wreck, frame.marks.takedown, count, end) {
+        takedown::draw(&mut parts, wreck, (hit, frame.age(hit.since)), &motion);
+    }
+    calls(&mut parts, hud, frame, &motion);
+    parts.finish()
+}
+
+/// The calls at the top: the race's, then a mod's.
+fn calls(parts: &mut Parts<'_>, hud: &HudState, frame: &Frame, motion: &Motion) {
     let mut down = CALL_DOWN;
-    // The end card says "busted" already.
-    let told = |kind| kind == crate::hud::MessageKind::Busted && hud.context.pursuit_end.is_some();
-    if let Some(message) = hud.message.as_ref().filter(|message| !message.text.is_empty() && !told(message.kind)) {
+    // The end card says "busted" already, and a cop car wrecked has its own card.
+    let told = |message: &Message| {
+        let busted = message.kind == MessageKind::Busted && hud.context.pursuit_end.is_some();
+        busted || message.wreck.is_some()
+    };
+    if let Some(message) = hud.message.as_ref().filter(|message| !message.text.is_empty() && !told(message)) {
         let age = frame.marks.message.map_or(0.0, |mark| frame.age(mark.since));
         parts.fade(ramp(age, motion.fade_in));
-        down += call(&mut parts, down, &message.text, (CALL_SIZE, keys::TEXT, keys::ACCENT), age, &motion) + 5.0;
+        down += call(parts, down, &message.text, (CALL_SIZE, keys::TEXT, keys::ACCENT), age, motion) + 5.0;
     }
     if let Some((text, tone)) = &hud.context.mod_message {
         parts.fade(1.0);
@@ -115,9 +138,8 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
             ModMessageTone::Warning => (CALL_SIZE, keys::CAUTION, keys::CAUTION),
             ModMessageTone::Big => (BIG_SIZE, keys::TEXT, keys::ACCENT),
         };
-        call(&mut parts, down, text, look, f32::INFINITY, &motion);
+        call(parts, down, text, look, f32::INFINITY, motion);
     }
-    parts.finish()
 }
 
 /// A call across the top centre at `down` units under the safe area's top: the words on a panel that opens from the middle.

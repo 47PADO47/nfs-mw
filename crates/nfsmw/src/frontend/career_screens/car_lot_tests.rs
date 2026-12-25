@@ -326,7 +326,7 @@ fn expanded_mod_allows_25_and_disabling_it_keeps_existing_records() {
 }
 
 #[test]
-fn the_showroom_page_marks_a_price_above_the_cash_and_offers_the_other_list() {
+fn the_showroom_page_marks_a_price_above_the_cash_and_has_no_other_list() {
     use crate::frontend::career_screens::car_lot_card::{Place, lot_page};
     use crate::ui::theme::MenuValue;
     let bin = |number| nfsmw_career::blacklist::BinDef {
@@ -354,13 +354,12 @@ fn the_showroom_page_marks_a_price_above_the_cash_and_offers_the_other_list() {
         MenuValue::Car(card) => *card,
         other => panic!("no car: {other:?}"),
     };
-    let place = Place { tab: Tab::Lot, cursor: 0, lists: true, first_car: false };
+    let place = Place { cursor: 0, first_car: true };
     career.settings.cash = 34_999;
     let dear = card(&career, place);
     assert_eq!(dear.facts.iter().map(|fact| fact.short).collect::<Vec<_>>(), [true, false]);
-    assert_eq!((dear.tabs.len(), dear.tab), (2, 0));
+    assert!(dear.tabs.is_empty(), "the cars for sale are the only list");
     career.settings.cash = 35_000;
-    let road = card(&career, Place { lists: false, ..place });
+    let road = card(&career, Place { first_car: false, ..place });
     assert!(road.facts.iter().all(|fact| !fact.short) && road.tabs.is_empty());
-    assert_eq!(card(&career, Place { tab: Tab::Owned, ..place }).count, 0, "no car owned");
 }

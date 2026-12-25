@@ -7,7 +7,7 @@ are in [../HUD_DESIGN_SYSTEM.md](../HUD_DESIGN_SYSTEM.md), the data in
 ## 1. Slots
 
 One component, `Cluster` (`cluster/mod.rs`), draws the whole cluster from the `Speedometer` slot. The Custom theme
-claims `Tachometer`, `GearIndicator`, `Nitrous`, `Turbo` and `Speedbreaker` with `Empty`, so the Original pieces do not
+claims `Tachometer`, `GearIndicator`, `Nitrous` and `Turbo` with `Empty`, so the Original pieces do not
 draw under it. The arms are in `hud_component` (`custom/mod.rs`), so a mod theme that declares tokens gets the cluster
 too.
 
@@ -33,6 +33,8 @@ The boost is a fine arc over the digits, filled at 20 psi, and a number in the a
 - **Drag race.** The dial is 1.3 times as large. The ticks of the next gear's window are blue where a shift is good and
   green where it is perfect, and the gear takes the colour of the gearbox's verdict ([custom-hud/drag.md](custom-hud/drag.md)).
   Race Information takes the speed away there and Gauges the rest ([player-options.md](player-options.md)).
+- **On the line.** The band of a perfect start is an arc behind the ticks (`launch.rs`), solid while the revs are in it, with a
+  needle at the revs ([custom-hud/telemetry.md](custom-hud/telemetry.md) section 4).
 - **Shift point.** `shift_light`, or a manual box with rpm at or past `shift_up_rpm`: the gear turns red
   and the row flashes white once.
 - **Red line.** The last ticks are `danger`; unlit they stay faintly red, so the place of the red line is always

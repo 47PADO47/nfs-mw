@@ -54,6 +54,7 @@ const PINNED: &[(ElementId, u32)] = &[
     (ElementId::Sms, 45),
     (ElementId::Garage, 46),
     (ElementId::Loading, 47),
+    (ElementId::Photo, 48),
 ];
 
 #[test]

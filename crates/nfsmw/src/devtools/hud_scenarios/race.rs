@@ -20,8 +20,15 @@ const LENGTH_M: f32 = 12_600.0;
 /// The name of the racer the player is measured against: a fixture label, not a game name.
 const RIVAL: &str = "Racer 1";
 
-/// The grid: 6th of six, the countdown at three, the engine held at 4500 rpm.
-pub fn intro(viewport: [f32; 2]) -> HudState {
+/// The revs of a perfect start in [`intro`], and the revs it holds one after the other, [`LAUNCH_FRAMES`] each: under them, in
+/// them and over them.
+const LAUNCH_BAND: (f32, f32) = (5200.0, 6800.0);
+const LAUNCH_REVS: [f32; 3] = [4500.0, 6100.0, 7300.0];
+pub const LAUNCH_FRAMES: u64 = 240;
+
+/// The grid: 6th of six, the countdown at three, the engine held at 4500 rpm, then in and over the band of a perfect start.
+pub fn intro(frame: u64, viewport: [f32; 2]) -> HudState {
+    let rpm = LAUNCH_REVS[(frame / LAUNCH_FRAMES) as usize % LAUNCH_REVS.len()];
     let race = RaceHud {
         place: RACERS,
         racers: RACERS,
@@ -38,12 +45,20 @@ pub fn intro(viewport: [f32; 2]) -> HudState {
         remaining_m: Some(LENGTH_M),
         rival_gap: None,
     };
+    let state = car(0.0, 1, rpm, viewport);
     HudState {
         race: Some(race),
         leaders: Some(board(RACERS, [0.0; 6])),
         race_info: Some(info),
-        ..car(0.0, 1, 4500.0, viewport)
+        perfect_launch_range: (LAUNCH_BAND.0..=LAUNCH_BAND.1).contains(&rpm),
+        telemetry: HudTelemetry { launch_band: Some(LAUNCH_BAND), ..state.telemetry },
+        ..state
     }
+}
+
+/// The card some races open on: the world hides the HUD and asks for the card alone.
+pub fn message_card(viewport: [f32; 2]) -> HudState {
+    HudState { visible: false, message_card: true, ..car(0.0, 1, 900.0, viewport) }
 }
 
 /// Lap 2 of 3 at 187 km/h: 2nd of six, 55 % of the race done, 4.2 km left, gate 15 of 24 (checkpoint 7 of the lap)

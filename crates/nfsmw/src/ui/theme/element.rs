@@ -131,4 +131,6 @@ catalogue! {
     Garage = 46,
     // The loading screens (`frontend/loading_tips.rs`).
     Loading = 47,
+    // The photo of a won race and of a speed trap (`frontend/photo.rs`).
+    Photo = 48,
 }

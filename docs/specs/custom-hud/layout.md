@@ -41,7 +41,7 @@ the safe area.
 | Top-right | pursuit panel and bounty row; the race leaderboard | in a race with a pursuit the pursuit panel stacks under the leaderboard |
 | Left-middle | the notification stack (up to 3), growing downwards from 36% of the box height | left of the road, clear of the cluster |
 | Bottom-left | the minimap (Compact) | |
-| Bottom-centre | the busted or away meter, only while a chase moves one way | the car occupies it in the chase views |
+| Bottom-centre | the chase's meter or cooldown bar; over them the Speedbreaker's bar, while the rest of the HUD is away | |
 | Bottom-right | the gauge, with the feedback lane just above it | as large as the minimap |
 
 Zone rules:
@@ -89,7 +89,7 @@ The existing slots Custom claims:
 | `PursuitMeter` | 6 | the pursuit panel | 8 |
 | `Nitrous` | 7 | `Empty` | 6 |
 | `Turbo` | 8 | `Empty` | 6 |
-| `Speedbreaker` | 9 | `Empty` | 6 |
+| `Speedbreaker` | 9 | the bar the HUD makes way for while the Speedbreaker runs | 6 |
 | `RadioCard` | 10 | the radio card, restyled | 11b |
 | `BustedOverlay` | 11 | the police camera ([police-camera.md](police-camera.md)) | |
 | `PoliceRadar` | 12 | `Empty` in Custom; threat direction comes from the map and edge arrows under fair knowledge | 8 |

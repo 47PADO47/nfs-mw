@@ -210,6 +210,9 @@ pub fn run(cli: Cli) -> Result<()> {
                 for id in &sms {
                     anyhow::ensure!(career.settings.sms.deliver(*id), "there is no text message {id}");
                 }
+                if safehouse {
+                    crate::frontend::preview::prepare(&name, &mut career);
+                }
                 crate::career::CareerHandle::shared().set(career);
             }
             let start = crate::frontend::Start::Screen(

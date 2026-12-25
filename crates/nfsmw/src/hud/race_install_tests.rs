@@ -344,17 +344,19 @@ fn the_takedown_line_plays_its_scripts_and_shows_its_icon() {
     let assets = crate::ui::UiAssets::load(&dir).unwrap();
     let camera = fe_hash_upper("SPEEDTRAP_FLASHER_ICON");
     assert!(assets.texture(camera).is_some(), "missing flasher icon {camera:08x}");
+    assert!(assets.texture(fe_hash_upper("COPS_TAKENOUT_ICON")).is_some(), "the takedown icon of the Custom card");
     for i in 0..8 {
         assert!(rt.find(id, fe_hash_upper(&format!("SPEED_TRAP_RACE_CAM_{i}"))).is_some());
     }
-    let mut trap = Message { serial: 6, text: "+347 KM/H".into(), kind: super::MessageKind::SpeedTrap { mph: 216 } };
+    let mut trap = Message::of(6, "+347 KM/H", super::MessageKind::SpeedTrap { mph: 216 });
     trap.use_imperial();
     assert!(trap.text.contains("216"));
     binding.apply(&mut rt, &HudState { message: Some(trap), ..Default::default() });
     assert_eq!(rt.script_of(icon), Some(0x609F_6B15));
     assert_eq!(rt.script_of(player), Some(0x8AB8_3EDB));
-    let state =
-        HudState { message: Some(Message::takedown(7, "Civic Cruiser\nCombo Bounty: 500")), ..Default::default() };
+    let wreck = super::Wreck { car: "Civic Cruiser".into(), bounty: 500, combo: 1 };
+    let told = Message::takedown(7, "Civic Cruiser\nCombo Bounty: 500", wreck);
+    let state = HudState { message: Some(told), ..Default::default() };
     binding.apply(&mut rt, &state);
     assert_eq!(rt.script_of(player), Some(0x8AB8_3EDB), "the takedown's script of the group");
     assert_eq!(rt.script_of(icon), Some(0x0013_FF94), "the icon's takedown script");
@@ -370,7 +372,7 @@ fn the_takedown_line_plays_its_scripts_and_shows_its_icon() {
     binding.apply(&mut rt, &HudState { message: Some(Message::new(8, "Checkpoint 2/3")), ..Default::default() });
     assert_eq!(rt.script_of(player), Some(0xA19B_B14C), "a race line keeps its own script");
     assert_eq!(rt.script_of(icon), Some(0x0016_A259), "and puts the icon at rest");
-    let wreck = Message { serial: 9, text: "Totaled!".into(), kind: super::MessageKind::DragLoss };
+    let wreck = Message::of(9, "Totaled!", super::MessageKind::DragLoss);
     binding.apply(&mut rt, &HudState { message: Some(wreck), ..Default::default() });
     assert_eq!(rt.script_of(player), Some(0x8AB8_3EDB));
     assert_eq!(rt.script_of(icon), Some(0x0016_A259), "no takedown or camera icon on a drag loss");

@@ -7,8 +7,9 @@ use blackbox_text::label_hash;
 
 use super::common::{HEADING, at, car, career};
 use crate::hud::{
-    BoardSlot, COP, HELICOPTER, HelicopterIntel, HudContext, HudEvent, HudState, LastKnown, MapBlip, MilestoneBoard,
-    MilestoneDisplay, PoliceIntel, PursuitEndCard, PursuitHud, PursuitPhase, ROADBLOCK, RadarHud,
+    BoardSlot, COP, HELICOPTER, HelicopterIntel, HudContext, HudEvent, HudState, LastKnown, MapBlip, Message,
+    MilestoneBoard, MilestoneDisplay, PoliceIntel, PursuitEndCard, PursuitHud, PursuitPhase, ROADBLOCK, RadarHud,
+    Wreck,
 };
 
 /// The chase's heat.
@@ -110,17 +111,51 @@ pub fn escape(viewport: [f32; 2]) -> HudState {
     }
 }
 
-/// The chase under way with a second cop car just wrecked inside the destruction window: the takedown line up, in the
-/// language's words when the table is loaded.
-pub fn takedown(viewport: [f32; 2]) -> HudState {
-    let message = crate::hud::takedown::message(1, "copmidsize", 500).unwrap_or_else(|| {
-        crate::hud::Message::takedown(
-            1,
-            "Civic Cruiser
-Combo Bounty: 500",
-        )
+/// The cop cars [`takedown`]'s round wrecks: the frame, the car, its points and the destruction multiplier. The first one is
+/// alone, the others follow each other inside one destruction window.
+const WRECKS: [(u64, &str, u32, u32); 4] = [
+    (60, "copmidsize", 2_500, 1),
+    (300, "copmidsize", 2_500, 1),
+    (390, "copghost", 5_000, 2),
+    (480, "copgto", 10_000, 3),
+];
+/// How many frames a takedown line is up, and when the round starts again.
+const LINE_UP: u64 = 144;
+const WRECKS_ROUND: u64 = 720;
+
+/// The chase under way while cop cars are wrecked ([`WRECKS`]), each with its line in the language's words when the table is
+/// loaded.
+pub fn takedown(frame: u64, viewport: [f32; 2]) -> HudState {
+    let (round, at) = (frame / WRECKS_ROUND, frame % WRECKS_ROUND);
+    let mut wrecks = WRECKS.iter().filter(|(when, ..)| *when <= at);
+    let told = wrecks.clone().count() as u32;
+    let earned: u32 = wrecks.clone().map(|&(_, _, points, combo)| points * combo).sum();
+    let message = wrecks.next_back().filter(|(when, ..)| at < when + LINE_UP).map(|&(_, car, points, combo)| {
+        let (serial, bounty) = (round as u32 * WRECKS.len() as u32 + told, points * combo);
+        crate::hud::takedown::message(serial, car, bounty, combo).unwrap_or_else(|| {
+            let wreck = Wreck { car: "Cop Car".to_owned(), bounty, combo };
+            Message::takedown(serial, format!("Cop Car\nCombo Bounty: {bounty}"), wreck)
+        })
     });
-    HudState { message: Some(message), ..active(viewport) }
+    let state = active(viewport);
+    HudState {
+        message,
+        pursuit: state.pursuit.map(|chase| PursuitHud { cops_destroyed: WRECKED + told, ..chase }),
+        context: HudContext { chase_bounty: Some(12_500 + earned), ..state.context.clone() },
+        ..state
+    }
+}
+
+/// The frames of [`speedbreaker`]'s round: when it is used, when it is let go, and when the round starts again.
+const USED: u64 = 120;
+const LET_GO: u64 = 480;
+const ROUND: u64 = 600;
+
+/// The chase under way: the Speedbreaker comes on after two seconds, runs down from nine tenths to one, and rests again.
+pub fn speedbreaker(frame: u64, viewport: [f32; 2]) -> HudState {
+    let at = frame % ROUND;
+    let spent = (at.clamp(USED, LET_GO) - USED) as f32 / (LET_GO - USED) as f32;
+    HudState { speedbreaker: 0.9 - 0.8 * spent, speedbreaker_active: (USED..LET_GO).contains(&at), ..active(viewport) }
 }
 
 /// The frames on which the third and the fourth cop car of [`milestones`] are damaged; the fourth reaches the goal.
