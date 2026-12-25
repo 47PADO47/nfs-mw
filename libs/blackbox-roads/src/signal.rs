@@ -149,6 +149,14 @@ impl SignalController {
         self.by_node.get(&node).copied()
     }
 
+    /// The signalled approach along `segment` into the junction at `node`. Unlike [`Self::approach_at`] it tells the
+    /// roads apart when several end at one node.
+    pub fn approach_on(&self, node: u16, segment: u16) -> Option<usize> {
+        let any = &self.approaches[self.approach_at(node)?];
+        let of_junction = &self.junctions[any.junction].approaches;
+        of_junction.iter().copied().find(|&i| self.approaches[i].node == node && self.approaches[i].segment == segment)
+    }
+
     /// What the signal of `approach` shows `time` seconds after the clock started.
     pub fn state(&self, approach: usize, time: f32) -> Light {
         let approach = &self.approaches[approach];

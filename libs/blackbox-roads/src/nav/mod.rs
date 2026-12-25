@@ -2,6 +2,7 @@
 //! Spec: `docs/specs/ai-road-network.md` (§2–§4).
 
 mod advance;
+mod ahead;
 mod cookies;
 mod direction;
 mod init;
@@ -17,6 +18,7 @@ use glam::Vec3;
 
 use crate::{Bezier, NodeInd, PathType, SegmentFilter, Trail};
 
+pub use ahead::{Turn, TurnSide};
 pub use lane_type::LaneType;
 pub use random::{RandomSource, SplitMix};
 pub use traffic_lanes::{forward_traffic_lanes, lane_from_curb, nth_from_centre, pick_lane, rightmost_entrance};
@@ -70,6 +72,8 @@ pub struct RoadNav {
     pub path_type: PathType,
     /// Where the path ends: the goal segment and the stored-direction parameter.
     pub goal: Option<(u16, f32)>,
+    /// The exit [`RoadNav::turn_ahead`] chose for a junction the cursor has not reached yet.
+    planned: Option<ahead::Planned>,
 }
 
 impl RoadNav {

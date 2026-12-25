@@ -34,6 +34,7 @@ impl RoadNav {
             path: Vec::new(),
             path_type: PathType::None,
             goal: None,
+            planned: None,
         }
     }
 
@@ -52,6 +53,7 @@ impl RoadNav {
         self.offset_snaps = false;
         self.t = t.clamp(0.0, 1.0);
         self.dead_end = false;
+        self.planned = None;
         self.rebuild(net);
     }
 

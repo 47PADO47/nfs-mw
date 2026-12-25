@@ -32,6 +32,9 @@ pub(super) fn leaving_from(seg: &RoadSegment, node: u16) -> usize {
 
 impl RoadNav {
     pub(super) fn next_segment(&self, net: &RoadNetwork, toward: Vec3, rng: &mut impl RandomSource) -> Step {
+        if let Some(step) = self.planned_step() {
+            return step;
+        }
         match self.kind {
             NavKind::Traffic => self.next_traffic(net, toward, rng),
             NavKind::Direction => self.next_direction(net, toward),
@@ -49,7 +52,7 @@ impl RoadNav {
     }
 
     /// The traffic lane position (from the centre) of the lane the cursor is in at the end of its segment.
-    fn traffic_nth(&self, net: &RoadNetwork) -> usize {
+    pub(super) fn traffic_nth(&self, net: &RoadNetwork) -> usize {
         let end = travel_profile(net, self.segment, self.node_ind, true);
         nth_from_centre(&end, self.lane).unwrap_or(0)
     }
@@ -75,7 +78,11 @@ impl RoadNav {
 
     /// The connectors a traffic car may take at `node`, each with the node it ends at and the plain road behind it:
     /// traffic is allowed on both.
-    fn traffic_exits<'a>(&'a self, net: &'a RoadNetwork, node: u16) -> impl Iterator<Item = (u16, u16, u16)> + 'a {
+    pub(super) fn traffic_exits<'a>(
+        &'a self,
+        net: &'a RoadNetwork,
+        node: u16,
+    ) -> impl Iterator<Item = (u16, u16, u16)> + 'a {
         let allowed = |segment: u16| !net.segment(segment).has(flags::NO_TRAFFIC);
         net.node(node).segments.iter().filter_map(move |&connector| {
             if connector == self.segment || !allowed(connector) {
