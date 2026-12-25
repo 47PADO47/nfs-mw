@@ -72,7 +72,8 @@ Not modelled: right turn on red, give-way rules at junctions without lights, ped
   and tail lamp marker of a traffic model: an amber patch of at least 20 cm² that is not larger than 45 cm. A model
   without one flashes the outer end of the lamp. A broken lamp stays dark. A hitched trailer repeats its tractor.
 - **How it looks.** An additive amber lens that reads in sunlight, with a small glow that grows after dark
-  (`car_light_flares/indicators.rs`).
+  (`car_light_flares/indicators.rs`). While it is lit, the glow of the tail or brake lamp on that side drops to 15%, as on a car
+  with one lamp for both, so the amber reads while the car brakes.
 
 The player's car and racers do not signal.
 

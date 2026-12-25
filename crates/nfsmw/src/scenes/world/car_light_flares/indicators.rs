@@ -10,15 +10,17 @@ const MAX_DISTANCE: f32 = 180.0;
 /// Metres before that over which the lamp fades.
 const FADE: f32 = 50.0;
 /// A lamp keeps at least this size on the screen, half a side in pixels.
-const LEAST_PIXELS: f32 = 1.6;
+const LEAST_PIXELS: f32 = 2.2;
+/// Half the size (metres) of the smallest lens that is drawn: smaller ones are lost in daylight.
+const LEAST_LENS: glam::Vec2 = glam::Vec2::new(0.075, 0.055);
 /// The lens is seen up to this far round the side of the car: added to the cosine off its axis.
 const WRAP: f32 = 0.35;
 const LENS: [u8; 3] = [255, 120, 10];
 const GLOW: [u8; 3] = [255, 96, 6];
 /// Radius (metres) of the glow, and its strength by day and with the headlights on.
-const GLOW_RADIUS: f32 = 0.34;
-const GLOW_DAY: f32 = 0.22;
-const GLOW_NIGHT: f32 = 0.60;
+const GLOW_RADIUS: f32 = 0.42;
+const GLOW_DAY: f32 = 0.55;
+const GLOW_NIGHT: f32 = 0.75;
 
 pub(super) fn draw(
     texture: TextureHandle,
@@ -65,7 +67,7 @@ pub(super) fn draw(
             };
             // The sprite fades to its edge, so it is drawn wider than the lens. Twice, for a core that is brighter than a
             // sunlit car.
-            let half = (lamp.half * 1.5).max(glam::Vec2::splat(least));
+            let half = (lamp.half.max(LEAST_LENS) * 1.5).max(glam::Vec2::splat(least));
             quad(half.x, half.y, LENS, strength);
             quad(half.x * 0.8, half.y * 0.8, LENS, strength);
             let radius = GLOW_RADIUS.max(least * 2.5);
