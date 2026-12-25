@@ -70,16 +70,56 @@ impl WorldScene {
         self.moment_shots.cams.status()
     }
 
+    /// A scripted view or a race transition owns the camera, including the time before its first sample.
+    pub(super) fn moments_blocked(&self) -> bool {
+        self.garage_open
+            || self.nis.is_playing()
+            || self.story_movie.is_playing()
+            || self.photo_shot.is_some()
+            || self.traffic.as_ref().is_some_and(TrafficWorld::arrest_active)
+            || self.race.as_ref().is_some_and(|race| {
+                !matches!(race.stage, super::race::Stage::Running)
+                    || race.engine.as_ref().is_none_or(|engine| !matches!(engine.phase(), blackbox_race::Phase::Racing))
+            })
+    }
+
+    /// A cutscene freezes simulation, so it cannot rely on the next physics step to release the old view.
+    pub(super) fn interrupt_moments(&mut self) {
+        let blocked = self.moments_blocked();
+        if self.moment.hides_hud() && (blocked || !self.moment_allowed(MomentKind::Breakers)) {
+            self.interrupt_breaker();
+        }
+        let cams = &self.moment_shots.cams;
+        if cams.totalled() {
+            return;
+        }
+        if blocked || cams.kind().is_some_and(|kind| !self.moment_allowed(kind)) {
+            self.moment_shots.pursued = self.traffic.as_ref().is_some_and(TrafficWorld::is_pursuing);
+            self.stop_moment_cams();
+        }
+    }
+
+    fn stop_moment_cams(&mut self) {
+        let shots = &mut self.moment_shots;
+        shots.pursuit_wait = None;
+        shots.grounded = false;
+        shots.cams.stop();
+        if shots.cams.take_cut() {
+            self.cut.arm();
+        }
+    }
+
     /// One frame of `real_dt` seconds: starts the shots the rules allow and plays the current one.
     pub(super) fn step_moment_cams(&mut self, real_dt: f32) {
-        let scripted = self.moment.hides_hud() || self.nis.is_playing() || self.story_movie.is_playing();
-        let Some(drive) = self.players.lead().filter(|_| !scripted) else {
-            if self.moment_shots.cams.playing() {
-                self.moment_shots.cams.stop();
-            }
+        let totalled = self.totalled_drag() && self.extra_options_allowed();
+        let pursued = self.traffic.as_ref().is_some_and(TrafficWorld::is_pursuing);
+        let started = !std::mem::replace(&mut self.moment_shots.pursued, pursued) && pursued;
+        let blocked = self.moment.hides_hud() || (!totalled && self.moments_blocked());
+        let Some(drive) = self.players.lead().filter(|_| !blocked) else {
+            self.stop_moment_cams();
             return;
         };
-        let pose = drive.pose();
+        let pose = drive.physics_pose();
         let view = drive.player_view();
         let car = Car {
             position: pose.position,
@@ -91,21 +131,15 @@ impl WorldScene {
         let grounded = drive.sim().is_some_and(|sim| sim.telemetry().wheels_on_ground > 0);
         let takeoff = std::mem::replace(&mut self.moment_shots.grounded, grounded) && !grounded;
         let speedbreaker = drive.speedbreaker_camera_on();
-        let flight = drive.sim().map(|sim| sim.flight_start(view.speed));
-        let pursued = self.traffic.as_ref().is_some_and(TrafficWorld::is_pursuing);
-        let started = !std::mem::replace(&mut self.moment_shots.pursued, pursued) && pursued;
         let world = World { collision: self.residency.collision(), traffic: self.traffic.as_ref() };
         // No shot starts during the speedbreaker or its fade (the original's gate for every moment).
         let open = |kind: MomentKind| !speedbreaker && self.moment_allowed(kind);
         let (open_pursuit, open_jumps, open_crashes) =
             (open(MomentKind::Pursuit), open(MomentKind::Jumps), open(MomentKind::Crashes));
-        let totalled = self.totalled_drag() && self.extra_options_allowed();
         let mut starts = Vec::new();
-        if started && open_pursuit && self.race_allows_pursuit_shot() {
-            self.moment_shots.pursuit_wait = Some(0.0);
-        }
-        if !pursued {
-            self.moment_shots.pursuit_wait = None;
+        let can_spot = pursued && open_pursuit && self.race_allows_pursuit_shot();
+        if started || !can_spot {
+            self.moment_shots.pursuit_wait = can_spot.then_some(0.0);
         }
         let faded = self.screen_fade_up();
         if let Some(wait) = self.moment_shots.pursuit_wait.as_mut().filter(|_| !faded) {
@@ -117,11 +151,12 @@ impl WorldScene {
         }
         if !totalled && takeoff && open_jumps && !self.moment_shots.cams.car_shot() {
             let zone = self.camera_environment.regions.first_of_kind_at(JUMP_ZONE, car.position.truncate()).is_some();
-            let flight = flight.and_then(|(start, gravity)| {
+            let speed = car.velocity.length();
+            let flight = drive.sim().and_then(|sim| {
+                let (start, gravity) = sim.flight_start(speed);
                 let start = space::to_render(start.to_array());
                 jump::predict(start, car.velocity, gravity, &world)
             });
-            let speed = car.velocity.length();
             if let Some(flight) = flight.filter(|&flight| rules::jump_worth_a_shot(flight, speed, zone)) {
                 starts.push(Start::Jump(rules::jump_secs(flight.airtime)));
             }
@@ -147,7 +182,7 @@ impl WorldScene {
         };
         let cops: Vec<Vec3> = cops.into_iter().filter(|&cop| Scene::clear(&world, lens.eye, cop)).collect();
         // The pursuit shot starts once a cop it can look at is there, and not under a fade.
-        if waiting && !faded && !cops.is_empty() && open_pursuit && !totalled {
+        if waiting && !faded && !totalled && super::moment_cams::nearest(car.position, &cops).is_some() {
             self.moment_shots.pursuit_wait = None;
             starts.insert(0, Start::Pursuit);
         }
@@ -178,9 +213,16 @@ impl WorldScene {
         !race.origin.race.params.pursuit_race && elapsed >= 1.0
     }
 
-    /// The camera as the rules see it now, for the shots that start from it: its eye, the point on its line of sight
-    /// level with the player's car, and its lens in 16-bit angle units.
+    /// Use the follow camera's eye, pivot and angle when available. Other views supply only a ray.
     fn moment_camera_now(&self, car: Vec3) -> Camera {
+        // Preserve the actual aim point. Projecting the car onto the viewing ray changes the pivot of a swing.
+        if self.view == super::View::Chase
+            && crate::viewer::camera::original::index_of(self.camera_mode).is_some()
+            && let Some(body) = self.players.lead().and_then(|drive| drive.original_body(false))
+            && let Some(sample) = self.original_camera.sample(body, false)
+        {
+            return Camera { eye: sample.eye, target: sample.target, fov: sample.fov_bangle };
+        }
         let lens = self.simulation_lens(self.physics_aspect);
         let reach = (car - lens.position).dot(lens.forward).max(1.0);
         Camera { eye: lens.position, target: lens.position + lens.forward * reach, fov: fov_bangle(lens.fov_y_degrees) }

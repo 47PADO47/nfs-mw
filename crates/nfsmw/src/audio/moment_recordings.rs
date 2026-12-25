@@ -18,10 +18,18 @@ use super::{Audio, pcm};
 const INDEX: &str = "SOUND/STREAMS/NISAudio.idx";
 pub(super) const STREAM: &str = "SOUND/STREAMS/NISAudio.big";
 
-/// The moments every drive can play, in the order they are prepared: the Speedbreaker's two, the petrol station and the
-/// thunder of a storm.
-const DRIVE_MOMENTS: [&str; 5] =
-    ["purs_break_start_fx", "purs_break_start_music", "expl_gas_station", "thunder_distant", "thunder_close"];
+/// The moments every drive can play, in the order they are prepared: the Speedbreaker's two, the three camera
+/// shots, the petrol station and the thunder of a storm.
+const DRIVE_MOMENTS: [&str; 8] = [
+    "purs_break_start_fx",
+    "purs_break_start_music",
+    "spot_cop_camera",
+    "jump_cam",
+    "crash_cam",
+    "expl_gas_station",
+    "thunder_distant",
+    "thunder_close",
+];
 
 /// One recording of a moment and where it is in the stream.
 #[derive(Clone)]

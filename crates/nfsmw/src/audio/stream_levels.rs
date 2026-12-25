@@ -24,7 +24,7 @@ const ON: i32 = 32767;
 
 /// The main-state events shared with independently clocked vehicle mixers.
 /// The map determines their consumers, curves and attenuation.
-const SHARED: [u8; 5] = [1, 10, 14, 15, 33];
+const SHARED: [u8; 7] = [1, 9, 10, 14, 15, 16, 33];
 pub(crate) type Shared = [blackbox_mixmap::EventOutput; SHARED.len()];
 
 pub(super) fn publish(mixer: &mut Mixer, shared: Option<Shared>) {
@@ -137,6 +137,8 @@ impl StreamMixer {
         self.mixer.set_input(InputKey::object(0, 0, 1, 0), on(sounding && !line.phone_call));
         self.mixer.set_input(InputKey::object(0, 0, 1, 4), on(sounding && line.phone_call));
         self.mixer.set_input(InputKey::controller(0, 0, 0, 8), on(signals.speedbreaker));
+        // Both the jump and the roadblock use the car-tracking camera. The cop zoom keeps the driving mix.
+        self.mixer.set_input(InputKey::controller(0, 0, 0, 9), on(signals.view.camera_state == 3));
         self.mixer.set_input(InputKey::object(0, 0, 6, 5), on(signals.pursuit_breaker));
         if sounding {
             let clarity = line.clarity.min(10) as i32 * ON / 10;

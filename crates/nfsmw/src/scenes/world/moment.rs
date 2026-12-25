@@ -195,6 +195,12 @@ impl Moment {
         self.play.is_some()
     }
 
+    /// Another view took over before the end of the track. It owns the transition back to driving.
+    pub fn interrupt(&mut self) {
+        self.play = None;
+        self.cut = false;
+    }
+
     /// The HUD is hidden for the whole cut.
     pub fn hides_hud(&self) -> bool {
         self.play.is_some()

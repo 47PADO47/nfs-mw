@@ -38,3 +38,11 @@ message 95. Replaying a message uses the same selector in the rewrite.
   is matched, the one place the level is set, its conversion to a gain, and that no option is read on the way.
 - **Implemented:** `crates/nfsmw/src/movie/level.rs`, `audio/scene_sound.rs`. Written from the facts in the spec.
 - **Known difference:** the master volume moves a movie here.
+
+## Game moment camera
+
+PC 1.3 camera publication (0x4D5CE0), sound camera selection (0x4D5D40) and master controller
+(0x4B5BF6), with the CC0 reference's SndCamera and SFXCTL_MasterVol for names. Logged the sound
+camera through controlled jump, roadblock and police shots. Both car shots transitioned from 0 to 3
+and back. The cop shot stayed at 0. Checked main events 9, 12, 13 and 16 and their consumers
+in the installed mixer map. This measures event timing and routing, not a comparison by ear.

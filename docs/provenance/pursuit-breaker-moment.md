@@ -22,4 +22,8 @@
   `crates/nfsmw-data/src/world/moment.rs` (tables), `crates/nfsmw/src/scenes/world/moment.rs` (rules, camera),
   `moment_world.rs` (the world's side), `drive/touch.rs` (the touch clock), `ai/moment_feed.rs` (chasing cops, busted
   hold).
-- **Limits:** see the spec's section 6. Not seen in a running game.
+- **Limits:** see the spec's section 6. In a controlled PC gas station impact with the nearby-pursuer
+  condition supplied, the world continued at normal speed and the installed camera track ran for three
+  seconds. The explosion playback preceded the camera cut. The sound camera passed from 0 to 4
+  and back. On both runs, the first driving frame used a 0.256 multiplier and a lens angle of 8516,
+  consistent with the normal moment recovery. Other sites were not sampled.

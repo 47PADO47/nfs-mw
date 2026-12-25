@@ -210,6 +210,11 @@ impl WorldScene {
         active: bool,
         simulation_scale: f32,
     ) {
+        let zoom = match self.moment.hides_hud() {
+            true => 1.0,
+            false => self.moment_shots.cams.drive_zoom(),
+        };
+        self.original_camera.set_moment_zoom(zoom);
         self.original_camera.set_shake_intensity(self.tuning.camera_shake);
         let view = original::index_of(self.camera_mode)
             .filter(|_| self.view == View::Chase)

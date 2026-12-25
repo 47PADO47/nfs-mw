@@ -109,6 +109,8 @@ impl WorldScene {
         set_pre_race(&mut state, before_go);
         let lens = self.gameplay_lens(1.0);
         let (camera_state, view_value) = match self.camera_mode {
+            _ if self.moment.hides_hud() => (4, 32767),
+            _ if self.moment_shots.cams.car_shot() && !self.moment_shots.cams.totalled() => (3, 32767),
             CameraMode::Bumper => (1, 0),
             CameraMode::Hood => (2, 4000),
             _ => (0, 32767),

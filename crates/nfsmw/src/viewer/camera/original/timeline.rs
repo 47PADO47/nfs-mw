@@ -80,6 +80,7 @@ pub struct Timeline {
     physics_time: f64,
     camera_ticks: u64,
     zoom: f64,
+    moment_zoom: f32,
     mode: Option<usize>,
     custom: bool,
     previous: Option<CameraKey>,
@@ -121,7 +122,12 @@ impl Timeline {
         self.shake.set_intensity(intensity);
     }
 
+    pub fn set_moment_zoom(&mut self, blend: f32) {
+        self.moment_zoom = blend;
+    }
+
     pub fn reset(&mut self) {
+        self.moment_zoom = 0.0;
         self.follow.reset();
         self.custom_breaker = Default::default();
         self.obstruction.reset();
@@ -185,7 +191,7 @@ impl Timeline {
                 self.shake.advance(STEP as f32);
                 self.shake.explosions(&input.explosions, previous_eye, STEP as f32);
             }
-            body.zoom = (1.0 - 0.4 * self.zoom) as f32;
+            body.zoom = 1.0 - 0.4 * (self.zoom as f32).max(self.moment_zoom);
             body.look_back = frame.look_back;
             body.up_influence = vehicle_avoidance::up_influence(body.position, body.velocity, &input.avoidables);
             let discontinuity = !frame.custom
