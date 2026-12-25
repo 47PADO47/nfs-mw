@@ -148,8 +148,8 @@ impl MenuScene {
             let fx = staged.room.as_ref().zip(self.dir.clone());
             self.fx = fx.and_then(|(data, dir)| RoomFx::new(dir, data.placements().to_vec()));
             self.room = staged.room.as_ref().map(|data| Room::upload(renderer, data));
-            let board = self.room.as_ref().and_then(Room::board).zip(staged.room);
-            self.board = board.map(|(stock, data)| Blackboard::new(data, stock));
+            let board = self.room.as_ref().and_then(Room::board).zip(self.dir.clone());
+            self.board = board.map(|(stock, dir)| Blackboard::new(dir, stock));
         }
         self.build = Build::Car(Box::new(model), options);
     }
@@ -225,6 +225,10 @@ impl MenuScene {
         match std::mem::take(&mut self.build) {
             Build::Idle => self.advance_nearby(renderer),
             Build::Reading => self.advance_wanted(renderer),
+            // The room shows with its car: it waits for a board that is still being chalked.
+            Build::Car(model, options) if self.board.as_ref().is_some_and(Blackboard::unfinished) => {
+                self.build = Build::Car(model, options);
+            }
             Build::Car(model, options) => self.upload_car(renderer, *model, options),
         }
     }

@@ -43,6 +43,8 @@ struct State {
     /// The walk to the board on the safe house's wall, and whether that board shows the career's own list.
     walk: BoardWalk,
     own_board: bool,
+    /// The board is still being chalked: the camera does not set out for it yet.
+    board_held: bool,
 }
 
 /// A handle on the camera. Clones share one camera.
@@ -179,7 +181,13 @@ impl CameraRig {
         let mut state = self.state();
         state.own_board = own_board;
         let at_once = state.settled;
-        state.walk.want(own_board && wanted, at_once);
+        let there = !state.board_held;
+        state.walk.want(own_board && wanted && there, at_once);
+    }
+
+    /// Keeps the camera from the board while its list is not on it yet.
+    pub(super) fn hold_board(&self, held: bool) {
+        self.state().board_held = held;
     }
 
     /// Whether the board shows the career's own list ([`Self::face_board`]).

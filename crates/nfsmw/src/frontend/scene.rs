@@ -145,6 +145,7 @@ impl MenuScene {
         let Some(board) = &mut self.board else { return };
         let list = self.rig.own_board().then(super::career_screens::blacklist::board_lines).flatten();
         board.update(renderer, list);
+        self.rig.hold_board(board.unfinished());
         renderer.set_local_lights(self.rig.board_lamp().as_slice());
     }
 
@@ -237,6 +238,7 @@ impl Scene for MenuScene {
         }
         if let Some(board) = self.board.take() {
             board.release(renderer);
+            self.rig.hold_board(false);
             renderer.set_local_lights(&[]);
         }
         if let Some(room) = self.room.take() {

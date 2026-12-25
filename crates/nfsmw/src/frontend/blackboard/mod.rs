@@ -4,18 +4,23 @@
 //! ringed. The original look keeps the game's picture. Spec: `docs/specs/custom-hud/safehouse-board.md`.
 //!
 //! - [`letters`]: the hand, as strokes. - [`chalk`]: a stroke of chalk on a rough wall. - [`wall`]: the wiped wall.
-//! - [`writing`]: the list's lines and marks.
+//! - [`writing`]: the list's lines and marks. - [`shelf`]: the board drawn ahead of the visit.
 
 mod chalk;
 mod letters;
+mod rows;
+mod shelf;
 mod wall;
 mod writing;
 
-use std::sync::Arc;
-use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use blackbox_gfx::{PixelFormat, RenderBackend, TextureDesc, TextureHandle};
 
+use game_install::GameDir;
+
+use self::shelf::Found;
+pub use self::shelf::look_ahead;
 use self::wall::Picture;
 pub use self::writing::{Line, State};
 use super::room::RoomData;
@@ -30,62 +35,64 @@ const WHITE: [f32; 3] = [0.66, 0.66, 0.63];
 const MARK: [f32; 3] = [0.80, 0.48, 0.15];
 /// How much darker the wall is under the writing.
 const DARKER: f32 = 0.38;
+/// The longest the room, or the camera on its way to the board, waits for a board that was not drawn ahead.
+const WAIT: Duration = Duration::from_millis(800);
 
 /// The board drawn for a list, on its way to the renderer: every level of its picture, largest first.
 struct Drawn(Vec<Vec<u8>>);
 
 /// The board of the safe house that is up.
 pub struct Blackboard {
-    data: Arc<RoomData>,
+    dir: GameDir,
     /// The game's own picture, which the drawn one takes the place of.
     stock: TextureHandle,
     drawn: Option<TextureHandle>,
     /// The list the wall shows; `None` for the game's picture.
     shown: Option<Vec<Line>>,
-    worker: Option<(Vec<Line>, JoinHandle<Option<Drawn>>)>,
+    /// Since when the wanted board is missing.
+    missing: Option<Instant>,
 }
 
 impl Blackboard {
-    /// The board in the room of `data`, whose wall is drawn from `stock`.
-    pub fn new(data: Arc<RoomData>, stock: TextureHandle) -> Self {
-        Self { data, stock, drawn: None, shown: None, worker: None }
+    /// The board of the safe house of `dir`, whose wall is drawn from `stock`.
+    pub fn new(dir: GameDir, stock: TextureHandle) -> Self {
+        Self { dir, stock, drawn: None, shown: None, missing: None }
     }
 
-    /// Makes the wall show `wanted`, or the game's own picture without a list. The drawing runs on a worker; the wall
-    /// keeps what it has until that is done.
+    /// Whether the wall is about to change, so that it is better not looked at yet. Never for longer than [`WAIT`].
+    pub fn unfinished(&self) -> bool {
+        self.missing.is_some_and(|since| since.elapsed() < WAIT)
+    }
+
+    /// Makes the wall show `wanted`, or the game's own picture without a list. The board is mostly on the shelf already;
+    /// one that is not is drawn on a worker, and the wall keeps what it has until that is done.
     pub fn update(&mut self, renderer: &mut dyn RenderBackend, wanted: Option<Vec<Line>>) {
-        if self.shown == wanted && self.worker.is_none() {
+        if self.shown == wanted {
             return;
         }
         let Some(wanted) = wanted else { return self.wipe(renderer) };
-        match self.worker.take() {
-            None => self.worker = self.start(wanted),
-            Some((lines, worker)) if !worker.is_finished() => self.worker = Some((lines, worker)),
-            Some((lines, worker)) => self.show(renderer, lines, worker.join().ok().flatten()),
+        self.missing.get_or_insert_with(Instant::now);
+        match shelf::take(&wanted) {
+            Found::Done(drawn) => self.show(renderer, wanted, drawn),
+            Found::Nothing => shelf::prepare(&self.dir, wanted),
+            Found::Drawing => {}
         }
     }
 
     /// The picture on the wall goes back to the game's.
     fn wipe(&mut self, renderer: &mut dyn RenderBackend) {
-        (self.shown, self.worker) = (None, None);
+        (self.shown, self.missing) = (None, None);
+        shelf::hung(None);
         let Some(drawn) = self.drawn.take() else { return };
         renderer.redirect_texture(self.stock, None);
         renderer.destroy_texture(drawn);
     }
 
-    fn start(&self, lines: Vec<Line>) -> Option<(Vec<Line>, JoinHandle<Option<Drawn>>)> {
-        let (data, list) = (self.data.clone(), lines.clone());
-        let worker = std::thread::Builder::new().name("blackboard".to_owned()).spawn(move || draw(&data, &list));
-        worker
-            .inspect_err(|e| log::warn!("the safe house's board is not drawn: {e}"))
-            .ok()
-            .map(|worker| (lines, worker))
-    }
-
-    /// Hangs up what the worker drew for `lines`. A wall that could not be read stays the game's, and is not tried again
+    /// Hangs up what was drawn for `lines`. A wall that could not be read stays the game's, and is not tried again
     /// for the same list.
     fn show(&mut self, renderer: &mut dyn RenderBackend, lines: Vec<Line>, drawn: Option<Drawn>) {
-        self.shown = Some(lines);
+        shelf::hung(Some(lines.clone()));
+        (self.shown, self.missing) = (Some(lines), None);
         let Some(Drawn(levels)) = drawn else { return };
         let mips = levels.iter().map(Vec::as_slice).collect();
         let (width, height) = (WIDTH as u32, HEIGHT as u32);
@@ -122,12 +129,15 @@ fn levels(rgba: Vec<u8>, mut width: usize, mut height: usize) -> Vec<Vec<u8>> {
     while width > 1 || height > 1 {
         let from = &levels[levels.len() - 1];
         let (w, h) = ((width / 2).max(1), (height / 2).max(1));
-        let mut to = Vec::with_capacity(w * h * 4);
-        for (y, x) in (0..h).flat_map(|y| (0..w).map(move |x| (y, x))) {
-            let at = |dx: usize, dy: usize| ((2 * y + dy).min(height - 1) * width + (2 * x + dx).min(width - 1)) * 4;
-            let four = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
-            to.extend((0..4).map(|c| (four.iter().map(|i| u32::from(from[i + c])).sum::<u32>() / 4) as u8));
-        }
+        let mut to = vec![0; w * h * 4];
+        rows::rows(&mut to, w * 4, |y, row| {
+            for (x, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let at =
+                    |dx: usize, dy: usize| ((2 * y + dy).min(height - 1) * width + (2 * x + dx).min(width - 1)) * 4;
+                let four = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
+                *pixel = std::array::from_fn(|c| (four.iter().map(|i| u32::from(from[i + c])).sum::<u32>() / 4) as u8);
+            }
+        });
         levels.push(to);
         (width, height) = (w, h);
     }
