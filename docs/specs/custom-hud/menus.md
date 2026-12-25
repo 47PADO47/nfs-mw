@@ -38,8 +38,10 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 - **One rival:** the reputation overview, the rival's races, milestones and bounty, and the way into the next boss race are
   lists with the rival beside them: the picture, the car and what the rival still asks for (`menu/rival_sheet.rs`). A race
   shows its map, a milestone its goal and the time or the figure to beat.
-- **Marker cards:** a row of cards, as the package has, dealt from the left. The selected one rises and says under the row
-  what it is; a turned one shows its marker and a check (`menu/cards.rs`). Left and right choose, as in the original.
+- **Marker cards:** a row of cards, as the package has, dealt from the left after the congratulations. Nothing can be picked
+  until they are all there, and a card turns over before the next pick (`story-flow-2.md`, "The marker screen's timing").
+  The selected one rises and says under the row what it is; a turned one shows its marker and a check (`menu/cards.rs`).
+  Left and right choose, as in the original.
 - **Told pages:** a region that opens and the end of the career are the game's picture over the whole window with the words
   at its foot (`menu/story.rs`). The win screen's texts change when the package's do and end on the logo.
 - **Photos:** a won race's photo and a speed trap's keep the frozen world as the picture (`menu/photo.rs`): a flash, a

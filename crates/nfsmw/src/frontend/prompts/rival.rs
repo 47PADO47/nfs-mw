@@ -13,7 +13,8 @@ pub(super) fn hints(name: &str, footer: Footer, bindings: &Bindings, device: Inp
             Some(vec![action(MenuBack, L::Back), action(MenuAccept, L::Accept), action(MenuButton2, challenge)])
         }
         Footer::RivalResult => Some(vec![action(MenuAccept, L::Continue)]),
-        Footer::RewardCards { vertical, complete } => {
+        Footer::RewardCards { shown: false, .. } => Some(Vec::new()),
+        Footer::RewardCards { vertical, complete, .. } => {
             if complete {
                 return Some(vec![action(MenuAccept, L::Continue)]);
             }

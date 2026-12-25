@@ -33,6 +33,8 @@ pub enum Footer {
     RivalResult,
     /// Pick one of the reward cards, then continue.
     RewardCards {
+        /// Whether the cards are up yet: no hints before that.
+        shown: bool,
         vertical: bool,
         complete: bool,
     },

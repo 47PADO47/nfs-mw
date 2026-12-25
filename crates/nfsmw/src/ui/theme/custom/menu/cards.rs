@@ -1,7 +1,7 @@
 //! The marker cards a beaten rival leaves (`MenuStyle::Cards`): a row of cards to turn over, with the prompt above them and
 //! under them what the selected one is. A card not turned shows its kind; a turned one its marker, with a check in the
-//! corner. The other entries (Continue) have no card: the footer's hint answers them. The same places serve the
-//! frontend's hit test ([`row_at`]).
+//! corner. The cards come up and turn in the time the original's package takes for it, which the screen's input waits for.
+//! The same places serve the frontend's hit test ([`row_at`]).
 
 use blackbox_ui::Rect;
 use glam::Vec2;
@@ -41,6 +41,28 @@ const LINE_PITCH: f32 = 18.0;
 const LINES_DOWN: f32 = 47.0;
 const LINES_WIDTH: f32 = 470.0;
 
+/// When the first card comes up, how long after it each next one does, and how long a card takes to come round, seconds.
+const DEAL_FROM: f32 = 0.567;
+const DEAL_STEP: f32 = 0.333;
+const DEAL_SECS: f32 = 0.5;
+/// A turning card: how long each of its first half turns takes and how many there are, how long one takes after them, and
+/// when it lies still.
+const SLOW_TURN: f32 = 0.333;
+const SLOW_TURNS: f32 = 4.0;
+const FAST_TURN: f32 = 0.0833;
+const TURN_SECS: f32 = 1.583;
+
+/// How wide a card stands, as a share of its width, `age` seconds after it began to turn: the spin speeds up at the end.
+fn turning(age: f32) -> f32 {
+    let slow = SLOW_TURN * SLOW_TURNS;
+    let halves = match age {
+        age if age >= TURN_SECS => return 1.0,
+        age if age < slow => age / SLOW_TURN,
+        age => SLOW_TURNS + (age - slow) / FAST_TURN,
+    };
+    (std::f32::consts::PI * halves).cos().abs().max(0.02)
+}
+
 /// The card of an entry that has one.
 fn card(entry: &MenuEntry) -> Option<&PartRow> {
     match &entry.value {
@@ -55,7 +77,12 @@ fn count(list: &MenuList) -> usize {
 
 /// What moves on when a card is selected or turned, for the menu's clock.
 pub fn step_of(list: &MenuList) -> usize {
-    let turned = list.entries.iter().filter_map(card).filter(|row| row.mark == PartMark::Done).count();
+    let state = |row: &PartRow| match row.mark {
+        PartMark::Turning => 1,
+        PartMark::Done => 2,
+        _ => 0,
+    };
+    let turned: usize = list.entries.iter().filter_map(card).map(state).sum();
     list.selected + turned * (list.entries.len() + 1)
 }
 
@@ -122,13 +149,17 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let (s, sizing, pace) = (frame.scale(), frame.sizing(), self.pace());
         let turned = row.mark == PartMark::Done;
-        // They are dealt from the left.
-        let come = ease_out(pace.open - 0.05 - 0.05 * i as f32, 0.28);
+        // They are dealt from the left, each coming round to its front.
+        let come = ease_out(pace.open - DEAL_FROM - DEAL_STEP * i as f32, DEAL_SECS);
+        let front = match row.mark {
+            PartMark::Turning => turning(pace.moved),
+            _ => come.max(0.02),
+        };
         let lift = match selected {
             true => LIFT * ease_back(pace.moved, 0.20),
             false => 0.0,
         };
-        let at = Rect { y: place.y + (16.0 * (1.0 - come) - lift) * s, ..place };
+        let at = Rect { y: place.y + (16.0 * (1.0 - come) - lift) * s, w: front * place.w, ..place };
         let strength = match (selected, turned, entry.enabled) {
             (true, ..) | (_, true, _) => 1.0,
             (_, _, true) => 0.72,
@@ -148,7 +179,7 @@ impl Parts<'_, '_> {
             [self.colour(keys::TEXT, 0.06 * come); 4],
         );
         let (x0, y0, x1, y1) = (at.min_x(), at.min_y(), at.max_x(), at.max_y());
-        let w = FRAME * s;
+        let w = (FRAME * s).min(at.w / 2.0);
         body = match selected {
             true => body
                 .slab(edges(x0, y0, x1, y0 + w), accent)
@@ -157,8 +188,8 @@ impl Parts<'_, '_> {
                 .slab(edges(x1 - w, y0 + w, x1, y1 - w), accent),
             false => body.slab(edges(x0, y1 - w, x1, y1), fade(accent, 0.55 * strength)),
         };
-        let side = PICTURE * at.w;
-        let picture = Rect::new(at.x, at.y - PICTURE_UP * at.h, side, side);
+        let side = PICTURE * place.w;
+        let picture = Rect::new(at.x, at.y - PICTURE_UP * at.h, front * side, side);
         if let Some(icon) = entry.icon {
             let tint = fade([255; 4], strength * come);
             body = body.part_of(icon.texture, picture, icon.uv, [tint; 4]);
@@ -169,7 +200,9 @@ impl Parts<'_, '_> {
             body = body.texture(art::CHECK_EDGE, mark, ground).texture(art::CHECK, mark, accent);
         }
         self.shape(body);
-        let (room, pitch) = (at.w - 12.0 * s, sizing.units(CAPTION_PITCH));
+        // The name goes away while the card is on its side.
+        let strength = strength * ((front - 0.6) / 0.4).clamp(0.0, 1.0);
+        let (room, pitch) = (place.w - 12.0 * s, sizing.units(CAPTION_PITCH));
         let lines = caption(&entry.label.to_uppercase(), room, sizing);
         let first = y1 - CAPTION_UP * s - (lines.len() - 1) as f32 * pitch / 2.0;
         for (i, line) in lines.into_iter().enumerate() {
@@ -214,12 +247,11 @@ mod tests {
     }
 
     fn page() -> MenuList {
-        let mut entries = vec![
+        let entries = vec![
             entry("Bonus marker", PartMark::None, Some("It may be the pink slip.")),
             entry("Cash", PartMark::Done, None),
             entry("Visual marker", PartMark::None, None),
         ];
-        entries.push(MenuEntry::plain("Continue", false));
         MenuList { title: "Markers".into(), message: "Pick 1 marker".into(), entries, ..list(MenuStyle::Cards, 0) }
     }
 
@@ -230,7 +262,6 @@ mod tests {
         for text in ["MARKERS", "Pick 1 marker", "CASH", "BONUS MARKER", "It may be the pink slip."] {
             assert!(drawn.contains(&text), "{text:?} in {drawn:?}");
         }
-        assert!(!drawn.contains(&"CONTINUE"), "the footer answers it");
         let of = |key: u32| {
             nodes.iter().filter(move |n| matches!(n.kind, NodeKind::Image { texture, .. } if texture == key))
         };
@@ -260,9 +291,32 @@ mod tests {
     }
 
     #[test]
-    fn turning_a_card_starts_the_clock_as_a_move_does() {
-        let mut turned = page();
-        turned.entries[0] = entry("Pink slip", PartMark::Done, None);
-        assert_ne!(step_of(&page()), step_of(&turned));
+    fn a_card_that_turns_and_one_that_has_turned_start_the_clock_as_a_move_does() {
+        let of = |mark| {
+            let mut list = page();
+            list.entries[0] = entry("Pink slip", mark, None);
+            step_of(&list)
+        };
+        let steps = [of(PartMark::None), of(PartMark::Turning), of(PartMark::Done)];
+        assert!(steps[0] != steps[1] && steps[1] != steps[2] && steps[0] != steps[2], "{steps:?}");
+    }
+
+    #[test]
+    fn a_turning_card_goes_round_seven_times_and_lies_face_up_at_the_end() {
+        assert_eq!((turning(0.0), turning(TURN_SECS), turning(60.0)), (1.0, 1.0, 1.0));
+        assert!(turning(SLOW_TURN / 2.0) < 0.05, "on its side halfway");
+        assert!(turning(SLOW_TURN) > 0.99 && turning(TURN_SECS - 0.001) > 0.99, "no jump at a face");
+        let widths: Vec<f32> = (0..1583).map(|ms| turning(ms as f32 / 1000.0)).collect();
+        let on_side = widths.windows(3).filter(|w| w[1] <= w[0] && w[1] < w[2] && w[1] < 0.2).count();
+        assert_eq!(on_side, 7);
+    }
+
+    #[test]
+    fn no_card_and_no_words_are_drawn_during_the_congratulations() {
+        let empty = MenuList { title: "Congratulations!".into(), entries: Vec::new(), ..page() };
+        let nodes = built(ElementId::RaceResults, empty);
+        let drawn = texts(&nodes);
+        assert!(drawn.contains(&"CONGRATULATIONS!") && drawn.contains(&"Pick 1 marker"), "{drawn:?}");
+        assert!(!nodes.iter().any(|n| matches!(n.kind, NodeKind::Image { texture: 77, .. })));
     }
 }

@@ -1,17 +1,29 @@
 //! The installed marker screen has independently animated groups, images and a cursor.
 use super::*;
+use crate::frontend::ids::{SCRIPT_HIGHLIGHT, SCRIPT_UNHIGHLIGHT};
 use crate::ui::theme::{MenuIcon, MenuValue, PartCard, PartMark, PartRow};
 use blackbox_feng::ObjectRef;
 
 const SLOT: u32 = 0x47df_0e1d;
 const BUTTON: u32 = 0xcda0_a66b;
-const CURSOR: u32 = 0x557f_eadd;
-const CURSOR_OFFSET: u32 = 0xe72f_0412;
 const TITLE: u32 = 0x4960_f369;
 const HELP: u32 = 0xeb0a_8abd;
 const COUNT: u32 = 0x5fc2_3571;
 /// The text over the cards: how many may be turned (`%d`) of whose markers (`%s`).
 const PROMPT: u32 = 0xae5b_c899;
+/// The congratulations of the opening.
+const CONGRATULATIONS: u32 = 0x794e_4c49;
+/// The scripts of a card: its turn, and how it stands afterwards, selected and not.
+const TURN: u32 = 0x0015_970a;
+const TURNED_HIGHLIGHT: u32 = 0x6b71_8fa1;
+const TURNED_UNHIGHLIGHT: u32 = 0xc5de_cc84;
+/// The script a card's group plays when the cards come up.
+const CARDS_COME: u32 = 0x5079_c8f8;
+
+/// Whether the package has begun to bring up the cards.
+pub(super) fn cards_come(cx: &Cx) -> bool {
+    cx.object(SLOT).is_some_and(|slot| cx.rt.script_of(slot) == Some(CARDS_COME))
+}
 
 fn face(reward: &Reward) -> (u32, u32, u32) {
     match reward.part {
@@ -53,7 +65,7 @@ fn revealed(reward: &Reward) -> Option<(u32, u32)> {
 
 /// The texture a card shows: its kind's, or the marker's once it is turned over.
 fn icon(card: &Card) -> u32 {
-    revealed(&card.reward).filter(|_| card.revealed).map_or(face(&card.reward).0, |marker| marker.0)
+    revealed(&card.reward).filter(|_| card.shown).map_or(face(&card.reward).0, |marker| marker.0)
 }
 
 impl MarkersLogic {
@@ -69,7 +81,7 @@ impl MarkersLogic {
     fn words(&self) -> (String, String) {
         let text = crate::i18n::game_or_error;
         match self.deck.cards.get(self.cursor) {
-            Some(card) if card.revealed => {
+            Some(card) if card.shown => {
                 let info = revealed(&card.reward).and_then(|(_, key)| crate::i18n::game(key)).unwrap_or_default();
                 let amount = crate::i18n::fmt::grouped(i64::from(card.reward.value));
                 (card_name(&card.reward), info.replace("%$d", &amount))
@@ -88,15 +100,18 @@ impl MarkersLogic {
     /// The cards as the Custom look's row of them (`MenuStyle::Cards`).
     pub(super) fn card_page(&self) -> MenuList {
         let card_of = |at: usize| {
-            (at == self.cursor).then(|| {
+            (at == self.cursor && self.stage.open()).then(|| {
                 let (name, help) = self.words();
                 Box::new(PartCard { name, lines: vec![help], ..PartCard::default() })
             })
         };
+        let dealt = self.stage.dealt();
         let faces = self.deck.cards.iter().enumerate().map(|(i, card)| {
-            let (label, mark) = match card.revealed {
-                true => (card_name(&card.reward), PartMark::Done),
-                false => (crate::i18n::game_or_error(face(&card.reward).1), PartMark::None),
+            let kind = || crate::i18n::game_or_error(face(&card.reward).1);
+            let (label, mark) = match (card.shown, card.revealed) {
+                (true, _) => (card_name(&card.reward), PartMark::Done),
+                (false, true) => (kind(), PartMark::Turning),
+                (false, false) => (kind(), PartMark::None),
             };
             MenuEntry {
                 value: MenuValue::Part(PartRow { part: true, mark, card: card_of(i), ..PartRow::default() }),
@@ -104,19 +119,19 @@ impl MarkersLogic {
                 ..MenuEntry::plain(label, card.revealed || self.deck.can_pick())
             }
         });
-        let mut entries: Vec<MenuEntry> = faces.collect();
-        entries.push(MenuEntry {
-            value: MenuValue::Part(PartRow { card: card_of(self.deck.cards.len()), ..PartRow::default() }),
-            ..MenuEntry::plain(Text::Game(CONTINUE_LABEL).show(), self.deck.can_continue())
-        });
+        let entries: Vec<MenuEntry> = faces.filter(|_| dealt).collect();
         MenuList {
-            title: Text::Game(TITLE_LABEL).show(),
+            title: Text::Game(if dealt { TITLE_LABEL } else { CONGRATULATIONS }).show(),
             message: match self.deck.can_pick() {
                 true => self.prompt(),
                 false => String::new(),
             },
             entries,
-            selected: self.cursor,
+            // No card is selected while they come up.
+            selected: match self.stage.open() {
+                true => self.cursor,
+                false => self.deck.cards.len(),
+            },
             first: 0,
             hints: Vec::new(),
             style: MenuStyle::Cards,
@@ -130,6 +145,7 @@ impl MarkersLogic {
         (0..self.deck.cards.len() as u32).filter_map(|i| cx.object(BUTTON + i)).collect()
     }
 
+    /// Puts the cards, the texts and the selection as they are now. The package animates them.
     pub(super) fn show_cards(&self, cx: &mut Cx) {
         let remaining = (PICKS.min(self.deck.cards.len()) - self.deck.picks).to_string();
         let text = crate::i18n::game_or_error;
@@ -138,61 +154,40 @@ impl MarkersLogic {
         let (title, help) = self.words();
         cx.text_object(TITLE, &title);
         cx.text_object(HELP, &help);
+        for i in 0..6 {
+            let card = self.deck.cards.get(i as usize);
+            if let Some(slot) = cx.object(SLOT + i) {
+                cx.rt.set_hidden(slot, card.is_none());
+            }
+            if let (Some(image), Some(card)) = (cx.object(BUTTON + i), card) {
+                cx.rt.set_texture(image, icon(card));
+            }
+        }
+        if self.stage == Stage::Choosing {
+            self.select(cx);
+        }
+    }
+
+    /// Makes the card under the cursor the package's button and gives every card the look of its state. The selected card
+    /// that has just turned already has it.
+    fn select(&self, cx: &mut Cx) {
         if let Some(button) = cx.object(BUTTON + self.cursor as u32)
             && cx.rt.current_button(cx.package) != Some(button)
         {
             cx.rt.focus_button(button);
         }
         for (i, card) in self.deck.cards.iter().enumerate() {
-            if let Some(image) = cx.object(BUTTON + i as u32) {
-                cx.rt.set_texture(image, icon(card));
-            }
-        }
-        self.draw_slots(cx);
-    }
-
-    pub(super) fn draw_slots(&self, cx: &mut Cx) {
-        let mut selected = None;
-        for i in 0..6 {
-            let Some(group) = cx.object(SLOT + i) else { continue };
-            let card = self.deck.cards.get(i as usize);
-            cx.rt.set_hidden(group, card.is_none());
-            let Some(card) = card else { continue };
-            let here = i as usize == self.cursor;
-            if here {
-                selected = cx.rt.position(group);
-            }
-            cx.rt.set_alpha(
-                group,
-                if here {
-                    255
-                } else if card.revealed {
-                    115
-                } else {
-                    165
-                },
-            );
-            if let Some(image) = cx.object(BUTTON + i) {
-                cx.rt.set_hidden(image, false);
-                cx.rt.set_alpha(image, 255);
-            }
-        }
-        // The package also translates the inner corners when a button gains focus.
-        // Our cursor already sits on the card, so adding that translation moves twice.
-        if let Some(inner) = cx.object(CURSOR_OFFSET) {
-            cx.rt.set_position_xy(inner, 0.0, 0.0);
-        }
-        if let Some(cursor) = cx.object(CURSOR) {
-            cx.rt.set_hidden(cursor, selected.is_none());
-            if let Some(p) = selected {
-                cx.rt.set_position_xy(cursor, p.x, p.y);
-                cx.rt.set_alpha(cursor, 255);
-            }
-        }
-        for name in [0x84bc_f2b5, 0x2426_57ce, TITLE, HELP, COUNT] {
-            if let Some(object) = cx.object(name) {
-                cx.rt.set_hidden(object, false);
-                cx.rt.set_alpha(object, 255);
+            let Some(image) = cx.object(BUTTON + i as u32) else { continue };
+            let script = match (i == self.cursor, card.shown) {
+                (true, false) => SCRIPT_HIGHLIGHT,
+                (true, true) => TURNED_HIGHLIGHT,
+                (false, false) => SCRIPT_UNHIGHLIGHT,
+                (false, true) => TURNED_UNHIGHLIGHT,
+            };
+            let playing = cx.rt.script_of(image);
+            let turned_here = i == self.cursor && playing == Some(TURN);
+            if playing != Some(script) && !turned_here {
+                cx.rt.run_script(image, script);
             }
         }
     }

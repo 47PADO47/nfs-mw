@@ -150,6 +150,11 @@ impl Runtime {
         }
     }
 
+    /// Whether the package takes input now: it switches its own input off and on in its responses.
+    pub fn input_enabled(&self, package: PackageId) -> bool {
+        self.usable(package)
+    }
+
     /// With this on, a start press also counts as accept for the package.
     pub fn set_start_equals_accept(&mut self, package: PackageId, on: bool) {
         if let Some(p) = self.running_mut(package) {

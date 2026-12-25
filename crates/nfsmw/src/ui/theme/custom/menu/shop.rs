@@ -114,7 +114,7 @@ pub(super) fn fact_width(fact: &CarFact, tall: f32, sizing: Sizing) -> f32 {
 pub(super) fn mark_room(entry: &MenuEntry, sizing: Sizing, s: f32) -> f32 {
     let MenuValue::Part(row) = &entry.value else { return 0.0 };
     let mark = match row.mark {
-        PartMark::None => 0.0,
+        PartMark::None | PartMark::Turning => 0.0,
         _ => MARK_IN * s,
     };
     let new = match row.new {
@@ -144,7 +144,7 @@ pub(super) fn sells(list: &MenuList) -> bool {
 /// The word and the pictogram of a mark.
 fn told(mark: PartMark) -> Option<(String, &'static str)> {
     match mark {
-        PartMark::None => None,
+        PartMark::None | PartMark::Turning => None,
         PartMark::Installed => Some((t!("garage-installed"), "checkpoint")),
         PartMark::InCart => Some((t!("garage-in-cart"), "cart")),
         PartMark::Locked => Some((t!("garage-locked"), "locked")),

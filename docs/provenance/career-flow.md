@@ -228,9 +228,11 @@ screen and language packages. See [the sequence](../specs/story-flow-2.md#46-the
 
 ### Imported garage and marker selection
 
-The installed marker package positions an inner bracket group relative to its container.
-Both layers can move independently. The host places the container at the selected card
-and neutralizes the inner offset. The observed save contained a flag-8 entry with the
+The installed marker package moves its own selection bracket. The host makes the selected
+card the package's button and runs the card's selected script, and changes no position
+itself. The opening, the turn of a card and the exit are the package's scripts, with the
+input off until each ends; the times come from those scripts and the PC screen's message
+handler. See [the timing](../specs/story-flow-2.md#the-marker-screens-timing). The observed save contained a flag-8 entry with the
 rival preset handle, a customization record with that preset identity, and no career index.
 See career-save sections 4.1 and 4.2 for the record layout. The independent owned copy
 and duplicate guard are the remake's policy for retaining the original bonus entry.

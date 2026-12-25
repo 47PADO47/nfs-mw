@@ -236,6 +236,27 @@ fn installed_rival_arrival_continues_to_rewards_then_the_next_bio() {
     }
     press(&mut rig, pad::ACCEPT);
     assert!(rig.fe.screens.top().is_some_and(|name| name.eq_ignore_ascii_case(SAFEHOUSE_MARKERS)));
+    let waiting = CareerHandle::shared().with(|c| c.settings.clone()).unwrap();
+    let wait = |rig: &mut Rig, seconds: f32| {
+        rig.with(|fe, _, env| {
+            for _ in 0..(seconds * 120.0) as u32 {
+                assert!(fe.screens.update(1.0 / 120.0, 0, env).is_empty());
+            }
+        });
+    };
+    // The opening takes 6.07 seconds. No press before its end does anything.
+    for second in 1..=5 {
+        wait(&mut rig, 0.95);
+        rig.with(|fe, _, env| {
+            for mask in [pad::ACCEPT, 0, pad::RIGHT, 0, pad::ACCEPT, 0] {
+                assert!(fe.screens.update(1.0 / 120.0, mask, env).is_empty());
+            }
+        });
+        let icons = face_icons(&rig);
+        assert!(icons.iter().all(|icon| FACES.contains(icon)), "turned after {second} s: {icons:x?}");
+    }
+    assert_eq!(CareerHandle::shared().with(|c| c.settings.clone()).unwrap(), waiting, "no reward was given");
+    wait(&mut rig, 1.2);
     assert_continue_prompts(&rig);
     let cards = rig.fe.screens.trees().pop().unwrap();
     assert!(
@@ -281,18 +302,20 @@ fn installed_rival_arrival_continues_to_rewards_then_the_next_bio() {
         (next, 3),
         (next, 4),
         (next, 5),
-        (next, 5),
+        (next, 0),
+        (previous, 5),
         (previous, 4),
-        (previous, 3),
-        (previous, 2),
-        (previous, 1),
-        (previous, 0),
-        (previous, 0),
+        (next, 5),
+        (next, 0),
     ] {
         rig.with(|fe, _, env| {
-            for mask in std::iter::repeat_n(direction, 96).chain(std::iter::repeat_n(0, 3)) {
+            for (frame, mask) in std::iter::repeat_n(direction, 96).chain(std::iter::repeat_n(0, 3)).enumerate() {
                 let commands = fe.screens.update(1.0 / 120.0, mask, env);
                 assert!(commands.is_empty());
+                // The package moves its brackets in the frame after the one that chose the card.
+                if frame == 0 {
+                    continue;
+                }
                 let tree = fe.screens.trees().pop().unwrap();
                 let node = |hash| tree.nodes.iter().find(|n| n.name_hash == hash && n.visible).unwrap();
                 let icon = node(0xcda0_a66b + slot);
@@ -303,15 +326,45 @@ fn installed_rival_arrival_continues_to_rewards_then_the_next_bio() {
                     brackets.position,
                     icon.position
                 );
-                assert_eq!(icon.world_colour[3], 255);
                 for i in 0..6 {
-                    assert_eq!(node(0xcda0_a66b + i).world_colour[3] == 255, i == slot);
+                    let colour = node(0xcda0_a66b + i).world_colour;
+                    assert_eq!(colour[3], 255);
+                    assert_eq!(colour == icon.world_colour, i == slot, "only the selected card is tinted");
                 }
             }
         });
     }
-    for button in [pad::ACCEPT, next, pad::ACCEPT, pad::ACCEPT] {
-        press(&mut rig, button);
+    let turned = |rig: &Rig| face_icons(rig).iter().filter(|icon| !FACES.contains(icon)).count();
+    // One frame down and one up: the turn takes less time than `press`.
+    let tap = |rig: &mut Rig, button: u32| {
+        rig.with(|fe, _, env| {
+            for mask in [button, 0] {
+                assert!(fe.screens.update(1.0 / 120.0, mask, env).is_empty());
+            }
+        });
+    };
+    for picked in 1..=2 {
+        tap(&mut rig, pad::ACCEPT);
+        assert_eq!(turned(&rig), picked - 1, "the card turns first");
+        // The package takes no input while it does.
+        tap(&mut rig, next);
+        tap(&mut rig, pad::ACCEPT);
+        wait(&mut rig, 0.4);
+        assert_eq!(turned(&rig), picked - 1);
+        wait(&mut rig, 2.0);
+        assert_eq!(turned(&rig), picked);
+        assert!(rig.fe.screens.top().is_some_and(|name| name.eq_ignore_ascii_case(SAFEHOUSE_MARKERS)));
+        if picked == 1 {
+            press(&mut rig, next);
+        }
+    }
+    press(&mut rig, pad::ACCEPT);
+    // The out animation takes half a second in the package's own look.
+    for _ in 0..90 {
+        if rig.fe.screens.top().is_some_and(|name| name.eq_ignore_ascii_case(SAFE_HOUSE_RIVAL_BIO)) {
+            break;
+        }
+        press(&mut rig, 0);
     }
     assert!(rig.fe.screens.top().is_some_and(|name| name.eq_ignore_ascii_case(SAFE_HOUSE_RIVAL_BIO)));
     assert_eq!(career_stage(), 14);
@@ -325,6 +378,21 @@ fn installed_rival_arrival_continues_to_rewards_then_the_next_bio() {
     assert!(matches!(rig.fe.stage, Stage::Movie { then: AfterMovie::Command(_) }));
     assert!(rig.fe.career.with(|c| c.popups.entries().is_empty()).unwrap());
     CareerHandle::shared().clear();
+}
+
+/// The pictures of the four kinds of marker card, face down.
+const FACES: [u32; 4] = [0xbdaa_5794, 0xe69d_4f7c, 0x7327_2ed2, 0xc61c_8d3a];
+
+/// The pictures on the six marker cards.
+fn face_icons(rig: &Rig) -> Vec<u32> {
+    let tree = rig.fe.screens.trees().pop().unwrap();
+    let icon = |i: u32| tree.nodes.iter().find(|n| n.name_hash == 0xcda0_a66b + i);
+    (0..6)
+        .filter_map(|i| match icon(i)?.kind {
+            blackbox_feng::NodeKind::Image { texture, .. } => Some(texture),
+            _ => None,
+        })
+        .collect()
 }
 
 fn assert_continue_prompts(rig: &Rig) {

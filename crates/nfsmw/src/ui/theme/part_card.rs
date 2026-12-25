@@ -33,8 +33,10 @@ pub enum PartMark {
     Locked,
     /// The event was won.
     Won,
-    /// The milestone was reached.
+    /// The milestone was reached, or the marker card lies face up.
     Done,
+    /// The marker card is turning over.
+    Turning,
 }
 
 /// What a garage page says besides its rows.
