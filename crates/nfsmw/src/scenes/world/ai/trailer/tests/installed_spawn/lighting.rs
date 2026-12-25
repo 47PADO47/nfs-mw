@@ -64,7 +64,7 @@ fn installed_ai_lamps_use_authored_profiles_actual_brakes_and_directional_marker
         let pose = car.pose(1.0);
         let rear = view(pose, false);
         let mut actual = Vec::new();
-        car.flares(1.0, rear, &mut actual);
+        car.flares(1.0, false, rear, &mut actual);
         let mut expected = Vec::new();
         model.rig.flares().draw(
             model.rig.lights(),
@@ -102,7 +102,7 @@ fn installed_ai_lamps_use_authored_profiles_actual_brakes_and_directional_marker
         }
         assert_eq!(renderer.mesh_labels.len(), uploaded, "lamp changes select cached meshes");
         let mut front = Vec::new();
-        car.flares(1.0, view(pose, true), &mut front);
+        car.flares(1.0, false, view(pose, true), &mut front);
         assert!(!front.is_empty(), "{name}: forward-facing authored headlights");
         let mut animated = pose;
         animated.position += Vec3::new(280.0, -180.0, 3.0);
@@ -119,7 +119,7 @@ fn installed_ai_lamps_use_authored_profiles_actual_brakes_and_directional_marker
         let frame = animated.transform() * glam::Mat4::from_quat(tilt);
         let scene_view = view(animated, true);
         let mut scene = Vec::new();
-        car.flares(1.0, scene_view, &mut scene);
+        car.flares(1.0, false, scene_view, &mut scene);
         let mut expected = Vec::new();
         model.rig.flares().draw(model.rig.lights(), frame, car.lamp_state(), scene_view, &mut expected);
         assert!(!expected.is_empty());
@@ -138,7 +138,7 @@ fn installed_ai_lamps_use_authored_profiles_actual_brakes_and_directional_marker
         assert_eq!(car.flame_state().to_world, pose.transform());
         assert!(car.has_local_headlights());
         let mut far = Vec::new();
-        car.flares(1.0, FlareView { camera: rear.camera - rear.forward * 250.0, ..rear }, &mut far);
+        car.flares(1.0, false, FlareView { camera: rear.camera - rear.forward * 250.0, ..rear }, &mut far);
         assert!(far.is_empty(), "{name}: native range gate applies to traffic too");
     }
     assert!(mesh_witnesses > 0, "at least one installed model must expose distinct brake surface variants");
@@ -172,7 +172,7 @@ fn installed_trailer_lamps_follow_their_own_body_and_brakes_after_release() {
     }
     let rear = view(trailer.pose(1.0), false);
     let mut authored = Vec::new();
-    trailer.flares(1.0, rear, &mut authored);
+    trailer.flares(1.0, [0.0; 2], rear, &mut authored);
     assert!(authored.is_empty(), "a stock trailer without markers must not gain inferred flare positions");
     assert_eq!(trailer.sim.lamp_brake(), 1.0);
     // The installed geometry cannot witness marker-driven trailer output because it has no
@@ -196,7 +196,7 @@ fn installed_trailer_lamps_follow_their_own_body_and_brakes_after_release() {
     trailer.rig = Rc::new(CarRig::upload(&mut renderer, 999, probe, CarShading::default(), sun::to_sun()));
     assert_eq!(trailer.rig.lights().lamps().iter().filter(|lamp| lamp.kind == Kind::Tail).count(), 1);
     let mut braking = Vec::new();
-    trailer.flares(1.0, rear, &mut braking);
+    trailer.flares(1.0, [0.0; 2], rear, &mut braking);
     assert!(
         !braking.is_empty(),
         "the synthetic marker reaches installed-profile flare output through the real trailer adapter"
@@ -207,7 +207,7 @@ fn installed_trailer_lamps_follow_their_own_body_and_brakes_after_release() {
     trailer.step(&mut tractor, Brakes { brake: 1.0, handbrake: true }, &collision, &mut props, &data.surfaces);
     assert_eq!(trailer.sim.lamp_brake(), 0.0, "former tractor braking cannot keep the trailer lamps bright");
     let mut released = Vec::new();
-    trailer.flares(1.0, view(trailer.pose(1.0), false), &mut released);
+    trailer.flares(1.0, [0.0; 2], view(trailer.pose(1.0), false), &mut released);
     assert!(!released.is_empty(), "the released trailer keeps the synthetic probe at its own pose");
     assert!(released[0].vertices[0].color[3] < braking[0].vertices[0].color[3]);
 }

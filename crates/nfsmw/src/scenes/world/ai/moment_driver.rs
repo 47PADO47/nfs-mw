@@ -151,7 +151,6 @@ impl TrafficWorld {
                 radius: body.half_width.hypot(body.half_length),
                 mass,
                 tractor: false,
-                stop: None,
             };
             state.racer.set_think_delta(state.think_elapsed);
             state.think_elapsed = 0.0;

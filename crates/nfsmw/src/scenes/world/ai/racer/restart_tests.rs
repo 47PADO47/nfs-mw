@@ -23,7 +23,6 @@ fn car(position: Vec3, speed: f32) -> CarState {
         radius: 2.5,
         mass: 1400.0,
         tractor: false,
-        stop: None,
     }
 }
 

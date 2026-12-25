@@ -140,5 +140,5 @@ fn every_page_can_be_picked_from_at_once() {
     bench.click("Changed");
     let shapes = bench.pass(Vec::new());
     let texts = driver::texts(&shapes);
-    assert!(texts.contains(&"Obey traffic lights") && !texts.contains(&"Most cars"), "{texts:?}");
+    assert!(texts.contains(&"Traffic lights") && !texts.contains(&"Most cars"), "{texts:?}");
 }

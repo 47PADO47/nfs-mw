@@ -100,7 +100,7 @@ fn the_markers_of_a_mod_cars_body_are_its_head_brake_and_centre_lamps() {
     assert!(of(Kind::Head).iter().all(|lamp| lamp.direction.dot(Vec3::X) > 0.99), "head lamps shine forward");
     assert!(of(Kind::Tail).iter().all(|lamp| lamp.direction.dot(Vec3::NEG_X) > 0.99), "brake lamps shine back");
     // Each lamp keeps the damage identity of its marker name, so a broken left lamp leaves the right one lit.
-    let native = lights.lamps().iter().filter(|lamp| !matches!(lamp.kind, Kind::Signal(_)));
+    let native = lights.lamps().iter();
     let mut flags: Vec<u32> = native.map(|lamp| lamp.flags).collect();
     flags.sort_unstable();
     assert_eq!(flags, vec![1, 2, 8, 16, 32]);

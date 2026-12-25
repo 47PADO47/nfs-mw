@@ -42,6 +42,8 @@ pub const MODS: ModsMode = ModsMode::Off;
 pub fn force_settings(settings: &mut Settings) {
     // The original has no traffic lights.
     settings.traffic_lights = false;
+    // Nor does its traffic signal; a driver that does chooses its exits early.
+    settings.turn_signals = false;
     // The installed PC reference's vehicle budget, and its spawn and retire rules (the Reference preset).
     settings.traffic = DEFAULT_TRAFFIC;
     settings.traffic_policy = TrafficPolicy::default();

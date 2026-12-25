@@ -24,7 +24,7 @@ impl Drive {
             optics: self.lamp_sensor.optics,
             blend: self.nis_headlights.is_none().then(|| self.lamp_sensor.blend(self.headlights)).flatten(),
             separate: self.rig.lights().has_daytime(),
-            turn_signals: false,
+            indicators: [0.0; 2],
             dark,
             time: self.lamp_time,
         };

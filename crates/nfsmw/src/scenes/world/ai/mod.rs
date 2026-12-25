@@ -30,8 +30,10 @@ mod inspect;
 #[cfg(test)]
 pub(in crate::scenes::world) mod installed_support;
 mod instances;
+mod junctions;
 mod lamps;
 mod manager;
+mod manners;
 mod minimap;
 mod mod_traffic;
 mod model_loader;
@@ -75,7 +77,6 @@ mod spawn_requests;
 mod spikes;
 mod state_hash;
 mod status;
-mod stop;
 mod streams;
 mod support;
 mod tally;
@@ -91,8 +92,8 @@ mod water;
 
 use std::{collections::HashSet, rc::Rc};
 
-use blackbox_render::{EffectVertex, Instance};
-use blackbox_roads::{Body, RoadNetwork, SegmentIndex, SignalController};
+use blackbox_render::Instance;
+use blackbox_roads::{Body, RoadNetwork, SegmentIndex};
 use glam::Vec3;
 
 use super::drive::CarRig;
@@ -102,6 +103,7 @@ pub(super) use commands::{
     start_challenge_pursuit, start_event_pursuit, traffic_command,
 };
 pub use cop::CopCar;
+pub use junctions::JunctionRules;
 pub use lamps::LampMeshes;
 use manager::TypeTimers;
 pub(super) use models::load_requested;
@@ -143,17 +145,9 @@ pub struct TrafficWorld {
     index: SegmentIndex,
     /// The track barrier lines (`road_barriers.rs`).
     track_barriers: Vec<blackbox_roads::TrackBarrier>,
-    /// The signals of the junctions and the simulated seconds on their clock.
-    signals: SignalController,
-    signal_time: f32,
-    /// A colour the lit lamps are shown in whatever the clock says (`signals force`, for looking at a light in each state; the
-    /// cars still obey the clock).
-    signal_force: Option<blackbox_roads::Light>,
+    /// The traffic lights, their lamps and whether cars stop for them.
+    junctions: junctions::Junctions,
     step_delta: f32,
-    /// The real traffic-light props that serve the approaches, and the debug switch (`signal_props.rs`).
-    signal_lamps: signal_props::SignalLamps,
-    /// Cars stop for the lights (the `traffic_lights` setting).
-    lights_on: bool,
     /// Ambient spawn density requested by the event, independent of the actor budget.
     event_density: u32,
     /// An event's authored traffic pattern; otherwise the neighbourhood selects it.
@@ -289,12 +283,8 @@ impl TrafficWorld {
         let index = SegmentIndex::build(&network);
         Self {
             water: Default::default(),
-            signals: SignalController::new(&network),
-            signal_time: 0.0,
-            signal_force: None,
+            junctions: junctions::Junctions::new(&network),
             step_delta: super::drive::STEP,
-            signal_lamps: signal_props::SignalLamps::default(),
-            lights_on: false,
             event_density: 100,
             event_pattern: None,
             drag_traffic: Default::default(),
@@ -422,12 +412,12 @@ impl TrafficWorld {
 
     /// Show every lit signal lamp in `light` (or in the colour of its own approach with `None`): a debug aid, not the cars' lights.
     pub fn force_signal(&mut self, light: Option<blackbox_roads::Light>) {
-        self.signal_force = light;
+        self.junctions.force = light;
     }
 
-    /// Whether the cars stop for the traffic lights (a rewrite extension: the original has none).
-    pub fn set_lights(&mut self, on: bool) {
-        self.lights_on = on;
+    /// Which junction manners the cars have (rewrite extensions: the original has none).
+    pub fn set_junction_rules(&mut self, rules: JunctionRules) {
+        self.junctions.rules = rules;
     }
 
     /// Asks a screenshot run to simulate `seconds` before it captures.
@@ -461,14 +451,7 @@ impl TrafficWorld {
     /// Authored directional head, brake and reverse flares of every actor and trailer.
     pub fn car_flares(&self, view: super::car_light_flares::FlareView, out: &mut Vec<blackbox_render::TexturedEffect>) {
         for car in &self.cars {
-            car.flares(self.alpha, view, out);
-        }
-    }
-
-    /// Appends the glows of the lamps of every car and of the signal lamps within sight.
-    pub fn car_glows(&self, turn_signals: bool, camera: Vec3, forward: Vec3, out: &mut Vec<EffectVertex>) {
-        for car in &self.cars {
-            car.glows(self.alpha, self.signal_time, turn_signals, camera, forward, out);
+            car.flares(self.alpha, self.junctions.indicators(), view, out);
         }
     }
 

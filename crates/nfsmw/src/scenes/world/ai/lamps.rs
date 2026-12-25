@@ -149,7 +149,7 @@ impl TrafficWorld {
 
     /// The colour the lamp of an approach is shown in: its own, or the one `signals force` asks for.
     fn signal_light(&self, index: usize) -> Light {
-        self.signal_force.unwrap_or_else(|| self.signals.state(index, self.signal_time))
+        self.junctions.force.unwrap_or_else(|| self.junctions.controller.state(index, self.junctions.time))
     }
 
     fn visible_lamps<'a>(
@@ -157,7 +157,7 @@ impl TrafficWorld {
         camera: Vec3,
         props: &'a PropWorld,
     ) -> impl Iterator<Item = (super::signal_props::Lamp, Light, f32)> + 'a {
-        self.signal_lamps.lights().filter_map(move |(index, lamp)| {
+        self.junctions.lamps.lights().filter_map(move |(index, lamp)| {
             // A released head can still be drawn as debris away from the cached signal position.
             if !near(lamp.position, camera) || lamp.prop.is_some_and(|id| !props.fixture_powered(id)) {
                 return None;

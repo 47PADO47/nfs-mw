@@ -1,5 +1,6 @@
 //! Synthetic physical-step checks, independent of an installed game or a GPU.
 
+mod lights;
 mod queue;
 mod racing;
 
@@ -51,6 +52,29 @@ fn fixture_with_tires(
         profiles: vec![RoadProfile { middle: 1, zones: vec![zone(2.0), zone(2.0)] }],
         roads: vec![Road { scale: 1.0, speech_id: 0 }],
     };
+    let mut nav = RoadNav::traffic();
+    nav.init_in_lane(&net, 0, 1, 0.25);
+    nav.enable_trail(&net);
+    nav.advance(&net, 30.0, Vec3::ZERO, &mut SplitMix(1));
+    let (collision, surfaces) = (slab(), SurfaceTable::default());
+    let spawn = Spawn { position: space::to_render([2.0, 0.0, 0.0]), heading: 0.0 };
+    let start = Start { stagger: 0, speed, cruise: Cruise::default(), patrol };
+    let mut car = AiCar::place(
+        &model(tire_integration),
+        Role::Traffic,
+        nav,
+        spawn,
+        start,
+        &WorldGround { collision: &collision, surfaces: &surfaces },
+    )
+    .expect("traffic fixture stands on the synthetic road");
+    car.steps = 1;
+    car.has_thought = true;
+    (car, net, collision, surfaces)
+}
+
+/// Flat ground, 100 m to every side of the origin.
+fn slab() -> CollisionWorld {
     let mut collision = CollisionWorld::new(None);
     collision.insert(CollisionPack {
         section: 1,
@@ -83,7 +107,11 @@ fn fixture_with_tires(
         }],
         objects: vec![],
     });
-    let surfaces = SurfaceTable::default();
+    collision
+}
+
+/// A small car with nothing to draw.
+fn model(tire_integration: blackbox_vehicle::tires::TireIntegration) -> TrafficModel {
     let spec = VehicleSpec::example();
     let physics = CarPhysics {
         effect_source: 0,
@@ -118,7 +146,7 @@ fn fixture_with_tires(
     };
     let mut renderer = NullBackend::new(Capabilities::baseline("null", GraphicsApi::Vulkan));
     let rig = Rc::new(CarRig::upload(&mut renderer, keys::next_car(), model, CarShading::default(), sun::to_sun()));
-    let model = TrafficModel {
+    TrafficModel {
         name: "trafx".into(),
         rig,
         physics,
@@ -128,24 +156,7 @@ fn fixture_with_tires(
         cop_lights: None,
         audio_profile: Default::default(),
         keys: keys::test_keys(),
-    };
-    let mut nav = RoadNav::traffic();
-    nav.init_in_lane(&net, 0, 1, 0.25);
-    nav.enable_trail(&net);
-    nav.advance(&net, 30.0, Vec3::ZERO, &mut SplitMix(1));
-    let spawn = Spawn { position: space::to_render([2.0, 0.0, 0.0]), heading: 0.0 };
-    let mut car = AiCar::place(
-        &model,
-        Role::Traffic,
-        nav,
-        spawn,
-        Start { stagger: 0, speed, cruise: Cruise::default(), patrol },
-        &WorldGround { collision: &collision, surfaces: &surfaces },
-    )
-    .expect("traffic fixture stands on the synthetic road");
-    car.steps = 1;
-    car.has_thought = true;
-    (car, net, collision, surfaces)
+    }
 }
 
 fn blocker(car: &AiCar) -> Body {

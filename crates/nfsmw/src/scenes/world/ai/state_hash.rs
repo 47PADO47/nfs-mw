@@ -12,7 +12,7 @@ impl TrafficWorld {
             hash.u64(stream.0);
         }
         hash.u32(self.next_entity);
-        hash.f32(self.signal_time);
+        hash.f32(self.junctions.time);
         hash.f32(self.spawn_timer);
         hash.f32(self.sight_clock);
         self.instances.hash_into(hash);
@@ -72,7 +72,7 @@ impl TrafficWorld {
             ),
             (
                 "clocks".to_owned(),
-                one(&|h| [self.signal_time, self.spawn_timer, self.sight_clock].iter().for_each(|&v| h.f32(v))),
+                one(&|h| [self.junctions.time, self.spawn_timer, self.sight_clock].iter().for_each(|&v| h.f32(v))),
             ),
             ("ids".to_owned(), u64::from(self.next_entity)),
             ("target road".to_owned(), one(&|h| self.target_road.hash_into(h))),

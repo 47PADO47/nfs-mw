@@ -68,7 +68,8 @@ options-speed-units-metric = Metric (km/h)
 options-speed-units-imperial = Imperial (mph)
 options-minimap-fixed = Fixed
 options-minimap-rotating = Rotating
-options-turn-signals = Turn Signals
+options-traffic-lights = Traffic Lights
+options-turn-signals = Indicators
 options-rider-gear = Rider Gear
 # One riding style per class of bike (RIDE 6's riding style page pictures road, motard and off-road bikes), and the fingers on the levers.
 options-riding-style-road = Riding Style: Road

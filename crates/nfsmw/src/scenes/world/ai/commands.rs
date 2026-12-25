@@ -361,10 +361,16 @@ pub(in crate::scenes::world) fn scripted_cops(scene: &mut WorldScene, renderer: 
 /// `signals [props]`: the traffic lights of the signalled approaches, matched to the real traffic-light props of the map
 /// or not. An approach with no matched prop shows no light.
 pub(in crate::scenes::world) fn signals_command(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
-    const USAGE: &str = "usage: signals [props | force red|amber|green|off]";
+    const USAGE: &str = "usage: signals [props | near <x> <y> | force red|amber|green|off]";
     let traffic = scene.traffic.as_mut().ok_or("this track has no road network")?;
     match args {
         [] | ["props"] => Ok(traffic.signal_props_status()),
+        ["near", x, y] => {
+            let number = |text: &str| text.parse::<f32>().map_err(|_| USAGE.to_owned());
+            let status = traffic.junction_status(glam::Vec2::new(number(x)?, number(y)?));
+            log::info!("signals near: {status}");
+            Ok(status)
+        }
         ["force", colour] => {
             let light = match *colour {
                 "red" => Some(blackbox_roads::Light::Red),

@@ -2,9 +2,9 @@
 
 use blackbox_roads::{Body, RoadNetwork, SegmentIndex};
 
+use super::super::manners::Lights;
 use super::cop::CopState;
 use super::racer::RacerState;
-use super::stop::Lights;
 use super::traffic::Cruise;
 
 /// What a car is for.
@@ -32,7 +32,7 @@ pub struct Ctx<'a, R> {
     pub aims: &'a [Option<glam::Vec3>],
     /// Whether each car holds a formation slot this step, by car index (a missing entry: no slot).
     pub slotted: &'a [bool],
-    /// The traffic lights, when they are on.
+    /// The junctions, when the traffic lights or the indicators are on.
     pub lights: Option<Lights<'a>>,
 }
 

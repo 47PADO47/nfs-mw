@@ -120,7 +120,7 @@ pub struct Partial {
     pub backfire_style: Option<super::BackfireStyle>,
     pub spark_tuning: Option<super::SparkTuning>,
     pub tail_trail_style: Option<super::TailTrailStyle>,
-    /// Show turn signals on cars while steering (`[Gameplay] ShowTurnSignals`); off by default.
+    /// Traffic cars signal their turns and lane changes (`[Gameplay] ShowTurnSignals`); off by default.
     pub turn_signals: Option<bool>,
     pub boot_to_menu: Option<bool>,
     /// Dress the rider of a bike in the gear the player picked (`rider_gear`); on by default.

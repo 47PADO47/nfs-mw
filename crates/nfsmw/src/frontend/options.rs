@@ -7,15 +7,11 @@ use std::str::FromStr;
 use super::graphics_options::GraphicsSetting;
 use super::ids::{LABEL_OFF, LABEL_ON};
 use super::input_options::InputSetting;
-#[cfg(test)]
-use super::logic::Category;
 use super::post_options::PostSetting;
 use super::renderer_options::RendererSetting;
 use crate::app::pacing::MaxFps;
 use crate::devtools::ShowMetrics;
 use crate::i18n::Args;
-#[cfg(test)]
-use crate::settings::Transmission;
 use crate::settings::{
     CameraMode, HudLayout, MinimapMode, Partial, Percent, Settings, SmokeQuality, SpeedUnits, UiStyle, UiTheme,
     UpscaleMode, WindowMode,
@@ -45,6 +41,7 @@ pub enum Setting {
     ExhaustFlames,
     CustomFonts,
     TurnSignals,
+    TrafficLights,
     BootToMenu,
     RiderGear,
     CopHealthBars,
@@ -410,6 +407,7 @@ impl Setting {
             }
             Setting::BootToMenu => toggle!(s, changed, boot_to_menu),
             Setting::TurnSignals => toggle!(s, changed, turn_signals),
+            Setting::TrafficLights => toggle!(s, changed, traffic_lights),
             Setting::RiderGear => toggle!(s, changed, rider_gear),
             Setting::CopHealthBars => toggle!(s, changed, cop_health_bars),
             Setting::AirControl => toggle!(s, changed, air_control),

@@ -12,6 +12,10 @@ impl AiCar {
             return;
         }
         let body = self.body();
+        if let Some(target) = self.manners.steers_at(&body) {
+            self.target = target;
+            return;
+        }
         if self.speed == 0.0 && Vec2::new(body.velocity.x, body.velocity.z).length() < 1.0 {
             return;
         }

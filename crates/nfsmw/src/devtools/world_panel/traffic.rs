@@ -66,11 +66,20 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, status: Option<&s
         settings.traffic_policy.custom = true;
     }
     let lights = &mut settings.traffic_lights;
-    kit::toggle(ui, "Obey traffic lights", lights, settings::DEFAULT_TRAFFIC_LIGHTS, "Not in the original.");
-    if kit::action(ui, "All of the above", "Reset", "The amount, the range and the lights back to their defaults.") {
+    let help = "Cars stop at red. Not in races and chases.";
+    kit::toggle(ui, "Traffic lights", lights, settings::DEFAULT_TRAFFIC_LIGHTS, help);
+    let help = "Cars signal turns and lane changes, and flash their hazards after a crash.";
+    kit::toggle(ui, "Indicators", &mut settings.turn_signals, false, help);
+    if kit::action(
+        ui,
+        "All of the above",
+        "Reset",
+        "The amount, the range, the lights and the indicators back to their defaults.",
+    ) {
         settings.traffic = settings::DEFAULT_TRAFFIC;
         settings.traffic_policy = Default::default();
         settings.traffic_lights = settings::DEFAULT_TRAFFIC_LIGHTS;
+        settings.turn_signals = false;
     }
     if let Some(status) = status {
         kit::group(ui, "What the traffic does now", |ui| kit::note(ui, status));
@@ -137,6 +146,7 @@ fn changes(from: &Settings, to: &Settings) -> Option<Partial> {
         traffic: (from.traffic != to.traffic).then_some(to.traffic),
         traffic_policy: (from.traffic_policy != to.traffic_policy).then_some(to.traffic_policy),
         traffic_lights: (from.traffic_lights != to.traffic_lights).then_some(to.traffic_lights),
+        turn_signals: (from.turn_signals != to.turn_signals).then_some(to.turn_signals),
         cop_share: (from.cop_share != to.cop_share).then_some(to.cop_share),
         pursuit_options: (from.pursuit_options != to.pursuit_options).then_some(to.pursuit_options),
         ..Default::default()
