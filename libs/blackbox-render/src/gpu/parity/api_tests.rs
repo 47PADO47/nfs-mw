@@ -1,8 +1,8 @@
 //! The native backend's capabilities, `resolve` and `apply_graphics`, on a real renderer.
 
 use blackbox_gfx::{
-    AaSet, Antialiasing, GraphicsApi, GraphicsSettings, PostSettings, RayTracing, RenderBackend, RtSupport, Setting,
-    Tonemap, TonemapSet, UpscaleQuality, Upscaler, UpscalerSet, scaled_size, suggested_texture_lod_bias,
+    AaSet, Antialiasing, GraphicsApi, GraphicsSettings, PostSettings, RenderBackend, Setting, Tonemap, TonemapSet,
+    UpscaleQuality, Upscaler, UpscalerSet, scaled_size, suggested_texture_lod_bias,
 };
 
 use super::SIZE;
@@ -30,7 +30,7 @@ fn the_native_capabilities_are_the_frozen_set() {
     assert_eq!(caps.upscalers, upscalers);
     assert_eq!(caps.tonemaps, TonemapSet::all());
     assert!(caps.bloom);
-    assert_eq!(caps.ray_tracing, RtSupport::None);
+    assert_eq!(caps.ray_tracing.is_available(), crate::ray_session() != crate::RaySession::Unsupported);
     assert!(caps.restart_required.is_empty());
 
     let info = renderer.info().clone();
@@ -94,7 +94,6 @@ fn what_the_renderer_lacks_is_downgraded_reported_and_applied() {
         post: PostSettings { antialiasing: Antialiasing::Taa, ..PostSettings::default() },
         upscaler: Upscaler::Dlss,
         upscale_quality: UpscaleQuality::Quality,
-        ray_tracing: RayTracing::High,
         ..GraphicsSettings::default()
     };
     // DLSS falls back to FSR 3 where the device can run it (which does its own anti-aliasing, so TAA is dropped
@@ -102,17 +101,17 @@ fn what_the_renderer_lacks_is_downgraded_reported_and_applied() {
     let temporal = renderer.capabilities().upscalers.contains(Upscaler::Fsr3);
     let resolved = renderer.apply_graphics(&wanted);
     assert!(!resolved.is_exact());
-    for setting in [Setting::Upscaler, Setting::Antialiasing, Setting::RayTracing] {
+    for setting in [Setting::Upscaler, Setting::Antialiasing] {
         let downgrade = resolved.downgrade_of(setting).unwrap_or_else(|| panic!("{setting} is downgraded"));
         let by_temporal = temporal && setting == Setting::Antialiasing;
         assert_eq!(downgrade.reason.contains("blackbox"), !by_temporal, "{downgrade}");
     }
     let effective = resolved.effective;
     let expected = match temporal {
-        true => (Upscaler::Fsr3, Antialiasing::Off, RayTracing::Off),
-        false => (Upscaler::Fsr1, Antialiasing::Fxaa, RayTracing::Off),
+        true => (Upscaler::Fsr3, Antialiasing::Off),
+        false => (Upscaler::Fsr1, Antialiasing::Fxaa),
     };
-    assert_eq!((effective.upscaler, effective.post.antialiasing, effective.ray_tracing), expected);
+    assert_eq!((effective.upscaler, effective.post.antialiasing), expected);
     // The quality mode of the requested temporal upscaler decided the scale; the renderer runs what was left.
     assert_eq!(effective.render_scale, UpscaleQuality::Quality.render_scale());
     assert_eq!(renderer.graphics(), &effective);
