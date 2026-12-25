@@ -39,7 +39,9 @@ pub fn start_or_resume(dir: &GameDir, profiles: &ProfileDir) -> anyhow::Result<C
         Choice::Load(alias) => {
             let bytes = profiles.read(&alias).with_context(|| format!("the profile {alias} could not be read"))?;
             if career_started(&bytes)? {
-                return Career::from_profile_bytes(&alias, &bytes, data);
+                let career = Career::from_profile_bytes(&alias, &bytes, data)?;
+                profiles.back_up(&alias);
+                return Ok(career);
             }
             new_career(&alias, data, profiles)
         }

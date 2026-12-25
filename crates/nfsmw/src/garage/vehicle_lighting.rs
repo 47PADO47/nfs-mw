@@ -152,9 +152,7 @@ impl Overrides {
         if let Some(value) = value {
             cars.insert(car.to_ascii_uppercase(), value);
         }
-        let temp = path.with_extension(format!("{}.tmp", std::process::id()));
-        std::fs::write(&temp, toml::to_string(&cars)?)?;
-        std::fs::rename(temp, path)?;
+        save_store::replace_file(path, toml::to_string(&cars)?.as_bytes())?;
         self.cars = cars;
         Ok(())
     }

@@ -17,12 +17,26 @@ pub fn replace_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut temp_name = OsString::from(name);
     temp_name.push(format!(".{}-{}.tmp", std::process::id(), WRITES.fetch_add(1, Relaxed)));
     let temp = target.with_file_name(temp_name);
-    let replaced = write_flushed(&temp, bytes).and_then(|()| fs::rename(&temp, &target));
+    let replaced = write_flushed(&temp, bytes).and_then(|()| take_name(&temp, &target));
     if replaced.is_err() {
         // Best effort: the first error is the one to report.
         let _ = fs::remove_file(&temp);
     }
     replaced
+}
+
+/// Renames `temp` over `target`. Windows refuses that while another program (a virus scanner, a backup) has the file
+/// open, mostly for a moment, so it is tried a few times.
+fn take_name(temp: &Path, target: &Path) -> io::Result<()> {
+    for _ in 0..4 {
+        match fs::rename(temp, target) {
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            done => return done,
+        }
+    }
+    fs::rename(temp, target)
 }
 
 fn write_flushed(path: &Path, bytes: &[u8]) -> io::Result<()> {

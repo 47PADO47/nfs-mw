@@ -17,6 +17,7 @@
 #![allow(dead_code)]
 
 mod autosave;
+mod backups;
 mod card;
 mod coop_state;
 mod data;

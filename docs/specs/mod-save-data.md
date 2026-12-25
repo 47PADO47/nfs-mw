@@ -27,6 +27,7 @@ Mod data is written to this build's own profile folder only, next to the profile
 ```
 config\career\<alias>\<alias>          the profile (unchanged)
 config\career\<alias>\mods\<mod-id>.bin one file per mod that has data for this profile
+config\career\<alias>\backups\<number>  older copies of the two above, the highest number the newest
 ```
 
 - The original's folder (`Documents\NFS Most Wanted`) is read only, as in `career/sources.rs`. Mod data is never
@@ -38,6 +39,10 @@ config\career\<alias>\mods\<mod-id>.bin one file per mod that has data for this 
   removes the folder only when it is empty. With a `mods` subfolder that would leave the folder behind, and a new
   profile with the same name would inherit the old mod data. So the delete must also remove the `mods` folder and its
   files. This is a change the implementation has to make; the current code does not do it.
+
+- Each time a career is loaded and differs from its newest copy, `career/backups.rs` copies the profile file and `mods`
+  to `backups`; the last three copies stay. Putting one back is copying its content over the alias folder while the game
+  is closed. Deleting the career deletes its copies.
 
 ## 3. The interface a mod calls
 
