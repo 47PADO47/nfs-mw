@@ -39,7 +39,8 @@
   `0x0050D170`.
 - Camera: the mover update `0x00482EC0` (spaces and key bytes 6 to 9), the key setup `0x00482160` (overlay swap), the
   overlay table at `0x008EDEEC` read by `0x0046E9C0`, show/hide `0x0046EA50`/`0x0046EAE0`, the world and car constraints
-  `0x00470FE0` and `0x0047C6F0`, the player car frame `0x0047EED0`.
+  `0x00470FE0` and `0x0047C6F0`, the player car frame `0x0047EED0`, the scene camera action that fills the followed
+  matrix from the simulated body `0x004856E0`/`0x00473FD0`.
 - Special car lists: `NISActivity::PrepareVehicles` `0x006F2F60` with the nine traffic mixes of eight vehicle keys at
   `0x008EC0F0` (0x20 bytes each). The keys were named by hashing the install's vehicle names with the vault hash.
 
