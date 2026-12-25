@@ -92,7 +92,21 @@ fn compound_geometry_preparation_retains_a_snapshot_and_refreshes_b_from_its_bod
 
 #[test]
 fn police_leading_both_sweeps_do_not_push_the_player_apart_twice() {
+    check_compound_order(true, false);
+}
+
+#[test]
+fn secondary_police_contact_preserves_both_damage_owners_in_either_order() {
+    check_compound_order(false, false);
+    check_compound_order(false, true);
+}
+
+fn check_compound_order(human: bool, reverse: bool) {
     let (mut player, mut cop) = (sim(), sim());
+    if !human {
+        player.configure_ai();
+        player.collision_role.cop = true;
+    }
     cop.configure_ai();
     cop.collision_role.cop = true;
     install(&mut player, vec![primitive(Vec3::ZERO, Vec3::ONE, 11, true)]);
@@ -110,13 +124,17 @@ fn police_leading_both_sweeps_do_not_push_the_player_apart_twice() {
     player.previous_contact_pose = (Vec3::X * 2.1, Quat::IDENTITY);
     player.body_mut().linear_velocity = Vec3::NEG_X * 30.0;
     let mut reactions = 0;
-    assert!(player.collide_player_with_each(&mut cop, |hit, first, second| {
+    let (a, b) = if reverse { (&mut cop, &mut player) } else { (&mut player, &mut cop) };
+    assert!(a.collide_road_with_each(b, |hit, first, second| {
         reactions += 1;
-        assert!(first.collision_role.player && second.collision_role.cop);
-        assert!(hit.damage[1].other.player);
-        assert_eq!(hit.damage[1].before_velocity, Vec3::ZERO);
-        assert!(hit.pair.first_caused());
-        assert_eq!(hit.pair.first_speed(), 30.0);
+        let (striker, target) = if reverse { (second, first) } else { (first, second) };
+        assert_eq!(striker.collision_role.player, human);
+        assert!(target.collision_role.cop);
+        let damage = &hit.damage[usize::from(!reverse)];
+        assert_eq!(damage.other.player, human);
+        assert_eq!(damage.before_velocity, Vec3::ZERO);
+        assert_eq!(hit.pair.first_caused(), !reverse);
+        assert_eq!(hit.pair.first_speed(), if reverse { 0.0 } else { 30.0 });
     }));
     assert_eq!(reactions, 1);
     let distance = player.body().position.x - cop.body().position.x;

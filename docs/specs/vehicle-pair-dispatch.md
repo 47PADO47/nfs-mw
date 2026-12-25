@@ -31,11 +31,12 @@ installed tests do not imply matched original driving trajectories.
 The original sweep visits bodies in ascending order of the lower endpoint on
 the selected horizontal axis. Each endpoint is the body position on that axis
 minus the maximum of local centre length plus half-extents length over the
-body's primitive list. For player versus police contacts, if the police body
-starts strictly earlier on **both** axes it must be the outer body regardless
-of sweep choice. Keep player-first reporting for damage, radio and attribution
+body's primitive list. For pairs involving police, if one body starts strictly earlier on **both**
+axes it must be the outer body regardless of sweep choice. Apply this to
+police hitting another unit or traffic as well as a player. Preserve caller
+order for damage, radio and attribution
 by swapping the reported sides and reversing the signed normal projections.
 
-The host retains player-first traversal when the endpoints tie or disagree
+The host retains caller-first traversal when the endpoints tie or disagree
 **[ours]**. Resolving those cases exactly requires the full scene's endpoint
 history. This change does not reorder different pairs in the world.

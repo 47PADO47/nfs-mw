@@ -139,7 +139,7 @@ impl TrafficWorld {
                 let closing = (player.body().linear_velocity - part.sim.body().linear_velocity).length();
                 let owner = part.owner;
                 let collided = near(player, part.sim)
-                    && player.collide_player_with_each(part.sim, |hit, _, target| {
+                    && player.collide_road_with_each(part.sim, |hit, _, target| {
                         hits.push(Hit {
                             owner,
                             impulse: hit.impulse,
@@ -179,7 +179,7 @@ impl TrafficWorld {
                 let speed_b = other.sim.body().linear_velocity.length();
                 let (owner_a, owner_b, class_a, class_b) = (part.owner, other.owner, part.class, other.class);
                 let closing = (part.sim.body().linear_velocity - other.sim.body().linear_velocity).length();
-                let collided = part.sim.collide_with_each(other.sim, |hit, a, b| {
+                let collided = part.sim.collide_road_with_each(other.sim, |hit, a, b| {
                     hits.push(Hit {
                         owner: owner_a,
                         impulse: hit.impulse,
