@@ -107,8 +107,8 @@ impl BlipStyle for Checkpoint {
     }
 }
 
-/// The GPS route's target. It shows while the route is set (`active`), with the checkpoint's icon: the original's
-/// GPS icon is not in the package's minimap objects (`docs/specs/gps-route.md`).
+/// The glow under the icon of the place the GPS route leads to, while the route is set (`active`). Its pulse is the
+/// package's own (`docs/specs/hud-minimap.md` section 7).
 pub struct GpsTarget;
 
 impl BlipStyle for GpsTarget {
@@ -117,7 +117,11 @@ impl BlipStyle for GpsTarget {
     }
 
     fn icons(&self) -> Vec<String> {
-        vec!["MMICON_CHECKPOINT".to_string()]
+        vec!["GPS_GLOW".to_string()]
+    }
+
+    fn keeps_package_alpha(&self) -> bool {
+        true
     }
 
     fn shows(&self, blip: &MapBlip) -> bool {

@@ -61,6 +61,7 @@ pub struct Polyline {
     clip: Clip,
     fade: f32,
     z: f32,
+    texture: u32,
 }
 
 impl Polyline {
@@ -77,6 +78,7 @@ impl Polyline {
             clip: Clip::None,
             fade: 0.0,
             z: DEFAULT_Z,
+            texture: 0,
         }
     }
 
@@ -91,7 +93,8 @@ impl Polyline {
     }
 
     /// Keeps the line inside `clip`. `fade` is the width of a band inside the clip's edge across which the line fades
-    /// out, in canvas units (0 for a hard edge). The band is drawn in short pieces, each in the opacity at its middle.
+    /// out, in canvas units (0 for a hard edge). The band is drawn in short pieces, each running from the opacity at its
+    /// start to the opacity at its end.
     pub fn with_clip(mut self, clip: Clip, fade: f32) -> Self {
         self.clip = clip;
         self.fade = fade;
@@ -101,6 +104,13 @@ impl Polyline {
     /// Draws the line at depth `z` (a lower `z` draws on top).
     pub fn with_z(mut self, z: f32) -> Self {
         self.z = z;
+        self
+    }
+
+    /// Draws every piece of the line with the texture `key`, its u axis along the line and its v axis across it, tinted
+    /// by the colour. A texture that is clear at the top and the bottom gives the line smooth edges. 0 is solid.
+    pub fn with_texture(mut self, key: u32) -> Self {
+        self.texture = key;
         self
     }
 

@@ -23,7 +23,7 @@ contrast"); under another style it says that most rows are for the Custom style.
 [custom_hud]
 preset = "balanced"        # minimal, balanced or advanced
 scale = 1.0                # 0.75 to 1.5
-map_mode = "centered"      # off, compact, centered (top centre) or expanded
+map_mode = "compact"       # off, compact, centered (top centre) or expanded
 camera_shake = 0.5         # 0 (none) to 1 (as it is)
 ```
 
@@ -35,7 +35,7 @@ camera_shake = 0.5         # 0 (none) to 1 (as it is)
 | `scale` | 0.75 to 1.5 | 1.0 | HUD scale. |
 | `opacity` | 0.2 to 1 | 0.9 | HUD opacity. |
 | `text_size` | 0.8 to 1.5 | 1.0 | Text size. |
-| `map_mode` | `off`, `compact`, `centered`, `expanded` | `centered` | How the road map shows. |
+| `map_mode` | `off`, `compact`, `centered`, `expanded` | `compact` | How the road map shows. |
 | `map_opacity` | 0.1 to 0.9 | 0.35 | The map's opacity. |
 | `map_zoom` | 0.5 to 2 | 1.0 | The map's zoom. |
 | `advanced_telemetry` | `true`, `false` | `false` | Extra telemetry, only values the game computes. |
@@ -73,7 +73,7 @@ always wins. Every preset covers the same six options:
 | `race_info` | `true` | `true` | `true` |
 | `pursuit_info` | `true` | `true` | `true` |
 | `notifications` | `important` | `all` | `all` |
-| `map_mode` | `compact` | `centered` | `centered` |
+| `map_mode` | `compact` | `compact` | `centered` |
 
 Balanced is the defaults. Picking a preset from the console applies its values to those six options at once, and
 leaves the other options as they are.

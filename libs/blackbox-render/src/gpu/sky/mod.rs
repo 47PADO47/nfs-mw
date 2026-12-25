@@ -33,6 +33,8 @@ struct Params {
     tint_b: [f32; 4],
     /// The moon's picture: enabled, half its width as an angle, its brightness.
     moon_pic: [f32; 4],
+    /// The level direction towards lightning, the fog on the ground, and the level of the lightning.
+    lightning: [f32; 4],
 }
 
 impl Params {
@@ -217,6 +219,10 @@ impl Sky {
                     (Some(p), true) => [1.0, p.moon_size, p.moon_brightness, 0.0],
                     _ => Params::OFF,
                 },
+                lightning: {
+                    let [x, y, _, level] = self.state.lightning;
+                    [x, y, self.state.fog, level]
+                },
             };
             queue.write_buffer(&material.uniform, 0, bytemuck::bytes_of(&params));
         }
@@ -360,6 +366,7 @@ impl Renderer {
                 tint_a: Params::OFF,
                 tint_b: Params::OFF,
                 moon_pic: Params::OFF,
+                lightning: Params::OFF,
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });

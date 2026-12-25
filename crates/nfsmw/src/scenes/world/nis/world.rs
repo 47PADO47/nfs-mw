@@ -46,6 +46,7 @@ impl WorldScene {
     /// The scene uses the queried road cross-section midpoint, facing the player's car. An unavailable road or scene
     /// is answered immediately, so the existing no-scene payment/race outcome can continue.
     pub(in crate::scenes::world) fn update_arrest_nis(&mut self) {
+        self.report_race_bust();
         let Some(name) = self.traffic.as_mut().and_then(|traffic| traffic.take_arrest_request()) else { return };
         if self.coop.is_some() {
             // Co-op has no arrest scene: the pursuit camera's arrest shot shows in the busted player's half instead.

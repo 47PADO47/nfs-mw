@@ -59,7 +59,7 @@ const RESET_SNAP_REACH: f32 = 25.0;
 const RESET_SNAP_RISE: f32 = 3.5;
 
 /// Whether the road spot `spot` may stand in for the trail place `crumb` (both on the ground, render space z up).
-fn reset_snap_holds(spot: Vec3, crumb: Vec3) -> bool {
+pub(super) fn reset_snap_holds(spot: Vec3, crumb: Vec3) -> bool {
     (spot.x - crumb.x).hypot(spot.y - crumb.y) <= RESET_SNAP_REACH && (spot.z - crumb.z).abs() < RESET_SNAP_RISE
 }
 

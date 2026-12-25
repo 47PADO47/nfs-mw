@@ -12,7 +12,7 @@ fn the_arrow_points_a_look_ahead_distance_down_the_route() {
     let car = Vec3::new(0.0, 0.0, 10.0);
     let mut gps = Gps::engage(&net, &index, car, Vec3::Z, Vec3::new(0.0, 0.0, 150.0), 0.0).expect("a route");
     assert_eq!(gps.state(), GpsState::Tracking);
-    assert_eq!(gps.update(&net, &index, car, Vec3::Z, 20.0, FRAME), None);
+    assert_eq!(gps.update(&net, &index, car, Vec3::Z, Vec3::Z * 20.0, FRAME), None);
     let arrow = gps.arrow_point();
     assert!((arrow.z - car.z - 20.0).abs() < 2.0, "the look-ahead starts at 20 m: {arrow:?}");
     // The navigator takes the lane centre (here 2 m to one side of the road's midline), not the car's exact x.
@@ -28,7 +28,7 @@ fn the_look_ahead_grows_with_speed_up_to_its_limit() {
     let car = Vec3::new(0.0, 0.0, 10.0);
     let mut gps = Gps::engage(&net, &index, car, Vec3::Z, Vec3::new(0.0, 0.0, 150.0), 0.0).expect("a route");
     for _ in 0..600 {
-        gps.update(&net, &index, car, Vec3::Z, 60.0, FRAME);
+        gps.update(&net, &index, car, Vec3::Z, Vec3::Z * 60.0, FRAME);
     }
     // 60 m/s is 180 m of look-ahead, capped at 80.
     assert!((gps.look_ahead() - 80.0).abs() < 0.5, "{}", gps.look_ahead());
@@ -41,7 +41,7 @@ fn the_route_finishes_within_arrival_distance_of_the_target() {
     let target = Vec3::new(0.0, 0.0, 150.0);
     let mut gps = Gps::engage(&net, &index, Vec3::new(0.0, 0.0, 10.0), Vec3::Z, target, 0.0).expect("a route");
     let near = Vec3::new(0.0, 0.0, 125.0);
-    assert_eq!(gps.update(&net, &index, near, Vec3::Z, 10.0, FRAME), Some(GpsEnd::Finished));
+    assert_eq!(gps.update(&net, &index, near, Vec3::Z, Vec3::Z * 10.0, FRAME), Some(GpsEnd::Finished));
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn the_route_is_lost_when_the_car_strays_too_far() {
     let mut gps = Gps::engage(&net, &index, Vec3::new(0.0, 0.0, 10.0), Vec3::Z, Vec3::new(0.0, 0.0, 150.0), 0.0)
         .expect("a route");
     let far = Vec3::new(400.0, 0.0, 10.0);
-    assert_eq!(gps.update(&net, &index, far, Vec3::Z, 10.0, FRAME), Some(GpsEnd::Lost));
+    assert_eq!(gps.update(&net, &index, far, Vec3::Z, Vec3::Z * 10.0, FRAME), Some(GpsEnd::Lost));
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn following_the_route_keeps_it_from_the_car_to_the_target() {
     let mut z = 5.0;
     while z < 90.0 {
         z += 40.0 * FRAME;
-        assert_eq!(gps.update(&net, &index, Vec3::new(0.0, 0.0, z), Vec3::Z, 40.0, FRAME), None);
+        assert_eq!(gps.update(&net, &index, Vec3::new(0.0, 0.0, z), Vec3::Z, Vec3::Z * 40.0, FRAME), None);
         assert_eq!(gps.state(), GpsState::Tracking, "the car stays on its route at z = {z}");
         assert_eq!(gps.path(), &[0, 1], "the route keeps the car's segment at z = {z}");
     }
@@ -105,8 +105,46 @@ fn following_the_route_keeps_it_from_the_car_to_the_target() {
     let mut x = 2.0;
     for _ in 0..20 {
         x += 40.0 * FRAME;
-        gps.update(&net, &index, Vec3::new(x, 0.0, 100.0), Vec3::X, 40.0, FRAME);
+        gps.update(&net, &index, Vec3::new(x, 0.0, 100.0), Vec3::X, Vec3::X * 40.0, FRAME);
     }
     assert_eq!(gps.state(), GpsState::Tracking);
     assert_eq!(gps.path(), &[1], "past the corner the segment behind the car is dropped");
+}
+
+#[test]
+fn the_look_ahead_follows_the_speed_along_the_route_only() {
+    let net = chain_road();
+    let index = SegmentIndex::build(&net);
+    let car = Vec3::new(0.0, 0.0, 10.0);
+    let mut gps = Gps::engage(&net, &index, car, Vec3::Z, Vec3::new(0.0, 0.0, 150.0), 0.0).expect("a route");
+    for velocity in [Vec3::X * 60.0, Vec3::Z * -60.0] {
+        for _ in 0..120 {
+            gps.update(&net, &index, car, Vec3::Z, velocity, FRAME);
+        }
+        assert!((gps.look_ahead() - 20.0).abs() < 1e-3, "sliding across or backwards: {}", gps.look_ahead());
+    }
+}
+
+#[test]
+fn the_deviation_is_the_share_of_the_limit_to_the_arrow_point() {
+    let net = corner_road();
+    let index = SegmentIndex::build(&net);
+    let start = Vec3::new(0.0, 0.0, 5.0);
+    let mut gps = Gps::engage(&net, &index, start, Vec3::Z, Vec3::new(90.0, 0.0, 100.0), 0.0).expect("a route");
+    gps.update(&net, &index, start, Vec3::Z, Vec3::ZERO, FRAME);
+    assert_eq!(gps.deviation(), 0.0, "on the route");
+    let off = Vec3::new(-100.0, 0.0, 50.0);
+    assert_eq!(gps.update(&net, &index, off, Vec3::Z, Vec3::ZERO, FRAME), None);
+    assert_eq!(gps.state(), GpsState::Searching);
+    let wanted = gps.arrow_point().distance(off) / crate::MAX_DEVIATION;
+    assert!((gps.deviation() - wanted).abs() < 1e-5 && wanted > 0.4, "{} {wanted}", gps.deviation());
+}
+
+#[test]
+fn the_arrow_heading_is_the_routes_direction_at_the_arrow_point() {
+    let net = corner_road();
+    let index = SegmentIndex::build(&net);
+    let car = Vec3::new(0.0, 0.0, 95.0);
+    let gps = Gps::engage(&net, &index, car, Vec3::Z, Vec3::new(90.0, 0.0, 100.0), 0.0).expect("a route");
+    assert!(gps.arrow_heading().dot(Vec3::X) > 0.95, "past the corner: {}", gps.arrow_heading());
 }

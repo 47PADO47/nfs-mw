@@ -17,6 +17,7 @@ pub(crate) mod manufacturers;
 mod music;
 mod racers;
 pub(crate) mod replace;
+pub(crate) mod roads;
 pub mod scenery;
 pub(crate) mod surfaces;
 pub mod worlds;

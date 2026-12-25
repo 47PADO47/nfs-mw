@@ -5,7 +5,7 @@
 use blackbox_feng::{ObjectRef, PackageId, Runtime, fe_hash_upper};
 
 use super::Kind;
-use super::names::{RPM_BAR, SCRIPT_REDLINE};
+use super::names::{GEAR, RPM_BAR, SCRIPT_REDLINE};
 use crate::hud::gauges::ensure_script;
 use crate::hud::state::HudState;
 
@@ -42,7 +42,7 @@ impl Tach {
             let at = rt.position(object)?;
             Some(Bar { object, left: at.x - size.x / 2.0, y: at.y, width: size.x, height: size.y })
         });
-        Self { kind, gear: find("3rdPersonGear"), bar, shift_light: find("Shift_light"), shift_on: false }
+        Self { kind, gear: find(GEAR), bar, shift_light: find("Shift_light"), shift_on: false }
     }
 
     pub fn apply(&mut self, rt: &mut Runtime, s: &HudState) {

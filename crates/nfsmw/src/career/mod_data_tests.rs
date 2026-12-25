@@ -52,7 +52,7 @@ fn a_write_replaces_the_blob_and_leaves_no_temporary_file() {
     blobs.write("a", b"first").unwrap();
     blobs.write("a", b"second").unwrap();
     assert_eq!(blobs.read("a").unwrap(), Some(b"second".to_vec()));
-    assert!(!scratch.root.join("mods").join("a.bin.tmp").exists());
+    assert_eq!(std::fs::read_dir(scratch.root.join("mods")).unwrap().count(), 1);
 }
 
 #[test]

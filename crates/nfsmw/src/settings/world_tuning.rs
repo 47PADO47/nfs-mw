@@ -11,6 +11,8 @@ pub struct WorldTuning {
     /// The player car's model scale, 0.25 to 4 (Extra Options `CarScale`).
     pub car_scale: f32,
     pub show_hud_on_look_back: bool,
+    /// The rear-view mirror is on: the GPS arrow lies farther away then.
+    pub rear_view_mirror: bool,
     /// Lift the engine's rev limiter (Extra Options `NoRevLimiter`).
     pub no_rev_limiter: bool,
     /// Traffic cars signal their turns and lane changes.
@@ -21,6 +23,7 @@ pub struct WorldTuning {
     /// Glowing activity marker rings; only on the blackbox renderer, which draws them.
     pub enhanced_event_rings: bool,
     pub exhaust_style: ExhaustStyle,
+    pub weather: EnhancedWeather,
     pub backfire_style: BackfireStyle,
     pub spark_tuning: SparkTuning,
     pub tail_trail_style: TailTrailStyle,
@@ -50,6 +53,7 @@ impl Default for WorldTuning {
             physics_rate_hz: DEFAULT_PHYSICS_RATE_HZ,
             animation_speed: DEFAULT_ANIMATION_SPEED,
             show_hud_on_look_back: DEFAULT_SHOW_HUD_ON_LOOK_BACK,
+            rear_view_mirror: true,
             car_scale: DEFAULT_CAR_SCALE,
             no_rev_limiter: DEFAULT_NO_REV_LIMITER,
             turn_signals: false,
@@ -57,6 +61,7 @@ impl Default for WorldTuning {
             enhanced_exhaust: false,
             enhanced_event_rings: false,
             exhaust_style: ExhaustStyle::default(),
+            weather: EnhancedWeather::default(),
             backfire_style: BackfireStyle::default(),
             spark_tuning: SparkTuning::default(),
             tail_trail_style: TailTrailStyle::default(),
@@ -82,6 +87,7 @@ impl From<&Settings> for WorldTuning {
             physics_rate_hz: s.physics_rate_hz,
             animation_speed: s.animation_speed,
             show_hud_on_look_back: s.show_hud_on_look_back,
+            rear_view_mirror: s.rear_view_mirror,
             car_scale: s.car_scale,
             no_rev_limiter: s.no_rev_limiter,
             turn_signals: s.turn_signals,
@@ -89,6 +95,7 @@ impl From<&Settings> for WorldTuning {
             enhanced_exhaust: s.enhanced_exhaust,
             enhanced_event_rings: s.enhanced_event_rings && s.renderer == RendererKind::Blackbox,
             exhaust_style: s.exhaust_style,
+            weather: s.enhanced_weather,
             backfire_style: s.backfire_style,
             spark_tuning: s.spark_tuning,
             tail_trail_style: s.tail_trail_style,

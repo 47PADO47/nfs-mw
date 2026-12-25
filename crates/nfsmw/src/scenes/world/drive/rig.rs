@@ -183,6 +183,10 @@ impl CarRig {
         self.scale = scale;
     }
 
+    pub(super) fn scale(&self) -> f32 {
+        self.scale
+    }
+
     fn swaps(&self) -> TextureSwaps {
         self.model.swaps.clone()
     }

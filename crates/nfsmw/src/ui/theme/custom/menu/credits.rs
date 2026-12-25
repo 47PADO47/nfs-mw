@@ -1,4 +1,4 @@
-//! The credits roll (`Credits`): a surface scrim over the whole window, the title at the top left like any list, and the
+//! The credits roll (`Credits`): the scene darkened, the title at the top left like any list, and the
 //! lines of the roll centred in the content box between the title and the footer, scrolling up, fading in at the
 //! bottom and out at the top. A line whose letters are all capitals is a heading, in the spaced face and the accent
 //! colour; the others are names in the neutral face.
@@ -8,14 +8,13 @@
 
 use super::{Align, Parts};
 use crate::ui::theme::MenuList;
+use crate::ui::theme::custom::shape::Shape;
 use crate::ui::theme::custom::text::Label;
 use crate::ui::theme::custom::tokens::keys;
 
-/// The scrim's alpha over the window.
-const SCRIM: f32 = 0.7;
 /// The distance between two lines, and the sizes of a name and a heading, at text size 1.
-const PITCH: f32 = 22.0;
-const NAME_SIZE: f32 = 15.0;
+const PITCH: f32 = 23.0;
+const NAME_SIZE: f32 = 17.0;
 const HEADING_SIZE: f32 = 13.0;
 /// The room kept above the footer line, and how far from either end of the roll a line starts to fade, at scale 1.
 const FOOTER_GAP: f32 = 24.0;
@@ -40,9 +39,10 @@ impl Parts<'_, '_> {
     /// The roll of `list`, with the footer's hints.
     pub(super) fn credits(&mut self, list: &MenuList) {
         let frame = self.frame();
-        self.panel(keys::SURFACE, frame.window(), SCRIM);
-        self.title(&list.title);
         let s = frame.scale();
+        let ink = self.colour(keys::INK, 0.84);
+        self.shape(Shape::new().upright().slab(frame.window(), ink));
+        self.title(&list.title);
         let top = frame.list_top();
         let bottom = frame.footer_y() - FOOTER_GAP * s;
         let pitch = frame.sizing().units(PITCH);

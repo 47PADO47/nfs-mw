@@ -1,39 +1,64 @@
 # Maps of the joined world (NFS: Carbon's city beside Rockport)
 
-The minimap, the world map and the GPS of a world with Palmont joined ([carbon-world.md](carbon-world.md)). Neither game
-has a picture of the other city or of the road between the two, so this project paints one from the joined road
-network when the world opens. With the city off, or without a Carbon install, nothing here runs and every map is the
-game's alone. Code: `crates/nfsmw/src/hud/joined_map/`, `crates/nfsmw/src/frontend/world_map/joined.rs`.
+The minimap, the world map and the GPS of a world with Palmont joined ([carbon-world.md](carbon-world.md)). When the world
+opens, this project draws a picture of the whole of it: Rockport's own picture in its place, Palmont's roads from Carbon's
+own drawing of them, read from the player's install, and the road between the cities from the joined road network. With the
+city off, or without a Carbon install, nothing here runs and every map is the game's alone. Code:
+`crates/nfsmw/src/hud/joined_map/`, `crates/nfsmw/src/frontend/world_map/joined.rs`,
+`crates/nfsmw-data/src/world/carbon/road_picture.rs`.
 
-## Why not Carbon's own pictures
+## Carbon's own drawing **[verified]**
 
-Carbon's `TRACKS/L5RA/` has two minimap files of one district only (`MINI_MAP_CASINOTOWN_LOCKED.BIN` and
-`_UNLOCKED.BIN`) and `TRACKMAPS.BIN`, the pictures of its races. Its free-roam minimap is not a set of tiles. The road
-between the cities is this project's own and will change. So the pictures are painted from the road network, which holds
-both cities and the road between them, wherever that road runs.
+`TRACKS/L5RA/MINI_MAP_CASINOTOWN_UNLOCKED.BIN` is, against its name, the drawing of the whole of Carbon's world: a texture
+pack of 256 tiles `MINI_MAP_CASINOTOWN_UNLOCKED_CHOP<n>`, 16 along a side, numbered along the rows from the top left, of 256
+pixels and 1000 m each. The low corner of the whole is (-7300, -2000) in Carbon's own map. It shows the roads white on black
+at the width they have, with a gap between two carriageways and a dark edge where one road passes over another, and nothing
+else. Palmont is on columns 7 to 14 and rows 9 to 15; the rest are the canyons and test tracks. Its textures are packed in blocks
+([bchunk.md](../formats/bchunk.md), section 2).
+
+Checked: more than nine in ten places of the city's road network lie on a drawn road (the rest are paths through yards and
+buildings). `_LOCKED.BIN` is the same drawing, dimmed.
 
 ## The pictures **[built]**
 
 Made once per road network on a worker thread after the HUD has the roads (`HudState::map_roads`), and added to the UI
 textures under their own names. They stay while the HUD is hidden (free camera, a cutscene) and go when the world is
-Rockport's alone again. Their look is read off the game's pictures: the ground is the median brightness of
-Rockport's picture: the median of its grey road pixels, for main and side roads alike (its blue ones are water). A road that
-ends within 45 m of another is drawn up to it. Paths are half
-way between the side roads and the ground. Roads are 34 m (main), 24 m (side) and 12 m (path) wide, as broad as Rockport's look.
+Rockport's alone again.
+
+- **Look.** Everything is read off the picture of Rockport that is installed, which may be a mod's: the greys of its land, the
+  brightness of its roads, its deep sea and its coast. So a sharper or differently coloured map is matched, and the pictures are as many
+  pixels a metre as it is (an extra tile 256 to 512 pixels a side, a world map picture at most 6144).
+- **Roads.** Palmont's come from Carbon's drawing, shown larger through a smooth curve and with edges as sharp as the
+  picture's own pixels allow. Those between the cities come from the network, 34 m (main), 24 m (side) and 12 m (path) wide. All
+  are Rockport's light grey with its dark edge of 12 m, which tells a road that passes over another from a crossing. When
+  the drawing cannot be read, the whole of Palmont is drawn from the network.
+- **Land and sea.** Neither game's map has a coast for Palmont, and the land between the cities is this project's. The coast is traced
+  from the ground of the city; the greys of the land follow the heights of the roads, as Rockport's do.
+- **The join.** West of Rockport's picture its land goes on to the shore in the greys of its edge, whose borders wind more the
+  further they are from it. Past its other edges the picture goes on as in a mirror and sinks into the sea over 280 m. A road that goes on past the edge has no dark line across it.
+
+They are used as:
 
 - **Extra minimap tiles** `MINI_MAP_JOINED_CHOP<n>`: a square over every road point that Rockport's minimap picture
-  does not show, with 400 m round it, cut into tiles as wide in metres as Rockport's (832 m), so the minimap keeps its scale;
-  11 x 11 for Palmont and the bridge. 256 pixels a tile, DXT1 with mip levels, additive like the game's. A tile with no
-  road is a plain one of 128 pixels: smaller ones show a dark edge where they are drawn wide.
+  does not show, with 1200 m round it, cut into tiles as wide in metres as Rockport's (832 m), so the minimap keeps its scale.
+  Rockport's picture is drawn in them where it lies, so the change from one to the other is not seen. With mip levels, additive like the
+  game's. A tile of open sea is a plain one of 128 pixels: smaller ones show a dark edge where they are drawn wide.
 - **World map pictures** `TRACK_MAP_JOINED`, `TRACK_MAP_UNLOCK_1_JOINED`, `TRACK_MAP_UNLOCK_2_JOINED`: the least square
-  holding Rockport's picture and the extra one, with the career stage's own picture in Rockport's place (resampled to
-  the same pixels per metre, at most 4096 a side) and the other roads painted round it.
+  holding Rockport's picture and the extra one, with the career stage's own picture in Rockport's place.
+
+No picture of either game is part of this project or its builds.
+
+### For another HUD
+
+`joined_map::current()` gives a `JoinedMap`: `minimap_at(car)` is the square and the tiles to show for a car, or `None` where
+Rockport's own do; the tiles are named by `STEM`. `world_picture(stage)` is the picture of the whole and `world` where it lies.
 
 ## Minimap **[built]**
 
 Rockport's picture stays wherever it has the roads round the car. It also covers the hills with the exit and the canyon
-road (x -1300..-590, y 900..2640, south of Rockport's coast road) but shows nothing there. In those hills and off it, where the extra picture covers the car, the minimap takes
-the extra tiles and their calibration; the HUD's pieces, masks, blips and arrow work as on Rockport's, and icons stay on the same circle at its edge. A tile is drawn
+road (x -1300..-590, y 900..2640, south of Rockport's coast road) but shows nothing there. Within 600 m of a place it leaves out, the
+minimap takes the extra tiles and their calibration; the HUD's pieces, masks, blips and arrow work as on Rockport's, and icons stay on
+the same circle at its edge. A tile is drawn
 128 HUD units wide as the game's are, so the whole extra picture is `side x 128` units wide for the blips. The Custom
 HUD's map draws the same tiles (`MapPicture` with its own number of tiles a side).
 
@@ -55,6 +80,5 @@ Its end is a blip on both maps; the Custom HUD draws the route line, which the o
 
 ## Not done
 
-- Water, parks and buildings are not on the painted pictures: only roads.
-- The extra picture's ground and Rockport's picture meet at a straight edge on the world map.
+- Buildings and parks are not on the drawn part.
 - Palmont has no blips of its own (no races, shops or safe houses there).

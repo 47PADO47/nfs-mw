@@ -1,5 +1,5 @@
 //! The selection's glide (`docs/specs/custom-hud/menus.md` section 2): when the selection moves, its plate eases from
-//! where it was to the new row over 150 ms. With motion reduction it jumps.
+//! where it was to the new row over 110 ms. With motion reduction it jumps.
 //!
 //! A theme builds a new component every frame, so where each menu's plate is going is kept here, by slot, in a cell the
 //! theme holds. A different list on the slot (another title) starts where it is, with no glide from the last screen.
@@ -9,10 +9,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use blackbox_ui::SlotId;
 
+use super::pace::PaceCell;
 use crate::ui::theme::custom::tokens::ramp;
 
 /// How long the plate takes to reach a new row, in seconds.
-pub const GLIDE_SECS: f32 = 0.150;
+pub const GLIDE_SECS: f32 = 0.110;
 
 /// Where one slot's plate is going: the list it belongs to, the y it left from and the y it goes to, and when it left.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,9 +33,11 @@ impl Track {
     }
 }
 
-/// The plates' tracks by slot. Clones share one map.
+/// The plates' tracks by slot, and the menus' clocks beside them. Clones share one map.
 #[derive(Clone, Debug, Default)]
 pub struct GlideCell {
+    /// When each menu opened and its selection last moved.
+    pub pace: PaceCell,
     tracks: Arc<Mutex<HashMap<SlotId, Track>>>,
 }
 

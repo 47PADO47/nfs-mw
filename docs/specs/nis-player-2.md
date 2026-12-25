@@ -154,11 +154,14 @@ The first key of the track gives the space of its eye and look point:
   `IntroNisDD` has car-space keys at 14.75 to 17.03 s and 39.0 to 43.0 s, and `GenericStart`'s two tracks are car space
   throughout. Their points read in the car model's frame, nose `+x`, left `+y`, up `+z`: the chase keys of `IntroNisDD`
   put the eye at `x` −59 to −9 m and look along `+x` **[verified]**. Which car the keys follow is not in the CC0 tree.
-  What the rewrite does **[ours]** (`scene_space.rs`, `nis/player_camera.rs`): car-space points are placed on the scene
-  pose of `car1` (before the ground lift). With it the end of `IntroNisDD` (39 to 43 s) frames the two racers as the
-  original does **[reference frames]**. Hybrid space is still not placed (the orbit plays). The PC mover: car space
-  follows the human racer's car; hybrid space adds that car's position with no rotation ([nis-events-3.md](nis-events-3.md)
-  section 4) **[pc]**.
+  The PC mover: car space follows the human racer's car; hybrid space adds that car's position with no rotation
+  ([nis-events-3.md](nis-events-3.md) section 4) **[pc]**. The followed matrix is that of the **simulated car**, about
+  its centre of gravity, so it has the pitch and roll the road gives the car, not those of the scene's channel **[pc]**.
+  The two are not close: on the hill at the end of `IntroNisDD` the channel is 6.6 to 7.4 degrees more nose-down than the
+  car on the road, which puts an eye 27 to 59 m behind the car 3 to 7 m too high, above the wall that hides the edge of
+  the world **[verified]**.
+  What the rewrite does **[ours]** (`scene_space.rs`, `nis/player_camera.rs`, `nis/car_world.rs`): car and hybrid points
+  follow the player's car as it is placed on the road, or the car of channel `car1` in a scene without the player.
 
 This matches section 5.2 of [nis-player.md](nis-player.md): type-4 cameras are authored in the render frame, so the type-4 origin and turn are zero.
 

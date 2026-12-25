@@ -1,12 +1,15 @@
-//! The race status strip (`docs/specs/custom-hud/race.md` section 3), slot `RaceStatus`, top-centre: a compact strip,
-//! not a leaderboard.
+//! The race status (`docs/specs/custom-hud/race.md` section 3), slot `RaceStatus`, at the head of the top-left column:
+//! the place, very large on a tile of the accent, and on panels beside and under it only what the race computes.
 //!
 //! ```text
-//!  POS 2/6   LAP 2/3   ▮▮▮▮▮▮▮▯▯▯▯▯   4.2 km   VALDEZ ^ 1.42 s AHEAD
+//! ▟███▛ ▟ LAP   TO GO  ▛
+//! ▟2/6▛ ▟ 2/3   4.2 KM ▛
+//! ▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱
+//! ▟ ^ 1.42 s AHEAD  VALDEZ ▛
 //! ```
 //!
 //! [`StripModel`] picks the fields from the frame (each present only where the race computes it); [`RaceStrip`] lays
-//! them out. The strip arrives with a slide at `Racing`, pulses the position once when the place changes, and leaves
+//! them out. It arrives with a slide at `Racing`, stamps the place once when it changes, and leaves
 //! when the results flow takes the race. `[custom_hud] race_info` off takes it away.
 
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
@@ -14,21 +17,19 @@ use glam::Vec2;
 use nfsmw_data::gameplay::RaceType;
 
 use super::super::feed::{CustomFeed, CustomFeedCell};
-use super::super::layout::{Anchor, HudBox};
-use super::super::map::place;
+use super::super::layout::Anchor;
+use super::super::map::cue;
 use super::super::memory::Frame;
 use super::super::mode::{Detail, HudMode};
-use super::super::parts::{Drawn, Parts, Row, centred, left, right};
-use super::super::plate::PlateStyle;
-use super::super::text::{Label, size};
+use super::super::parts::{Drawn, Parts, centred, edges, left};
+use super::super::shape::{Shape, ease_out, leaned};
+use super::super::text::Label;
 use super::super::tokens::{Motion, keys, ramp};
 use super::super::words::{clock, distance_long};
 use super::gap::{Side, gap_words};
 use crate::hud::{HudState, RaceHud, RaceInfo, RivalGap, shows_rival_gap};
 use crate::i18n::t;
-
-/// The progress bar's segments.
-pub const SEGMENTS: usize = 12;
+use crate::settings::SpeedUnits;
 
 /// The lap or the checkpoint the player is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,21 +107,29 @@ fn figure_of(hud: &HudState, kind: Option<RaceType>) -> Option<Figure> {
     }
 }
 
-/// The strip's height at scale 1, and the widths of its cells.
-const HEIGHT: f32 = 24.0;
-const PAD: f32 = 8.0;
-const SPACE: f32 = 10.0;
-const HEADING_W: f32 = 26.0;
-const VALUE_W: f32 = 36.0;
-const LAP_HEADING_W: f32 = 54.0;
-const BAR_W: f32 = 84.0;
-const DISTANCE_W: f32 = 56.0;
-const NAME_W: f32 = 74.0;
-const CHEVRON_W: f32 = 10.0;
-const GAP_W: f32 = 92.0;
-const FIGURE_W: f32 = 80.0;
+/// The block at scale 1: the row of the place and the cells, the place's tile (its least width and the room at its sides),
+/// its sizes, the gaps between tile and cells and between two cells, the room at the sides of the cells' panel, the
+/// progress bar, and the rival's line.
+const ROW: f32 = 38.0;
+const TILE: f32 = 49.0;
+const TILE_PAD: f32 = 7.0;
+const PLACE_SIZE: f32 = 38.0;
+const COUNT_SIZE: f32 = 12.0;
+const TILE_GAP: f32 = 2.0;
+const CELL_GAP: f32 = 16.0;
+const CELL_PAD: f32 = 11.0;
+const CELL_VALUE: f32 = 17.0;
+const HEADING_SIZE: f32 = 8.5;
+const BAR_GAP: f32 = 2.5;
+const BAR: f32 = 3.5;
+const RIVAL_ROW: f32 = 15.0;
+const RIVAL_GAP: f32 = 2.5;
+const RIVAL_SIZE: f32 = 11.0;
+const RIVAL_PAD: f32 = 8.0;
+/// The most the whole block takes across: the room beside the on-screen map.
+const WIDTH: f32 = 178.0;
 /// How far the position value grows at the start of its pulse.
-const PULSE_GROWTH: f32 = 0.15;
+const PULSE_GROWTH: f32 = 0.3;
 
 /// The Custom `RaceStatus` component.
 pub struct RaceStrip {
@@ -135,7 +144,7 @@ impl RaceStrip {
 }
 
 impl Component for RaceStrip {
-    /// The strip places itself in the HUD's frame, not in `bounds`.
+    /// The block places itself in the HUD's frame, not in `bounds`.
     fn layout(&mut self, cx: &LayoutCx<'_>, _bounds: Rect) {
         let feed = self.feed.get();
         let frame = self.feed.memory().frame(&feed);
@@ -147,28 +156,7 @@ impl Component for RaceStrip {
     }
 }
 
-/// The widths of the cells `model` has, at scale 1, in order.
-fn cell_widths(model: &StripModel) -> Vec<f32> {
-    let mut widths = vec![HEADING_W + VALUE_W];
-    if model.progress.is_some() {
-        widths.push(LAP_HEADING_W + VALUE_W);
-    }
-    if model.bar.is_some() {
-        widths.push(BAR_W);
-    }
-    if model.remaining_m.is_some() {
-        widths.push(DISTANCE_W);
-    }
-    if model.figure.is_some() {
-        widths.push(FIGURE_W);
-    }
-    if model.rival.is_some() {
-        widths.push(NAME_W + CHEVRON_W + GAP_W);
-    }
-    widths
-}
-
-/// The strip of the frame: in `Racing`, with `race_info` on.
+/// The block of the frame: in `Racing`, with `race_info` on.
 fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let motion = Motion::for_settings(&feed.settings);
     let fade = frame.opacity(|mode| mode == HudMode::Racing, &motion);
@@ -176,104 +164,131 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         return Drawn::default();
     }
     let Some(model) = StripModel::of(&feed.hud, Detail::of(&feed.settings)) else { return Drawn::default() };
-    let area = place::cleared(HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
-    let mut parts = Parts::new(cx, area, &feed.settings);
+    let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     parts.fade(fade);
-    let widths = cell_widths(&model);
-    let total = widths.iter().sum::<f32>() + SPACE * (widths.len() - 1) as f32 + 2.0 * PAD;
-    // It slides down into place as the race starts.
+    let (s, t) = (parts.scale(), feed.settings.text_size);
+    // It slides in from the edge as the race starts.
     let arriving = match frame.mode() == HudMode::Racing {
-        true => 1.0 - ramp(frame.clock.age(frame.now), motion.slide),
+        true => 1.0 - ease_out(frame.clock.age(frame.now), 2.0 * motion.slide),
         false => 0.0,
     };
-    let rect = parts.place(Anchor::TopCentre, (0.0, -motion.slide_distance * arriving), (total, HEIGHT));
-    parts.plate(rect, PlateStyle::SURFACE.with_accent(keys::ACCENT));
-    let mut row = Row::new(rect.min_x(), rect.min_y(), rect.h, parts.scale());
-    row.skip(PAD);
-    place_cell(&mut parts, &mut row, &model, frame, &motion);
-    if let Some(progress) = model.progress {
-        row.skip(SPACE);
-        progress_cell(&mut parts, &mut row, progress);
-    }
+    let offset = (-3.0 * motion.slide_distance * arriving, cue::taken(&feed.hud));
+    let row = parts.place(Anchor::TopLeft, offset, (WIDTH, ROW * t));
+    let tile = place_tile(&mut parts, row, &model, frame, &motion);
+    let end = cells_panel(&mut parts, tile, &cells(&model, feed.units));
+    let mut top = row.max_y();
     if let Some(done) = model.bar {
-        row.skip(SPACE);
-        let cell = row.cell(BAR_W);
-        let s = parts.scale();
-        let bar = Rect::new(cell.x, cell.y, cell.w, 6.0 * s);
-        parts.segments(bar, SEGMENTS, (done * SEGMENTS as f32).round() as usize, keys::NAV);
-    }
-    if let Some(metres) = model.remaining_m {
-        row.skip(SPACE);
-        let label = Label::numeric(distance_long(metres, feed.units), size::STRIP_VALUE).justify(centred());
-        parts.text(label, row.cell(DISTANCE_W));
-    }
-    if let Some(figure) = model.figure {
-        row.skip(SPACE);
-        let text = match figure {
-            Figure::Points(points) => t!("hud-race-points", points = format!("{points:.0}")),
-            Figure::TimeLeft(secs) => clock(secs),
-        };
-        parts.text(Label::numeric(text, size::STRIP_VALUE).justify(centred()), row.cell(FIGURE_W));
+        top += BAR_GAP * s;
+        let bar = edges(tile.min_x(), top, end, top + BAR * s);
+        parts.gauge(leaned(bar, row.y), done, keys::ACCENT);
+        top = bar.max_y();
     }
     if let Some(gap) = &model.rival {
-        row.skip(SPACE);
-        rival_cell(&mut parts, &mut row, gap);
+        top += RIVAL_GAP * s;
+        let line = edges(tile.min_x(), top, row.max_x(), top + RIVAL_ROW * t * s);
+        rival_line(&mut parts, leaned(line, row.y), gap);
     }
     parts.finish()
 }
 
-/// `POS 2/6`, the value pulsing once when the place changes.
-fn place_cell(parts: &mut Parts<'_>, row: &mut Row, model: &StripModel, frame: &Frame, motion: &Motion) {
-    let heading = Label::heading(t!("hud-strip-position").to_uppercase(), size::HEADING).justify(left());
-    parts.text(heading, row.cell(HEADING_W));
-    // The pulse: a held highlight, which also grows and settles unless motion is reduced.
+/// The place, very large, and how many race beside its foot, on a tile at the head of `row`. The tile flashes white and the
+/// place grows and settles once when it changes. Returns the tile.
+fn place_tile(parts: &mut Parts<'_>, row: Rect, model: &StripModel, frame: &Frame, motion: &Motion) -> Rect {
     let pulse = frame.marks.place.filter(|mark| mark.previous.is_some()).map(|mark| frame.age(mark.since));
-    let t = pulse.map(|age| ramp(age, motion.pulse)).unwrap_or(1.0);
-    let colour = match t < 1.0 {
-        true => keys::ACCENT,
-        false => keys::TEXT,
-    };
+    let t = pulse.map_or(1.0, |age| ramp(age, 1.5 * motion.pulse));
     let grow = match motion.pulse_moves {
-        true => 1.0 + PULSE_GROWTH * (1.0 - t),
+        true => 1.0 + PULSE_GROWTH * (1.0 - t).powi(2),
         false => 1.0,
     };
-    let value = format!("{}/{}", model.place, model.racers);
-    parts.text(Label::numeric(value, size::STRIP_VALUE * grow).colour(colour).justify(left()), row.cell(VALUE_W));
+    let s = parts.scale();
+    let place = |size: f32| Label::stencil(model.place.to_string(), size).colour(keys::ON_ACCENT).justify(centred());
+    let count = Label::stencil(format!("/{}", model.racers), COUNT_SIZE).colour(keys::ON_ACCENT).justify(left());
+    let (still, beside) = (parts.width(&place(PLACE_SIZE)), parts.width(&count));
+    let words = still + 2.0 * s + beside;
+    let width = (words + 2.0 * TILE_PAD * s).max(TILE * s);
+    let tile = edges(row.min_x(), row.min_y(), row.min_x() + width, row.max_y());
+    parts.tile(tile, keys::ACCENT);
+    let flash = parts.colour(keys::TEXT, 1.0 - t);
+    parts.shape(Shape::new().slab(tile, flash));
+    let from = tile.x - words / 2.0;
+    let middle = Rect::new(from + still / 2.0, tile.y, 2.0 * still, tile.h);
+    parts.text(place(PLACE_SIZE * grow), middle);
+    // The count stands on the place's foot, which is as far under the middle as half the digits' height.
+    let foot = tile.y + 0.36 * PLACE_SIZE / ROW * tile.h;
+    let low = Rect::new(from + words - beside / 2.0, foot - 0.36 * COUNT_SIZE / ROW * tile.h, beside, tile.h);
+    parts.text(count, leaned(low, tile.y));
+    tile
 }
 
-/// `LAP 2/3`, `FINAL LAP 3/3` or `CP 4/12`.
-fn progress_cell(parts: &mut Parts<'_>, row: &mut Row, progress: Progress) {
-    let (heading, now, of) = match progress {
-        Progress::Lap { now, of, last: true } => (t!("hud-strip-final-lap"), now, of),
-        Progress::Lap { now, of, last: false } => (t!("hud-strip-lap"), now, of),
-        Progress::Gate { now, of } => (t!("hud-strip-checkpoint"), now, of),
-    };
-    let heading = Label::heading(heading.to_uppercase(), size::HEADING).justify(right());
-    let cell = row.cell(LAP_HEADING_W);
-    parts.text(heading, Rect::new(cell.x - 3.0 * parts.scale(), cell.y, cell.w, cell.h));
-    parts.text(Label::numeric(format!("{now}/{of}"), size::STRIP_VALUE).justify(left()), row.cell(VALUE_W));
-}
-
-/// The rival's name, the side's chevron and the gap in words.
-fn rival_cell(parts: &mut Parts<'_>, row: &mut Row, gap: &RivalGap) {
-    let name = Label::label(gap.name.to_uppercase(), size::NOTIFICATION_LINE).colour(keys::TEXT_SECONDARY);
-    parts.text(name.justify(right()), row.cell(NAME_W));
-    let side = Side::of(gap);
-    let (key, colour) = match side {
-        Side::Ahead => (keys::SUCCESS, keys::SUCCESS),
-        Side::Behind => (keys::DANGER, keys::DANGER),
-        Side::Level => (keys::TEXT_SECONDARY, keys::TEXT),
-    };
-    let cell = row.cell(CHEVRON_W);
-    if let Some(points) = chevron(cell, side, parts.scale()) {
-        parts.stroke(points, 1.5, key);
+/// The headed values on a panel beside `tile`. Returns where the row ends; the tile's own end without any value.
+fn cells_panel(parts: &mut Parts<'_>, tile: Rect, cells: &[(String, String)]) -> f32 {
+    if cells.is_empty() {
+        return tile.max_x();
     }
-    parts.text(Label::numeric(gap_words(gap), size::STRIP_VALUE).colour(colour).justify(left()), row.cell(GAP_W));
+    let s = parts.scale();
+    let labels: Vec<(Label, Label, f32)> = cells
+        .iter()
+        .map(|(heading, value)| {
+            let heading = Label::heading(heading.to_uppercase(), HEADING_SIZE).justify(left());
+            let value = Label::stencil(value.to_uppercase(), CELL_VALUE).justify(left());
+            let width = parts.width(&heading).max(parts.width(&value));
+            (heading, value, width)
+        })
+        .collect();
+    let gaps = CELL_GAP * (labels.len() - 1) as f32 * s;
+    let words = labels.iter().map(|(.., width)| width).sum::<f32>() + gaps;
+    let from = tile.max_x() + TILE_GAP * s;
+    let panel = edges(from, tile.min_y(), from + words + 2.0 * CELL_PAD * s, tile.max_y());
+    parts.panel(panel);
+    let mut x = panel.min_x() + CELL_PAD * s;
+    for (heading, value, width) in labels {
+        let row = |from: f32, to: f32| {
+            let top = panel.min_y();
+            leaned(edges(x, top + from * panel.h, x + width, top + to * panel.h), panel.y)
+        };
+        parts.text(heading, row(0.12, 0.40));
+        parts.text(value, row(0.40, 0.92));
+        x += width + CELL_GAP * s;
+    }
+    panel.max_x()
+}
+
+/// The headed values beside the place: the lap or checkpoint, the way left, and the figure a race ranks by.
+fn cells(model: &StripModel, units: SpeedUnits) -> Vec<(String, String)> {
+    let progress = model.progress.map(|progress| match progress {
+        Progress::Lap { now, of, last: true } => (t!("hud-strip-final-lap"), format!("{now}/{of}")),
+        Progress::Lap { now, of, last: false } => (t!("hud-strip-lap"), format!("{now}/{of}")),
+        Progress::Gate { now, of } => (t!("hud-strip-checkpoint"), format!("{now}/{of}")),
+    });
+    let remaining = model.remaining_m.map(|metres| (t!("hud-strip-remaining"), distance_long(metres, units)));
+    let figure = model.figure.map(|figure| match figure {
+        Figure::Points(points) => (t!("hud-strip-points"), format!("{points:.0}")),
+        Figure::TimeLeft(secs) => (t!("hud-strip-time"), clock(secs)),
+    });
+    [progress, remaining, figure].into_iter().flatten().collect()
+}
+
+/// The rival on a panel at the head of `row`: the side's chevron, the gap in words and the name.
+fn rival_line(parts: &mut Parts<'_>, row: Rect, gap: &RivalGap) {
+    let s = parts.scale();
+    let words = Label::numeric(gap_words(gap), RIVAL_SIZE).justify(left());
+    let sign = row.min_x() + RIVAL_PAD * s;
+    let from = sign + 12.0 * s;
+    let after = from + parts.width(&words) + 7.0 * s;
+    let name = Label::label(gap.name.to_uppercase(), RIVAL_SIZE).colour(keys::TEXT_SECONDARY).justify(left());
+    let name = parts.fitted(name, row.max_x() - RIVAL_PAD * s - after);
+    let end = after + parts.width(&name);
+    parts.panel(edges(row.min_x(), row.min_y(), end + RIVAL_PAD * s, row.max_y()));
+    if let Some(points) = chevron(Rect::new(sign + 3.0 * s, row.y, 8.0 * s, row.h), Side::of(gap), s) {
+        parts.stroke(points, 2.0, keys::ACCENT);
+    }
+    parts.text(words, edges(from, row.min_y(), after, row.max_y()));
+    parts.text(name, edges(after, row.min_y(), end, row.max_y()));
 }
 
 /// An up chevron for ahead, a down one for behind, in the middle of `cell`; none when level.
 pub fn chevron(cell: Rect, side: Side, scale: f32) -> Option<Vec<Vec2>> {
-    let (w, h) = (3.0 * scale, 2.5 * scale);
+    let (w, h) = (3.6 * scale, 2.2 * scale);
     let (x, y) = (cell.x, cell.y);
     match side {
         Side::Ahead => Some(vec![Vec2::new(x - w, y + h), Vec2::new(x, y - h), Vec2::new(x + w, y + h)]),

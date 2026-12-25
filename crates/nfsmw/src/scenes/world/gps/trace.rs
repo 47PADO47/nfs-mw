@@ -1,14 +1,13 @@
 //! The career-flow trace's GPS lines (`docs/testing.md`, "Career-flow trace"): the route as it is set (its target and its
 //! road polyline), its end, and once a second while it is set a sample of the arrow against the route: the car's place,
-//! heading and speed, the point the arrow aims at, the bearing wanted and drawn, the arrow's yaw and where the drawn
+//! heading and speed, the point the arrow aims at, the arrow's yaw as drawn and where the drawn
 //! model's point goes, and the direction of the route's road where the car is. Angles are degrees in render space (x, y
 //! on the ground, counter-clockwise).
 
 use glam::{Vec2, Vec3};
 use serde_json::{Value, json};
 
-use super::{Guide, arrow, bearing, heading_of};
-use crate::scenes::world::players::LEAD;
+use super::{Guide, arrow};
 use crate::scenes::world::{WorldScene, space};
 
 /// Seconds between two samples of the arrow.
@@ -110,28 +109,26 @@ impl WorldScene {
         let (Some(route), Some(drive)) = (guide.route.as_ref(), self.players.lead()) else { return Value::Null };
         let pose = drive.physics_pose();
         let car = pose.position;
-        let heading = heading_of(pose.rotation);
+        let forward = pose.rotation * Vec3::X;
         let aim = space::to_render(route.arrow_point().to_array());
         let target = space::to_render(route.target().to_array());
-        let wanted = bearing(route, pose.rotation, car);
-        let yaw = heading - guide.bearing;
         // Where the drawn model's point goes: the measured point axis through the arrow's transform.
-        let tip = arrow::transform(Vec3::ZERO, yaw, 1.0).transform_vector3(arrow::MODEL_POINT);
+        let yaw = guide.motion.yaw;
+        let tip = yaw.map(|_| guide.motion.transform(Vec3::ZERO).transform_vector3(arrow::MODEL_POINT));
         let nav = self.nav_route();
         let road = nav.as_ref().and_then(|nav| path_direction(&nav.path, car.truncate()));
         json!({
             "car": [round(car.x), round(car.y)],
-            "heading": deg(heading),
+            "heading": angle_of(forward.truncate()),
             "speed": round(drive.speed().abs()),
             "state": format!("{:?}", route.state()),
             "look_ahead": round(route.look_ahead()),
             "aim": [round(aim.x), round(aim.y)],
             "aim_dir": angle_of((aim - car).truncate()),
-            "bearing_wanted": wanted.map(deg),
-            "bearing_drawn": deg(guide.bearing),
-            "arrow_yaw": deg(yaw),
-            "arrow_tip": angle_of(tip.truncate()),
-            "arrow_shown": self.route_arrow_for(LEAD).is_some(),
+            "deviation": route.deviation(),
+            "arrow_yaw": yaw.map(deg),
+            "arrow_tip": tip.map(|tip| angle_of(tip.truncate())),
+            "arrow_shown": self.drive_camera_shown(),
             "road_dir": road.map(|(angle, _)| angle),
             "off_road_m": road.map(|(_, distance)| round(distance)),
             "to_target_m": round((target - car).truncate().length()),

@@ -16,6 +16,14 @@ pub struct LegPath {
     pub goal: (u16, f32),
 }
 
+impl LegPath {
+    /// Each segment of the leg with the end of it the leg heads to.
+    pub fn headings<'a>(&'a self, net: &'a RoadNetwork) -> impl Iterator<Item = (u16, NodeInd)> + 'a {
+        let at = move |i| heading(net, &self.segments, i, self.from_t, self.goal.1);
+        self.segments.iter().enumerate().map(move |(i, &segment)| (segment, at(i)))
+    }
+}
+
 /// Searches the road from `from` to `to` for `path_type`, starting the way `from` faces and arriving the way `to`
 /// faces. `None` without a full path (a search that runs out of nodes is not a route).
 pub fn build_leg(

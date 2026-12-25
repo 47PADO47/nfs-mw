@@ -30,6 +30,47 @@ pub enum MenuValue {
     Keys { primary: String, secondary: String, focus: Option<usize> },
     /// A rival of the Blacklist: the entry's label is the rival's name.
     Rival(RivalInfo),
+    /// How it went, the first entry of a results page.
+    Headline(Headline),
+    /// A line of a results page: the entry's label is what the line is about (a racer, a statistic).
+    Result(ResultLine),
+}
+
+/// What a results page says first: the place or the time, and a few facts beside it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Headline {
+    /// The figure to set large ("2", "01:35.50") and what follows it in small ("/4").
+    pub figure: String,
+    pub of: String,
+    /// Whether it is one to be proud of: a win.
+    pub won: bool,
+    /// Short facts beside it, each a name and a value.
+    pub facts: Vec<(String, String)>,
+}
+
+/// The columns of one line of a results page, besides its label. An empty string is an empty column.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ResultLine {
+    /// Before the label: a place, or the number of a stage.
+    pub lead: String,
+    pub value: String,
+    /// After the value: how far the racer finished from the player ("+1.92").
+    pub gap: String,
+    /// Whether the line is the player's own.
+    pub mine: bool,
+    pub mark: ResultMark,
+}
+
+/// The box a line of a checklist starts with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ResultMark {
+    /// The line is no part of a checklist.
+    #[default]
+    None,
+    Empty,
+    Ticked,
+    /// Ticked before, and so set back from the others.
+    Banked,
 }
 
 /// Where a rival of the Blacklist stands.
@@ -125,6 +166,9 @@ pub enum MenuStyle {
     Dialog,
     /// The Blacklist: one `MenuValue::Rival` entry per rival, with `message` the count of rivals beaten ("3/15").
     Blacklist,
+    /// The results of a race or a pursuit: a [`Headline`], then the lines, with the column names as a section title.
+    /// `message` is the racer the page is about when it can be changed, empty otherwise.
+    Report,
     /// One rival's bio: a single `MenuValue::Rival` entry, with `message` the bio's text.
     Rival,
 }

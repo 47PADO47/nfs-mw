@@ -63,7 +63,7 @@ impl WorldScene {
     }
 
     /// Weather picked in a panel shows at once: the world may stand still under it, and then nothing would ease in.
-    fn settle_weather(&mut self) {
+    pub(super) fn settle_weather(&mut self) {
         if self.overlay_open {
             self.weather_settling = SETTLE_SECONDS;
         }
@@ -75,6 +75,7 @@ impl WorldScene {
             return dt;
         }
         self.weather_settling -= real;
+        self.settle_city_weather();
         self.rain.settle();
         self.wet_road.settle(self.rain.intensity());
         let clouds = self.atmosphere.override_amount();
@@ -163,6 +164,14 @@ pub(super) fn command(world: &mut WorldScene, args: &[&str]) -> Result<String, S
         world.rain.configure(forced, amount);
         return Ok("Environment: rain set".into());
     }
+    match args {
+        ["lightning"] => return world.strike_lightning(),
+        ["settle"] => {
+            world.weather_settling = SETTLE_SECONDS;
+            return Ok("Environment: the weather there will be, now".into());
+        }
+        _ => {}
+    }
     let mut state = world.environment().ok_or("environment unavailable")?;
     apply(&mut state, args)?;
     world.set_environment(state);
@@ -211,7 +220,7 @@ fn apply(state: &mut crate::viewer::Environment, args: &[&str]) -> Result<(), St
         }
         _ => {
             return Err(
-                "usage: environment clouds <0..1|location> | hour <0..24> | rain <on|off|0..1> | wet <rain|0..1>"
+                "usage: environment clouds <0..1|location> | hour <0..24> | rain <on|off|0..1> | wet <rain|0..1> | lightning | settle"
                     .into(),
             );
         }

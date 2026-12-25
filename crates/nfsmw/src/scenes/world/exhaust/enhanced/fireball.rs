@@ -8,6 +8,7 @@ use glam::{Mat4, Vec3};
 
 use super::Enhanced;
 use super::burst::random;
+use super::dynamic::Moment;
 use crate::settings::FlameKind;
 
 /// Seconds the first gas needs to reach the end of the flame.
@@ -142,19 +143,34 @@ impl Enhanced {
             true => 0.0,
             false => self.burn.blast() * part(settings.blast),
         };
+        let motion = self.visual_motion.as_ref().unwrap_or(&self.motion);
+        let moment = match self.preview {
+            Some(start) => {
+                Moment { held: start.elapsed().as_secs_f32(), load: 1.0, speed: 0.0, bottle: 1.0, seed: self.seed }
+            }
+            None => Moment {
+                held: self.burn.age,
+                // Half the pressure is the nitrous itself, the rest follows the engine.
+                load: 2.0 * self.burn_strength - 1.0,
+                speed: motion.speed,
+                bottle: self.bottle,
+                seed: self.seed,
+            },
+        };
+        let dynamic = moment.factors(part(settings.dynamic));
+        let blast = blast * dynamic.blast;
         let time =
             self.preview.map_or(self.burn.clock, |start| start.elapsed().as_secs_f32() % 600.0 * part(settings.speed));
-        let erratic = part(settings.sputter);
-        let motion = self.visual_motion.as_ref().unwrap_or(&self.motion);
-        let follow = part(settings.wind);
+        let erratic = part(settings.sputter) * dynamic.sputter;
+        let follow = part(settings.wind) * dynamic.wind;
         let (wind, turning) = match preview {
             true => (Vec3::ZERO, Vec3::ZERO),
             false => (-motion.velocity, motion.angular_velocity),
         };
         let size = |value: u16| part(value) * (0.55 + 0.45 * strength);
-        let (length, width) = (size(settings.length), size(settings.width));
+        let (length, width) = (size(settings.length) * dynamic.length, size(settings.width) * dynamic.width);
         let speed = (wind * follow).length();
-        let rise = 0.30 * part(settings.rise) * (1.0 - 0.45 * speed / (speed + 16.0));
+        let rise = 0.30 * part(settings.rise) * dynamic.rise * (1.0 - 0.45 * speed / (speed + 16.0));
         let [root, body, tips] = settings.colours().map(|rgb| rgb.map(|v| f32::from(v) / 255.0));
         let opaque = |[r, g, b]: [f32; 3]| [r, g, b, 1.0];
         for (index, pipe) in pipes.iter().enumerate() {
@@ -178,7 +194,7 @@ impl Enhanced {
                 rise: rise * length,
                 tips,
                 nozzle_radius: 0.042,
-                core: part(settings.core),
+                core: part(settings.core) * dynamic.core,
                 glow: part(settings.glow) * flicker,
                 erratic,
                 radius: 0.185 * width * share * (1.0 + 0.42 * blast),
@@ -200,7 +216,10 @@ impl Enhanced {
                 time,
                 seed,
                 blue: true,
-                intensity: part(settings.brightness) * (0.62 + 0.38 * strength) * (1.0 + 0.5 * blast),
+                intensity: part(settings.brightness)
+                    * dynamic.brightness
+                    * (0.62 + 0.38 * strength)
+                    * (1.0 + 0.5 * blast),
                 appearance: FlameAppearance {
                     turbulence: part(settings.ragged),
                     root_color: opaque(root),
@@ -209,7 +228,7 @@ impl Enhanced {
                     ..Default::default()
                 },
             };
-            if !preview {
+            if !preview && !self.distant {
                 self.puffs.smoke(index, &volume, &ball, wind, width, out);
             }
             if preview || self.burn.lit() {

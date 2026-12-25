@@ -116,7 +116,7 @@ impl Screens {
         if screen.name.eq_ignore_ascii_case(super::pause_background::NAME) {
             super::pause_background::stretch_to_window(tree, self.aspect);
         }
-        let own_footer = prompts::package_footer::owns(&screen.name, key.footer);
+        let own_footer = prompts::package_footer::owns(&screen.name, key.footer, bindings, device);
         cache.hints = match (key.covered_photo, own_footer) {
             (true, _) => {
                 prompts::race::cover_photo(tree);
@@ -128,6 +128,7 @@ impl Screens {
                 let flags = |node: &blackbox_feng::UiNode| {
                     def.and_then(|d| d.objects.get(node.index)).filter(|o| o.guid == node.guid).map_or(0, |o| o.flags)
                 };
+                crate::frontend::garage_ui::prompts::paint_controls(tree, &screen.name, bindings, device);
                 prompts::package_footer::apply(tree, flags, &screen.name, key.footer, bindings, device)
             }
             (false, false) if key.covered_sheet => {

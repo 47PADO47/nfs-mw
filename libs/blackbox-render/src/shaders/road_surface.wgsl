@@ -27,6 +27,28 @@ const ROAD_RETRO_WIDTH: f32 = 0.002436;
 
 struct RoadShading { roughness: f32, variance: f32 };
 
+// How much of each effect the road being shaded shows (`RoadLook` in `blackbox-gfx`), set by `road_surface`.
+struct RoadLook {
+    // Tone, wheel paths, worn paint, stains.
+    wear: vec4<f32>,
+    // Skid marks, leaves, detail, brightness.
+    more: vec4<f32>,
+    // The factors on the asphalt's linear light.
+    tint: vec3<f32>,
+};
+var<private> road_look: RoadLook;
+
+// The look of the road's own place; along its join it comes out of look 0's.
+fn road_look_at(world: vec2<f32>) -> RoadLook {
+    let at = 4u * u32(uv_offset.road.x + 0.5);
+    let own = RoadLook(light.looks[at], light.looks[at + 1u], vec3(1.0));
+    let join = light.looks[at + 3u];
+    let t = clamp(dot(world, join.xy) + join.z, 0.0, 1.0);
+    if at == 0u || t >= 1.0 { return own; }
+    return RoadLook(mix(light.looks[0], own.wear, t), mix(light.looks[1], own.more, t),
+        mix(light.looks[at + 2u].rgb, vec3(1.0), t));
+}
+
 fn road_surface_on() -> bool {
     return uv_offset.material.y > 0.5 && (light.road.w > 0.5 || light.paint.x > 0.5 || light.variation.w > 0.5);
 }
@@ -34,10 +56,22 @@ fn road_surface_on() -> bool {
 // Paint coverage of a display-encoded diffuse texel. In the stock strips the darkest channel of asphalt stays below
 // 0.33 (99.9th percentile 0.32) while white paint reaches 0.45-0.68, and yellow paint has red and green 0.2-0.4 above
 // blue where asphalt stays within 0.06 (docs/specs/road-surface-detail.md, "Measured inputs").
+// The strips of the other looks are paler: concrete's darkest channel reaches 0.58 and its yellow cast 0.14, their paint
+// 0.76 and 0.36.
 fn road_paint_mask(c: vec3<f32>) -> f32 {
+    if uv_offset.road.x > 0.5 {
+        return max(smoothstep(0.55, 0.68, min(c.r, min(c.g, c.b))), smoothstep(0.17, 0.27, min(c.r, c.g) - c.b));
+    }
     let white = smoothstep(0.34, 0.44, min(c.r, min(c.g, c.b)));
     let yellow = smoothstep(0.10, 0.18, min(c.r, c.g) - c.b) * smoothstep(0.30, 0.40, max(c.r, c.g));
     return max(white, yellow);
+}
+
+// How yellow a texel is, 1 in a yellow line.
+fn road_yellowness(c: vec3<f32>) -> f32 {
+    let excess = min(c.r, c.g) - c.b;
+    if uv_offset.road.x > 0.5 { return smoothstep(0.17, 0.27, excess); }
+    return smoothstep(0.10, 0.18, excess);
 }
 
 // Three values in [0, 1) per lattice point.
@@ -100,6 +134,12 @@ fn road_surface(in: Output, relief: Parallax, tex: ptr<function, vec4<f32>>, spe
     var out = RoadShading(paint * min(ROAD_PAINT_ROUGHNESS - uv_offset.material.x, 0.0), 0.0);
     var detail_scale = 1.0;
     let place = road_place(in.uv, dx, dy, ux, uy, tx, ty);
+    road_look = road_look_at(in.world.xy);
+    let shade_factor = road_look.tint * road_look.more.w;
+    if any(shade_factor != vec3(1.0)) {
+        let shaded = (*tex).rgb * pow(max(shade_factor, vec3(0.0)), vec3(1.0 / 2.2));
+        *tex = vec4(mix(shaded, (*tex).rgb, mask), (*tex).a);
+    }
     road_marker_cover = 0.0;
     road_leaf_tilt = vec2(0.0);
     if light.variation.w > 0.5 {
@@ -123,7 +163,7 @@ fn road_surface(in: Output, relief: Parallax, tex: ptr<function, vec4<f32>>, spe
             road_marker_cover = marker.x;
         }
     }
-    let strength = light.road.x * detail_scale;
+    let strength = light.road.x * detail_scale * road_look.more.z * select(1.0, 0.35, uv_offset.road.y > 0.5);
     if strength <= 0.0 { return out; }
     // Repeats per metre; parallax moves the lookup with the relief it shifted the authored textures by.
     let world = in.world.xy + relief.world.xy;
@@ -189,7 +229,7 @@ var<private> road_marker_cover: f32;
 // Yellow paint at `uv` of the full-size level (a smaller level blurs a 3-texel line into the asphalt).
 fn road_yellow(uv: vec2<f32>) -> f32 {
     let c = textureSampleGrad(diffuse_texture, material_sampler, uv, vec2(0.0), vec2(0.0));
-    var yellow = smoothstep(0.10, 0.18, min(c.r, c.g) - c.b);
+    var yellow = road_yellowness(c.rgb);
     if uv_offset.material.y > 2.5 { yellow *= smoothstep(0.3, 0.6, c.a); }
     return yellow;
 }
@@ -254,7 +294,7 @@ fn road_leaf_colour(hue: f32) -> vec3<f32> {
 fn road_edge_paint(uv: vec2<f32>) -> vec2<f32> {
     let c = textureSampleGrad(diffuse_texture, material_sampler, uv, vec2(0.0), vec2(0.0));
     var paint = road_paint_mask(c.rgb);
-    var yellow = smoothstep(0.10, 0.18, min(c.r, c.g) - c.b);
+    var yellow = road_yellowness(c.rgb);
     if uv_offset.material.y > 2.5 {
         paint = c.a;
         yellow *= smoothstep(0.3, 0.6, c.a);
@@ -281,7 +321,7 @@ fn road_leaves(world: vec2<f32>, place: RoadPlace, path: f32, centre: f32, colou
     let weight = max(max(place.lane * (lane_edge + 0.25 * centre) * (1.0 - path), 0.6 * place.junction), 0.3 * other);
     let has_atlas = textureNumLayers(road_detail_texture) > 1u;
     let pocket = select(1.0, mix(0.23, 1.0, smoothstep(0.25, 0.72, road_noise(world, 1.8, 41.0))), has_atlas);
-    let chance = pocket * clamp(weight, 0.0, 1.0) * smoothstep(0.2, 0.6, road_noise(world, 30.0, 21.0)) * 0.9;
+    let chance = pocket * clamp(weight, 0.0, 1.0) * smoothstep(0.2, 0.6, road_noise(world, 30.0, 21.0)) * 0.9 * road_look.more.y;
     if chance <= 0.0 { return 0.0; }
     // Leaves on pale concrete stay leaf-dark; the asphalt around them makes up the difference.
     let luma = max(road_luma(*colour), 1e-3);

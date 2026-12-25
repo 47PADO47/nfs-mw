@@ -2,17 +2,19 @@
 //! textures they need as UI texture patches.
 
 mod colours;
+mod cut;
 mod fallback;
 mod mirror;
 mod raster_cache;
+mod strings;
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use blackbox_feng::{NodeKind, UiNode, UiTree, font::TextStyle};
 use blackbox_gfx::{UiLayer, UiMesh, UiTextureComposition, UiTextureId, UiVertex};
-use blackbox_ui::justify;
-use glam::{Vec3, Vec4};
+use blackbox_ui::Leaning;
+use glam::{Vec2, Vec3, Vec4};
 
 use self::mirror::{MIRROR_BEZEL, faded_alpha, mirror_picture};
 use self::raster_cache::RasterCache;
@@ -20,7 +22,7 @@ use super::{Screen, mask, repeat};
 use crate::gui::{OwnedPatch, UiOutput};
 use crate::ui::UiAssets;
 use crate::ui::assets::Image;
-use crate::ui::raster_text::{self, UNITS_ASPECT, UNITS_PER_SCALE};
+use crate::ui::raster_text;
 
 /// UI texture ids of the HUD carry this bit so they never meet egui's small ones.
 const HUD_TEXTURE_BIT: u64 = 1 << 62;
@@ -116,11 +118,7 @@ impl MeshBuilder {
         scale: f32,
         origin: [f32; 2],
     ) {
-        let needs_new = self.meshes.last().is_none_or(|m| m.texture != texture);
-        if needs_new {
-            self.meshes.push(UiMesh { vertices: Vec::new(), indices: Vec::new(), texture, clip: self.clip });
-        }
-        let mesh = self.meshes.last_mut().expect("a mesh was just pushed");
+        let mesh = self.mesh(texture);
         let base = mesh.vertices.len() as u32;
         for ((c, uv), colour) in corners.iter().zip(uvs).zip(colours) {
             mesh.vertices.push(UiVertex {
@@ -130,6 +128,38 @@ impl MeshBuilder {
             });
         }
         mesh.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+
+    /// The mesh `texture`'s quads go into: the last one, or a new one when that has another texture.
+    fn mesh(&mut self, texture: UiTextureId) -> &mut UiMesh {
+        if self.meshes.last().is_none_or(|m| m.texture != texture) {
+            self.meshes.push(UiMesh { vertices: Vec::new(), indices: Vec::new(), texture, clip: self.clip });
+        }
+        self.meshes.last_mut().expect("a mesh was just pushed")
+    }
+
+    /// The part of a quad inside `shape`, as a fan.
+    fn cut_quad(
+        &mut self,
+        texture: UiTextureId,
+        corners: [cut::Corner; 4],
+        shape: &Leaning,
+        scale: f32,
+        origin: [f32; 2],
+    ) {
+        let left = cut::cut(corners, shape);
+        if left.len() < 3 {
+            return;
+        }
+        let mesh = self.mesh(texture);
+        let base = mesh.vertices.len() as u32;
+        mesh.vertices.extend(left.iter().map(|corner| UiVertex {
+            position: [origin[0] + corner.at.x * scale, origin[1] + corner.at.y * scale],
+            uv: corner.uv,
+            color_rgba: corner.colour.map(|c| c.round().clamp(0.0, 255.0) as u8),
+        }));
+        let last = left.len() as u32 - 1;
+        mesh.indices.extend((1..last).flat_map(|i| [base, base + i, base + i + 1]));
     }
 }
 
@@ -169,7 +199,7 @@ impl BlackboxPresenter {
                 }
                 NodeKind::Text { font, justification, leading, max_width } => {
                     let style = TextStyle { justification: *justification, leading: *leading, max_width: *max_width };
-                    self.text(node, *font, style, assets, out, &mut builder, scale, origin);
+                    self.text(screen.pixels_per_point, node, *font, style, assets, out, &mut builder, scale, origin);
                 }
                 NodeKind::Group | NodeKind::Other => {}
             }
@@ -204,64 +234,6 @@ impl BlackboxPresenter {
             self.solid_uploaded = true;
         }
         (SOLID_TEXTURE, false)
-    }
-
-    /// Draws `text` in the Windows font: the string is rasterised once and drawn as a texture, centred in the node's box
-    /// and leaning by `RASTER_ITALIC`. The box keeps the string's proportions, so the text is never stretched.
-    #[allow(clippy::too_many_arguments)]
-    fn raster_text(
-        &mut self,
-        node: &UiNode,
-        text: &str,
-        font_key: u32,
-        justification: u32,
-        lean_fraction: f32,
-        out: &mut UiOutput,
-        builder: &mut MeshBuilder,
-        scale: f32,
-        origin: [f32; 2],
-    ) {
-        let _trace = blackbox_trace::scope("HUD: text raster / cache");
-        // Each font key has its own look (the Remastered text is wider and heavier than the Custom text), so the keys keep
-        // apart in the cache.
-        let Some(face) = raster_text::face(font_key) else { return };
-        let (id, aspect) = match self.raster.get(text, font_key) {
-            Some(entry) => entry,
-            None => {
-                let Some(image) = raster_text::render(text, face) else { return };
-                let aspect = image.width as f32 / image.height as f32;
-                let id = self.raster.insert(text, font_key, aspect, &mut out.freed);
-                send(id, image, out);
-                (id, aspect)
-            }
-        };
-        // The node's scale is the text's size: its height in canvas units is the scale times `UNITS_PER_SCALE`.
-        // Its origin is the centre of the text, as the layout places it.
-        let height = node.world.y_axis.y * UNITS_PER_SCALE;
-        if height <= 0.0 {
-            return;
-        }
-        let width = height * aspect * UNITS_ASPECT;
-        // The node's point is the text's left, centre or right edge, as its justification says, so the text is drawn
-        // from that edge.
-        let shift = if justification & justify::H_RIGHT != 0 {
-            -width / 2.0
-        } else if justification & justify::H_CENTRE != 0 {
-            0.0
-        } else {
-            width / 2.0
-        };
-        let centre = node.world.w_axis;
-        let (cx, cy) = (centre.x + shift, centre.y);
-        let lean = lean_fraction * height / 2.0;
-        let corners = [
-            Vec3::new(cx - width / 2.0 + lean, cy - height / 2.0, 0.0),
-            Vec3::new(cx + width / 2.0 + lean, cy - height / 2.0, 0.0),
-            Vec3::new(cx + width / 2.0 - lean, cy + height / 2.0, 0.0),
-            Vec3::new(cx - width / 2.0 - lean, cy + height / 2.0, 0.0),
-        ];
-        let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-        builder.quad(id, corners, uvs, [vertex_colour(node.world_colour, false); 4], scale, origin);
     }
 
     /// Upload straight source pixels once, without changing RGB or the mask's authored alpha.
@@ -389,12 +361,23 @@ impl BlackboxPresenter {
         if node.name_hash == MIRROR_BEZEL {
             colour[3] = faded_alpha(colour[3]);
         }
-        builder.quad(id, corners, uvs, colours::for_rect(node, colour, additive, [0.0, 0.0, 1.0, 1.0]), scale, origin);
+        let colours = colours::for_rect(node, colour, additive, [0.0, 0.0, 1.0, 1.0]);
+        let Some(shape) = &node.clip else {
+            builder.quad(id, corners, uvs, colours, scale, origin);
+            return;
+        };
+        let corners = std::array::from_fn(|i| cut::Corner {
+            at: Vec2::new(corners[i].x, corners[i].y),
+            uv: uvs[i],
+            colour: colours[i].map(f32::from),
+        });
+        builder.cut_quad(id, corners, shape, scale, origin);
     }
 
     #[allow(clippy::too_many_arguments)]
     fn text(
         &mut self,
+        pixels_per_point: f32,
         node: &UiNode,
         font_key: u32,
         style: TextStyle,
@@ -407,7 +390,18 @@ impl BlackboxPresenter {
         if let Some(face) = raster_text::face(font_key) {
             let lean = if face.upright { 0.0 } else { RASTER_ITALIC };
             if let Some(text) = node.text.as_deref() {
-                self.raster_text(node, text, font_key, style.justification, lean, out, builder, scale, origin);
+                self.raster_text(
+                    pixels_per_point,
+                    node,
+                    text,
+                    font_key,
+                    style.justification,
+                    lean,
+                    out,
+                    builder,
+                    scale,
+                    origin,
+                );
             }
             return;
         }

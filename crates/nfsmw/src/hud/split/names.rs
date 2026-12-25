@@ -5,6 +5,13 @@
 pub(super) const NITROUS_GROUP: u32 = 0x87C3_8E97;
 pub(super) const NITROUS_BAR: u32 = 0xEDFB_6D37;
 pub(super) const NITROUS_ICON: u32 = 0x27DD_F583;
+/// The groups the original's speedometer and tachometer show and hide: the digits, and the cluster with the unit text and
+/// the shift light.
+pub(super) const SPEEDOMETER_GROUP: &str = "SpeedometerGroup";
+pub(super) const GAUGE_CLUSTER: &str = "GaugeCluster";
+/// The unit text and the gear digit, which the drag tachometer hides one by one.
+pub(super) const UNITS: &str = "3rdPersonSpeedUnits";
+pub(super) const GEAR: &str = "3rdPersonGear";
 /// The rpm bar: an image whose width follows the rpm, with its left edge fixed.
 pub(super) const RPM_BAR: &str = "3rdPersonNeedle";
 /// The `RaceInformationGroup`: the place, the clock and their backings (a race package), the gear and the shift backing

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use blackbox_modding::content::{REPLACE_FOLDER, ReplaceSet, parse_replace_set};
 use blackbox_modding::host::Condition;
 
+use super::city::City;
 use crate::modding::content::{ModDir, toml_files};
 
 /// The games whose models and textures this host reads as they are: the running one.
@@ -120,6 +121,9 @@ impl Catalog {
     fn accept(&self, set: ReplaceSet) -> Result<ReplaceSet, String> {
         if let Some(game) = set.source_game.as_deref().filter(|game| !READABLE_GAMES.contains(game)) {
             return Err(format!("it is made for {game:?}, which this game has no reader for"));
+        }
+        if let Some(name) = set.city.as_deref().filter(|name| City::named(name).is_none()) {
+            return Err(format!("there is no city {name:?} (rockport, palmont)"));
         }
         if !set.always
             && let Some(taken) = self.find(&set.kind, &set.value)

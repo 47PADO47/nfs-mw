@@ -180,8 +180,9 @@ conversion/reference tests. No original-game files are required for this mapper.
 
 On Windows, distribute the official DirectX Shader Compiler `dxcompiler.dll` and
 `dxil.dll` with the executable, along with their license notices. wgpu Auto then
-selects modern DXC. Its legacy FXC fallback can recurse until stack overflow when
-optimizing this renderer's release shaders, including the SDR path. Debug GPU
+selects modern DXC. Its legacy FXC fallback recurses until stack overflow when
+optimizing this renderer's release shaders, including the SDR path, so without
+DXC a window opens on Vulkan instead (`gpu/dx12_compiler.rs`). Debug GPU
 tests alone do not cover that failure because FXC optimization is disabled there.
 The HDR runtime bundle was tested with official DXC v1.9.2609 (2026-09-29), from
 [Microsoft's releases](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.9.2609).

@@ -101,8 +101,7 @@ fn category(page: Page, next: Option<Page>, model: &Model) -> Option<String> {
     let label = match (page, next) {
         (Page::RimBrands { .. }, _) => return None,
         (Page::VinylGroups { .. }, Page::Vinyls { group, .. }) => {
-            *[0xd922_8fc6, 0x1e8d_885f, 0x1c61_9fd8, 0x9c1b_8935, 0x7956_f7b0, 0x2d5b_ff0f, 0x209a_9158, 0xcd05_7d21]
-                .get(group as usize)?
+            *super::super::pages::VINYL_STYLES.get(usize::from(group))?
         }
         (Page::DecalZones { .. }, Page::DecalSlots { zone, .. } | Page::Choices { row: Row::Decal(zone, _), .. }) => {
             *[0x301d_edd3, 0x48e6_ca49, 0x3436_7c86, 0xddf8_0259, 0x8a76_97d6, 0xb1f9_b0c9].get(zone)?

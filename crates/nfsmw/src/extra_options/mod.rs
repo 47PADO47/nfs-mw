@@ -144,7 +144,7 @@ pub struct State {
     pub pending_jump: Option<(i32, Option<u8>)>,
     /// The last reference jump that landed: the place, where the car stands (render x, y) and its heading (degrees).
     pub landed: Option<(i32, [f32; 2], f32)>,
-    /// A short message for the on-screen toast (the heat keys), taken by the overlay.
+    /// A short message for the on-screen toast (the heat keys, a failed autosave), taken by the overlay.
     pub toast: Option<String>,
     pub trace: reference::TraceView,
     /// How many cars on the road were put there by name.

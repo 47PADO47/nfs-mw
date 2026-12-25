@@ -9,6 +9,10 @@ pub struct GroundFaceCache {
 }
 
 impl GroundFaceCache {
+    pub(super) fn starting_at(face: Option<GroundFace>, plane: GroundPlane) -> Self {
+        Self { face, plane }
+    }
+
     pub fn update_global(
         &mut self,
         world: &crate::CollisionWorld,

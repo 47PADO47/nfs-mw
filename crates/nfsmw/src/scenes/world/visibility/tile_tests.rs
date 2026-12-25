@@ -3,6 +3,7 @@
 use super::sweep::TileView;
 use super::*;
 use crate::scenes::world::resident::TileCull;
+use crate::settings::detail::WorldDetail;
 use crate::viewer::camera::Lens;
 use blackbox_collision::CollisionWorld;
 use blackbox_gfx::{InstanceKey, MeshHandle};
@@ -297,4 +298,89 @@ fn rear_view_keeps_nearby_world_geometry_with_a_distant_object_origin() {
     let mut out = Vec::new();
     collect_rear(world.cull_tiles(), false, &camera, rules, &props, 0.0, Some(40.0), &mut out);
     assert_eq!(out.len(), 1, "the visible world-space mesh is near even though its model origin is at zero");
+}
+
+/// Every camera that looks out from `eye`: enough directions that their views cover the whole sphere.
+fn all_round(eye: Vec3) -> Vec<Camera> {
+    let mut cameras = Vec::new();
+    for pitch in [-75.0_f32, -40.0, 0.0, 40.0, 75.0] {
+        for step in 0..12 {
+            let (up, turn) = (pitch.to_radians(), (step as f32 * 30.0).to_radians());
+            cameras.push(camera(eye, eye + Vec3::new(up.cos() * turn.cos(), up.cos() * turn.sin(), up.sin()) * 50.0));
+        }
+    }
+    cameras
+}
+
+#[test]
+fn the_reflection_rays_find_what_the_player_sees_by_turning_round() {
+    use std::collections::BTreeSet;
+    const REACH: f32 = 90.0;
+    let props = PropWorld::default();
+    let rules = &blackbox_scenery::layout::MOST_WANTED.lod;
+    let eye = Vec3::new(10.0, -40.0, 4.0);
+    let near = |world: &World, key: InstanceKey| {
+        let p = world.tiles.iter().flatten().find(|p| p.key == key).expect("a listed object");
+        eye.distance(eye.clamp(p.bounds.min, p.bounds.max)) <= REACH
+    };
+    // As comparable words: the mesh, the key and the bits of the pose.
+    let words = |i: &Instance| (i.mesh.raw(), i.key.0, i.transform.to_cols_array().map(f32::to_bits));
+    let mut hidden = 0;
+    for (state, level) in [
+        (None, WorldDetail::Maximum),
+        (Some(false), WorldDetail::Maximum),
+        (Some(true), WorldDetail::Maximum),
+        (Some(true), WorldDetail::High),
+    ] {
+        let mut world = World::grid(state.is_some());
+        for (i, p) in world.tiles.iter_mut().flatten().enumerate() {
+            // Objects the detail setting leaves out, some without the player's slots, and small ones that end nearby.
+            p.flags |= [0, 0x40000, 0x80000, 0][i % 4];
+            p.radius = [6.0, 0.2][i % 2];
+            if i % 9 == 0 {
+                p.lods = [None, Some(MeshHandle::from_raw(20)), None, Some(MeshHandle::from_raw(21))];
+            }
+        }
+        world.culls = world.tiles.iter().map(|placed| TileCull::build(placed)).collect();
+        let mut groups = SceneryGroups::default();
+        groups.switch(GROUP, state);
+        let mut detail = DetailState::default();
+        detail.configure(crate::settings::DetailSettings { world: level, ..Default::default() });
+        let mut seen = BTreeSet::new();
+        for camera in all_round(eye) {
+            let mut out = Vec::new();
+            collect_main(world.cull_tiles(), false, &camera, rules, &props, &groups, 0.0, &mut detail, None, &mut out);
+            seen.extend(out.iter().filter(|i| near(&world, i.key)).map(words));
+        }
+        let look = camera(eye, eye + Vec3::Y);
+        let mut out = Vec::new();
+        collect_around(world.cull_tiles(), &look, rules, &props, &groups, (REACH, 0.0), &mut detail, None, &mut out);
+        let around: BTreeSet<_> = out.iter().map(words).collect();
+        assert_eq!(around, seen, "group {state:?}, {level:?}");
+        assert_eq!(around.len(), out.len(), "nothing twice");
+        assert!(out.iter().any(|i| i.transform.w_axis.y < eye.y - 20.0), "what is behind the camera still reflects");
+        hidden += world.tiles.iter().flatten().filter(|p| near(&world, p.key)).count() - out.len();
+    }
+    assert!(hidden > 20, "the comparison must include objects the player's view leaves out");
+}
+
+#[test]
+fn off_screen_scenery_reflects_at_rest() {
+    let props = PropWorld::default();
+    let rules = &blackbox_scenery::layout::MOST_WANTED.lod;
+    let sway = blackbox_scenery::sway::SwayFrame { phase: 90.0, axis: [0.0, 0.0, 0.0] };
+    let look = camera(Vec3::ZERO, Vec3::Y * 100.0);
+    let swayed_at = |y: f32| {
+        let mut tree = object(InstanceKey::new(1, 1), Vec3::new(0.0, y, 0.0), 2.0);
+        tree.sway_lods = 0b11;
+        let mut out = Vec::new();
+        Sweep::new(&look, rules, &props, None, (REFERENCE_HEIGHT, 0.0), None, None, &mut out)
+            .with_sway(Some(sway))
+            .around(60.0)
+            .visit(&tree);
+        assert_eq!(out.len(), 1);
+        out[0].transform != tree.transform
+    };
+    assert!(swayed_at(30.0), "in view it stands as the player's view draws it");
+    assert!(!swayed_at(-30.0), "behind the camera it keeps the ray structures reusable");
 }

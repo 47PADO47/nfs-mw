@@ -86,6 +86,10 @@ impl DayClock {
         }
     }
 
+    pub(in crate::scenes::world) fn has_story_overcast(&self) -> bool {
+        self.overcast.is_some()
+    }
+
     pub(crate) fn clear_story_overcast(&mut self) {
         self.overcast = None;
         self.rate = 1.0;

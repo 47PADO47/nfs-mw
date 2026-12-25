@@ -78,9 +78,7 @@ impl ModData {
         }
         let file = digest::with_prefix(&encode(body));
         fs::create_dir_all(&self.dir).map_err(|source| ModDataError::Io(source, self.dir.clone()))?;
-        let temp = path.with_extension(format!("{EXTENSION}.tmp"));
-        fs::write(&temp, &file).map_err(|source| ModDataError::Io(source, temp.clone()))?;
-        fs::rename(&temp, &path).map_err(|source| ModDataError::Io(source, path))
+        save_store::replace_file(&path, &file).map_err(|source| ModDataError::Io(source, path))
     }
 
     /// Deletes the blob of `key`. A blob that does not exist is not an error.

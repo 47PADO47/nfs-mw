@@ -7,14 +7,17 @@ use blackbox_collision::{CollisionPack, Instance, VERT_SCALE};
 use blackbox_solid::Solid;
 
 use super::cut::subdivide;
+use super::stretch;
 use super::way::{self, Kind, UNDER, Way};
 use crate::world::SectionData;
 use crate::world::carbon::place::{HIDDEN, to_map};
 
 /// How the names of the ground's models begin: roads, their edges and the land beside them. The rest stands on it.
 const GROUND: [&str; 6] = ["RD_", "TD_", "TN_", "TRN_", "SHD_", "PAN_"];
-/// What is named like the ground but stands on it, many times over from one model.
-const STANDING: &str = "TN_HighwayBarrier";
+/// What is named like the ground but stands on it: barriers, many times over from one model, and the wires over the canyon.
+const STANDING: [&str; 2] = ["TN_HighwayBarrier", WIRES];
+/// They hang high over the roads made here, in one model with those far beside them: only their shape counts.
+const WIRES: &str = "TN_CTDriftE_PowerLine";
 /// The roads of both games among the ground, with the shadows and the lines drawn on them.
 const ROAD: [&str; 5] = ["RD_", "TRN_CT_Road", "SHD_CT_Road", "TN_CTDriftE_Skidmark", "TRN_CT_Skid"];
 /// How far a road that is there may lie from the deck that slides under it, metres.
@@ -46,21 +49,21 @@ fn scenery(data: &mut SectionData) {
                 continue;
             }
             let Some(info) = section.infos.get(instance.info_index as usize) else { continue };
-            let ground = GROUND.iter().any(|start| info.name.starts_with(start));
-            if !ground || info.name.starts_with(STANDING) {
+            let named = |starts: &[&str]| starts.iter().any(|start| info.name.starts_with(start));
+            if !named(&GROUND) || named(&STANDING) {
                 let to_world = glam::Mat4::from_cols_array_2d(&instance.matrix_columns());
                 let bounds = [instance.bbox_min, instance.bbox_max];
                 let on_deck = match info.solid_keys.iter().find_map(|key| solids.get(key)) {
                     Some(&at) => shape_in_the_way(&data.solids[at], &to_world),
                     None => stands_on_deck(&info.name, instance.position, bounds),
                 };
-                if on_deck || box_in_the_way(bounds) {
+                if on_deck || !info.name.starts_with(WIRES) && box_in_the_way(bounds) {
                     instance.exclude_flags |= HIDDEN;
                 }
                 continue;
             }
             let columns = instance.matrix_columns();
-            let road = ROAD.iter().any(|start| info.name.starts_with(start));
+            let road = named(&ROAD);
             for at in info.solid_keys.iter().filter_map(|key| solids.get(key)) {
                 open(&mut data.solids[*at], &glam::Mat4::from_cols_array_2d(&columns), road);
             }
@@ -90,7 +93,7 @@ fn ways_at([low, high]: [[f32; 3]; 2]) -> Vec<Way> {
     (0..9).filter_map(|n| way::at([across(0, n % 3), across(1, n / 3)])).collect()
 }
 
-/// Whether any of a model stands on a deck that lies on a road, or hangs too low over it for a car.
+/// Whether any of a model stands on a deck in the open, or hangs too low over it for a car.
 fn shape_in_the_way(solid: &Solid, to_world: &glam::Mat4) -> bool {
     let place = |i: usize| solid.vertices.get(i).map(|v| to_world.transform_point3(v.position.into()));
     solid.groups.iter().any(|group| {
@@ -103,7 +106,7 @@ fn shape_in_the_way(solid: &Solid, to_world: &glam::Mat4) -> bool {
             way::near([low.x, low.y], [high.x, high.y])
                 && over([a, b, c], ((high - low).max_element().ceil() as usize).clamp(1, 24)).any(|p| {
                     way::at([p.x, p.y]).is_some_and(|way| {
-                        way.kind == Kind::Laid && way.is_clear() && (0.0..CAR_ROOM).contains(&(p.z - way.deck))
+                        way.kind != Kind::Bored && way.is_clear() && (0.0..CAR_ROOM).contains(&(p.z - way.deck))
                     })
                 })
         })
@@ -123,7 +126,8 @@ fn over([a, b, c]: [glam::Vec3; 3], parts: usize) -> impl Iterator<Item = glam::
 fn open(solid: &mut Solid, to_world: &glam::Mat4, road: bool) {
     let to_local = to_world.inverse();
     subdivide(solid, |p| to_world.transform_point3(p.into()).to_array());
-    let mut points: Vec<_> = solid.vertices.iter().map(|v| to_world.transform_point3(v.position.into())).collect();
+    let before: Vec<_> = solid.vertices.iter().map(|v| to_world.transform_point3(v.position.into())).collect();
+    let mut points = before.clone();
     for (point, vertex) in points.iter_mut().zip(&mut solid.vertices) {
         let Some(way) = way::at([point.x, point.y]).filter(|way| way.kind != Kind::Bored) else { continue };
         if stays(way, *point, road) || !(way.floor()..way.top).contains(&point.z) {
@@ -131,6 +135,10 @@ fn open(solid: &mut Solid, to_world: &glam::Mat4, road: bool) {
         }
         point.z = way.floor();
         vertex.position = to_local.transform_point3(*point).to_array();
+    }
+    if !road {
+        let drops: Vec<_> = before.iter().zip(&points).map(|(from, to)| from.z - to.z).collect();
+        stretch::follow(solid, &before, &drops);
     }
     for group in &solid.groups {
         let range = group.first_index as usize..(group.first_index + group.num_indices) as usize;
@@ -149,7 +157,6 @@ fn open(solid: &mut Solid, to_world: &glam::Mat4, road: bool) {
 /// Whether a point of the ground is on a road that is there, which the deck slides under.
 fn stays(way: Way, p: glam::Vec3, road: bool) -> bool {
     match way.kind {
-        Kind::On => true,
         Kind::Beside => road && (p.z - way.deck).abs() < SAME,
         Kind::Laid | Kind::Open | Kind::Bored => false,
     }
@@ -212,7 +219,7 @@ fn above_floor(instance: &Instance, p: [f32; 3]) -> Option<f32> {
         Kind::Open => true,
         Kind::Laid => way.on_deck,
         Kind::Beside => over > UNDER + SAME,
-        Kind::On | Kind::Bored => false,
+        Kind::Bored => false,
     };
     let in_the_way = !instance.needs_cross() && pressed && (0.0..way.top - way.deck).contains(&over);
     in_the_way.then_some(over)
@@ -224,6 +231,8 @@ fn wall_in_the_way(a: [f32; 3], b: [f32; 3]) -> bool {
         let t = i as f32 / 8.0;
         let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
         // A wall along the very edge stays: the parapet stands there as well.
-        way::at(p).is_some_and(|w| w.on_deck && a[2].min(b[2]) < w.deck + 2.0 && a[2].max(b[2]) > w.deck - 0.2)
+        way::at(p).is_some_and(|w| {
+            w.on_deck && w.is_clear() && a[2].min(b[2]) < w.deck + 2.0 && a[2].max(b[2]) > w.deck - 0.2
+        })
     })
 }

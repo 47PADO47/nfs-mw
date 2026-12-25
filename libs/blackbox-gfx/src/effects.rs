@@ -96,7 +96,8 @@ pub struct EffectVertex {
     /// Procedural particles: age in seconds and stable variation seed. A negative seed selects a liquid wake strip.
     /// Textured particles: positive RGBA brightness multiplier in X (zero defaults to one), unused Y.
     /// Streaks and glows: positive emission multiplier in X (zero defaults to one).
-    /// Streaks and glows: a Y of one takes the sun's shadow. A negative Y selects a rounded lens mask.
+    /// Streaks and glows: a Y of one takes the sun's shadow. A negative Y selects a rounded lens mask for a glow, and for
+    /// a streak an even glowing line that shines through the fog.
     pub detail: [f32; 2],
 }
 

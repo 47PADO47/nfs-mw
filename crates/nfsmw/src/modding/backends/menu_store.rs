@@ -109,7 +109,7 @@ fn write_file(path: &Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
     }
-    std::fs::write(path, text).map_err(|e| format!("writing {}: {e}", path.display()))
+    save_store::replace_file(path, text.as_bytes()).map_err(|e| format!("writing {}: {e}", path.display()))
 }
 
 #[cfg(test)]

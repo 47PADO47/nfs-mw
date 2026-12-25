@@ -3,6 +3,7 @@
 use blackbox_gfx::{EffectLayer, RenderBackend};
 
 use super::super::{View, WorldScene};
+use super::body_rain::WaterLight;
 use super::{entry_marks, entry_rings};
 
 fn fog_shelters(zones: &blackbox_roads::TrackZones, camera: glam::Vec3, range: f32) -> Vec<blackbox_gfx::FogShelter> {
@@ -55,7 +56,8 @@ impl WorldScene {
         );
         let options = renderer.render_experiments();
         let night = self.street_night(&options);
-        let weather = self.rain.visible_intensity().max(self.atmosphere.intensity() * 0.5);
+        let rain = self.rain.visible_intensity();
+        let weather = rain.max(self.atmosphere.intensity() * 0.5).max(self.city_weather.fog() * 0.35);
         let flare_view = super::super::car_light_flares::FlareView {
             glare: if options.vehicle_glare { night * (1.0 + 0.45 * weather) } else { 0.0 },
             camera: position,
@@ -118,6 +120,9 @@ impl WorldScene {
             super::searchlight::append(&mut street_glows, &mut lamp_flares, lens, flare_view, weather);
         }
         let rain = self.rain_effects(position, night_optics * glow_strength.min(1.0));
+        let mut water_light =
+            WaterLight::new(self.fog_colour(), night, &self.street_glows[..self.street_glows.len().min(12)]);
+        water_light.ambient += self.storm.ambient() * 0.7;
         let rider_visibility = self.bike_rider_visibility();
         let mut rings = Vec::new();
         if self.tuning.enhanced_event_rings {
@@ -136,6 +141,7 @@ impl WorldScene {
             self.car_damage_fx.textured(position, forward, &mut layer.textured);
             self.impact_fx.textured(forward, &mut layer.textured);
             self.impact_fx.wall.draw(position, forward, glam::Vec3::ZERO, &mut layer);
+            self.storm.draw(position, &mut layer.streaks);
             if let Some(traffic) = &self.traffic {
                 traffic.car_flares(flare_view, &mut layer.textured);
                 traffic.cop_particles(position, forward, &mut layer.textured);
@@ -149,11 +155,9 @@ impl WorldScene {
             self.rain_splash.reclaim(&mut layer);
             return;
         };
-        drive.flames.set_enhanced(self.tuning.enhanced_exhaust && renderer.info().renderer == "blackbox");
+        let enhanced = self.tuning.enhanced_exhaust && renderer.info().renderer == "blackbox";
+        drive.flames.set_enhanced(enhanced);
         drive.maintain_flames(renderer, &self.dir, self.physics.database());
-        if let Some(traffic) = self.traffic.as_mut() {
-            traffic.maintain_cop_flames(renderer, &self.dir, self.physics.database(), self.exhaust_flames, position);
-        }
         drive.maintain_tire_smoke(renderer, &self.dir);
         drive.maintain_rider(renderer, &self.dir);
         let arrested = self.traffic.as_ref().is_some_and(|traffic| traffic.arrest_active());
@@ -162,6 +166,10 @@ impl WorldScene {
         drive.effects.set_tint(self.tuning.smoke_tint);
         let mut appearance = self.garage.applied.exhaust.clone();
         appearance.set_style(self.tuning.exhaust_style);
+        if let Some(traffic) = self.traffic.as_mut() {
+            let (db, look) = (self.physics.database(), enhanced.then_some(&appearance));
+            traffic.maintain_car_flames(renderer, &self.dir, db, self.exhaust_flames, look, position);
+        }
         drive.flames.set_appearance(&appearance);
         drive.flames.set_preview(self.garage_open && !self.garage.shop && self.garage.exhaust_preview);
         drive.flames.set_backfire(
@@ -178,12 +186,12 @@ impl WorldScene {
         let (pose, bounds) = drive.spark_body();
         drive.vehicle_effects.set_body(pose, bounds);
         let (lamps, flares, lamp_frame, lamp_state) = drive.lamp_source();
-        let trails_visible = drive.tail_trails.preview_active()
-            || self.view == View::Chase
-                && crate::viewer::camera::original::renders_car(
-                    self.camera_mode,
-                    drive.camera_looking_back(self.camera_mode),
-                );
+        let car_visible = self.view == View::Chase
+            && crate::viewer::camera::original::renders_car(
+                self.camera_mode,
+                drive.camera_looking_back(self.camera_mode),
+            );
+        let trails_visible = drive.tail_trails.preview_active() || car_visible;
         if !trails_visible {
             drive.tail_trails.clear();
         }
@@ -191,6 +199,7 @@ impl WorldScene {
             View::Chase => rendered_pose.x_axis.truncate().normalize_or_zero() * drive.speed(),
             _ => glam::Vec3::ZERO,
         };
+        let braking = drive.visible_brake() > 0.1;
         let layer = drive.effects.build(position, forward);
         layer.light_fog = [fog_strength, weather];
         layer.night_optics = night_optics;
@@ -205,6 +214,10 @@ impl WorldScene {
         let show_trails = self.view == View::Chase && (!cutscene || self.tuning.xenon_effects.nis_contrails);
         drive.vehicle_effects.geometry(position, forward, show_trails, &mut layer.streaks);
         drive.vehicle_effects.spray(position, forward, &mut layer.particles);
+        if car_visible {
+            let rain = &drive.vehicle_effects.body_rain;
+            water_light.draw(rain, rendered_pose, braking, position, &mut layer.particles);
+        }
         drive.vehicle_effects.glows(position, forward, &mut layer.glows);
         flares.draw(&lamps, lamp_frame, lamp_state, flare_view, &mut layer.textured);
         let style = self.tuning.tail_trail_style;
@@ -245,10 +258,14 @@ impl WorldScene {
         );
         drive.vehicle_effects.textured(forward, &self.residency.shared.materials, &mut layer.textured);
         drive.flames.geometry_in_world(position, forward, self.residency.collision(), layer);
-        self.local_scratch.submit(renderer, &layer.flames, self.impact_fx.wall.spill(position));
+        let mut lit = 0..layer.flames.len();
         if let Some(traffic) = self.traffic.as_mut() {
-            traffic.cop_flame_geometry(position, forward, self.residency.collision(), layer);
+            let nearest = traffic.car_flame_geometry(position, forward, self.residency.collision(), layer);
+            if lit.is_empty() {
+                lit = nearest;
+            }
         }
+        self.local_scratch.submit(renderer, &layer.flames[lit], self.impact_fx.wall.spill(position));
         self.explosions.textured(position, forward, &mut layer.textured);
         self.heli_wash.textured(position, forward, &mut layer.textured);
         self.finish_flares.textured(position, forward, &mut layer.textured);
@@ -257,12 +274,13 @@ impl WorldScene {
         self.car_damage_fx.textured(position, forward, &mut layer.textured);
         self.impact_fx.textured(forward, &mut layer.textured);
         self.impact_fx.wall.draw(position, forward, motion, layer);
+        self.storm.draw(position, &mut layer.streaks);
         self.rain_splash.geometry(forward, layer);
         renderer.set_effects(layer);
         self.rain_splash.reclaim(layer);
         drive.flames.reclaim(layer);
         if let Some(traffic) = self.traffic.as_mut() {
-            traffic.reclaim_cop_flames(layer);
+            traffic.reclaim_car_flames(layer);
         }
         drive.effects.reclaim_built();
     }

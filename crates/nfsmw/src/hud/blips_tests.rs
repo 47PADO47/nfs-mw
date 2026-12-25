@@ -325,3 +325,38 @@ fn the_helicopter_cone_is_placed_with_the_helicopter_and_tracks_while_it_sees_th
     binding.apply(&mut rt, &on_the_map(vec![]));
     assert!(!drawn(&rt.tree(id), CONE), "no helicopter, no cone");
 }
+
+#[test]
+fn the_icon_at_the_end_of_the_route_glows_and_stays_on_the_rim() {
+    let mut package = minimap_tests::package();
+    for (guid, name) in [(60, "GPS_GLOW"), (61, "MMICON_CHECKPOINT"), (62, "MMICON_SPRINT_0")] {
+        package.objects.push(minimap_tests::object(ObjectKind::Image, guid, name, None, [0.0; 2]));
+    }
+    let mut rt = Runtime::new();
+    let id = rt.load(package);
+    let minimap = MinimapBinding::new(&rt, id, MAP, "MINI_MAP");
+    let mut binding = HudBinding::new(&mut rt, id).with_minimap(minimap);
+    for style in blip_styles::map_icon_styles() {
+        binding.add_blip_style(&mut rt, id, style);
+    }
+    let far = [PLAYER[0] + 3000.0, PLAYER[1]];
+    let route = MapBlip { style: blip_styles::GPS, position: far, active: true, heading: None };
+    let race = race_start([far[0] + 15.0, far[1]]);
+
+    binding.apply(&mut rt, &on_the_map(vec![race, route]));
+    let tree = rt.tree(id);
+    assert!(drawn(&tree, "GPS_GLOW") && drawn(&tree, "MMICON_SPRINT_0"), "far away, the race and its glow are drawn");
+    assert!(!drawn(&tree, "MMICON_CHECKPOINT"), "the race's own icon marks the end");
+    assert!((offset_from_centre(&tree, "MMICON_SPRINT_0").truncate().length() - RIM).abs() < 0.01);
+
+    binding.apply(&mut rt, &on_the_map(vec![route]));
+    let tree = rt.tree(id);
+    assert!(
+        drawn(&tree, "GPS_GLOW") && drawn(&tree, "MMICON_CHECKPOINT"),
+        "an end without an icon gets the checkpoint's"
+    );
+
+    binding.apply(&mut rt, &on_the_map(vec![race]));
+    let tree = rt.tree(id);
+    assert!(!drawn(&tree, "GPS_GLOW") && !drawn(&tree, "MMICON_SPRINT_0"), "without the route the far race is hidden");
+}

@@ -1,3 +1,5 @@
+use blackbox_pursuit::Infraction;
+
 use super::catalog::{AudioCue, Category};
 use super::*;
 use crate::hud::RaceHud;
@@ -8,6 +10,7 @@ fn every_event() -> Vec<HudEvent> {
     vec![
         HudEvent::PhaseChanged { from: P::Active, to: P::Search },
         HudEvent::HeatUp { level: 4 },
+        HudEvent::Infraction(Infraction::Assault),
         HudEvent::RoadblockReported,
         HudEvent::HelicopterTracking,
         HudEvent::ContactLost,
@@ -81,6 +84,17 @@ fn a_phase_change_has_no_notice_and_the_nitrous_only_feedback() {
 }
 
 #[test]
+fn two_infractions_at_once_are_two_notices_in_the_games_words() {
+    let mut notifications = HudNotifications::default();
+    let both = vec![HudEvent::Infraction(Infraction::Racing), HudEvent::Infraction(Infraction::Assault)];
+    notifications.take_events(&frame(1, both), NotificationLevel::Important);
+    notifications.tick(1.0 / 60.0, true);
+    let view = notifications.view(crate::settings::SpeedUnits::Metric, true);
+    let texts: Vec<&str> = view.notices.iter().map(|notice| notice.text.as_str()).collect();
+    assert_eq!(texts, ["Speeding", "Ramming a Police Vehicle"]);
+}
+
+#[test]
 fn an_identical_state_over_many_frames_gives_one_notification() {
     let mut notifications = HudNotifications::default();
     let punctured = frame(1, vec![HudEvent::TirePunctured]);
@@ -100,10 +114,10 @@ fn an_identical_state_over_many_frames_gives_one_notification() {
 
 #[test]
 fn the_level_filters_by_priority() {
-    let events = vec![HudEvent::Checkpoint { number: 1, total: 4 }, HudEvent::RoadblockReported];
+    let events = vec![HudEvent::Lap { lap: 2, laps: 4 }, HudEvent::RoadblockReported];
     let mut important = HudNotifications::default();
     important.take_events(&frame(1, events.clone()), NotificationLevel::Important);
-    assert_eq!(visible(&important), [NoticeId::Checkpoint, NoticeId::Roadblock], "important keeps the Medium ones");
+    assert_eq!(visible(&important), [NoticeId::Lap, NoticeId::Roadblock], "important keeps the Medium ones");
     let mut off = HudNotifications::default();
     off.take_events(&frame(1, events), NotificationLevel::Off);
     assert_eq!(visible(&off), [NoticeId::Roadblock], "a Critical warning is never filtered out");

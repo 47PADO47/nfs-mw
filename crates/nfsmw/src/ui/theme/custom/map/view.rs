@@ -1,13 +1,13 @@
-//! Where the world lands on the overlay: the projection from render space (x forward, y left, metres) to canvas units
-//! (x right, y down, from the canvas centre), and the overlay's ellipse.
+//! Where the world lands on the map: the projection from render space (x forward, y left, metres) to canvas units
+//! (x right, y down, from the canvas centre), and where a mark out of view is held.
 //!
 //! - **North-up** (`minimap` fixed or off): world +y (north) is up the screen and world +x is right; the player's arrow
 //!   turns with the car.
 //! - **Heading-up** (`minimap` rotating): the world turns about the car so its heading points up the screen; the arrow
 //!   stays upright.
 //!
-//! The scale is the ellipse's horizontal half-axis over the view radius in metres, so the view radius is what the
-//! widest part of the ellipse shows.
+//! The scale is the map's half width over the view radius in metres, so the view radius is what the map shows to each
+//! side of the car.
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -23,7 +23,7 @@ pub struct MapView {
     pub turn: f32,
     /// Canvas units per metre.
     pub scale: f32,
-    /// The overlay's centre on the canvas.
+    /// The car's place on the canvas.
     pub centre: Vec2,
 }
 
@@ -57,27 +57,12 @@ impl MapView {
     }
 }
 
-/// The overlay's ellipse round `centre` with half-axes `radii` (canvas units), and the width of its soft edge: the
-/// last [`FADE_SHARE`] of the mean radius.
-pub fn ellipse(centre: Vec2, radii: Vec2) -> (Clip, f32) {
-    (Clip::Ellipse { centre, radii }, FADE_SHARE * (radii.x + radii.y) / 2.0)
-}
-
-/// The share of the radius the soft edge fades over.
-pub const FADE_SHARE: f32 = 0.12;
-/// A mark that must stay in view (the next checkpoint, the route's end) is held this far in from the ellipse's edge, as
-/// a share of the radius along its ray.
-pub const PIN_SHARE: f32 = 0.9;
-
-/// `p` held inside the ellipse round `centre` with half-axes `radii`: a point farther out along its ray than
-/// [`PIN_SHARE`] of the edge is moved in to it. A point inside is unchanged.
-pub fn pin(p: Vec2, centre: Vec2, radii: Vec2) -> Vec2 {
-    if radii.x <= 0.0 || radii.y <= 0.0 {
-        return centre;
+/// `p` held inside `inner`, and how far out it lies: 1 at the edge along its ray from `car`, more beyond it. A point
+/// inside is unchanged. A point whose ray misses the region (one just behind a car low in the map) is held at the car.
+pub fn pin(p: Vec2, car: Vec2, inner: Clip) -> (Vec2, f32) {
+    let Some((_, out)) = inner.interval(car, p) else { return (car, f32::INFINITY) };
+    if out >= 1.0 {
+        return (p, 0.0);
     }
-    let reach = ((p - centre) / radii).length();
-    if reach <= PIN_SHARE {
-        return p;
-    }
-    centre + (p - centre) * (PIN_SHARE / reach)
+    (car + (p - car) * out, 1.0 / out.max(f32::EPSILON))
 }

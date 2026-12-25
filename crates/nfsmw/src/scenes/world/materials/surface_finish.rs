@@ -1,4 +1,6 @@
-//! Dry roughness for identified Rockport texture families.
+//! Dry roughness for identified texture families: Rockport's by their own lists, other places' by what kind of road they are.
+
+use blackbox_gfx::{RoadSurface, RoadTraits};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Finish {
@@ -8,7 +10,18 @@ pub(crate) enum Finish {
 }
 
 impl Finish {
-    pub(super) fn for_diffuse(hash: u32) -> Self {
+    /// The finish of the diffuse texture `hash`, which is the road `surface` of `road` (`road_surface::for_diffuse`).
+    pub(super) fn of(hash: u32, surface: RoadSurface, road: RoadTraits) -> Self {
+        if surface == RoadSurface::Other || road == RoadTraits::default() {
+            return Self::for_diffuse(hash);
+        }
+        match road.concrete {
+            true => Self::Concrete,
+            false => Self::Asphalt,
+        }
+    }
+
+    fn for_diffuse(hash: u32) -> Self {
         if ASPHALT.contains(&hash) {
             return Self::Asphalt;
         }

@@ -104,6 +104,7 @@ impl Theme for RemasteredTheme {
             | ElementId::Dialog
             | ElementId::ControlsList
             | ElementId::Jukebox
+            | ElementId::MemoryCard
             | ElementId::Credits
             | ElementId::Blacklist) => Some(Box::new(VerticalMenu::new(menu.slot(), self.menus.clone()))),
             // The whole map is drawn here, over the FEng screen the frontend leaves unpresented.

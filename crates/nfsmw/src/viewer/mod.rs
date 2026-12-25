@@ -16,7 +16,7 @@ mod scene;
 pub use scene::Scene;
 
 mod fullscreen;
-pub use fullscreen::{Fit, Fullscreen};
+pub use fullscreen::{Clip, Fit, Fullscreen};
 
 mod environment;
 pub use environment::{Environment, SunMode};

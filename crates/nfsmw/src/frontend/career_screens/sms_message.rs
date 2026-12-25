@@ -13,6 +13,7 @@ use super::sms::{
 };
 use crate::frontend::ids::{EXIT_COMPLETE, INIT_COMPLETE};
 use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
+use crate::frontend::scroll_bar::{self, Span};
 use crate::frontend::text_wrap::wrap;
 
 /// The body's lines, top to bottom.
@@ -92,6 +93,8 @@ impl MessageView {
                 cx.rt.run_script(object, script);
             }
         }
+        let (window, rows) = (BODY_LINES.len(), self.lines.len());
+        scroll_bar::refresh(cx, Span { window, rows, first: self.first, selected: self.first });
     }
 
     pub fn scroll(&mut self, cx: &mut Cx, delta: i32) {
@@ -101,6 +104,7 @@ impl MessageView {
         }
         self.first = first;
         self.fill(cx);
+        self.scroll_bar(cx);
     }
 
     /// The common messages of the screen: the open action, replay, delete (asking first, then running `then`) and the

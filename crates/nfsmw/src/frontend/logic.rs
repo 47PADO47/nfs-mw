@@ -79,6 +79,8 @@ pub enum Command {
     OpenTuning,
     /// Return an eligible career free-roam session to the safe house.
     JumpToSafeHouse,
+    /// Give up the career race in progress and go on in free roam.
+    QuitRaceToFreeRoam,
     /// Replace the top screen with another.
     Switch(String, Args),
     Push(String, Args),

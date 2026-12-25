@@ -9,6 +9,7 @@ mod camera_choice;
 mod camera_cycle;
 mod camera_original;
 mod camera_pose;
+pub(crate) mod car_damage;
 mod car_light_flares;
 mod car_lights;
 mod car_loader;
@@ -46,6 +47,7 @@ mod pursuit_look;
 pub(crate) use garage::career_preview_selection;
 pub(crate) use garage::catalog as garage_catalog;
 pub(crate) use garage::native_my_car_handle;
+mod city_weather;
 mod gps;
 mod ground;
 mod heli_wash;
@@ -59,6 +61,7 @@ mod hud_pursuit;
 mod installed_turn;
 mod keys;
 mod lighting;
+mod lightning;
 pub(crate) mod materials;
 mod mod_hooks;
 mod moment;
@@ -234,6 +237,8 @@ pub struct WorldScene {
     reflection_scratch: reflections_visibility::Scratch,
     reflection_last: Option<reflections::CaptureStamp>,
     wet_road: wet_reflections::WetRoad,
+    storm: lightning::Storm,
+    city_weather: city_weather::CityWeather,
     /// How long the weather still moves while an open panel holds the world still, seconds.
     weather_settling: f32,
     /// Seconds since the scene started, for texture animations.

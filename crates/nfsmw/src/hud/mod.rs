@@ -49,9 +49,12 @@ mod leaderboard_tests;
 mod leaders;
 #[cfg(test)]
 mod leaders_tests;
+/// The game's map tiles redrawn for the Custom map.
+mod map_ink;
 /// The Custom map's keys, applied to the settings.
 mod map_keys;
-/// The map file's tiles and calibration, for the Custom map's picture.
+mod map_mode;
+/// A map file's tiles and calibration.
 mod map_picture;
 /// The roads the Custom map draws, built once per network.
 mod map_roads;
@@ -70,6 +73,7 @@ mod minimap_tests;
 mod mirror_install_tests;
 /// The notification manager: the frame's HUD events as prioritised notices.
 mod notify;
+mod player_rows;
 mod plugin;
 pub(crate) mod police;
 
@@ -98,6 +102,7 @@ pub(crate) mod roots;
 pub(crate) mod skin;
 mod speedbreaker;
 pub(crate) mod split;
+mod split_time;
 mod state;
 pub(crate) mod takedown;
 mod total_bounty;
@@ -118,6 +123,7 @@ pub use busted_line::ChaseSummary;
 pub use busted_overlay::OVERLAY_PACKAGE;
 pub use cards::{cards_routed, set_cards_routed};
 pub use cop_blip::{Bar as CopBar, bar as cop_bar, colour as cop_colour, step_at as cop_step_at};
+pub use infractions::name as infraction_name;
 pub use interact_prompt::{InteractPopup, Prompt, show as show_interact_prompt};
 pub use leaders::{
     Entry as LeaderEntry, LABEL_BUSTED, LABEL_KMH, LABEL_KNOCKED_OUT, LABEL_MPH, LeaderRow, Leaders, game_word,

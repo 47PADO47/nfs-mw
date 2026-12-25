@@ -1,5 +1,5 @@
 //! The GPS route: a path from the car to a chosen point, and the point a look-ahead distance along it that the
-//! arrow aims at. Engine-generic: the caller gives the car's position, heading and speed, and the target.
+//! arrow aims at. Engine-generic: the caller gives the car's position, heading and velocity, and the target.
 //! Spec: `docs/specs/ai-pathfinder.md` (§7). The original's constants are below, all **[decomp]**.
 
 use glam::Vec3;
@@ -8,7 +8,7 @@ use crate::{
     LaneType, NavKind, PathState, PathType, RoadNav, RoadNetwork, SegmentFilter, SegmentIndex, SplitMix, centre_line,
 };
 
-/// The look-ahead distance is `speed * LOOK_AHEAD_SECONDS`, kept between the two bounds (metres).
+/// The look-ahead distance is the car's speed along the route times `LOOK_AHEAD_SECONDS`, kept between the two bounds (metres).
 pub const LOOK_AHEAD_MIN: f32 = 20.0;
 pub const LOOK_AHEAD_MAX: f32 = 80.0;
 pub const LOOK_AHEAD_SECONDS: f32 = 3.0;
@@ -36,16 +36,24 @@ pub enum GpsEnd {
     Lost,
 }
 
+/// A place on the route: the point and the route's unit direction there.
+#[derive(Debug, Clone, Copy)]
+struct Aim {
+    position: Vec3,
+    direction: Vec3,
+}
+
 /// A route being followed. Create one with [`Gps::engage`], then call [`Gps::update`] every frame.
 #[derive(Debug, Clone)]
 pub struct Gps {
     /// The navigator on the car, holding the route from the car's segment to the target.
     nav: RoadNav,
     /// The point the arrow aims at: a look-ahead distance along the route from the car.
-    aim: Vec3,
+    aim: Aim,
     target: Vec3,
     max_deviation: f32,
     look_ahead: f32,
+    deviation: f32,
     state: GpsState,
     rng: SplitMix,
 }
@@ -78,20 +86,21 @@ impl Gps {
             target,
             max_deviation: if max_deviation < 0.1 { MAX_DEVIATION } else { max_deviation },
             look_ahead: LOOK_AHEAD_MIN,
+            deviation: 0.0,
             state: GpsState::Tracking,
             rng,
         })
     }
 
     /// One frame: re-places the car on the route, moves the look-ahead point and reports the end of the route.
-    /// `speed` is the car's speed in metres per second; `dt` the frame time in seconds.
+    /// `velocity` is the car's velocity in metres per second; `dt` the frame time in seconds.
     pub fn update(
         &mut self,
         net: &RoadNetwork,
         index: &SegmentIndex,
         car: Vec3,
         heading: Vec3,
-        speed: f32,
+        velocity: Vec3,
         dt: f32,
     ) -> Option<GpsEnd> {
         if car.distance(self.target) <= ARRIVAL_DISTANCE {
@@ -103,19 +112,22 @@ impl Gps {
             self.drop_passed();
         } else {
             self.state = GpsState::Searching;
-            let Some((segment, t, distance)) = closest_on_path(net, &self.nav.path, car) else {
+            let Some((segment, t)) = closest_on_path(net, &self.nav.path, car) else {
                 return Some(GpsEnd::Lost);
             };
-            if distance > self.max_deviation {
-                return Some(GpsEnd::Lost);
-            }
             self.nav.init_at_segment(net, segment, t, car, heading, true);
         }
-        let wanted = (speed * LOOK_AHEAD_SECONDS).clamp(LOOK_AHEAD_MIN, LOOK_AHEAD_MAX);
+        let along = velocity.dot(self.nav.forward.normalize_or_zero());
+        let wanted = (along * LOOK_AHEAD_SECONDS).clamp(LOOK_AHEAD_MIN, LOOK_AHEAD_MAX);
         let step = LOOK_AHEAD_CATCH_UP * dt;
         self.look_ahead += (wanted - self.look_ahead).clamp(-step, step);
         self.aim = aim_ahead(&self.nav, net, self.look_ahead, &mut self.rng);
-        None
+        // The deviation is measured to the point aimed at, and only while searching.
+        self.deviation = match self.state {
+            GpsState::Tracking => 0.0,
+            GpsState::Searching => car.distance(self.aim.position) / self.max_deviation,
+        };
+        (self.deviation > 1.0).then_some(GpsEnd::Lost)
     }
 
     /// Drops the segments of the route the car has left behind: the route then starts at the car's segment.
@@ -126,7 +138,17 @@ impl Gps {
 
     /// The point the arrow aims at: a look-ahead distance along the route from the car.
     pub fn arrow_point(&self) -> Vec3 {
-        self.aim
+        self.aim.position
+    }
+
+    /// The route's unit direction at the arrow point.
+    pub fn arrow_heading(&self) -> Vec3 {
+        self.aim.direction
+    }
+
+    /// How far a searching car is from the arrow point, as a share of the largest deviation; 0 while tracking.
+    pub fn deviation(&self) -> f32 {
+        self.deviation
     }
 
     /// Unit direction from the car towards the arrow point, or `None` when it is on top of the car.
@@ -154,14 +176,14 @@ impl Gps {
 
 /// Where a navigator on the route ends up `distance` metres on from `nav`. A copy walks it: a path navigator retires the
 /// route's segments it walks past, and the route must keep the segments between the car and the aim point.
-fn aim_ahead(nav: &RoadNav, net: &RoadNetwork, distance: f32, rng: &mut SplitMix) -> Vec3 {
+fn aim_ahead(nav: &RoadNav, net: &RoadNetwork, distance: f32, rng: &mut SplitMix) -> Aim {
     let mut ahead = nav.clone();
     ahead.advance(net, distance, Vec3::ZERO, rng);
-    ahead.position
+    Aim { position: ahead.position, direction: ahead.forward.normalize_or_zero() }
 }
 
-/// The point on the route closest to `point`: its segment, its stored-direction parameter and the distance.
-fn closest_on_path(net: &RoadNetwork, path: &[u16], point: Vec3) -> Option<(u16, f32, f32)> {
+/// The point on the route closest to `point`: its segment and its stored-direction parameter.
+fn closest_on_path(net: &RoadNetwork, path: &[u16], point: Vec3) -> Option<(u16, f32)> {
     let mut best: Option<(u16, f32, f32)> = None;
     for &segment in path {
         let line = centre_line(net, segment, 1);
@@ -173,5 +195,5 @@ fn closest_on_path(net: &RoadNetwork, path: &[u16], point: Vec3) -> Option<(u16,
             }
         }
     }
-    best
+    best.map(|(segment, t, _)| (segment, t))
 }

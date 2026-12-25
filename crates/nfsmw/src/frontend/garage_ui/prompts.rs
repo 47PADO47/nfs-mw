@@ -82,6 +82,10 @@ pub(in crate::frontend) fn hide_legacy(tree: &mut blackbox_feng::UiTree, footer:
     let roots = [
         0x01bc_f3e9,
         0x4170_d8cb,
+        0x01bc_f42b,
+        0x4170_d8ec,
+        0xafc8_26ac,
+        0xafc8_2772,
         0xc0a3_2823,
         0x18a4_384f,
         0x8805_e665,

@@ -22,7 +22,7 @@ use crate::app::Host;
 use crate::career::{CareerHandle, ProfileDir};
 use crate::input::Control;
 use crate::scenes::world::DEFAULT_CAR;
-use crate::settings::Partial;
+use crate::settings::{Partial, UiStyle};
 use nfsmw_career::rapsheet::EndGame;
 
 #[path = "flow_arrival.rs"]
@@ -169,6 +169,8 @@ pub struct Frontend {
     menu_in_window: bool,
     /// The career being played, empty outside career mode (quick race, free roam from the command line).
     pub(super) career: CareerHandle,
+    /// The settings that career keeps for itself (`career_settings.rs`).
+    pub(super) career_settings: super::career_settings::Followed,
     /// The driving clock while the career world gives the window to menus, movies or loading.
     pub(super) parked_career_clock: Option<crate::scenes::world::DayClock>,
     /// The profile folder careers are saved in. `None` when there is no per-user folder. Screenshot runs use a temp
@@ -256,6 +258,7 @@ impl Frontend {
             load: None,
             save_job: None,
             changed: Partial::default(),
+            career_settings: Default::default(),
             latch: true,
             console_was_open: false,
             quit: false,
@@ -421,14 +424,25 @@ impl Frontend {
         }
     }
 
+    /// The backdrop of a frame, with the main menu's camera making room for the list the Custom `style` has beside the car.
+    pub(super) fn frame_backdrop(&mut self, host: &mut Host, style: UiStyle) {
+        self.sync_backdrop(host);
+        self.camera.make_room(self.look == Look::Main && style == UiStyle::Custom);
+    }
+
     /// Opens the pause menu over the frozen game.
     pub(super) fn pause(&mut self, host: &mut Host, env: &mut Env) {
         log::info!("paused");
+        let pause_ctx = self.pause_context(host);
+        self.open_pause(pause_ctx, host, env);
+    }
+
+    /// Opens the pause menu with these entries: the player's pause, or the restart menu after a bust in a race.
+    pub(super) fn open_pause(&mut self, pause_ctx: PauseCtx, host: &mut Host, env: &mut Env) {
         self.latch = true;
         self.paused.set(true);
         self.stage = Stage::Paused;
         self.screens.set_in_game();
-        let pause_ctx = self.pause_context(host);
         let commands = self.screens.open(PAUSE_MENU, Args { pause: true, pause_ctx, ..Args::default() }, true, env);
         self.apply(commands, host, env);
     }

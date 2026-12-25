@@ -28,7 +28,7 @@ fn steps(h: &mut Harness, mask: u32, dt: f32, count: usize) {
 }
 
 fn player() -> Harness {
-    let mut h = Harness::open(screen::OPTIONS, Args { category: Category::Player, ..Args::default() })
+    let mut h = Harness::open(screen::OPTIONS, Args { category: Category::Discord, ..Args::default() })
         .expect("installed Options package");
     h.wait(1.5);
     selected(&h, 0);
@@ -82,7 +82,7 @@ fn installed_settings_new_screen_resets_repeat_after_a_held_transition() {
     let mut env = Env { settings: &mut h.settings, changed: &mut h.changed, caps: test_caps::native(), mods: None };
     h.commands.extend(h.screens.open(
         screen::OPTIONS,
-        Args { category: Category::Player, ..Args::default() },
+        Args { category: Category::Discord, ..Args::default() },
         true,
         &mut env,
     ));

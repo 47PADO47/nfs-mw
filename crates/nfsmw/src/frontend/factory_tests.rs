@@ -76,6 +76,8 @@ fn the_dialog_the_key_list_the_playlist_and_the_credits_have_their_own_slots() {
     assert_eq!(slot_for("Pause_PC_Controller.fng", &plain()), Some(ElementId::ControlsList));
     assert_eq!(slot_for("EA_Trax_Jukebox.fng", &plain()), Some(ElementId::Jukebox));
     assert_eq!(slot_for("Credits.fng", &plain()), Some(ElementId::Credits));
+    assert_eq!(slot_for("PostRace_Results.fng", &plain()), Some(ElementId::RaceResults));
+    assert_eq!(slot_for("PostRace_Pursuit.fng", &plain()), Some(ElementId::RaceResults));
 }
 
 #[test]

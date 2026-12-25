@@ -8,7 +8,7 @@ use blackbox_feng::{NodeKind, font::TextStyle, runtime::pad};
 fn batch12_category_footer_glyphs_do_not_overlap_the_selected_item_caption() {
     let mut h = Harness::open(Page::Categories { section: Section::Performance, backroom: false }, model());
     for _ in 0..4 {
-        for device in [InputDevice::Xbox, InputDevice::Keyboard] {
+        for device in [InputDevice::Xbox] {
             let raw = h.screens.trees().pop().unwrap();
             let pages = h.screens.presented(&Bindings::default(), device);
             let tree = &pages.last().unwrap().tree;

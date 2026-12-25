@@ -2,6 +2,8 @@ use blackbox_feng::{NodeKind, UiNode, UiTree};
 use glam::Mat4;
 
 use super::*;
+use crate::input::Source;
+use bevy_input::keyboard::KeyCode;
 
 /// A node of a synthetic tree: its name, parent, package flags and picture (if any).
 struct N(u32, Option<usize>, u32, Option<u32>);
@@ -121,6 +123,7 @@ fn installed_race_photo_draws_the_pad_stats_caption_over_its_shadow() {
 
 #[test]
 fn only_the_compared_screens_draw_their_package_footer() {
+    let owns = |name: &str, footer| owns(name, footer, &Bindings::default(), InputDevice::Xbox);
     assert!(owns(screen::PHOTO, Footer::RacePhoto { race: true }));
     assert!(owns("SMS_Message.fng", Footer::SmsMessage { replay: true }));
     assert!(owns(screen::CAR_SELECT, Footer::CareerCarSelect { accept: None, marker: false, sell: false, back: true }));
@@ -130,4 +133,26 @@ fn only_the_compared_screens_draw_their_package_footer() {
     );
     assert!(owns(screen::CAR_SELECT, Footer::CarSelect), "the car lot's and the quick race's car select");
     assert!(!owns(screen::MAIN_MENU, Footer::Standard));
+}
+
+#[test]
+fn the_garage_draws_its_own_buttons_on_the_keyboard_only() {
+    let parts = "CustomizeParts.fng";
+    let owns = |name: &str, footer, device| owns(name, footer, &Bindings::default(), device);
+    assert!(owns(parts, Footer::GarageParts, InputDevice::Keyboard));
+    assert!(!owns(parts, Footer::GarageParts, InputDevice::Xbox), "the pad keeps the host's hints");
+    assert!(owns("CustomizeMain.fng", Footer::GarageMain { shop: false }, InputDevice::Keyboard));
+    assert!(!owns("CustomizeMain.fng", Footer::GarageMain { shop: true }, InputDevice::Keyboard), "Backroom");
+}
+
+#[test]
+fn a_moved_menu_key_brings_the_garage_hint_row_back() {
+    let mut bindings = Bindings::default();
+    for binding in &mut bindings.0 {
+        if binding.source == Source::Key(KeyCode::Digit3) {
+            binding.source = Source::Key(KeyCode::Digit7);
+        }
+    }
+    assert!(!owns("CustomizeParts.fng", Footer::GarageParts, &bindings, InputDevice::Keyboard), "the bar shows 3");
+    assert!(owns("CustomizePerformance.fng", Footer::GarageParts, &bindings, InputDevice::Keyboard), "no Showcase");
 }

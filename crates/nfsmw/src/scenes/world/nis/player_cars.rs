@@ -124,13 +124,30 @@ impl NisPlayer {
         self.player_stays && self.play.is_some()
     }
 
-    /// The car the camera's car-space keys follow: the scene pose of channel [`CAMERA_SLOT`]. `None` when no scene
-    /// plays or the scene has no such channel.
+    /// The car the camera's car-space keys follow: the car of channel [`CAMERA_SLOT`] as it stands on the road, or the
+    /// channel's own pose until the car is placed. `None` when no scene plays or the scene has no such channel.
     pub fn camera_car(&self) -> Option<CarSpot> {
         let playing = self.play.as_ref()?;
+        if playing.memory.camera_car.is_some() {
+            return playing.memory.camera_car;
+        }
         let slot = camera_slot();
         let car = playing.cars.iter().find(|car| car.slot == slot)?;
         Some(car.spot(&playing.anchor, playing.run.scene_time()))
+    }
+
+    /// The linked car the camera follows: the player's, or the camera channel's in a scene without the player.
+    pub(in crate::scenes::world::nis) fn camera_target(&self) -> Option<Target> {
+        let links = self.play.as_ref()?.links.as_ref()?;
+        let player = links.iter().find(|&&(_, target)| target == Target::Player);
+        player.or_else(|| links.iter().find(|&&(slot, _)| slot == camera_slot())).map(|&(_, target)| target)
+    }
+
+    /// Stands the camera's car at `spot`: its placed pose, about its centre of gravity.
+    pub(in crate::scenes::world::nis) fn set_camera_car(&mut self, spot: CarSpot) {
+        if let Some(playing) = self.play.as_mut() {
+            playing.memory.camera_car = Some(spot);
+        }
     }
 
     /// The overlay byte of the camera key now (`blackbox_chunk::ice::Key::overlay`); `None` with no camera sample.

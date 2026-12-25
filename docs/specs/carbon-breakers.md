@@ -69,7 +69,7 @@ From one PC install (the ignored `every_breaker_of_palmont_has_its_engine_parts_
   `WMBoat`, `WMDriveIn`...) plays this game's cut when one of Palmont's markers for it stands within 75 m, as in Rockport.
   Carbon's own scenes (`WMDino`, `WMMontezuma`, `WMMotel`, `WMChicken`, `WMIceCream`, `WMCorporate`, `WMCrane`,
   `WMLuckystrike`...) are refused and the breaker falls without the cut.
-- **Scenery groups.** Carbon's scenery groups are not read. The intact model hides and its
+- **Scenery groups.** Only the walls of the races are read of Carbon's scenery groups. The intact model hides and its
   pieces fall as in Rockport, with each piece's own collision.
 - **Pieces that pass through the world** **[approximation]**. Carbon sets `NO_WORLD_COLLISIONS` on 14 of the taken
   collections, this game on 4 of its own. Most are big pieces that are also `immobile` (the T-Rex's top, the Montezuma and

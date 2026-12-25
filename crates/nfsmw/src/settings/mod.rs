@@ -13,6 +13,7 @@ mod camera_mode;
 mod car_shading;
 #[cfg(test)]
 mod car_shading_tests;
+mod career_layer;
 mod controls;
 #[cfg(test)]
 mod controls_tests;
@@ -25,10 +26,14 @@ pub mod detail;
 mod discord_tests;
 pub mod eatrax;
 mod effective;
+mod enhanced_weather;
 mod exhaust_style;
 mod street_flame;
+pub use enhanced_weather::EnhancedWeather;
+mod weather_mode;
 pub use exhaust_style::{ExhaustStyle, FlameKind};
 pub use street_flame::StreetFlame;
+pub use weather_mode::WeatherMode;
 mod backfire_style;
 pub use backfire_style::BackfireStyle;
 mod spark_tuning;
@@ -76,6 +81,7 @@ pub mod physics_rate;
 pub(crate) mod world_id;
 pub use physics_rate::{DEFAULT_PHYSICS_RATE_HZ, parse_physics_rate};
 pub mod game_moments;
+pub mod player_rows;
 pub mod pursuit_options;
 pub use pursuit_options::PursuitOptions;
 mod post;
@@ -148,6 +154,7 @@ pub use blackbox_gfx::reflection::{MirrorTint, ReflectionSize};
 pub use blackbox_gfx::{AoMethod, AoQuality, ReflectionQuality, ShadowQuality, TextureFiltering};
 pub use camera_mode::{CameraMode, ViewKey};
 pub use car_shading::CarShading;
+pub use career_layer::{CareerLayer, units_in_use};
 pub use controls::{Controls, Deadzone, DeadzoneMode, Sensitivity};
 pub use custom_hud_skin::CustomHudSkin;
 pub use custom_music::{CustomContext, CustomMode, CustomMusic, Sources as CustomSources};
@@ -188,6 +195,8 @@ pub struct Settings {
     pub traffic_policy: TrafficPolicy,
     pub pursuit_options: PursuitOptions,
     pub game_moments: game_moments::GameMoments,
+    /// The original's HUD and damage switches (`[player_options]`).
+    pub player_rows: player_rows::PlayerRows,
     pub detail: DetailSettings,
     pub appearance: Appearance,
     pub controls: Controls,
@@ -221,6 +230,8 @@ pub struct Settings {
     pub tire_smoke: bool,
     /// Play the radio while driving (the `radio` console command still works when it is off).
     pub radio: bool,
+    /// The pursuit music takes the songs' place during a chase (the original's Interactive Music).
+    pub interactive_music: bool,
     /// Start at the main menu instead of the boot movies and the title screen (the `--skip-boot` flag).
     pub skip_intro: bool,
     /// The preset the settings it covers still match, else `Custom` (see [`GraphicsPreset`]).
@@ -271,6 +282,7 @@ pub struct Settings {
     /// Enhanced lamp surfaces and marker glow in custom car shading.
     pub enhanced_lamps: bool,
     pub exhaust_style: ExhaustStyle,
+    pub enhanced_weather: EnhancedWeather,
     pub backfire_style: BackfireStyle,
     pub spark_tuning: SparkTuning,
     pub tail_trail_style: TailTrailStyle,

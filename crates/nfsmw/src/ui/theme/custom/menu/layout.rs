@@ -16,36 +16,33 @@ use crate::ui::present::{FENG_HEIGHT, Screen};
 use crate::ui::theme::custom::layout::HudBox;
 use crate::ui::theme::custom::text::Sizing;
 
-/// How many entries show at once; a longer list scrolls. The frontend windows its lists by the same count
-/// (`ui/theme/remastered/menu/layout.rs` `window_start`), so the two looks show the same entries.
-pub const MAX_ROWS: usize = 8;
+/// How many entries show at once; a longer list scrolls.
+pub const MAX_ROWS: usize = 10;
 /// The menus' own scale, before the narrow-window factor.
 pub const MENU_SCALE: f32 = 1.0;
 
 /// The selected row's plate starts this far in from the safe area's left edge, and the text this far in from the plate.
-const PLATE_LEFT: f32 = 8.0;
+const PLATE_LEFT: f32 = 10.0;
 const TEXT_INSET: f32 = 16.0;
-/// The accent bar on the selected row's left.
-pub const BAR_WIDTH: f32 = 3.0;
 /// The list's top, as a share of the content box's height from its top.
-const LIST_TOP: f32 = 0.30;
+const LIST_TOP: f32 = 0.235;
 /// The room kept under the list for the description line and the hints.
-const FOOTER_ROOM: f32 = 40.0;
+const FOOTER_ROOM: f32 = 44.0;
 /// A row's pitch at text size 1, and the gap between two rows' plates.
-const ROW_PITCH: f32 = 28.0;
-const ROW_GAP: f32 = 4.0;
+const ROW_PITCH: f32 = 30.0;
+const ROW_GAP: f32 = 3.0;
 /// A row's plate: an entry's, and a settings row's, which holds the value column.
-const ROW_WIDTH: f32 = 300.0;
-const WIDE_ROW_WIDTH: f32 = 500.0;
+const ROW_WIDTH: f32 = 272.0;
+const WIDE_ROW_WIDTH: f32 = 520.0;
 /// The value column: its width and its right edge's inset from the row's right.
-const VALUE_WIDTH: f32 = 200.0;
-const VALUE_INSET: f32 = 12.0;
+const VALUE_WIDTH: f32 = 212.0;
+const VALUE_INSET: f32 = 8.0;
 /// How wide the chevron zone at each end of the value column is, for a click.
-pub const CHEVRON_ZONE: f32 = 24.0;
+pub const CHEVRON_ZONE: f32 = 30.0;
 /// The space kept between a label and the value column.
 const LABEL_GAP: f32 = 10.0;
 /// The title's centre above the list's top, at text size 1.
-const TITLE_GAP: f32 = 30.0;
+const TITLE_GAP: f32 = 37.0;
 /// The footer line's centre above the safe area's bottom.
 const FOOTER_LINE: f32 = 12.0;
 
@@ -58,6 +55,13 @@ pub enum Side {
     Middle,
     /// On the right chevron.
     Right,
+}
+
+/// The entry shown first when the frontend's own window starts at `first`. The frontend keeps the selection inside a
+/// window of eight (`ui/theme/remastered/menu/layout.rs` `window_start`), and this look shows [`MAX_ROWS`]: its window is
+/// the frontend's with an entry more at either end, so the entry the selection goes to next is always in view.
+pub fn first_shown(first: usize, count: usize) -> usize {
+    first.saturating_sub(1).min(count.saturating_sub(MAX_ROWS))
 }
 
 /// How many of `count` entries show: all of them up to [`MAX_ROWS`].

@@ -63,6 +63,12 @@ pub(super) fn cycle(at: usize, len: usize, forward: bool) -> usize {
     if forward { (at + 1) % len } else { (at + len - 1) % len }
 }
 
+/// One step through `len` values that only know the one after them: back is all the others forward.
+pub(super) fn turn<T>(value: T, len: usize, forward: bool, next: impl Fn(T) -> T) -> T {
+    let steps = if forward { 1 } else { len - 1 };
+    (0..steps).fold(value, |value, _| next(value))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::shown;

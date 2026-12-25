@@ -84,7 +84,7 @@ impl WorldScene {
         }
         let rain = self.rain.intensity();
         let look = self.player_look(&self.speech_look).unwrap_or_default();
-        let mut feed = self.traffic.as_ref()?.pursuit_feed()?;
+        let mut feed = self.traffic.as_ref()?.radio_feed()?;
         feed.rain_intensity = rain;
         feed.speech.player.car_type = look.car_type;
         feed.speech.player.car_colour = look.colour;

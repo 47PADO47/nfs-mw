@@ -26,7 +26,10 @@ Misses and distant hits blend to the existing environment, using the road range/
 The existing puddle coverage, Fresnel and rain-ripple response still composites it.
 
 The world supplies resident scenery around the camera, independently of its view
-frustum, with current prop poses and enabled scenery groups. Main-view vehicle
+frustum, with current prop poses and enabled scenery groups. The scenery comes from
+the main view's own sweep (`visibility.rs`, `collect_around`), so a reflection holds
+what the player would see by turning round: the same parts, race walls and levels of
+detail, and nothing the main view leaves out. Main-view vehicle
 meshes add their actual part transforms. Static BLAS are built once on first use;
 the instance TLAS grows to fit and is rebuilt when geometry or transforms change.
 Identical scenes reuse the exact existing structure. Mesh destruction invalidates

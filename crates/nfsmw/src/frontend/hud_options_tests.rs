@@ -84,12 +84,14 @@ fn picking_a_preset_applies_its_six_options_and_records_them() {
 fn the_choices_cycle_and_wrap() {
     let (mut s, mut c) = defaults();
     HudSetting::MapMode.step(&mut s, &mut c, true);
+    assert_eq!(s.hud_options.map_mode, MapMode::Centered);
+    HudSetting::MapMode.step(&mut s, &mut c, true);
     assert_eq!(s.hud_options.map_mode, MapMode::Off, "Centered wraps to Off");
     assert_eq!(HudSetting::MapMode.data(&s), shown("Off"));
     assert!(!HudSetting::MapZoom.enabled(&s), "no zoom without a map");
     assert!(HudSetting::MapZoom.enabled(&defaults().0));
     s.hud_options.map_mode = MapMode::Expanded;
-    assert_eq!(HudSetting::MapMode.data(&s), shown("Centered"), "the expanded view reads as Centered");
+    assert_eq!(HudSetting::MapMode.data(&s), shown("On screen"), "the expanded view reads as On screen");
     HudSetting::MapMode.step(&mut s, &mut c, false);
     assert_eq!(s.hud_options.map_mode, MapMode::Compact, "and steps on from there");
     HudSetting::Notifications.step(&mut s, &mut c, false);
@@ -130,15 +132,15 @@ fn every_row_has_a_title_and_a_value() {
 fn the_preview_reads_the_result_in_words() {
     let (mut s, mut c) = defaults();
     s.ui_style = UiStyle::Custom;
-    assert_eq!(note(&s), "Centered map, balanced information");
+    assert_eq!(note(&s, String::new()), "Minimap, balanced information");
     HudSetting::HighContrast.step(&mut s, &mut c, true);
-    assert_eq!(note(&s), "Centered map, balanced information, high contrast");
+    assert_eq!(note(&s, String::new()), "Minimap, balanced information, high contrast");
     HudSetting::Preset.step(&mut s, &mut c, false);
-    assert!(note(&s).starts_with("Compact map, minimal information"));
+    assert!(note(&s, String::new()).starts_with("Minimap, minimal information"));
     HudSetting::FreeRoamExtras.step(&mut s, &mut c, true);
-    assert!(note(&s).contains("custom information"), "a preset option changed by hand");
+    assert!(note(&s, String::new()).contains("custom information"), "a preset option changed by hand");
     s.ui_style = UiStyle::Original;
-    assert!(!note(&s).contains("map,"), "under another style the line says what applies");
+    assert!(!note(&s, String::new()).contains("map,"), "under another style the line says what applies");
 }
 
 #[test]

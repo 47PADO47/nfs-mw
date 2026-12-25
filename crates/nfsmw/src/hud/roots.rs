@@ -135,11 +135,12 @@ pub(crate) fn bounty_row() -> Roots {
 }
 
 /// The lines over the road: the generic message group (`Hud_GenericMessage`, a checkpoint, a lap, the race-over line,
-/// a takedown) with the icon and glow beside it, and the 3-2-1-GO group. They sit in the radar's group in the package,
+/// a takedown) with the icon and glow beside it, the 3-2-1-GO group and the flash of the chase's cost. They sit in the radar's group in the package,
 /// which no slot takes.
 pub(crate) fn banner() -> Roots {
     static ROOTS: OnceLock<Roots> = OnceLock::new();
-    shared(&ROOTS, || Roots::new(race::message_roots().into_iter().chain([race::count_hash()]), []))
+    let cost = fe_hash_upper(super::cost_to_state::GROUP);
+    shared(&ROOTS, || Roots::new(race::message_roots().into_iter().chain([race::count_hash(), cost]), []))
 }
 
 /// The nitrous gauge: its group and its bar.

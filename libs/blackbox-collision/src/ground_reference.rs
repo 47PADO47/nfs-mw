@@ -86,6 +86,11 @@ impl GroundReferenceCache {
         self.plane
     }
 
+    /// The selected face as the start of a history of its own; the body's own history does not follow it.
+    pub fn history(&self) -> GroundFaceCache {
+        GroundFaceCache::starting_at(self.face, self.plane)
+    }
+
     /// Clear on placement/reset; ordinary movement retains the selected plane.
     pub fn clear(&mut self) {
         *self = Self::default();

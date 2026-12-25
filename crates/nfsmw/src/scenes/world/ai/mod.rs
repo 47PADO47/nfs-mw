@@ -7,6 +7,7 @@ mod arrest_spot;
 mod asked;
 mod car;
 mod car_events;
+mod car_flames;
 mod collide;
 mod collide_guests;
 mod collision_sounds;
@@ -14,7 +15,6 @@ mod commands;
 pub(in crate::scenes::world) mod coop_chase;
 mod cop;
 mod cop_aims;
-mod cop_flames;
 mod cop_health;
 mod cop_lights;
 mod cop_manager;
@@ -53,6 +53,7 @@ mod policy;
 mod population;
 mod population_stats;
 mod pursuit;
+mod pursuit_bail;
 mod pursuit_budget;
 mod pursuit_phase;
 mod race_roads;
@@ -159,8 +160,8 @@ pub struct TrafficWorld {
     model_loader: Option<model_loader::ModelLoader>,
     /// The police helicopter's rig. It is not a car, so it has no `CarPhysics` (`models.rs`).
     helicopter_rig: Option<Rc<CarRig>>,
-    /// The nitrous flames of the police cars (`cop_flames.rs`).
-    cop_flames: cop_flames::CopFlames,
+    /// The nitrous flames of the opponents and police cars (`car_flames.rs`).
+    car_flames: car_flames::CarFlames,
     pursuit: Option<Pursuit>,
     target_road: target_road::PrimaryRoad,
     backup_rows: Vec<nfsmw_data::pursuit::BackupRow>,
@@ -295,7 +296,7 @@ impl TrafficWorld {
             cop_models: Vec::new(),
             model_loader: None,
             helicopter_rig: None,
-            cop_flames: Default::default(),
+            car_flames: Default::default(),
             pursuit: None,
             target_road: Default::default(),
             backup_rows: Vec::new(),

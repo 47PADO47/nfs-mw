@@ -145,6 +145,7 @@ pub fn update_scene(
     host.scene.set_traffic(host.traffic);
     host.scene.set_camera_mode(settings.camera_mode);
     host.scene.set_detail(settings.detail);
+    crate::scenes::world::car_damage::set(settings.player_rows.car_damage);
     host.scene.set_road_reflections(settings.road_reflections, settings.road_reflection_resolution);
     host.rear_view_mirror = settings.rear_view_mirror;
     host.wheel = settings.wheel_options();

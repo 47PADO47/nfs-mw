@@ -1,6 +1,7 @@
 //! Movies (`MOVIES/*.vp6`): a scene that plays one full screen, and the plugin that shows a scene's picture.
 
 mod framing;
+mod level;
 mod playback;
 mod player;
 mod sound;
@@ -87,7 +88,7 @@ impl Scene for MovieScene {
         self.playback.picture()
     }
 
-    fn take_clip(&mut self) -> Option<ea_audio::Pcm> {
+    fn take_clip(&mut self) -> Option<crate::viewer::Clip> {
         self.playback.take_clip()
     }
 
@@ -173,7 +174,9 @@ mod tests {
             assert!(opening.elapsed() < Duration::from_secs(30), "the logo never opened");
             thread::sleep(Duration::from_millis(5));
         }
-        let audio = movie.take_clip().expect("the logo has sound");
+        let clip = movie.take_clip().expect("the logo has sound");
+        assert!((clip.gain - 80.0 / 127.0).abs() < 1e-6, "the logo's own level: {}", clip.gain);
+        let audio = clip.pcm;
         let duration = movie.duration().unwrap();
         assert!((-0.3..2.0).contains(&(audio.duration_secs() - duration)), "{} vs {duration}", audio.duration_secs());
         // In real time, so the video worker keeps up as it does in the game.

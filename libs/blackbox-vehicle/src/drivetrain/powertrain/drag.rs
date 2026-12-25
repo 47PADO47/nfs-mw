@@ -23,6 +23,8 @@ pub struct DragReadout {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct DragState {
+    /// A computer driver has the open rev range but no shift score and no heat.
+    computer: bool,
     bonus: f32,
     seconds: f32,
     heat: f32,
@@ -38,6 +40,21 @@ impl Powertrain {
         self.drag = human_drag.then(DragState::default);
     }
 
+    /// The drag engine of a computer driver. Repeated calls keep the running state.
+    pub(crate) fn set_computer_drag(&mut self, active: bool) {
+        if active != self.drag.is_some_and(|d| d.computer) {
+            self.drag = active.then(|| DragState { computer: true, ..Default::default() });
+        }
+    }
+
+    pub(super) fn reset_drag(&mut self) {
+        self.drag = self.drag.map(|d| DragState { computer: d.computer, ..Default::default() });
+    }
+
+    fn scored_drag(&self) -> Option<DragState> {
+        self.drag.filter(|d| !d.computer)
+    }
+
     pub(crate) fn pause_drag_heat(&mut self, pause: bool) {
         if let Some(state) = self.drag.as_mut() {
             state.heat_paused = pause;
@@ -46,7 +63,7 @@ impl Powertrain {
 
     /// The last shift decision (retained for the HUD) and number of successful shifts.
     pub fn drag_shifts(&self) -> Option<(bool, u32)> {
-        self.drag.map(|d| (d.last == Some(DragShift::Perfect), d.count))
+        self.scored_drag().map(|d| (d.last == Some(DragShift::Perfect), d.count))
     }
 
     pub fn drag_heat(&self) -> f32 {
@@ -66,7 +83,7 @@ impl Powertrain {
 
     /// The new gear determines the width of the window, the current one its centre.
     fn drag_window(&self, next: usize) -> Option<(DragShift, f32)> {
-        let d = self.drag?;
+        let d = self.scored_drag()?;
         if self.staging
             || self.shift_timer > 0.0
             || self.gear < GEAR_FIRST
@@ -91,7 +108,7 @@ impl Powertrain {
     }
 
     pub fn drag_readout(&self) -> Option<DragReadout> {
-        let d = self.drag?;
+        let d = self.scored_drag()?;
         Some(DragReadout {
             heat: d.heat,
             potential: self.drag_window(self.gear + 1).map(|(shift, _)| shift),
@@ -115,7 +132,7 @@ impl Powertrain {
     }
 
     pub(super) fn tick_drag(&mut self, input: &TickInput<'_>) {
-        let Some(d) = &mut self.drag else { return };
+        let Some(d) = self.drag.as_mut().filter(|d| !d.computer) else { return };
         d.first_has_grip = input.grounded.iter().all(|&down| down) && input.max_wheel_slip < 4.0;
         if !self.staging && !d.heat_paused && d.heat < 1.0 && !(self.gear == GEAR_FIRST && d.seconds > 0.0) {
             let rate = if d.over_rev { 0.45 } else { -0.1 };
@@ -167,6 +184,29 @@ mod tests {
         p.shift_points.up[GEAR_FIRST] = 6700.0;
         p.rpm_display = 6700.0 - 200.0 * p.trans.ratio(GEAR_FIRST + 1);
         p
+    }
+
+    #[test]
+    fn a_computer_driver_gets_the_open_rev_range_without_score_or_heat() {
+        let mut p = rated();
+        p.set_drag(false);
+        let limited = p.drag_rev_limit_rad();
+        p.set_computer_drag(true);
+        assert_eq!(p.drag_rev_limit_rad(), rpm_to_rad(p.engine.max_rpm));
+        assert!(p.drag_rev_limit_rad() > limited);
+        p.staging = true;
+        assert_eq!(p.drag_rev_limit_rad(), limited);
+        p.staging = false;
+        p.record_drag_shift(GEAR_FIRST + 1);
+        p.rpm_display = p.engine.red_line + 500.0;
+        for _ in 0..600 {
+            step(&mut p, 0.01, 0.0);
+            p.rpm_display = p.engine.red_line + 500.0;
+        }
+        assert_eq!((p.shift_boost(), p.drag_heat(), p.drag_blown()), (1.0, 0.0, false));
+        assert_eq!((p.drag_shifts(), p.drag_readout()), (None, None));
+        p.set_computer_drag(false);
+        assert_eq!(p.drag_rev_limit_rad(), limited);
     }
 
     #[test]

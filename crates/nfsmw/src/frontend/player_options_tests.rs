@@ -1,7 +1,7 @@
 //! Player category routing against installed native menu packages.
 
 use super::*;
-use crate::frontend::options::{Setting, Title, rows};
+use crate::frontend::options::{PlayerRow, Setting, Title, rows};
 use crate::settings::CameraMode;
 use blackbox_feng::{NodeKind, fe_hash_upper};
 
@@ -11,12 +11,22 @@ fn camera_transmission_and_gauges_belong_to_player_in_native_order() {
     let player = rows(Category::Player, &caps);
     assert_eq!(
         player.iter().map(|row| row.setting).collect::<Vec<_>>(),
-        [Setting::Transmission, Setting::Camera, Setting::Hud]
+        [
+            Setting::Transmission,
+            Setting::Camera,
+            Setting::Player(PlayerRow::Gauges),
+            Setting::Player(PlayerRow::RaceInformation),
+            Setting::Player(PlayerRow::SplitTime),
+            Setting::Player(PlayerRow::Score),
+            Setting::Player(PlayerRow::Leaderboard),
+        ]
     );
     assert_eq!(player[1].title, Title::Label(0xF6CC_DC5F));
     for category in [Category::Audio, Category::Video, Category::Gameplay, Category::Controls, Category::Discord] {
         assert!(
-            !rows(category, &caps).iter().any(|row| matches!(row.setting, Setting::Transmission | Setting::Hud)),
+            !rows(category, &caps)
+                .iter()
+                .any(|row| matches!(row.setting, Setting::Transmission | Setting::Player(PlayerRow::Gauges))),
             "{category:?}"
         );
     }

@@ -1,6 +1,6 @@
 //! Installed icon carousels, sharing the game's icon strip and scene transactions.
 
-use super::{GarageUi, Page, Request, choices, chrome};
+use super::{GarageUi, Page, Request, backroom, choices, chrome};
 use crate::frontend::{
     icon_strip::{Face, Hit, IconStrip, WHITE},
     ids,
@@ -10,6 +10,7 @@ use blackbox_feng::ids::{BUTTON_PRESSED, PAD_ACCEPT, PAD_BACK, PAD_LEFT, PAD_RIG
 use glam::Vec2;
 use nfsmw_data::car::customization::Category as Part;
 
+mod accept;
 mod filters;
 mod names;
 
@@ -24,6 +25,8 @@ pub(super) struct Carousel {
     filter_cursors: [usize; 4],
     failure: u64,
     decal_black: bool,
+    /// The backroom's warning is up: whether its answer opens the door.
+    door_opens: Option<bool>,
 }
 
 impl Carousel {
@@ -60,6 +63,7 @@ impl Carousel {
             filter_cursors: [0; 4],
             failure,
             decal_black,
+            door_opens: None,
         }
     }
 
@@ -110,6 +114,16 @@ impl Carousel {
         if let Some(row) = self.row() {
             let option = self.entries.get(self.picked).and_then(|item| item.option).unwrap_or(0);
             super::details::refresh(cx, &state.model, row, option, &state.baseline, &state.cart);
+        }
+        if let Some(item) = self.entries.get(self.picked).filter(|item| item.next.is_some()) {
+            super::details::category_mark(cx, super::choices::marks::mark(item, &state.model), self.picked);
+        }
+        if let Some(item) = self.entries.get(self.picked)
+            && matches!(self.page, Page::RimBrands { .. } | Page::VinylGroups { .. })
+        {
+            let (installed, cart) =
+                choices::marks::fitted(self.page, item, &state.model, &state.baseline.parts, &state.cart.parts);
+            super::details::fitted(cx, installed, cart);
         }
         if let Some(item) = self.entries.get(self.picked) {
             names::refresh(cx, self.page, item, &state.model);
@@ -170,53 +184,6 @@ impl Carousel {
         if let Some(request) = self.pending.take() {
             self.handle.request(request);
         }
-    }
-
-    fn accept(&mut self, cx: &mut Cx) {
-        if self.handle.model().preview_loading {
-            cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
-            return;
-        }
-        if self.leaving {
-            return;
-        }
-        if self.row().is_some() && self.handle.model().selection_locked {
-            cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
-            return;
-        }
-        let Some(item) = self.entries.get(self.picked).filter(|item| item.enabled) else {
-            cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
-            return;
-        };
-        if let Some(page) = item.next {
-            self.leave(cx, Request::Push(page));
-            return;
-        }
-        if matches!(self.page, Page::VinylGroups { .. }) && item.option == Some(0) {
-            self.handle.preview(crate::garage::menu_rows::Row::Part(Part::Vinyl), 0);
-            self.handle.add_to_cart();
-            self.leave(cx, Request::Pop);
-            return;
-        }
-        if self.row() == Some(crate::garage::menu_rows::Row::Part(Part::Vinyl)) {
-            let model = self.handle.model();
-            let recolors = model
-                .selected()
-                .and_then(|car| car.parts.as_ref())
-                .and_then(|catalog| catalog.vinyl_remaps.get(&model.draft.parts.parts[Part::Vinyl as usize]?))
-                .copied()
-                .unwrap_or(0);
-            if recolors > 0 {
-                self.leave(cx, Request::Push(Page::Paint { color: 2, backroom: self.page.backroom() }));
-                return;
-            }
-        }
-        if self.row() == Some(crate::garage::menu_rows::Row::Gauge) {
-            self.leave(cx, Request::Push(Page::GaugeColors { backroom: self.page.backroom() }));
-            return;
-        }
-        self.handle.add_to_cart();
-        self.leave(cx, Request::Pop);
     }
 
     fn back(&mut self, cx: &mut Cx) {
@@ -358,6 +325,9 @@ impl ScreenLogic for Carousel {
         }
         self.refresh(cx);
         self.handle.enter(self.page);
+        if self.door_opens.take() == Some(true) {
+            self.enter_backroom(cx);
+        }
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
@@ -372,10 +342,9 @@ impl ScreenLogic for Carousel {
         }
         if message == blackbox_feng::ids::PAD_BUTTON0 + 5
             && self.page == Page::Main
-            && choices::can_enter_backroom(&self.handle.model())
+            && backroom::offered(&self.handle.model())
         {
-            self.handle.request(Request::Backroom(true));
-            self.leave(cx, Request::Replace(Page::Main));
+            self.knock(cx);
             return;
         }
         match message {
@@ -396,12 +365,8 @@ impl ScreenLogic for Carousel {
     fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
         use blackbox_feng::runtime::pad;
         // Only supplemental actions live here; the package posts the four primary navigation messages.
-        if bits & (pad::BUTTON0 << 4) != 0
-            && self.page == Page::Main
-            && choices::can_enter_backroom(&self.handle.model())
-        {
-            self.handle.request(Request::Backroom(true));
-            self.leave(cx, Request::Replace(Page::Main));
+        if bits & (pad::BUTTON0 << 4) != 0 && self.page == Page::Main && backroom::offered(&self.handle.model()) {
+            self.knock(cx);
         }
         if bits & (pad::BUTTON0 << 4) != 0
             && matches!(self.page, Page::Categories { section: super::Section::Performance, .. })
@@ -465,7 +430,7 @@ impl ScreenLogic for Carousel {
         }
         match self.page {
             Page::Showcase => Footer::Orbit,
-            Page::Main => Footer::GarageMain { shop: choices::can_enter_backroom(&self.handle.model()) },
+            Page::Main => Footer::GarageMain { shop: backroom::offered(&self.handle.model()) },
             Page::Categories { section, .. } => Footer::GarageCategories {
                 max_performance: section == super::Section::Performance && !self.handle.model().shop,
             },

@@ -39,5 +39,33 @@ can affect resting orientation and cleanup eligibility.
 
 Measured synthetic PC cases include centred impact, sliding, off-centre rotation,
 tilted normals/inertia, elasticity, stationary and separating contacts.
-The height-query adapter still uses streamed collision rays; cached world-face
-selection and full live comparisons require further validation.
+Full live comparisons beyond the runs in [the provenance record](../provenance/ground-contact-response.md) remain open.
+
+## Which points a car has
+
+The points follow from the car's own bounds, like the shapes that meet walls ([vehicle-rigid-body.md](vehicle-rigid-body.md)).
+Stock cars have no box for the ground: their boxes and spheres only meet the world and objects, and a cloud of sixteen
+points, eight on each side, traces the side view of the body. The cloud is narrower than the padded body box, and its
+lowest points lie higher, so a car clears a kerb that the corners of the box would hit. The box stands in only for a body
+whose bounds name no usable shape. A bike's body double also keeps its box.
+
+## Which cars skip it
+
+The body of a car that no player drives does not meet the ground while all its wheels touch it and it met no other body
+(car or world object) in the same tick. Barriers do not count as another body. Only its suspension then carries it over
+kerbs, crests and ramp feet. The player's car always meets the ground.
+
+## Which face a corner meets
+
+A corner of a box and a point of a cloud are treated alike. A corner does not look for the highest surface under a ray. The body keeps the faces around it for its own terrain plane
+([vehicle-ground-reference.md](vehicle-ground-reference.md)), and the corners are asked against that list, in the order
+above. They share one face history: a copy of the body's own, so the first corner starts at the face under the body's
+centre, and each later corner at the face of the corner before it. The body's own history does not follow.
+
+- While a corner is still inside the kept face, seen from above, it stays on it, whatever lies over it. A kerb over a road
+  face that reaches under it is not seen.
+- Otherwise the list is searched from the corner raised by its query tolerance, with the rules of the terrain plane, and
+  without a face there the last one is kept.
+- Penetration is the signed distance from the corner to that face's plane.
+
+Props and bodies without prepared terrain keep the ray.

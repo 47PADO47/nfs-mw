@@ -1,7 +1,7 @@
 //! The keys the console's `get` and `set` know, in the order `get` lists them.
 
 /// Every setting the console can show, by its key.
-pub(super) const KEYS: [&str; 142] = [
+pub(super) const KEYS: [&str; 146] = [
     "sun_shafts",
     "sun_shaft_strength",
     "traffic_preset",
@@ -56,6 +56,10 @@ pub(super) const KEYS: [&str; 142] = [
     "speed_trail_style",
     "exhaust_flames",
     "enhanced_exhaust",
+    "weather",
+    "car_rain",
+    "lightning",
+    "reduced_flashes",
     "enhanced_event_rings",
     "moving_spill_shadows",
     "turn_signals",

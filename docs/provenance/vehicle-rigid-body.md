@@ -53,3 +53,11 @@ executes the real sleep decision and state write with ground refresh and drag
 declared external boundaries. It sets the sleeping state while preserving all
 current velocity and pending-force components. The implementation now defers
 velocity clearing to the next sleeping begin, as the body integration spec states.
+
+## Barriers against the body's own shapes, 2026-12-25
+
+The wall test of the spec (section 4.3) is implemented for cars with known collision shapes, from the spec: every
+world-flagged box and sphere in order, one-way and two-sided barriers, push-out before the reaction and a reaction for
+every barrier hit. It replaces the eight outline probes, which touched a wall one step later than the original and gave
+the body a smaller turn. Checked against recordings of the unmodified game: the same car, start and inputs driven into
+a kerb and wall at 40 m/s.

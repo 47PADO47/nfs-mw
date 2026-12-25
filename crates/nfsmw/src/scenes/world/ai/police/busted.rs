@@ -102,7 +102,7 @@ impl Police {
         let report = BustReport::from_log(&self.infractions, &self.settings.fines);
         // The chooser's "class" is the perp's heat, cut to a whole number (`nis-player.md` section 2.2) [decomp].
         let class = arrest::class_of_heat(self.heat_value());
-        let started = self.bust.start(false, class, roll, report);
+        let started = self.bust.start(self.pursuit_context().bust_restarts, class, roll, report);
         log::info!("busted: arrest scene {}", self.bust.arrest_scene().unwrap_or("none"));
         started
     }
@@ -161,6 +161,11 @@ impl super::super::TrafficWorld {
     /// ends in a race. Does nothing when no arrest scene is playing.
     pub fn arrest_scene_over(&mut self) {
         let _ = self.police.bust.arrest_scene_over();
+    }
+
+    /// A bust in a race has had its arrest scene: `true` once, when the restart menu is due.
+    pub fn take_race_bust(&mut self) -> bool {
+        self.police.bust.take_race_bust()
     }
 
     /// The bust sequence's ticket, once, when the front end should show it: this chase's infractions and their fines.
