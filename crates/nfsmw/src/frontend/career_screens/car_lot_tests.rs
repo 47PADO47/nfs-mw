@@ -363,3 +363,19 @@ fn the_showroom_page_marks_a_price_above_the_cash_and_has_no_other_list() {
     let road = card(&career, Place { first_car: false, ..place });
     assert!(road.facts.iter().all(|fact| !fact.short) && road.tabs.is_empty());
 }
+
+#[test]
+fn a_listed_first_lot_offers_no_way_back() {
+    use super::super::car_lot_first::footer;
+    use crate::input::{Action, Bindings, InputDevice};
+
+    let offered = |footer| {
+        let hints =
+            crate::frontend::prompts::hint_set(screen::CAR_SELECT, footer, &Bindings::default(), InputDevice::Xbox);
+        hints.into_iter().filter_map(|(_, _, action)| action).collect::<Vec<_>>()
+    };
+    assert_eq!(offered(footer(true, true)), [Action::MenuAccept, Action::MenuButton3]);
+    assert!(offered(footer(true, false)).is_empty());
+    assert_eq!(offered(footer(false, true)), [Action::MenuBack, Action::MenuAccept, Action::MenuButton3]);
+    assert_eq!(offered(footer(false, false)), [Action::MenuBack], "a locked car of any other lot");
+}

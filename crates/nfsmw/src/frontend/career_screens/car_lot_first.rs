@@ -3,7 +3,7 @@
 
 use super::car_lot::{Key, Tab, items};
 use crate::career::CareerHandle;
-use crate::frontend::logic::Cx;
+use crate::frontend::logic::{Cx, Footer};
 
 pub(super) const FOOTER_GROUPS: [u32; 2] = [0xA5E3_45EF, 0xB66F_0FEC];
 pub(super) const FOOTER_POS2: u32 = 0x001B_20C3;
@@ -12,6 +12,16 @@ pub(super) const FOOTER_POS2: u32 = 0x001B_20C3;
 pub(super) fn position_footer(cx: &mut Cx) {
     for group in FOOTER_GROUPS {
         cx.script(group, FOOTER_POS2);
+    }
+}
+
+/// The hints of the lot on a car that is `offered` or not. Those of a `listed_first` lot, where a look lists the hints of the
+/// first car's lot, leave Back out as the package does by moving it off the screen.
+pub(super) fn footer(listed_first: bool, offered: bool) -> Footer {
+    match (listed_first, offered) {
+        (true, offered) => Footer::FirstCar { offered },
+        (false, true) => Footer::CarSelect,
+        (false, false) => Footer::CarSelectLocked,
     }
 }
 

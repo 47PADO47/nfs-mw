@@ -34,6 +34,8 @@ are lists.
 - **Foot, right:** the bars in the original's order (top speed, acceleration, handling), 24 cells each. They run from the
   last car's values to this one's. Measured against another car, the cells between the two are green where the shown car is
   better and red where it is worse, with a mark at the other car's end.
+- **The hints** are the original's. The lot where a career buys its first car has no way back, so it offers Accept and
+  Showcase alone; the package moves its Back button off the screen there.
 - **A locked car** is named in a dimmer white, with a "locked" tag and the sentence above the name.
 - **A car the police hold** has the stamp across it, which comes down a moment after the car is shown.
 
