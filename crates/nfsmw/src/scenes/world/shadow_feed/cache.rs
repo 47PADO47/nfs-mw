@@ -8,7 +8,7 @@ struct Stamp {
     /// The switched-on scenery groups. Switching one does not bump the revision, but it changes what is placed.
     groups: SceneryGroups,
     /// A setting the value also depends on, as bits.
-    extra: u32,
+    extra: u64,
 }
 
 /// `value`, and the scenery state it was built for.
@@ -19,13 +19,13 @@ pub(super) struct Cached<T> {
 }
 
 impl<T> Cached<T> {
-    fn is_current(&self, revision: u64, groups: &SceneryGroups, extra: u32) -> bool {
+    fn is_current(&self, revision: u64, groups: &SceneryGroups, extra: u64) -> bool {
         let Some(stamp) = &self.stamp else { return false };
         stamp.revision == revision && stamp.extra == extra && stamp.groups == *groups
     }
 
     /// Runs `build` on the value unless it was already built for this scenery state. Returns whether it ran.
-    pub fn refresh(&mut self, revision: u64, groups: &SceneryGroups, extra: u32, build: impl FnOnce(&mut T)) -> bool {
+    pub fn refresh(&mut self, revision: u64, groups: &SceneryGroups, extra: u64, build: impl FnOnce(&mut T)) -> bool {
         if self.is_current(revision, groups, extra) {
             return false;
         }

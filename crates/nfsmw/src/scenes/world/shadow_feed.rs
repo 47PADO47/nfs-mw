@@ -13,6 +13,8 @@ pub(super) mod cars;
 mod rig;
 mod statics;
 
+use statics::Eligibility;
+
 /// The sun-shadow casters for the current frame, and whether the renderer draws shadows from them.
 #[derive(Default)]
 pub(super) struct ShadowFeed {
@@ -39,12 +41,11 @@ impl ShadowFeed {
         &mut self,
         revision: u64,
         groups: &SceneryGroups,
-        min_radius: f32,
+        eligible: Eligibility,
         placed: impl Iterator<Item = &'a Placed>,
     ) -> bool {
         let casters = &mut self.casters;
-        self.statics
-            .refresh(revision, groups, min_radius.to_bits(), |statics| statics.build(placed, min_radius, casters))
+        self.statics.refresh(revision, groups, eligible.bits(), |statics| statics.build(placed, eligible, casters))
     }
 }
 
@@ -92,7 +93,7 @@ impl WorldScene {
         self.shadow_feed.refresh_statics(
             self.residency.visual_revision(),
             &self.scenery_groups,
-            settings.shadow_caster_min_radius,
+            Eligibility { min_radius: settings.shadow_caster_min_radius, detail: self.detail.settings.world },
             self.residency.shadow_placed(),
         );
         let lens = self.gameplay_lens(renderer.aspect_ratio());
@@ -154,7 +155,7 @@ fn admits_scenery(radius: f32, prop_id: u32, minimum: f32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ShadowFeed, stable_mesh};
+    use super::{Eligibility, ShadowFeed, stable_mesh};
     use crate::scenes::world::resident::Placed;
     use crate::scenes::world::scenery_groups::SceneryGroups;
     use blackbox_gfx::{InstanceKey, MeshHandle};
@@ -234,7 +235,12 @@ mod tests {
         let list = [scenery(3, 0), scenery(1, 1)];
         let walked = std::cell::Cell::new(0);
         let refresh = |feed: &mut ShadowFeed, revision, list: &[Placed]| {
-            feed.refresh_statics(revision, &groups, 0.0, list.iter().inspect(|_| walked.set(walked.get() + 1)))
+            feed.refresh_statics(
+                revision,
+                &groups,
+                Eligibility::default(),
+                list.iter().inspect(|_| walked.set(walked.get() + 1)),
+            )
         };
         assert!(refresh(&mut feed, 4, &list));
         assert_eq!(walked.get(), 2);
