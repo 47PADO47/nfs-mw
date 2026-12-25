@@ -256,12 +256,6 @@ impl TrafficWorld {
         self.cops.set_eye(glam::Vec3::from(crate::scenes::world::space::to_physics(camera.position)));
         for car in &mut self.cars {
             car.sync_contacts();
-            if car.is_damaged_cop()
-                && !car.is_patrol()
-                && let Some(pursuit) = &mut self.pursuit
-            {
-                pursuit.damaged.insert(car.audio_emitter().id);
-            }
         }
         let finishing = self.warmup_left > 0.0 && self.warmup_left <= self.step_delta;
         self.warmup_left = (self.warmup_left - self.step_delta).max(0.0);

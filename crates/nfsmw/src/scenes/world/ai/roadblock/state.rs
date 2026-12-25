@@ -155,6 +155,13 @@ impl Roadblocks {
         self.stats
     }
 
+    /// A unit in a standing roadblock received its first damage mark during the pursuit.
+    pub(in crate::scenes::world::ai) fn note_damaged_car(&mut self, id: u32) {
+        if let Some(block) = self.list.iter_mut().find(|block| block.id == id) {
+            block.standing.damaged += 1;
+        }
+    }
+
     /// The pursuit holds the follow formation: a roadblock is up, not passed and untouched.
     pub fn forces_follow(&self) -> bool {
         self.list.iter().any(|rb| rb.standing.forces_follow())

@@ -7,10 +7,16 @@ pub(super) struct Retirement {
     delay: Option<f32>,
     supported_time: f32,
     pending: bool,
+    pub(super) brakes: bool,
     pub(super) object_collision: bool,
 }
 
 impl Vehicle {
+    /// Override the chassis pedals on a retired vehicle without disabling the engine or changing driver input.
+    pub fn set_retirement_brakes(&mut self, applied: bool) {
+        self.retirement.brakes = applied;
+    }
+
     /// Caller-selected support duration before ordinary body sleep is allowed. `None` disables it.
     /// This does not shape controls or replace the body's motion/contact thresholds.
     pub fn set_retirement_sleep_delay(&mut self, delay: Option<f32>) {

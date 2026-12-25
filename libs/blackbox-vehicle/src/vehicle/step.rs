@@ -181,6 +181,11 @@ impl Vehicle {
             None => {}
         }
         self.controls = self.filter_controls(controls, dt, forward_speed);
+        if self.retirement.brakes {
+            self.controls.gas = 0.0;
+            self.controls.brake = 1.0;
+            self.controls.handbrake = 1.0;
+        }
     }
 
     pub(super) fn update_steering(&mut self, dt: f32, forward_speed: f32) {

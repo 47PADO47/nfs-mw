@@ -270,8 +270,7 @@ fn air_support_waits_for_a_model_instead_of_tracking_from_an_invisible_unit() {
     assert!(!world.pursuit_feed().unwrap().heli_present);
 }
 
-#[test]
-fn roadblock_cars_keep_the_layout_offsets_instead_of_snapping_into_lanes() {
+fn standing_block() -> TrafficWorld {
     let mut world = TrafficWorld::new(straight_road(1000.0));
     world.add_cop_model(cop_model(&mut renderer(), "copx", player()));
     start_with_patrols(&mut world, 1, vec![wave()], player());
@@ -286,6 +285,12 @@ fn roadblock_cars_keep_the_layout_offsets_instead_of_snapping_into_lanes() {
     };
     let placed = world.place_roadblock(view, &floor(), &SurfaceTable::default()).unwrap();
     assert!(placed >= 2);
+    world
+}
+
+#[test]
+fn roadblock_cars_keep_the_layout_offsets_instead_of_snapping_into_lanes() {
+    let world = standing_block();
     let positions: Vec<_> = world.cars.iter().map(AiCar::physics_position).collect();
     assert!((positions[0].x - positions[1].x).abs() > 3.0, "lateral separation is preserved: {positions:?}");
     assert!(world.cars.iter().all(|car| car.is_live_police() && car.emergency_lights()));
@@ -300,4 +305,53 @@ fn an_unattached_patrol_does_not_pay_a_running_pursuit() {
     assert!(world.cars[0].destroy_by_breaker());
     world.step(focus(), &floor(), &mut Default::default(), &SurfaceTable::default());
     assert_eq!(world.cops_destroyed(), 0);
+}
+
+#[test]
+fn only_the_first_mark_can_count_a_patrol_in_the_chase() {
+    for (initial, count) in [(3.5, 1), (5.5, 0)] {
+        let mut world = TrafficWorld::new(cop_road());
+        patrol(&mut world, &mut renderer(), Vec3::new(2.0, 0.0, 20.0));
+        world.note_cop_contact(0, initial, true);
+        world.player_position = Some(Vec3::ZERO);
+        start_with_patrols(&mut world, 1, vec![wave()], player());
+        assert!(world.cars[0].is_cop());
+        assert_eq!(world.cops_damaged(), 0);
+        // Both follow-up contacts are within the first tap's cause window. Neither extends it.
+        for dt in [0.91, 0.77] {
+            world.cars[0].wreck_step(dt, false);
+            world.note_cop_contact(0, 5.5, true);
+            assert_eq!(world.cops_damaged(), 0);
+        }
+        world.cars[0].wreck_step(0.75, false);
+        world.note_cop_contact(0, 5.5, true);
+        assert_eq!(world.cops_damaged(), count);
+        world.note_cop_contact(0, 65.0, true);
+        assert_eq!(world.cops_damaged(), count);
+    }
+}
+
+#[test]
+fn a_roadblock_hit_can_end_follow_without_taking_health() {
+    let mut world = standing_block();
+    assert!(world.roadblocks.forces_follow());
+    world.note_cop_contact(0, 4.0, false);
+    assert!(world.roadblocks.forces_follow());
+    world.note_cop_contact(0, 5.5, true);
+    assert_eq!(world.cars[0].cop_damage(), 0.0);
+    assert_eq!(world.cops_damaged(), 1);
+    assert!(!world.roadblocks.forces_follow());
+}
+
+#[test]
+fn a_race_with_statistics_off_consumes_the_mark_without_awarding_it_later() {
+    use crate::scenes::world::ai::PursuitContext;
+    let mut world = standing_block();
+    world.police.set_pursuit_context(PursuitContext { racing: true, ..Default::default() });
+    world.note_cop_contact(0, 5.5, true);
+    world.police.set_pursuit_context(PursuitContext::default());
+    world.cars[0].wreck_step(2.1, false);
+    world.note_cop_contact(0, 20.0, true);
+    assert_eq!(world.cops_damaged(), 0);
+    assert!(world.roadblocks.forces_follow());
 }

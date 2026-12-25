@@ -255,7 +255,12 @@ All on the cop manager's 0.5 s run (`UpdateRoadBlocks`) or the pursuit's 0.25 s 
   [ai-pursuit-cops.md](ai-pursuit-cops.md) sections 2 and 5), or by the over-budget rule. When the last car goes, the
   sawhorses and strips vanish with it. A roadblock whose pursuit ended keeps its cars until the same rules remove them.
 - **Roadblock cars are retired as cops:** destroyed roadblock cars are counted for the pursuit (`IncNumCopsDestroyed`) and a
-  damaged one increments the roadblock's damaged count, which turns the follow formation off for good.
+  first player damage notification for a member increments the roadblock's damaged count, which turns the follow
+  formation off for good. Use the pursuit notification in [cop destruction](cop-destruction-contacts.md),
+  even if health is unchanged. Other health losses alone do not increment the count.
+- **Chassis.** Standing cars use the police Simple suspension, including spike layouts.
+  The live car holds the service brake. A wreck also applies the rear handbrake as described
+  in [destroyed police chassis and tires](destroyed-cop-tires.md).
 - **Siren.** Any cop in a roadblock sounds the wail siren. Speech distinguishes spikes ("Spikes") from a plain roadblock via
   `GetNumSpikeStrips() > 0`.
 

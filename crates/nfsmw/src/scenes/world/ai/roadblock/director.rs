@@ -60,14 +60,9 @@ impl TrafficWorld {
     fn roadblocks_watch(&mut self, target: Vec3, pursuing: bool) {
         for index in 0..self.roadblocks.list.len() {
             let id = self.roadblocks.list[index].id;
-            let (damaged, wrecked) = self.cars.iter().filter(|car| car.roadblock_group() == Some(id)).fold(
-                (0, 0),
-                |(damaged, wrecked), car| {
-                    (damaged + u32::from(car.cop_damage() > 0.0), wrecked + u32::from(car.is_wrecked()))
-                },
-            );
+            let wrecked =
+                self.cars.iter().filter(|car| car.roadblock_group() == Some(id) && car.is_wrecked()).count() as u32;
             let block = &mut self.roadblocks.list[index];
-            block.standing.damaged = block.standing.damaged.max(damaged);
             block.standing.destroyed = block.standing.destroyed.max(wrecked);
             if !pursuing {
                 continue;

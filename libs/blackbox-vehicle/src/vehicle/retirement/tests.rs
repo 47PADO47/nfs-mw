@@ -145,3 +145,19 @@ fn reference_retirement_crossing_waits_for_the_next_body_end() {
     car.finish_body_step(FIXED_STEP, &FlatGround::new(0.0));
     assert_eq!(car.body.state, BodyState::Asleep);
 }
+
+#[test]
+fn retirement_pedals_override_the_driver_independently_of_sleep_and_engine_failure() {
+    let mut car = candidate();
+    let ground = FlatGround::new(0.0);
+    let input = InputState { throttle: 1.0, ..Default::default() };
+    car.set_retirement_brakes(true);
+    car.step(FIXED_STEP, &input, &ground);
+    let controls = car.controls();
+    assert_eq!((controls.gas, controls.brake, controls.handbrake), (0.0, 1.0, 1.0));
+    assert!(!car.disabled);
+    car.set_retirement_brakes(false);
+    car.step(FIXED_STEP, &input, &ground);
+    assert!(car.controls().gas > 0.0);
+    assert_eq!(car.controls().handbrake, 0.0);
+}

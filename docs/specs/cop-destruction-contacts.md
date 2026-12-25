@@ -159,12 +159,19 @@ body must have fewer than all wheels on the ground, up-dot-ground-normal below
 immediately. A direct player contact retains the player as the cause only when
 the player contributed more inward normal velocity than the other car. A cop
 ramming a stationary player takes damage but does not get the instant rollover
-rule. A later direct hit updates the cause. The attribution expires after two
-simulation seconds. Indirect causality through other objects remains approximate.
+rule. While the cop already carries the player's cause, further direct
+contacts do not dispatch another cause callback. They neither refresh the
+timer nor mark the unit again. Physical response and health damage still
+run. The first new contact after more than two simulation seconds can
+attribute the hit again. Indirect causality through other objects remains approximate.
 
 The pursuit's damaged-car count uses a separate flag. A direct contact with
 the player's car at more than 4 m/s normal closing speed marks a unit once,
 regardless of which vehicle drove into the other or whether health changed.
+The first mark consumes the opportunity even on an unattached patrol **[verified]**.
+Count it at contact only when the cop belongs to an active pursuit with statistics
+enabled. Starting a pursuit or joining it later does not recover an earlier mark.
+The same notification records a hit on a member of the standing roadblock.
 A wall, another cop or a breaker alone does not set that flag. Keep the actual
 health loss for the visible effects and lamps.
 
@@ -188,10 +195,9 @@ report rather than claiming complete cop-part destruction.
 
 The original retirement action ends pursuit, then requests zero gas, brake,
 steering, vertical steering and handbrake. When the vehicle is not in shock and
-its horizontal speed is at least 2.5 m/s, it instead requests brake 0.25. It coasts
-while shocked and below that speed. This action does not establish an engine-off
-or full-brake rule; retain the ordinary vehicle dynamics after disabling pursuit
-driving.
+its horizontal speed is at least 2.5 m/s, it instead requests brake 0.25. This is the
+driver request. The [destroyed chassis](destroyed-cop-tires.md) overrides
+the pedals separately. Retain the ordinary engine and rigid-body dynamics.
 
 ## Native integration
 

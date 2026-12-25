@@ -197,3 +197,48 @@ fn installed_repeated_side_hits_keep_the_same_health_at_low_and_high_heat() {
         assert_eq!(results[0], results[1], "{name}");
     }
 }
+
+#[test]
+#[ignore = "needs installed police bounty, damage and wave records"]
+fn installed_roadblock_breaker_pays_the_combo_and_a_later_arrival_once() {
+    let (_, data) = data();
+    let mut renderer = NullBackend::new(crate::settings::test_caps::native());
+    for (size, combined) in [(3, 1500), (4, 2250)] {
+        let mut world = TrafficWorld::new(cop_road());
+        world.load_data(data.database(), None);
+        let mut model = cop_model(&mut renderer, "copmidsize", player());
+        model.model.physics = data.car("copmidsize").unwrap();
+        world.add_cop_model(model);
+        world.start_pursuit(1, nfsmw_data::pursuit::heat_rows(data.database()), player());
+        // Assemble the line separately so reinforcement spacing does not reject a fixed formation.
+        let mut line = Vec::new();
+        for index in 0..size {
+            spawn(&mut world, "copmidsize");
+            let mut car = world.cars.pop().unwrap();
+            car.set_roadblock();
+            let offset = index as f32 - (size - 1) as f32 * 0.5;
+            car.sims_mut().0.body_mut().position.x += offset * 5.0;
+            line.push(car);
+        }
+        let centre = (line[0].physics_position() + line.last().unwrap().physics_position()) * 0.5;
+        world.cars = line;
+        world.breaker_stops(vec![crate::scenes::world::props::scenery::StopArea {
+            position: centre + Vec3::Y * 27.0,
+            radius: 16.0,
+            duration: 5.0,
+            gas_station: false,
+        }]);
+        let mut props = PropWorld::default();
+        world.step(focus(), &floor(), &mut props, &data.surfaces);
+        assert_eq!(world.cops_destroyed(), size);
+        assert_eq!(world.police.rep_destroyed_points(), combined);
+        assert_eq!(world.cops_damaged(), 0);
+        world.cars.clear();
+        spawn(&mut world, "copmidsize");
+        for _ in 0..3 {
+            world.step(focus(), &floor(), &mut props, &data.surfaces);
+        }
+        assert_eq!(world.cops_destroyed(), size + 1);
+        assert_eq!(world.police.rep_destroyed_points(), combined + 750);
+    }
+}

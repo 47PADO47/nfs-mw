@@ -59,6 +59,14 @@ impl PairContact {
         }
     }
 
+    /// Report a reversed traversal from the original caller's side. The normal reverses too.
+    pub(super) fn reverse(&mut self) {
+        std::mem::swap(&mut self.first, &mut self.second);
+        self.first.signed_normal = -self.first.signed_normal;
+        self.second.signed_normal = -self.second.signed_normal;
+        self.delta_v.swap(0, 1);
+    }
+
     /// The speed the two cars lost between them (the original's `impulseA + impulseB`).
     pub fn total_delta_v(&self) -> f32 {
         self.delta_v[0] + self.delta_v[1]

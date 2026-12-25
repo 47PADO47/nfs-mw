@@ -122,18 +122,22 @@ impl AiCar {
         }
         Some((1.0 - damage.wreck.damage()).clamp(0.0, 1.0))
     }
-    pub fn is_damaged_cop(&self) -> bool {
-        self.is_police() && self.damage.as_ref().is_some_and(|d| d.damaged_by_player)
-    }
 
+    /// Returns true on the first direct hit above the damage threshold, even on an unattached patrol.
     /// The player can be a party to the collision without being the cause of the rollover.
-    pub(in crate::scenes::world::ai) fn note_player_contact(&mut self, closing: f32, player_caused: bool) {
-        let Some(damage) = self.damage.as_mut().filter(|d| !d.wreck.is_destroyed()) else { return };
-        damage.damaged_by_player |= closing > blackbox_pursuit::rules::HIT_AND_RUN_CLOSING;
+    pub(in crate::scenes::world::ai) fn note_player_contact(&mut self, closing: f32, player_caused: bool) -> bool {
+        let Some(damage) = self.damage.as_mut().filter(|d| !d.wreck.is_destroyed()) else { return false };
+        // With a cause on both bodies the original skips the attribution callback. Physical damage still runs.
+        if damage.since_player <= PLAYER_CAUSE {
+            return false;
+        }
         damage.since_player = match player_caused {
             true => 0.0,
             false => f32::INFINITY,
         };
+        let first = !damage.damaged_by_player && closing > blackbox_pursuit::rules::HIT_AND_RUN_CLOSING;
+        damage.damaged_by_player |= first;
+        first
     }
 
     /// A hit of `impulse` N s at `point` (physics space), from `from_view` metres from the nearest player's view: the traffic

@@ -71,9 +71,8 @@ impl CarSim {
     pub fn set_destroyed_non_player(&mut self, destroyed: bool) {
         let delay = (destroyed && !self.collision_role.player).then_some(2.0);
         self.vehicle.set_retirement_sleep_delay(delay);
-        let response = (destroyed && !self.collision_role.player && self.collision_role.cop)
-            .then(nfsmw_data::car::physics::destroyed_coasting_tires);
-        self.vehicle.set_coasting_tires(response);
+        // The retiring driver's request and the destroyed chassis pedals are separate.
+        self.vehicle.set_retirement_brakes(destroyed && !self.collision_role.player && self.collision_role.cop);
     }
 
     /// A parked car comes to rest as a wreck does, so that it does not creep down a slope, until something hits it.

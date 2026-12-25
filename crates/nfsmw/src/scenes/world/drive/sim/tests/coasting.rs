@@ -1,14 +1,16 @@
 use super::*;
 
 #[test]
-fn coasting_game_selector_excludes_player_live_police_and_normal_traffic() {
+fn retirement_brakes_exclude_player_live_police_and_normal_traffic() {
     let ground = FlatGround::new(0.0);
     for (player, cop, destroyed) in
         [(true, true, true), (false, true, false), (false, false, true), (false, true, true)]
     {
         let mut car = sim();
-        if !player {
-            car.configure_ai();
+        match (player, cop) {
+            (false, true) => car.configure_police(),
+            (false, false) => car.configure_traffic(),
+            (true, _) => {}
         }
         car.collision_role.cop = cop;
         assert!(car.place(&ground, Spawn { position: Vec3::ZERO, heading: 0.0 }));
@@ -16,13 +18,18 @@ fn coasting_game_selector_excludes_player_live_police_and_normal_traffic() {
             car.step(&DriveInput::default(), &ground, None);
         }
         car.set_destroyed_non_player(destroyed);
-        // A new patch velocity with old wheel speed distinguishes no-slip from racer history.
+        // Even a quarter-pedal driver request produces both full brakes on a wrecked police chassis.
         car.body_mut().linear_velocity = Vec3::new(10.0, 0.0, 30.0);
         car.step(&DriveInput { brake: 0.25, ..Default::default() }, &ground, None);
         let supported: Vec<_> = (0..4).map(|i| car.vehicle.wheel(i)).filter(|w| w.on_ground).collect();
         assert!(!supported.is_empty());
-        let all_zero_slip = supported.iter().all(|w| w.slip == 0.0);
-        assert_eq!(all_zero_slip, destroyed && cop && !player, "role {player}/{cop}/{destroyed}");
+        let controls = car.vehicle.controls();
+        let forced = controls.brake == 1.0 && controls.handbrake == 1.0 && controls.gas == 0.0;
+        assert_eq!(forced, destroyed && cop && !player, "role {player}/{cop}/{destroyed}");
+        if forced {
+            assert!(car.vehicle.wheel(2).locked && car.vehicle.wheel(3).locked);
+            assert!(!car.vehicle.wheel(0).locked && !car.vehicle.wheel(1).locked);
+        }
     }
 }
 
@@ -64,7 +71,7 @@ fn rail() -> CollisionWorld {
 
 #[test]
 #[ignore = "needs installed cop physics; CPU-only post-barrier coasting comparison"]
-fn installed_coasting_cops_compare_native_and_racer_after_the_same_oblique_rail_hit() {
+fn installed_wrecked_cops_compare_native_and_racer_after_the_same_oblique_rail_hit() {
     use blackbox_vehicle::{FIXED_STEP, InputState};
     let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
     let data = nfsmw_data::car::physics::PhysicsData::load(&dir).unwrap();
@@ -72,7 +79,7 @@ fn installed_coasting_cops_compare_native_and_racer_after_the_same_oblique_rail_
     let rail = rail();
     for name in ["copmidsize", "copgto", "copsport", "copsuv"] {
         let mut car = CarSim::new(data.car(name).unwrap(), [0.3; 4]);
-        car.configure_ai();
+        car.configure_police();
         car.collision_role.cop = true;
         assert!(car.place(&ground, Spawn { position: Vec3::ZERO, heading: 0.0 }));
         for _ in 0..120 {
@@ -97,7 +104,8 @@ fn installed_coasting_cops_compare_native_and_racer_after_the_same_oblique_rail_
         assert!(local.x.abs() > 0.1, "post-contact state must include lateral sliding: {local:?}");
         let mut native = car.vehicle.clone();
         let mut racer = native.clone();
-        racer.set_coasting_tires(None);
+        racer.set_retirement_brakes(false);
+        racer.set_simple_tires(false);
         let mut loaded = 0;
         let mut max_native_energy = 0.0_f32;
         let mut max_racer_energy = 0.0_f32;
@@ -114,14 +122,17 @@ fn installed_coasting_cops_compare_native_and_racer_after_the_same_oblique_rail_
                 assert!(kinetic.is_finite());
                 *energy = energy.max(kinetic);
             }
-            for wheel in (0..4).map(|i| native.wheel(i)).filter(|w| w.on_ground) {
-                loaded += 1;
-                assert_eq!(wheel.slip, 0.0);
-                assert!(!wheel.locked);
+            for i in 0..4 {
+                let wheel = native.wheel(i);
+                if wheel.on_ground {
+                    loaded += 1;
+                    assert_eq!(wheel.locked, i >= 2, "{name} wheel {i}");
+                }
             }
         }
-        assert!(loaded > 0, "{name}: coasting must pass through supported physical tires");
-        assert!(!native.position().abs_diff_eq(racer.position(), 0.00001), "old and native tire policies must differ");
+        assert!(loaded > 0, "{name}: wreck braking must pass through supported physical tires");
+        assert!(native.linear_velocity().length() < 0.01, "{name}: a wreck on its wheels must stop");
+        assert!(!native.position().abs_diff_eq(racer.position(), 0.00001), "wreck and racer tire policies must differ");
         eprintln!(
             "{name}: shared post-rail {initial:?}; native/racer max translational energy {max_native_energy}/{max_racer_energy}; final velocity {:?}/{:?}",
             native.linear_velocity(),
