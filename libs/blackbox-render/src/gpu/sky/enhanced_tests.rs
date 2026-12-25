@@ -136,6 +136,10 @@ fn enhanced_sky_weather_wind_and_authored_fallback_remain_independent() {
     let a = image(&mut renderer, mesh, clear);
     let b = image(&mut renderer, mesh, covered);
     let c = image(&mut renderer, mesh, SkyState { scroll: 900.0, ..covered });
+    for (name, sky) in [("still", &b), ("moved on", &c)] {
+        let bluest = sky.iter().map(|p| i32::from(p[2]) - i32::from(p[0])).max().unwrap();
+        assert!(bluest < 24, "blue shows through a full overcast ({name}): {bluest}");
+    }
     assert!(a.iter().zip(&b).filter(|(a, b)| a != b).count() > 512, "weather must change the sky");
     assert!(b.iter().zip(&c).filter(|(a, b)| a != b).count() > 128, "wind must move volumetric density");
     assert!(a.iter().all(|p| p[3] == 255), "sky must remain opaque");
