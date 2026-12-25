@@ -64,7 +64,7 @@ impl Storm {
         if !self.enabled {
             return 1.0;
         }
-        1.0 - 0.45 * ((rain - 0.5) * 2.0).clamp(0.0, 1.0)
+        1.0 - 0.7 * ((rain - 0.5) * 2.0).clamp(0.0, 1.0)
     }
 
     /// For the sky: the direction of the flash and its level.

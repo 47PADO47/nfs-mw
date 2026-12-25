@@ -115,7 +115,7 @@ fn closed(coverage: f32) -> f32 { return smoothstep(0.85, 1.0, coverage); }
 
 fn closed_sky(open: vec3<f32>, ray: vec3<f32>, coverage: f32) -> vec3<f32> {
     let grey = dot(open, vec3(0.24, 0.56, 0.20)) * vec3(0.97, 1.0, 1.03);
-    return mix(open, grey, closed(coverage) * smoothstep(0.0, 0.08, ray.z));
+    return mix(open, grey, closed(coverage) * smoothstep(-0.03, 0.0, ray.z));
 }
 
 fn solar_disk(ray: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
