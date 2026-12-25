@@ -230,7 +230,8 @@ fn storms(ui: &mut egui::Ui, settings: &mut Settings) {
     let d = profiles::defaults(settings).enhanced_weather;
     let weather = &mut settings.enhanced_weather;
     kit::heading(ui, "Storms");
-    let help = "Heavy rain brings lightning, and thunder follows by distance. Off: the original's thunder alone.";
+    let help = "Heavy rain brings lightning, and thunder follows by distance. Works with every weather mode except \
+                Original, which keeps the original's thunder alone.";
     kit::toggle(ui, "Lightning", &mut weather.lightning, d.lightning, help);
     kit::needs(ui, weather.lightning, "Turn on Lightning.", |ui| {
         let help = "One soft swell of light per strike, without flicker.";

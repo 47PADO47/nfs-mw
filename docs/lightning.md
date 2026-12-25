@@ -1,8 +1,9 @@
 # Lightning
 
 An addition: the original has thunder without lightning. It comes with heavy rain (an amount above one half), by day
-and by night. Turn it off with F8 > Sky > **Lightning** or `set lightning off`; the original's thunder timer then
-decides again, as it always does in lighter rain.
+and by night, in every weather mode except Original (`weather-modes.md`), which stays as the original was. Turn it off
+with F8 > Sky > **Lightning** or `set lightning off`; the original's thunder timer then decides again, as it always
+does in lighter rain.
 
 - Strikes come at least 4 seconds apart, on average about 16 in the hardest rain and far fewer in
   merely heavy rain, in clusters and pauses.
@@ -20,4 +21,4 @@ The strokes of a strike are at least a third of a second apart, so there are nev
 F8 > Sky > **Reduced flashes** (`set reduced_flashes on`) replaces them with one soft swell of light, at most 30% as
 bright.
 
-`environment lightning` strikes at once, straight ahead of the camera and with a bolt, in any weather.
+`environment lightning` strikes at once, straight ahead of the camera and with a bolt, in any weather and mode. In Original it has no thunder.
