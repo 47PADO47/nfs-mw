@@ -18,6 +18,7 @@ mod display_power;
 mod dlss;
 mod draw_list;
 mod draw_mask;
+mod dx12_compiler;
 #[cfg(test)]
 mod effect_shadow_tests;
 mod effects;
