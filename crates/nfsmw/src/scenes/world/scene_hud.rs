@@ -1,7 +1,8 @@
 //! Visibility and composition of the world HUD.
 use nfsmw_data::world::DEFAULT_TRACK;
 
-use super::WorldScene;
+use super::{WorldScene, space};
+use crate::settings::SpeedUnits;
 
 impl WorldScene {
     pub(super) fn note_speech_now(&mut self, phase: Option<blackbox_pursuit::siren::Phase>, phone_call: bool) {
@@ -93,6 +94,9 @@ impl WorldScene {
             .audio_environment
             .as_ref()
             .map_or(crate::audio::environment_context::NO_SPEECH_PLACE, |map| map.speech_place(at));
+        feed.speech.player.metric = SpeedUnits::current() == SpeedUnits::Metric;
+        let camera = glam::Vec3::from_array(space::to_physics(self.gameplay_lens(1.0).position));
+        feed.speech.racer_distance = self.traffic.as_ref()?.nearest_racer(camera);
         Some(feed)
     }
 

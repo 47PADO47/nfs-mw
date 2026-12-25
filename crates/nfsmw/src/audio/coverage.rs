@@ -63,8 +63,8 @@ pub(super) const FAMILIES: &[Family] = &[
     },
     Family {
         class: "AEMS_StichStatic",
-        route: "missing",
-        limits: "radio chirp producer and other static callers not integrated; captured caller attribution unverified",
+        route: "authored",
+        limits: "the police radio's static; other static callers not integrated",
     },
     Family {
         class: "FX_TURBO_01",

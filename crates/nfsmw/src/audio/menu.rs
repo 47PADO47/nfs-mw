@@ -254,6 +254,7 @@ impl MenuPlayer {
             Group::Hud => "Hud",
             Group::Music => "Music",
             Group::Engine => "Engine",
+            Group::Radio => "Radio",
         };
         if self.unavailable.contains(&id) {
             audio.trace.record(super::trace::Record {

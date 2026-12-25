@@ -18,6 +18,7 @@ every volume option at full and nothing else happening:
 | Speech, voice 1 | speech 11 | -5.77 dB | 51/127 |
 | Speech, voices 3 to 8 | speech 3 to 8 | -5.77 dB, voice 5 -7.99 dB | 51/127, 39/127 |
 | Phone calls and unnamed voices | speech 14 | -5.77 dB | 51/127 |
+| Static around a radio line | speech 13 | -2.00 dB | 15-bit |
 | Cut scene before a race | cut scene 1 | -6.00 dB | 81/127 |
 | Cut scene of an arrest | cut scene 2 | -5.44 dB | 86/127 |
 

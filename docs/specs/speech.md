@@ -80,7 +80,9 @@ behaviour:
   for 3 seconds or when it ends, whichever comes first.
 - **Dead air** is the time since a line last sounded; it is 0 while one does and large before the first.
 - A request whose recordings cannot be found is dropped.
-- The original also sets, per line: the radio click before and after (`RadioChirp`), the filter strength
+- An event with `RadioChirp` plays a burst of radio static when its line starts and when it ends by itself
+  ([ai-pursuit-speech-world.md](ai-pursuit-speech-world.md) section 5).
+- The original also sets, per line: the filter strength
   (`Clarity`, a low-pass), panning to the unit (`Pan`) and a per-speaker volume read from the dynamic mixer
   ([stream-levels.md](stream-levels.md)).
 

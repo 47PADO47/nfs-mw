@@ -18,7 +18,7 @@ impl Audio {
         }
         self.race_paused = paused;
         if let Some(out) = self.output.as_mut() {
-            for track in [&mut out.engine, &mut out.world, &mut out.music, &mut out.hud] {
+            for track in [&mut out.engine, &mut out.world, &mut out.music, &mut out.hud, &mut out.radio] {
                 hold(track, paused);
             }
         }

@@ -14,6 +14,8 @@ pub enum Group {
     Engine,
     /// The HUD's own cues (`hud/notify`): `[custom_hud] hud_volume`.
     Hud,
+    /// The static of the police radio: the speech volume, which is not one of [`Volumes`].
+    Radio,
 }
 
 /// Linear volumes, 0 (silent) to 1 (full).
@@ -41,6 +43,7 @@ impl Volumes {
             Group::Music => self.music,
             Group::Engine => self.engine,
             Group::Hud => self.hud,
+            Group::Radio => 1.0,
         }
     }
 

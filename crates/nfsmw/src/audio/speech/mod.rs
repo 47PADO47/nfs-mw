@@ -7,7 +7,7 @@
 //!
 //! What works: the queue and its rules (from the attribute database's `speech` events), the sentences (an event's
 //! phrases and, from the request's [`SpeechParams`], the variant of each that fits: the car, the direction, the
-//! unit calling), the speech volume. What does not: the radio click, the low-pass and panning, and the pursuit
+//! unit calling), the speech volume. What does not: the low-pass and panning, and the pursuit
 //! flows that decide what to ask for. Nobody has listened to the result.
 
 mod commands;
@@ -37,6 +37,7 @@ pub use sink::{KiraSink, Sink};
 
 use nfsmw_data::speech::{SpeechEvent, SpeechTune};
 
+use super::radio_static::Chirp;
 use super::stream_levels::Line;
 use random::Rng;
 
@@ -68,6 +69,8 @@ pub struct Speech {
     /// Why the last line could not be said, for `speech`.
     last_error: Option<String>,
     said: u32,
+    /// The line in progress was stopped from outside, so its end is no end of a transmission.
+    cut: bool,
 }
 
 /// Plays the line a dispatcher asks for: takes it from the recordings and puts it on the sink.
@@ -124,6 +127,7 @@ impl Speech {
             by_hand: None,
             last_error: None,
             said: 0,
+            cut: false,
         }
     }
 
@@ -188,13 +192,16 @@ impl Speech {
     /// `ClearPlayback`).
     pub fn clear_playback(&mut self) {
         self.sink.stop();
+        self.cut = true;
         self.by_hand = None;
         self.dispatcher.clear_pending();
     }
 
-    /// Once per frame, with the time since the last one.
-    pub fn update(&mut self, dt: f32) {
+    /// Once per frame, with the time since the last one. Gives the radio static that a line's start or end calls for.
+    pub(in crate::audio) fn update(&mut self, dt: f32) -> Option<Chirp> {
         let previous = self.said;
+        let cut = std::mem::take(&mut self.cut);
+        let ended = self.dispatcher.playing().map(|(event, _)| event).filter(|_| !cut && !self.sink.busy());
         let mut speaker = Speaker {
             lines: &mut *self.lines,
             sink: &mut *self.sink,
@@ -204,6 +211,16 @@ impl Speech {
         self.dispatcher.update(dt, self.context, &mut speaker);
         if self.said != previous || !self.sink.busy() {
             self.by_hand = None;
+        }
+        let started = self.dispatcher.current().filter(|_| self.said != previous);
+        let chirps = |event: Option<u32>| {
+            event.and_then(|event| self.dispatcher.event(event)).is_some_and(|event| event.radio_chirp)
+        };
+        // Only one sounds at a time, so the end of a line goes before the start of the next.
+        match (chirps(ended), chirps(started)) {
+            (true, _) => Some(Chirp::After),
+            (_, true) => Some(Chirp::Before),
+            _ => None,
         }
     }
 

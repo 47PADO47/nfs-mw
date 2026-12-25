@@ -56,6 +56,7 @@ mod preload;
 pub mod preview;
 pub mod preview_play;
 mod radio;
+mod radio_static;
 mod refs;
 mod scene_sound;
 mod silent;
@@ -110,6 +111,8 @@ struct Output {
     /// The HUD's cues (`Group::Hud`).
     hud: TrackHandle,
     wet: wet::Bus,
+    /// The static around the police radio's lines (`Group::Radio`), at the speech volume.
+    radio: TrackHandle,
 }
 
 pub struct Audio {
@@ -132,6 +135,7 @@ pub struct Audio {
     nis: nis::NisAudio,
     stream_levels: stream_levels::Slot,
     dir: GameDir,
+    radio_static: radio_static::Slot,
     volumes: Volumes,
     world_muted: bool,
     race_paused: bool,
@@ -255,6 +259,7 @@ impl Audio {
             nis: nis::NisAudio::default(),
             stream_levels: stream_levels::Slot::default(),
             dir,
+            radio_static: radio_static::Slot::default(),
             volumes,
             world_muted: false,
             race_paused: false,
@@ -393,6 +398,7 @@ impl Audio {
             Group::Engine => &mut out.engine,
             Group::Hud => &mut out.hud,
         };
+            Group::Radio => &mut out.radio,
         track.play(data).map_err(|e| e.to_string())
     }
 

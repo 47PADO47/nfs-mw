@@ -338,3 +338,18 @@ fn a_911_report_in_a_hot_chase_world_is_a_possible_wanted() {
     let report = chase.radio.first(Line::Disp911Report).expect("911 report");
     assert_eq!(report.params.pursuit_type, Some(PursuitType::PossibleWanted));
 }
+
+#[test]
+fn a_named_place_is_remarked_on_again_after_the_player_left_it() {
+    let mut chase = running(14);
+    let mut visit = |place: Option<u8>| {
+        chase.snap.player.offroad_id = place;
+        chase.run(12.0);
+        chase.radio.count(Line::OffroadMoment)
+    };
+    assert_eq!(visit(Some(30)), 0, "an area the cops have no name for");
+    assert_eq!(visit(Some(5)), 1);
+    assert_eq!(visit(Some(5)), 1, "still there");
+    assert_eq!(visit(None), 1);
+    assert_eq!(visit(Some(5)), 2, "back again");
+}

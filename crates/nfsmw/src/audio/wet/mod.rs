@@ -25,7 +25,7 @@ struct Shared {
     selected: AtomicU32,
     effective: AtomicU32,
     errors: AtomicU64,
-    groups: [AtomicU32; 5],
+    groups: [AtomicU32; 6],
 }
 
 #[derive(Clone)]
@@ -74,6 +74,7 @@ impl Bus {
             Group::Music => 2,
             Group::Hud => 3,
             Group::World => 4,
+            Group::Radio => 5,
         };
         Sender { shared: self.shared.clone(), group }
     }
