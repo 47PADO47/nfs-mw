@@ -90,12 +90,22 @@ impl State {
     }
 }
 
+#[cfg(not(test))]
 static STATE: Mutex<State> = Mutex::new(State::new());
+
+// Tests run side by side, each on its own thread: a state of their own keeps one from seating or unseating another's players.
+#[cfg(test)]
+thread_local! {
+    static STATE: Mutex<State> = const { Mutex::new(State::new()) };
+}
 
 /// Reads or changes the state.
 pub fn with<R>(act: impl FnOnce(&mut State) -> R) -> R {
-    let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    act(&mut state)
+    let change = |state: &Mutex<State>| act(&mut state.lock().unwrap_or_else(|e| e.into_inner()));
+    #[cfg(not(test))]
+    return change(&STATE);
+    #[cfg(test)]
+    STATE.with(change)
 }
 
 /// The current mode.
