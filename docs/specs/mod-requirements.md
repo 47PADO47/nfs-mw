@@ -117,7 +117,9 @@ changelog = "Adjusted the roadside signs."
 
 All fields are optional. The minimum refers to the game's package version, independent of the build revision.
 Both tools compare semantic versions, including prereleases and ignoring build metadata for precedence.
-Older builds cannot enforce the minimum. The existing dependency syntax accepts semantic version requirements.
+Older builds ignore `min_game` and do not enforce it. They may require a restart for a replacement pack
+with this table. In builds that support the table, it never prevents live switching.
+The existing dependency syntax accepts semantic version requirements.
 
 Categories are `cars`, `traffic`, `police`, `world`, `textures`, `effects`, `sound`, `interface`, `gameplay` and `other`.
 An explicit category wins. Without a known value the manager checks declarations, car roles, file paths and
