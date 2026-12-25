@@ -5,7 +5,7 @@ use glam::Vec3;
 use crate::clock::{Clock, ClockEvent, Phase};
 use crate::course::{Course, Event, Progress};
 use crate::knockout::knockout_due;
-use crate::points::{KMH_TO_MS, SpeedTraps, overtime_loss};
+use crate::points::{KMH_TO_MS, SpeedTraps};
 use crate::ranking::{Standing, places};
 use crate::stats::{RacerStats, StageMark};
 
@@ -22,7 +22,7 @@ pub struct RaceConfig {
     pub countdown: f32,
     /// How many speed traps the race has.
     pub speed_traps: usize,
-    /// Points lost per second past the time limit (speed-trap races).
+    /// Points (km/h) a racer still racing loses each second once the first has finished (speed-trap races).
     pub overtime_penalty: f32,
     /// A move longer than this (metres) is a teleport: it places the racer and counts no gate. `None` counts every
     /// move.
@@ -156,8 +156,7 @@ pub struct Race {
 
 impl Race {
     /// A race on the grid. `grid` has one `(is_human, position)` per racer.
-    pub fn new(course: Course, config: RaceConfig, grid: &[(bool, Vec3)]) -> Self {
-        let mut config = config;
+    pub fn new(course: Course, mut config: RaceConfig, grid: &[(bool, Vec3)]) -> Self {
         config.speed_traps = course.traps.len().max(config.speed_traps);
         let clock = Clock::new(config.time_limit, config.countdown);
         let racers = grid.iter().map(|&(human, at)| Racer::new(human, at, config.speed_traps)).collect();
@@ -218,12 +217,23 @@ impl Race {
     /// Advances the clock by `dt` seconds.
     pub fn tick(&mut self, dt: f32) -> Vec<RaceEvent> {
         let mut raised = Vec::new();
+        let second = self.clock.elapsed().floor();
         self.clock.tick(dt, &mut raised);
+        self.charge_overtime(self.clock.elapsed().floor() - second);
         let mut events: Vec<RaceEvent> = raised.into_iter().map(from_clock).collect();
         if events.contains(&RaceEvent::TimeUp) {
             self.end(&mut events);
         }
         events
+    }
+
+    /// Once a racer has finished, every racer still racing pays for each whole second the clock passes.
+    fn charge_overtime(&mut self, seconds: f32) {
+        if self.racers.iter().all(|r| r.finished_at.is_none()) {
+            return;
+        }
+        let loss = self.config.overtime_penalty * seconds;
+        self.racers.iter_mut().filter(|r| r.racing()).for_each(|r| r.traps.charge(loss));
     }
 
     /// Tells the race how fast racer `index` is going now, m/s: the speed traps read it on the next move.
@@ -284,6 +294,11 @@ impl Race {
         let Some(racer) = self.racers.get_mut(index) else { return events };
         let from = racer.position;
         racer.position = to;
+        if matches!(phase, Phase::Countdown { .. }) && racer.racing() {
+            // The places on the grid already follow the road.
+            racer.percent = self.course.percent_on_road(&racer.progress, to, road_percent);
+            return events;
+        }
         if phase != Phase::Racing || !racer.racing() {
             return events;
         }
@@ -292,13 +307,7 @@ impl Race {
         if !teleported {
             racer.progress.advance_if(&self.course, &mut raised, |gate| gate.touches(from, to) || overlaps(gate));
         }
-        racer.percent = if racer.progress.finished {
-            100.0
-        } else {
-            road_percent(&self.course, &racer.progress)
-                .filter(|p| p.is_finite())
-                .map_or_else(|| self.course.percent(&racer.progress, to), |p| p.clamp(0.0, 100.0))
-        };
+        racer.percent = self.course.percent_on_road(&racer.progress, to, road_percent);
         if teleported {
             return events;
         }
@@ -372,6 +381,7 @@ impl Race {
                 racer.finished_at = Some(time);
                 racer.percent = 100.0;
                 out.push(RaceEvent::Finished { racer: index, time });
+                self.knockouts_after(self.course.laps, time, out);
             }
         }
     }
@@ -383,11 +393,11 @@ impl Race {
             return;
         }
         for index in 0..self.racers.len() {
-            let racer = &self.racers[index];
-            if racer.human || !racer.racing() || racer.progress.laps >= lap {
+            let racer = &mut self.racers[index];
+            if !racer.racing() || racer.progress.laps >= lap {
                 continue;
             }
-            self.racers[index].out_at = Some(time);
+            racer.out_at = Some(time);
             out.push(RaceEvent::KnockedOut { racer: index });
         }
     }
@@ -428,9 +438,6 @@ impl Race {
 
     /// The race is over when every human racer is done.
     fn check_over(&mut self, out: &mut Vec<RaceEvent>) {
-        if self.over {
-            return;
-        }
         let humans_done = self.racers.iter().filter(|r| r.human).all(Racer::done);
         let any_human = self.racers.iter().any(|r| r.human);
         if any_human && humans_done {
@@ -449,11 +456,6 @@ impl Race {
 
     /// The ranking inputs of every racer.
     pub fn standings(&self) -> Vec<Standing> {
-        let over_time = match self.clock.has_limit() {
-            true => (self.clock.elapsed() - self.config.time_limit).max(0.0),
-            false => 0.0,
-        };
-        let loss = overtime_loss(self.config.overtime_penalty, over_time);
         self.racers
             .iter()
             .map(|r| Standing {
@@ -461,7 +463,7 @@ impl Race {
                 out_at: r.out_at,
                 laps: r.progress.laps,
                 percent: r.percent,
-                points: (r.traps.total() - loss).max(0.0),
+                points: r.traps.points(),
             })
             .collect()
     }

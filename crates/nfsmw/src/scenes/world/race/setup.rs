@@ -92,6 +92,11 @@ pub fn config_of(race: &Race) -> RaceConfig {
     }
 }
 
+/// The rules between networked players: the server decides who is knocked out and counts the points itself.
+pub fn net_config_of(race: &Race) -> RaceConfig {
+    RaceConfig { knockouts_per_lap: 0, overtime_penalty: 0.0, ..config_of(race) }
+}
+
 /// One opponent of the run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Opponent {

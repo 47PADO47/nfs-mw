@@ -99,6 +99,21 @@ impl Course {
         let lap = ((done + leg) / total).clamp(0.0, 1.0);
         (100.0 * (progress.laps as f32 + lap) / self.laps.max(1) as f32).clamp(0.0, 100.0)
     }
+
+    /// The percent complete measured along the road by `road`, or straight between the gates when it has no measure.
+    pub(crate) fn percent_on_road(
+        &self,
+        progress: &Progress,
+        position: Vec3,
+        road: impl FnOnce(&Course, &Progress) -> Option<f32>,
+    ) -> f32 {
+        if progress.finished {
+            return 100.0;
+        }
+        road(self, progress)
+            .filter(|p| p.is_finite())
+            .map_or_else(|| self.percent(progress, position), |p| p.clamp(0.0, 100.0))
+    }
 }
 
 /// How far one racer has got: the laps finished, the checkpoints reached this lap and whether it has finished.

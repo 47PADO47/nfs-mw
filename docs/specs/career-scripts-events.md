@@ -67,10 +67,10 @@ any state -> abandoned -> done          racing -> onlineover -> raceover   (onli
 | Kind (parent) | Copies and rule |
 |---|---|
 | `tollboothrace` | prerace: `TerminateRaceTime` 0 and the finish cinematic enabled (the time limit is the race's `TimeLimit`) |
-| `speedtraprace` | prerace shows each speed-trap icon and clears the per-racer trap records; a trap pays only when the speed beats both the trap's `ThreshholdSpeed` and the racer's previous best at that trap; points are awarded through `AwardCash`, ranking is by points (`RankPlayersByPoints`) |
+| `speedtraprace` | prerace shows each speed-trap icon and clears the per-racer trap records; a trap pays only when the speed reaches the trap's `ThreshholdSpeed` and beats the racer's previous best at that trap; points are awarded through `AwardCash`, ranking is by points (`RankPlayersByPoints`); sudden death as for `checkpointrace` |
 | `speedtrapjumprace` | one `SpeedTrapTrigger`; reaching `TargetBronze` km/h ends the race as finished |
 | `cashgrab` | bags (`CashRewards`) with `CashReward`; each is taken once per race; sudden death ends the race on the first bag |
-| `checkpointrace` | after the placement message, sudden death turns on; each second in sudden death costs every racer `OvertimePenaltyPerSec` points |
+| `checkpointrace` | after the placement message, sudden death turns on; each second in sudden death costs every racer still in the race `OvertimePenaltyPerSec` points |
 | `challengerace`, `milestonerace` | pursuit challenges: section 6 |
 | `lapknockout` (part of `circuit`) | `NumAllowedForLaps` counts down by `KnockoutsPerLap` (never below 1) |
 

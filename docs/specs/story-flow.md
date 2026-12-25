@@ -114,7 +114,7 @@ Tags: **[verified]** (RM 1.3, RM 2, RM 5, RM 6, GR 3.2, GR 9).
 | drag (type 2) | Countdown with cars held. Drag steering assist. `TrafficPattern "drag"`: no cross traffic. | First over the line; the time and speed at the line are shown. |
 | knockout (type 3) | Circuit laps. | Last racer is knocked out at each lap end (`KnockoutsPerLap` 1). |
 | tollboothrace (type 4) | `TimeLimit` 40 to 70 s (template 90). | Time bonus checkpoints add 25, 35 or 160 s. Time out is a loss. |
-| speedtraprace (type 5) | Ranked by points. `OvertimePenaltyPerSec` 10. | Points decide; time over the limit costs 10 points a second. |
+| speedtraprace (type 5) | Ranked by points. `OvertimePenaltyPerSec` 10. | Points decide; after the first finish each racer still driving loses 10 points a second. |
 | challengerace (type 8) | `RollingStart` True, `InitialPlayerSpeed` 40, `DoCountdown` False, `ForceHeatLevel` set. | A win is an escape after the value is reached (RM 14). |
 | nis_shell (story) | None. No racing. | Plays its NIS only (16.8.1). |
 

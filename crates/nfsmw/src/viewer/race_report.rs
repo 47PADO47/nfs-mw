@@ -40,6 +40,8 @@ pub struct ReportRacer {
     pub totalled: bool,
     /// The speed through each speed trap, m/s, `None` for a trap not passed.
     pub traps: Vec<Option<f32>>,
+    /// What overtime took from the sum of `traps`, m/s.
+    pub points_lost: f32,
 }
 
 impl ReportRacer {
@@ -58,6 +60,7 @@ impl ReportRacer {
             knocked_out: false,
             totalled: false,
             traps: Vec::new(),
+            points_lost: 0.0,
         }
     }
 }

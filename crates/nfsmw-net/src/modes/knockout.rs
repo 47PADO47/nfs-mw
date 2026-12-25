@@ -3,7 +3,7 @@
 //!
 //! Choices the docs leave open **[ours]**:
 //!
-//! - Every player is human, so the rule knocks out humans (the original skips human racers, race-mode.md section 7).
+//! - Every player is human; the rule knocks out humans in the original too (race-mode.md section 7).
 //! - A racer who leaves or is busted before the lap's knockout counts as that lap's knockout, so a disconnect does
 //!   not cost the last racer a place as well.
 //! - When one racer is left, that racer wins at once: the finish is the race time of that tick.

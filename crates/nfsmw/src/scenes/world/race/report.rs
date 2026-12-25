@@ -128,6 +128,7 @@ fn report_of(engine: &Race, names: &[&str], kind: RaceType, cash: f32, collision
         laps: engine.course().laps.max(1),
         photo,
         pursuit: None,
+                points_lost: racer.traps.lost(),
         retry: Default::default(),
     }
 }

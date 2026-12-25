@@ -2,8 +2,8 @@
 //! best at that trap; points are the sum of the stored trap speeds in m/s (`blackbox_race::SpeedTraps`, race-mode.md
 //! section 9). The largest sum ranks first, the finish time breaks a tie.
 //!
-//! Choices **[ours]**: no time limit and no overtime penalty in a LAN speedtrap (the original's penalty unit is
-//! unconfirmed); a racer who left or was busted keeps the points but ranks behind every racer still in; passes after
+//! Choices **[ours]**: no time limit and no overtime penalty in a LAN speedtrap (the original takes points from
+//! every racer still driving once the first has finished); a racer who left or was busted keeps the points but ranks behind every racer still in; passes after
 //! the finish do not count.
 
 use blackbox_race::SpeedTraps;

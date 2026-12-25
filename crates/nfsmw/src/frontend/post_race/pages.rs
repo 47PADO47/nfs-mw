@@ -226,9 +226,10 @@ fn standings(report: &RaceReport, family: Family, units: SpeedUnits) -> Table {
     }
 }
 
-/// The sum of a racer's speed-trap speeds, m/s.
+/// A racer's score, m/s: the sum of its speed-trap speeds less what overtime took.
 fn accumulated(racer: &ReportRacer) -> f32 {
-    racer.traps.iter().flatten().sum()
+    let sum: f32 = racer.traps.iter().flatten().sum();
+    (sum - racer.points_lost).max(0.0)
 }
 
 /// The race's winner: the racer whose final place is first.
