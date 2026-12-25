@@ -356,6 +356,7 @@ fn assemble(
     if !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING) {
         caps.max_texture_anisotropy = 1;
     }
+    caps.ray_tracing = crate::caps::ray_tracing(crate::ray_session());
     let timing = super::timing::Timing::new(&device, &queue);
     let display = super::display::Display::new(&output, adapter);
     let activity = super::activity::Monitor::new(matches!(output, Output::Window { .. }));

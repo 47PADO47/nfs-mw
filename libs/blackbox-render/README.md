@@ -61,7 +61,7 @@ them). The game and `blackbox-scene` only use the trait; `nfsmw`'s `app/render/n
 that names this crate.
 
 - `capabilities()` is fixed for the renderer: anti-aliasing `{Off, Fxaa, Smaa}` on Vulkan/DX12 (`{Off, Fxaa}` on GL), upscalers `{Off, Bilinear, Fsr1}` plus `Fsr3` on a Vulkan or DX12 device with the storage limits it needs,
-  every tone map, bloom, no ray tracing, a render scale of 0.25 to 2.0 and nothing that needs a restart.
+  every tone map, bloom, ray tracing where the GPU has it, a render scale of 0.25 to 2.0 and nothing that needs a restart.
   `compressed_bc` and `hdr_targets` come from the adapter, and so does FSR 3 (the device is created asking for the
   compute limits it runs within, as far as the adapter has them).
 - Session-only raster shadows, contact detail, diffuse environment lighting, baked-light calibration and clearcoat are described in

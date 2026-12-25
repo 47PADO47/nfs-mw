@@ -18,6 +18,8 @@ use crate::{Antialiasing, GraphicsApi, GraphicsSettings, MAX_RENDER_SCALE, MIN_R
 pub enum Denoiser {
     /// NVIDIA DLSS Ray Reconstruction.
     DlssRr,
+    /// The renderer's own filters.
+    BuiltIn,
 }
 
 /// Whether and how well a renderer ray-traces.
