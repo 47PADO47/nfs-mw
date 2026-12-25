@@ -26,6 +26,7 @@ mod ground;
 mod input;
 #[cfg(test)]
 mod lamp_tests;
+mod left_road;
 mod lighting;
 mod look;
 mod mod_feed;
@@ -212,6 +213,8 @@ pub struct Drive {
     /// When a strict request first failed to find its ground.
     strict_since: Option<std::time::Instant>,
     fall: FallWatch,
+    /// The car off the road between the cities (`left_road.rs`).
+    left_road: left_road::LeftRoad,
     /// The bike and its thrown rider under the map (`under_map.rs`): the bike's watch and the rider's.
     under_map: [under_map::UnderMap; 2],
     /// Simulation seconds since the last road check.

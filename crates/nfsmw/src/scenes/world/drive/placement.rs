@@ -59,13 +59,18 @@ impl Drive {
     /// False, with nothing asked, when the trail is empty.
     pub fn request_reset(&mut self) -> bool {
         let Some(crumb) = self.reset.trail.oldest() else { return false };
+        self.reset_to(crumb);
+        true
+    }
+
+    /// The car goes back to `crumb`, on the road there when one is close.
+    pub(super) fn reset_to(&mut self, crumb: reset_trail::Crumb) {
         self.tail_trails.clear();
         self.effects.disconnect();
         self.vehicle_effects.clear();
         let near = [crumb.position.x, crumb.position.y];
         self.request = Some(SpawnRequest { near, heading: Some(crumb.heading), exact: None, strict: false });
         self.reset.pending = Some(crumb);
-        true
     }
 
     /// The place the reset being served goes back to, `None` for any other placement.
@@ -139,6 +144,7 @@ impl Drive {
         self.cut.arm();
         self.steps = 0;
         self.fall.reset();
+        self.left_road = Default::default();
         self.road_check_elapsed = 0.0;
         self.last_good = Some(spawn);
         true

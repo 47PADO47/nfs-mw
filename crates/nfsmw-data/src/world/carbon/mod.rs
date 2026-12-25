@@ -45,6 +45,16 @@ pub fn weather_place([x, y]: [f32; 2]) -> [f32; 2] {
     }
 }
 
+/// The land and the sea with the road between the cities, from the end of its tunnel to the first houses of Palmont: low and
+/// high corner. Rockport has no road there.
+const BETWEEN: [[f32; 2]; 2] = [[-3560.0, 900.0], [-620.0, 2250.0]];
+
+/// Whether a place is on the way between the cities, where nothing but its road can be driven on.
+pub fn between_the_cities(p: [f32; 2]) -> bool {
+    let [low, high] = BETWEEN;
+    (0..2).all(|i| (low[i]..high[i]).contains(&p[i]))
+}
+
 #[cfg(test)]
 mod drive_tests;
 #[cfg(test)]

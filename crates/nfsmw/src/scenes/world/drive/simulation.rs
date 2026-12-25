@@ -255,6 +255,7 @@ impl Drive {
             log::info!("the car stayed on its roof; putting it back on its path");
         }
         self.check_road(collision, finite, dt);
+        self.check_left_road(collision, dt);
         self.check_under_map(collision, finite, dt);
     }
 
