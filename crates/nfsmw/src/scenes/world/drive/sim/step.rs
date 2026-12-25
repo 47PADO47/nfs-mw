@@ -174,7 +174,10 @@ impl CarSim {
             None => {
                 let prepared = start.prepared().then(|| BodyGround::new(ground, &self.ground_reference));
                 let ground = prepared.as_ref().map_or(ground, |prepared| prepared as &dyn Ground);
-                self.vehicle.finish_body_step(start.delta, ground);
+                match self.collision_role.player {
+                    true => self.vehicle.finish_body_step(start.delta, ground),
+                    false => self.vehicle.finish_ai_body_step(start.delta, ground),
+                }
             }
         }
     }

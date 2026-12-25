@@ -7,7 +7,7 @@ pub(super) struct Retirement {
     delay: Option<f32>,
     supported_time: f32,
     pending: bool,
-    object_collision: bool,
+    pub(super) object_collision: bool,
 }
 
 impl Vehicle {

@@ -49,6 +49,12 @@ points, eight on each side, traces the side view of the body. The cloud is narro
 lowest points lie higher, so a car clears a kerb that the corners of the box would hit. The box stands in only for a body
 whose bounds name no usable shape. A bike's body double also keeps its box.
 
+## Which cars skip it
+
+The body of a car that no player drives does not meet the ground while all its wheels touch it and it met no other body
+(car or world object) in the same tick. Barriers do not count as another body. Only its suspension then carries it over
+kerbs, crests and ramp feet. The player's car always meets the ground.
+
 ## Which face a corner meets
 
 A corner of a box and a point of a cloud are treated alike. A corner does not look for the highest surface under a ray. The body keeps the faces around it for its own terrain plane

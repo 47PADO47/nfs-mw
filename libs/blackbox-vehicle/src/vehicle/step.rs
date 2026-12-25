@@ -41,10 +41,21 @@ impl Vehicle {
 
     /// Finishes body collision and drag before any engine or suspension response.
     pub fn finish_body_step(&mut self, dt: f32, ground: &dyn Ground) {
+        self.finish_body(dt, Some(ground));
+    }
+
+    /// As [`Vehicle::finish_body_step`] for a car no player drives: while it stands on all its wheels and met no other body
+    /// this tick, only the suspension carries it and its body passes over kerbs and crests without touching them.
+    pub fn finish_ai_body_step(&mut self, dt: f32, ground: &dyn Ground) {
+        let carried = self.wheels_on_ground == self.contacts.len() && !self.retirement.object_collision;
+        self.finish_body(dt, (!carried).then_some(ground));
+    }
+
+    fn finish_body(&mut self, dt: f32, ground: Option<&dyn Ground>) {
         if !dt.is_finite() || dt <= 0.0 || self.body.state != BodyState::Awake {
             return;
         }
-        let corner_contacts = self.collide_body_with_ground(ground, dt);
+        let corner_contacts = ground.map_or(0, |ground| self.collide_body_with_ground(ground, dt));
         self.body_ground_contact = corner_contacts > 0;
         self.body.apply_drag();
         if self.tire_integration == crate::tires::TireIntegration::Reference {

@@ -181,3 +181,26 @@ fn reference_retired_sleeper_ticks_engine_without_suspension_wake() {
         assert_eq!(car.body.pending_torque(), Vec3::ZERO);
     }
 }
+
+#[test]
+fn only_the_body_of_a_car_without_a_player_passes_over_the_ground_on_its_wheels() {
+    let mut car = Vehicle::new(VehicleSpec::example());
+    let half = car.body.dimension();
+    car.body.position = Vec3::Y * (half.y - 0.05);
+    car.wheels_on_ground = 4;
+    let touches = |car: &Vehicle, player: bool| {
+        let mut car = car.clone();
+        match player {
+            true => car.finish_body_step(FIXED_STEP, &flat()),
+            false => car.finish_ai_body_step(FIXED_STEP, &flat()),
+        }
+        car.body_ground_contact
+    };
+    assert!(touches(&car, true));
+    assert!(!touches(&car, false));
+    car.wheels_on_ground = 3;
+    assert!(touches(&car, false), "a wheel in the air");
+    car.wheels_on_ground = 4;
+    car.mark_object_contact();
+    assert!(touches(&car, false), "another body met the car");
+}
