@@ -395,17 +395,17 @@ fn the_free_customization_record_is_the_first_one_no_car_uses() {
 }
 
 #[test]
-fn a_new_owner_gets_stock_parts_and_a_second_accept_cannot_charge_twice() {
+fn a_new_owner_gets_stock_parts_and_the_same_car_can_be_bought_again() {
     let car = &catalogue()[0];
     let mut s = settings(15, 100_000);
     let mut stable = Stable::empty();
     stable.customization.fill(42);
     buy(&mut s, &mut stable, car, Delivery::DriveNow, 3, &Limits::SPEC).unwrap();
     assert_eq!(stable.customization_for_handle(car.handle).unwrap(), Default::default());
-    let before = stable.clone();
-    for delivery in [Delivery::Deliver, Delivery::DriveNow] {
-        assert_eq!(buy(&mut s, &mut stable, car, delivery, 4, &Limits::SPEC), Err(PurchaseError::AlreadyOwned));
-    }
-    assert_eq!(s.cash, 74_000);
-    assert_eq!(stable, before);
+    let again = buy(&mut s, &mut stable, car, Delivery::DriveNow, 4, &Limits::SPEC).unwrap();
+    assert_ne!(again.handle, car.handle);
+    assert_eq!(s.car_handle, again.handle, "the new one is driven");
+    assert_eq!(s.cash, 48_000, "each car is paid for");
+    assert_eq!(owned_count(&stable), 2);
+    assert_ne!(stable.career_for_handle(car.handle).unwrap(), stable.career_for_handle(again.handle).unwrap());
 }
