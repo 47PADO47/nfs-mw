@@ -37,13 +37,6 @@ pub struct Guide {
 
 impl Guide {
     /// The guide of player `id`: the lead's own, or the guest's.
-    fn of(&self, id: PlayerId) -> Option<&Guide> {
-        if id == LEAD {
-            return Some(self);
-        }
-        self.guests.iter().find(|(guest, _)| *guest == id).map(|(_, guide)| guide)
-    }
-
     fn of_mut(&mut self, id: PlayerId) -> Option<&mut Guide> {
         if id == LEAD {
             return Some(self);
@@ -236,8 +229,8 @@ mod tests {
     fn the_lead_and_each_guest_find_their_own_guide() {
         let mut guide = Guide { undrawn: 1.0, ..Default::default() };
         guest_slot(&mut guide.guests, PlayerId(1)).undrawn = 0.5;
-        assert!(guide.of(LEAD).is_some_and(|own| own.undrawn == 1.0), "the lead's guide is the one it sits in");
-        assert!(guide.of(PlayerId(1)).is_some_and(|own| own.undrawn == 0.5));
-        assert!(guide.of(PlayerId(2)).is_none(), "no guide for a player who has none");
+        assert!(guide.of_mut(LEAD).is_some_and(|own| own.undrawn == 1.0), "the lead's guide is the one it sits in");
+        assert!(guide.of_mut(PlayerId(1)).is_some_and(|own| own.undrawn == 0.5));
+        assert!(guide.of_mut(PlayerId(2)).is_none(), "no guide for a player who has none");
     }
 }

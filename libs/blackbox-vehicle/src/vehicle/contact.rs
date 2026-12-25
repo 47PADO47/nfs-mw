@@ -88,7 +88,7 @@ mod tests {
     impl Ground for Flat {
         fn hit(&self, origin: Vec3, _: Vec3, distance: f32) -> Option<crate::ground::GroundHit> {
             let below = origin.y;
-            (0.0..=distance).contains(&below).then(|| crate::ground::GroundHit {
+            (0.0..=distance).contains(&below).then_some(crate::ground::GroundHit {
                 distance: below,
                 normal: Vec3::Y,
                 surface: crate::ground::SurfaceGrip::DEFAULT,
