@@ -43,9 +43,8 @@ impl CarbonCity {
         let mut table = table(path)?;
         table.insert(TABLE.to_owned(), toml::Value::try_from(self)?);
         std::fs::create_dir_all(path.parent().context("no config folder")?)?;
-        let temp = path.with_extension("carbon.tmp");
-        std::fs::write(&temp, toml::to_string(&table)?)?;
-        std::fs::rename(temp, path).context("saving the choice of Carbon's city")
+        save_store::replace_file(path, toml::to_string(&table)?.as_bytes())
+            .context("saving the choice of Carbon's city")
     }
 
     /// The install to join, when the city is on.

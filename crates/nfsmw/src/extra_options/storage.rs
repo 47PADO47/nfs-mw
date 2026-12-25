@@ -82,9 +82,7 @@ fn save_at(path: &std::path::Path, state: &State) -> Result<()> {
         extra.insert(key.clone(), value.clone());
     }
     std::fs::create_dir_all(path.parent().context("Missing config parent")?)?;
-    let temp = path.with_extension("extra.tmp");
-    std::fs::write(&temp, toml::to_string(&table)?)?;
-    std::fs::rename(temp, path).context("Saving extra options")
+    save_store::replace_file(path, toml::to_string(&table)?.as_bytes()).context("Saving extra options")
 }
 pub fn reload(state: &mut State) -> Result<()> {
     let loaded = match load() {
