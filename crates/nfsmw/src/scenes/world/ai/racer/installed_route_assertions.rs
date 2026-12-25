@@ -1,5 +1,5 @@
 //! Installed route-wall assertions.
-use super::WorldScene;
+use crate::scenes::world::WorldScene;
 
 pub(super) fn assert_shortcuts_respect_walls(scene: &WorldScene) {
     use crate::scenes::world::ai::car::Role;

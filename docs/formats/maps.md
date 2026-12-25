@@ -253,7 +253,8 @@ override index**, the number the section hooks (`0x34106`) and the groups refer 
 | 0x02 | i16 | instance index in that section's scenery instance list |
 | 0x04 | u16 | flags written into the low 16 bits of the instance's flag word; on disk equal to the instance's own |
 
-`00034109 SceneryGroups`: 754 records back to back, each `(2n + 0x17) & ~3` bytes:
+`00034109 SceneryGroups`: 754 records back to back, each `(2n + 0x17) & ~3` bytes
+(NFS: Carbon: `(2n + 0x18) & ~3`):
 
 | Offset | Type | Field |
 |---|---|---|

@@ -33,6 +33,7 @@ mod movie;
 mod net;
 mod notice;
 mod out_of_memory;
+mod palmont;
 mod parity;
 mod preset_store;
 mod save_format;

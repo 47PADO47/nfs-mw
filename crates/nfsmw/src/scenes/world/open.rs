@@ -161,7 +161,11 @@ impl WorldScene {
                 super::hud::interior_blips(&data),
                 super::hud::race_start_blips(&data),
                 entry_zones::EntryZones::from_data(&data),
-                Some(data),
+                // The blips and the zones are the career's; the races of Palmont are for the race menu.
+                Some(match crate::carbon_city::joined() {
+                    true => crate::palmont::with_races(data),
+                    false => data,
+                }),
             ),
             Some(Err(e)) => {
                 log::warn!("race and interior blips, entry zones and races are off: {e:#}");

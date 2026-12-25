@@ -21,6 +21,8 @@ mod finished_tests;
 #[cfg(test)]
 mod grid_effects_tests;
 #[cfg(test)]
+mod installed_palmont;
+#[cfg(test)]
 mod installed_tests;
 mod look;
 mod off_path;

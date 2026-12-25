@@ -48,7 +48,7 @@ impl WorldScene {
 /// tracks; `None` when the language has no such label.
 fn track_name(event: &str) -> Option<String> {
     let key = format!("TRACKNAME_{}", event.replace('.', "_"));
-    crate::i18n::game(blackbox_text::label_hash(&key))
+    crate::i18n::game(blackbox_text::label_hash(&key)).or_else(|| crate::palmont::track_name(event))
 }
 
 /// The stage of a race as the HUD lays itself out for it.

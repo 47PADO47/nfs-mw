@@ -19,13 +19,16 @@ mod part;
 mod pieces;
 mod place;
 mod props;
+mod races;
 mod roads;
 mod source;
 mod track;
+mod walls;
 mod zones;
 
 pub use install::{SPEC, open_install};
 pub use model::GLOWS_AT_NIGHT;
+pub use races::{CityRaces, REGION};
 pub use source::CarbonSections;
 pub use track::CarbonCity;
 

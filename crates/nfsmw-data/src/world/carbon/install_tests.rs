@@ -96,3 +96,27 @@ fn every_prop_of_the_city_is_drawn_from_a_model_it_has() {
     assert!(cars > 100, "{cars}");
     assert!(missing.is_empty(), "never drawn: {missing:?}");
 }
+
+#[test]
+#[ignore = "needs both games (set NFSMW_GAME_DIR and NFSC_GAME_DIR)"]
+fn every_race_of_the_city_has_its_gates_and_its_walls() {
+    let Some(carbon) = open_install(None).unwrap() else { return };
+    let city = CarbonCity::load(&carbon).unwrap();
+    let races = super::CityRaces::cached(&carbon).unwrap();
+    assert_eq!(races.races.len(), 3);
+    let felt: HashSet<u16> = city.collision.values().flat_map(|pack| &pack.instances).map(|i| i.group).collect();
+    for race in &races.races {
+        let gate = |key: u32| races.triggers.iter().find(|t| t.key == key).expect("a race's gate is read with it");
+        let start = race.start.unwrap().position;
+        assert!(start.z < -3000.0, "{} starts in Palmont: {start}", race.name);
+        assert!(gate(race.finish.unwrap()).position.z < -3000.0);
+        println!("{} {:?} {} laps, {} gates", race.name, race.race_type, race.laps, race.checkpoints.len());
+        assert!(race.checkpoints.iter().all(|key| gate(*key).dimensions[1] > 20.0) && !race.checkpoints.is_empty());
+        assert!(race.barriers.len() >= 12, "{:?}", race.barriers);
+        for entry in &race.barriers {
+            let hash = blackbox_hash::bstring_hash(entry.trim_start_matches('*'));
+            let wall = city.walls.iter().find(|w| w.hash == hash).expect("a wall has its group");
+            assert!(!wall.override_indexes.is_empty() && felt.contains(&wall.number), "{entry}");
+        }
+    }
+}
