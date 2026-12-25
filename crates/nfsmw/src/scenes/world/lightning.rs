@@ -153,7 +153,7 @@ mod tests {
     fn the_originals_weather_has_no_lightning_and_keeps_its_own_thunder() {
         let mut options = EnhancedWeather { mode: WeatherMode::Original, lightning: true, ..Default::default() };
         let mut storm = Storm::default();
-        let mut struck = |storm: &mut Storm, options, seconds: usize| {
+        let struck = |storm: &mut Storm, options, seconds: usize| {
             (0..seconds * 10).any(|_| {
                 storm.step(options, 1.0, Vec3::X, 0.1);
                 storm.striking()
