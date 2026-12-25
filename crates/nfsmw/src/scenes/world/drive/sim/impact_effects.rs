@@ -5,6 +5,15 @@ use crate::scenes::world::impact_effects::{Contact, RawContact};
 const PVEHICLE_CLASS: u32 = blackbox_attrib::vlt_hash("pvehicle");
 
 impl CarSim {
+    /// The box that keeps tyre smoke out of the car, at the pose it is drawn at.
+    pub(in crate::scenes::world) fn smoke_body(
+        &self,
+        pose: &crate::scenes::world::drive::CarPose,
+    ) -> Option<crate::scenes::world::effects::smoke_body::SmokeBody> {
+        let half = self.vehicle.body().dimension();
+        crate::scenes::world::effects::smoke_body::SmokeBody::new(pose, half, self.pivot)
+    }
+
     pub(in crate::scenes::world) fn take_impact_effects(&mut self) -> Vec<Contact> {
         std::mem::take(&mut self.pending_effects)
     }

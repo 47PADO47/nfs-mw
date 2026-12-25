@@ -10,6 +10,7 @@ use super::race::RaceOptions;
 use super::{DriveOptions, Options, WorldScene};
 use crate::app::test_backend::NullBackend;
 use crate::input::ActionState;
+use crate::scenes::world::effects::smoke_body::DAYLIGHT;
 use crate::viewer::Scene;
 
 #[test]
@@ -80,7 +81,7 @@ fn the_nis_shell_scene_drives_its_listed_racers_and_ends_black() {
             assert!(drive.lamp_source().3.brake_surfaces_on(), "the BMW locks both axles");
             if drive.effects.can_emit_smoke() {
                 let pose = drive.render_pose();
-                assert!(!drive.effects.build(pose.position, glam::Vec3::X).particles.is_empty());
+                assert!(!drive.effects.build(pose.position, glam::Vec3::X, &DAYLIGHT).particles.is_empty());
             }
             braking = true;
         }

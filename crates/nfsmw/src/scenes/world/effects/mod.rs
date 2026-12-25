@@ -14,6 +14,7 @@ mod rain;
 pub(in crate::scenes::world) mod rain_splash;
 mod searchlight;
 mod smoke;
+pub(in crate::scenes::world) mod smoke_body;
 mod street_lamps;
 #[cfg(test)]
 mod tests;
@@ -196,13 +197,23 @@ impl TireEffects {
         self.marks.retain_sections(loaded);
     }
 
-    pub fn build(&mut self, camera: Vec3, forward: Vec3) -> &mut EffectLayer {
+    /// The cars that keep the smoke out of themselves, for the steps until the next call.
+    pub(in crate::scenes::world) fn set_bodies(&mut self, bodies: impl Iterator<Item = smoke_body::SmokeBody>) {
+        self.smoke.set_bodies(bodies);
+    }
+
+    pub(in crate::scenes::world) fn build(
+        &mut self,
+        camera: Vec3,
+        forward: Vec3,
+        light: &smoke_body::SmokeLight,
+    ) -> &mut EffectLayer {
         self.layer.clear();
         self.layer.detailed_particles = self.smoke.quality == crate::settings::SmokeQuality::High;
         let variant = &self.mark_variant;
         self.marks.geometry(&mut self.layer.surfaces, |mark| variant.covers(mark));
         self.mark_variant.geometry(&self.marks, &mut self.layer);
-        self.smoke.geometry(camera, forward, &mut self.layer.particles);
+        self.smoke.geometry(camera, forward, light, &mut self.layer.particles);
         self.variant.geometry(camera, forward, self.tint, &mut self.layer);
         &mut self.layer
     }

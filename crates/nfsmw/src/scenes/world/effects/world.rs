@@ -206,7 +206,9 @@ impl WorldScene {
             _ => glam::Vec3::ZERO,
         };
         let braking = drive.visible_brake() > 0.1;
-        let layer = drive.effects.build(position, forward);
+        let lamps_near = &self.street_glows[..self.street_glows.len().min(12)];
+        let smoke_light = super::smoke_body::SmokeLight { night, lamps: lamps_near };
+        let layer = drive.effects.build(position, forward, &smoke_light);
         layer.light_fog = [fog_strength, weather];
         layer.night_optics = night_optics;
         layer.fog_shelters = shelters;
