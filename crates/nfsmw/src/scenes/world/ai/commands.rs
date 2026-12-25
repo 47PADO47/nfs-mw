@@ -212,7 +212,8 @@ fn load_wave_models(scene: &mut WorldScene, renderer: &mut dyn RenderBackend, na
 }
 
 /// The speeding trigger (`docs/specs/traffic-sound-events.md` §3.3): while no chase is on, a patrol cop that sees the
-/// player starts one when the player is over the speeding line, has hit traffic lately, or the heat is high enough.
+/// player starts one when the player is over the speeding line, has hit traffic lately, or the heat is high enough. In free roam
+/// a pursuit start zone brings a chase by itself (`docs/specs/ai-pursuit.md` 1.2).
 pub(in crate::scenes::world) fn speeding_pursuit(scene: &mut WorldScene, renderer: &mut dyn RenderBackend) {
     let Some(traffic) = scene.traffic.as_ref() else { return };
     if traffic.is_pursuing() || traffic.cops.new_pursuits_suppressed() {
@@ -228,16 +229,19 @@ pub(in crate::scenes::world) fn speeding_pursuit(scene: &mut WorldScene, rendere
     let sight = Sighting { player_speed: drive.speed().abs(), ..traffic.sighting(heat) };
     let scripted =
         traffic.requested_chase_ready(scene.traffic_focus(), scene.residency.collision(), &scene.physics.surfaces);
-    if !scripted && !starts_pursuit(&traffic.events(), &sight) {
+    let zone = scene.race.is_none()
+        && traffic.cops.starts_chase(crate::scenes::world::space::to_physics(drive.position()).into());
+    if !scripted && !zone && !starts_pursuit(&traffic.events(), &sight) {
         return;
     }
     let player = drive.ai_performance();
     match begin_pursuit(scene, renderer, heat, player, false) {
         Ok(line) => log::info!(
             "{}: {line}",
-            match scripted {
-                true => "scripted cop",
-                false => "patrol offence",
+            match (scripted, zone) {
+                (true, _) => "scripted cop",
+                (_, true) => "pursuit start zone",
+                _ => "patrol offence",
             }
         ),
         Err(e) => log::warn!("speeding: no chase: {e}"),

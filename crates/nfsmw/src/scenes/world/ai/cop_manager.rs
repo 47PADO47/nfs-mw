@@ -18,6 +18,9 @@ pub(super) const LOCKOUT_FREE_ROAM: f32 = 120.0;
 /// The track zone kind that bars a cop spawn point (`NO_COP_SPAWN`, `docs/formats/pursuit-data.md` section 5).
 pub(super) const NO_COP_SPAWN_ZONE: u32 = 13;
 
+/// The track zone kind that starts a chase in free roam (`PURSUIT_START`, `docs/specs/ai-pursuit.md` 1.2).
+pub(super) const PURSUIT_START_ZONE: u32 = 14;
+
 /// The lockout timer and the zones that bar a cop spawn point.
 #[derive(Default)]
 pub(super) struct CopManager {
@@ -30,6 +33,7 @@ pub(super) struct CopManager {
     /// A race script prevents new police while allowing existing vehicles to continue.
     suppress_new: bool,
     no_spawn: Vec<TrackZone>,
+    pursuit_start: Vec<TrackZone>,
     /// The free-roam 911 call (`roam.rs`).
     pub roam: roam::Roam911,
     /// The camera eye the spawn window is measured from, physics space (`None` until the world gives it).
@@ -137,6 +141,18 @@ impl CopManager {
         self.no_spawn = zones;
     }
 
+    /// The track's zones that start a chase, read once per track.
+    pub fn set_pursuit_start_zones(&mut self, zones: Vec<TrackZone>) {
+        self.pursuit_start = zones;
+    }
+
+    /// Whether a car with no chase at a physics-space point brings one on by being there: in one of the zones, once the
+    /// cops may come.
+    pub fn starts_chase(&self, at: Vec3) -> bool {
+        let point = to_zone_space(at);
+        self.spawning_enabled() && self.pursuit_start.iter().any(|zone| zone.contains(point))
+    }
+
     /// Whether a physics-space point lies in a zone that bars a cop spawn (`CheckSpawnPosition`). The zones have no
     /// height test: a zone is its outline.
     pub fn bars_spawn(&self, at: Vec3) -> bool {
@@ -237,5 +253,17 @@ mod tests {
         cops.set_no_spawn_zones(vec![square_around_zone_origin()]);
         assert!(cops.bars_spawn(Vec3::ZERO));
         assert!(!cops.bars_spawn(Vec3::new(500.0, 0.0, 500.0)));
+    }
+
+    #[test]
+    fn a_pursuit_start_zone_starts_a_chase_once_the_lockout_is_over() {
+        let mut cops = CopManager::default();
+        assert!(!cops.starts_chase(Vec3::ZERO), "no zones, no chase");
+        cops.set_pursuit_start_zones(vec![square_around_zone_origin()]);
+        cops.start_session();
+        assert!(!cops.starts_chase(Vec3::ZERO), "the cops are locked out");
+        cops.tick(LOCKOUT_START);
+        assert!(cops.starts_chase(Vec3::ZERO));
+        assert!(!cops.starts_chase(Vec3::new(500.0, 0.0, 500.0)));
     }
 }
