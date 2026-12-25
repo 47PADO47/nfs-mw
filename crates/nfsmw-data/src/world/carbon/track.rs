@@ -190,6 +190,8 @@ impl WorldIndex {
     /// the city that is here do not change.
     pub fn join(&mut self, city: CarbonCity) -> Result<CarbonSections> {
         let first = self.sections.len();
+        let own_segments = self.road_network.as_ref().map_or(0, |net| net.segments.len());
+        let own_zones = self.track_zones.as_ref().map_or(0, |zones| zones.zones.len());
         if let Some(grid) = self.collision_grid.as_mut() {
             grow_grid(grid, &city.collision)?;
         }
@@ -241,6 +243,9 @@ impl WorldIndex {
         bridge::join_zones(&mut self.visible, numbers);
         if let Some(net) = self.road_network.as_mut() {
             bridge::join_roads(net)?;
+        }
+        if let (Some(net), Some(zones)) = (&self.road_network, &self.track_zones) {
+            self.sheltered_roads = super::shelter::roads(net, own_segments, &zones.zones[own_zones..]);
         }
         self.sections.extend(made.iter().map(|made| made.section.clone()));
         log::info!("Carbon: joined at ({:.0}, {:.0}), sections from {first}", OFFSET[0], OFFSET[1]);

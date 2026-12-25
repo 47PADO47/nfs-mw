@@ -33,14 +33,26 @@ lighting calculation with a 2.2 power approximation; it is not an HDR radiance c
 Enhanced mode bypasses the capture-wide blur: film filtering happens at the receiver and pooled water
 retains the original capture detail. The original mode keeps its fixed blur unchanged.
 
+## Sheltered roads
+
+The joined city's (Palmont's) tunnel and garage zones and its road network say which stretches of road have a roof.
+When the city joins, `carbon/shelter.rs` walks its roads through those zones and stores each roofed stretch as straight
+pieces: the two ends with their heights, how far in from the open each end is along the road (through junctions, up to
+60 m), and the width of the zone there. Of roads above each other only the lowest is under the roof. Nothing is listed by
+hand, and this game's own roads are left as they were.
+
+The renderer takes the 32 pieces nearest to the camera (`RenderBackend::set_sheltered_roads`). The road shader scales film
+and pools by how far in a point is: full wetness at the mouth, a ragged end some car lengths in, dry from about 30 m. A
+point more than 3.5 m above or below the piece is not on that road; a garage's floors count to 8 m. Without pieces nearby the cost is one distance test.
+
 ## Contact effects and limits
 
 Player, traffic and police tyre effects keep authored surface groups and speed/slip limits. Enhanced mode
 scales emissions using persistent dampness and local patch coverage, so spray can continue after rainfall.
 Existing actor shelter checks suppress spray under cover. Drying does not depend on reflection quality.
 
-There is no world-space rain-exposure map yet. Visual water history is global: procedural puddles can therefore
-appear on eligible sheltered roads. Per-actor shelter is conservative and does not prove the surface is dry.
+There is no world-space rain-exposure map. Visual water history is global: procedural puddles can therefore
+appear on eligible sheltered roads of this game's own city; those of a joined city dry (below). Per-actor shelter is conservative and does not prove the surface is dry.
 Rendered material eligibility and collision surface groups come from different original data; their boundaries
 can differ. No claim of physically simulated drainage or exact contact-to-pixel agreement is made.
 

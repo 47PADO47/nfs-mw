@@ -364,6 +364,10 @@ impl RenderBackend for Renderer {
         }
     }
 
+    fn set_sheltered_roads(&mut self, roads: &[blackbox_gfx::ShelteredRoad]) {
+        self.sheltered_roads = roads.to_vec();
+    }
+
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle {
         self.touch_scene();
         Renderer::create_mesh(self, desc)

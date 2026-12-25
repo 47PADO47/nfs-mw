@@ -65,6 +65,8 @@ pub fn between_the_cities(p: [f32; 2]) -> bool {
     (0..2).all(|i| (low[i]..high[i]).contains(&p[i]))
 }
 
+mod shelter;
+
 #[cfg(test)]
 mod drive_tests;
 #[cfg(test)]

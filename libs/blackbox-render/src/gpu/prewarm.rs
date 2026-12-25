@@ -237,7 +237,7 @@ impl Renderer {
                             (format, culled, format == scene_format),
                             frame,
                             cache,
-                            (Default::default(), Default::default(), &Default::default()),
+                            (Default::default(), Default::default(), &Default::default(), &[]),
                         )
                     })
                 });

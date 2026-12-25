@@ -62,11 +62,13 @@ pub fn track_zone() -> TrackZone {
     let road = exit();
     let strip = zones::strip(&road.line, [road.tunnel.start, road.tunnel.end], road.half_widths()[0], 0);
     let middle = road.line.at((road.tunnel.start + road.tunnel.end) / 2.0);
+    let [start, end] = [road.tunnel.start, road.tunnel.end].map(|along| road.line.at(along).position[2]);
     TrackZone {
         kind: TUNNEL,
         position: strip.centre.into(),
         direction: Vec2::from_angle(middle.heading),
-        elevation: middle.position[2],
+        // A zone's elevation is its ceiling: all of the road is under it.
+        elevation: start.max(end).max(middle.position[2]) + CEILING,
         visit_info: 0,
         data: [0; 4],
         bbox_min: strip.bbox_min.into(),

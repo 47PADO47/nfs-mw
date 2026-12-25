@@ -10,6 +10,8 @@ pub(crate) struct WetRoad {
     pub gradual: bool,
     /// The camera is under cover: no drops fall into the water around it.
     pub sheltered: bool,
+    /// The roads of the world that lie under a roof (`roofs.rs`).
+    pub(super) roofs: Vec<blackbox_gfx::ShelteredRoad>,
     pooling: f32,
     time: f32,
     rain: f32,
@@ -27,6 +29,7 @@ impl Default for WetRoad {
             drainage: false,
             gradual: false,
             sheltered: false,
+            roofs: Vec::new(),
             pooling: 0.0,
             time: 0.0,
             rain: 0.0,

@@ -21,7 +21,7 @@ use super::draw_list::{instance_store, instance_view};
 use super::{Renderer, cull::Face, draw_list::LayerCmd, meshes::GpuMesh, pipelines::BLEND_ORDER, slots::Slots};
 use bindings::material_group;
 use blackbox_gfx::{BlendMode, FrameParams, NormalMaterialDesc, NormalMaterialHandle};
-use road_rows::{LIGHTING_ROWS, road_rows, with_looks};
+use road_rows::{LIGHTING_ROWS, lighting_rows, road_rows};
 use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
@@ -102,7 +102,7 @@ impl Normal {
         let sampler = sampler.clone();
         let lighting = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("normal scenery shared specular"),
-            contents: bytemuck::cast_slice(&with_looks(Default::default(), &Default::default())),
+            contents: bytemuck::cast_slice(&lighting_rows(Default::default(), &Default::default(), &[])),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         // WebGPU initializes new textures to zero. Absence of a projected view adds no light.
@@ -158,6 +158,7 @@ impl Normal {
             blackbox_gfx::SurfaceWater,
             blackbox_gfx::RenderExperiments,
             &[blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS],
+            &[blackbox_gfx::ShelteredRoad],
         ),
     ) {
         let (store, shader, layout, clip) = (self.store, &self.shader, &self.layout, self.clip);
@@ -214,7 +215,7 @@ impl Normal {
             road[1],
             road[2],
         ];
-        let lighting = with_looks(fixed, water.2);
+        let lighting = lighting_rows(fixed, water.2, water.3);
         if self.written_lighting == Some(lighting) {
             return;
         }
@@ -338,7 +339,7 @@ impl Renderer {
             (format, culled, redrawn),
             frame,
             self.pipeline_cache.as_ref(),
-            (self.surface_water, self.experiments, &self.road_looks),
+            (self.surface_water, self.experiments, &self.road_looks, &self.sheltered_roads),
         );
     }
 
