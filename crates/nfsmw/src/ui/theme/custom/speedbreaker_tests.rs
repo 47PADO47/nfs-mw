@@ -112,7 +112,7 @@ fn everything_of_the_hud_leaves_for_the_bar_and_comes_back() {
 #[test]
 fn the_race_panels_and_the_messages_leave_too_but_a_drag_race_keeps_its_messages() {
     let slots = [ElementId::RaceStatus, ElementId::Leaderboard, ElementId::Banner];
-    let message = crate::hud::Message::takedown(1, "Civic Cruiser\nCombo Bounty: 500");
+    let message = crate::hud::Message::new(1, "Checkpoint 2/3");
     let racing = |drag| {
         let state = HudScenario::Racing.state(5, [1920.0, 1080.0]);
         with(HudState { drag, message: Some(message.clone()), ..state }, true, 0.8)

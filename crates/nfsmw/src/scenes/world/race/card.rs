@@ -47,7 +47,7 @@ impl WorldScene {
                     DragLoss::Totalled => crate::hud::game_word(0x4BA0_D22F, "Totaled!"),
                     DragLoss::BlownEngine => crate::hud::game_word(0x7449_D26D, "Blown Engine!"),
                 };
-                return Some(Message { serial: RESULT_SERIAL, text: line, kind: crate::hud::MessageKind::DragLoss });
+                return Some(Message::of(RESULT_SERIAL, line, crate::hud::MessageKind::DragLoss));
             }
             let card = ResultCard {
                 place: result.place,
@@ -177,7 +177,7 @@ fn banner_message(banner: &super::Banner, launch: &super::Banner) -> Option<Mess
     if banner.left <= 0.0 || banner.count.is_some() {
         return None;
     }
-    Some(Message { serial: banner.serial, text: banner.text.clone(), kind: banner.kind })
+    Some(Message::of(banner.serial, banner.text.clone(), banner.kind))
 }
 
 #[test]

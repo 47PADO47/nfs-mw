@@ -13,6 +13,7 @@ use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
 use super::mode::{HudMode, ModeClock, resolve};
 use super::pursuit::goal_track::Goals;
+use super::pursuit::takedown::{self, Hit};
 use super::speedbreaker;
 use super::tokens::Motion;
 use crate::hud::{Count, HudState, NavMarker, PursuitPhase};
@@ -60,6 +61,10 @@ pub struct Marks {
     pub calls: Calls,
     /// Whether the chase shows its cooldown bar, while one runs.
     pub cooling: Option<Mark<bool>>,
+    /// The takedown whose card is up.
+    pub takedown: Option<Hit>,
+    /// The cop cars wrecked in the running chase.
+    pub wrecked: Option<Mark<u32>>,
 }
 
 impl Marks {
@@ -72,6 +77,8 @@ impl Marks {
         self.message = mark(self.message, hud.message.as_ref().map(|message| message.serial), now);
         self.calls.update(hud, now);
         self.cooling = mark(self.cooling, hud.pursuit.map(|chase| chase.cooldown_shown()), now);
+        self.takedown = takedown::hit(self.takedown, hud.message.as_ref(), now);
+        self.wrecked = mark(self.wrecked, hud.pursuit.map(|chase| chase.cops_destroyed), now);
         self.goals.update(hud.milestone_board.as_ref(), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);
     }

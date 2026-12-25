@@ -90,7 +90,7 @@ impl Splits {
             self.serial += 1;
             let text = split.text(&super::game_word(LABEL_SPLIT_TIME, "SPLIT TIME"));
             let kind = MessageKind::Split { ahead: split.ahead };
-            self.line = Some((Message { serial: self.serial, text, kind }, LINE_SECS));
+            self.line = Some((Message::of(self.serial, text, kind), LINE_SECS));
         }
         self.line = self.line.take().map(|(line, left)| (line, left - dt)).filter(|(_, left)| *left > 0.0);
         state.message = self.line.as_ref().map(|(line, _)| line.clone());

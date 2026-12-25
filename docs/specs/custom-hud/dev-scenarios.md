@@ -28,6 +28,7 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | `cooldown` | the cool-down meter at 0.4, hiding at 0.6 |
 | `escape` | the escape card, 4:05, bounty earned |
 | `milestones` | `pursuit-active` with four milestones on the board: one rises, then is reached |
+| `takedown` | `pursuit-active` with cop cars wrecked: one alone at 1 s, then three in a row (x1, x2, x3) from 5 s, every 12 s |
 | `speedbreaker` | `pursuit-active` with the Speedbreaker used from 2 s to 8 s of every 10 s |
 | `busted` | the police camera of an arrest, with a flash |
 | `message-card` | a race's "Six days later" card |

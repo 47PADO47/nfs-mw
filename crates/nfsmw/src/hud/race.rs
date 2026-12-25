@@ -79,17 +79,35 @@ pub struct Message {
     pub text: String,
     /// The script the group plays and the icon beside the line.
     pub kind: MessageKind,
+    /// The takedown the line tells, for a look that draws it as a card of its own.
+    pub wreck: Option<Wreck>,
+}
+
+/// A cop car taken out, in the parts its line is made of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wreck {
+    /// The car's name in the game's language.
+    pub car: String,
+    /// The bounty it added, the multiplier included.
+    pub bounty: u32,
+    /// The multiplier: 1 for a wreck on its own, up to 3 inside the destruction window.
+    pub combo: u32,
 }
 
 impl Message {
     /// A plain line.
     pub fn new(serial: u32, text: impl Into<String>) -> Self {
-        Self { serial, text: text.into(), kind: MessageKind::Line }
+        Self::of(serial, text, MessageKind::Line)
+    }
+
+    /// A line played as `kind` says.
+    pub fn of(serial: u32, text: impl Into<String>, kind: MessageKind) -> Self {
+        Self { serial, text: text.into(), kind, wreck: None }
     }
 
     /// A cop car taken out (`docs/specs/hud-pursuit-takedown.md`).
-    pub fn takedown(serial: u32, text: impl Into<String>) -> Self {
-        Self { serial, text: text.into(), kind: MessageKind::Takedown }
+    pub fn takedown(serial: u32, text: impl Into<String>, wreck: Wreck) -> Self {
+        Self { serial, text: text.into(), kind: MessageKind::Takedown, wreck: Some(wreck) }
     }
 
     pub(super) fn use_imperial(&mut self) {
@@ -278,11 +296,11 @@ impl Binding {
             }
             self.play_line(
                 rt,
-                &Message {
-                    serial: state.events_frame as u32,
-                    text: super::game_word(LABEL_TOO_SLOW, "Too Slow!"),
-                    kind: MessageKind::CameraMiss,
-                },
+                &Message::of(
+                    state.events_frame as u32,
+                    super::game_word(LABEL_TOO_SLOW, "Too Slow!"),
+                    MessageKind::CameraMiss,
+                ),
             );
         }
         self.message_left > 0.0

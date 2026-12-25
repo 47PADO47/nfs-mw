@@ -71,7 +71,7 @@ pub enum HudScenario {
     Cooldown,
     /// The player got away.
     Escape,
-    /// A cop car wrecked in the chase: the takedown line up.
+    /// Cop cars wrecked in the chase: one alone, then three in a row, each with its takedown line.
     Takedown,
     /// A career chase with four milestones: one rises, and is reached a while later.
     Milestones,
@@ -158,6 +158,7 @@ impl HudScenario {
         let mut state = match self {
             Self::Milestones => pursuit::milestones(frame, viewport),
             Self::Speedbreaker => pursuit::speedbreaker(frame, viewport),
+            Self::Takedown => pursuit::takedown(frame, viewport),
             Self::RaceIntro => race::intro(frame, viewport),
             Self::Drag => race::drag(frame, viewport),
             Self::Busted => arrest::busted(frame, viewport),
@@ -180,7 +181,7 @@ impl HudScenario {
             Self::Search => pursuit::search(viewport),
             Self::Cooldown => pursuit::cooldown(viewport),
             Self::Escape => pursuit::escape(viewport),
-            Self::Takedown => pursuit::takedown(viewport),
+            Self::Takedown => pursuit::takedown(0, viewport),
             Self::Milestones => pursuit::milestones(0, viewport),
             Self::Speedbreaker => pursuit::speedbreaker(0, viewport),
             Self::Busted => arrest::busted(0, viewport),

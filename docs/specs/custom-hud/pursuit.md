@@ -132,6 +132,29 @@ What the original's board shows ([hud-milestone-board.md](../hud-milestone-board
 
 Without motion the tick does not grow; the colours still change.
 
+### 2.2 A cop car wrecked
+
+The original's takedown line ([../hud-pursuit-takedown.md](../hud-pursuit-takedown.md)) is a card of its own in the
+`Banner` slot, in the upper third where the countdown and the escape card stand (`pursuit/takedown.rs`):
+
+```
+ ▟▟ [icon] CIVIC CRUISER   [x2] ▛▛
+ ▟▟ [icon] +5,000 BOUNTY   [x2] ▛▛
+```
+
+- **The bounty is read first**, the multiplier included; over it the car's name, beside it the game's own icon of a cop
+  taken out.
+- **The rhythm is the original's**: seen on the first frame, full at 40 ms, it falls from large to its size in 100 ms,
+  shakes until 300 ms, holds, and fades from 2220 to 2400 ms. A short flash over the card and a light behind it mark the
+  hit; nothing covers the rest of the screen.
+- **A combo** (the destruction multiplier, 1 to 3) strikes the card that is still up. Each step falls and shakes harder,
+  the card is a little larger, and one slash more closes it at each end; the multiplier lands on a white tile 70 ms after
+  the card. At x3 the card is in `danger`. A wreck on its own says no multiplier.
+- The wrecked count in the panel is stamped and lit at the same moment.
+- With motion reduced it only fades: no fall, no shake, no flash.
+- The priority is the original's: a race's line replaces it. It gives way to the countdown and to the end of the chase, and
+  leaves with the HUD while the Speedbreaker runs. The original plays no sound with its line, so neither does this.
+
 ## 3. Police awareness
 
 Contextual notifications for what the player can know, from `HudEvent` (PR 4), never polled and redisplayed:
