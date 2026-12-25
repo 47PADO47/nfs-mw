@@ -10,6 +10,7 @@ const SHADERS: [(&str, &str); 13] = [
     ("marker rings", include_str!("shaders/marker_rings.wgsl")),
     ("light fog", include_str!("shaders/light_fog.wgsl")),
     ("light fog grid", crate::light_fog::GRID_SHADER),
+    ("sun shafts", include_str!("shaders/sun_shafts.wgsl")),
     ("ui", include_str!("shaders/ui.wgsl")),
     ("ui_mask", include_str!("shaders/ui_mask.wgsl")),
     ("ui_picture", include_str!("shaders/ui_picture.wgsl")),
@@ -57,6 +58,7 @@ fn the_passes_find_their_entry_points() {
     assert_entries("haze", &["vs_main", "fs_main", "fs_main_srgb"]);
     assert_entries("marker rings", &["vs_main", "fs_main", "fs_main_srgb"]);
     assert_entries("light fog", &["vs_main", "fs_fog", "fs_composite", "fs_composite_srgb"]);
+    assert_entries("sun shafts", &["vs_main", "fs_march", "fs_smooth", "fs_composite", "fs_composite_srgb"]);
     assert_entries("fsr1", &["vs_main", "fs_easu", "fs_rcas"]);
 }
 

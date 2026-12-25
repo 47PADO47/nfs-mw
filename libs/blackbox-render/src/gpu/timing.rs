@@ -33,8 +33,10 @@ pub(super) const PASSES: [&str; PAIRS] = [
     "lamp_shadows",
     "cascade_history",
     "bounce_light",
+    // Inside `colour_pass`.
+    "sun_shafts",
 ];
-const PAIRS: usize = 19;
+const PAIRS: usize = 20;
 /// Pairs after [`PAIRS`] for the post chain's passes, one each in chain order (`Timing::post_pass`).
 const POST_PAIRS: usize = 12;
 const QUERIES: usize = (PAIRS + POST_PAIRS) * 2;
@@ -56,6 +58,7 @@ pub(super) mod pair {
     pub const LAMP_SHADOWS: usize = 16;
     pub const CASCADE_HISTORY: usize = 17;
     pub const BOUNCE: usize = 18;
+    pub const SUN_SHAFTS: usize = 19;
 }
 
 pub(super) const FEATURES: wgpu::Features =

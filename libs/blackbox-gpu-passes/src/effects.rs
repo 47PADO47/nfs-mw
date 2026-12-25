@@ -34,7 +34,7 @@ pub struct SoftDraw<'a> {
     /// Current camera position and whether previous-frame history is invalid.
     pub camera_position: glam::Vec3,
     pub camera_cut: bool,
-    /// Existing local shadow maps, when the renderer supplies them.
+    /// The lamps' and the sun's shadow maps, when the renderer supplies them.
     pub local_fog_shadows: Option<LocalFogShadows<'a>>,
 }
 
@@ -61,6 +61,7 @@ pub struct Effects {
     haze: crate::haze::Haze,
     rings: crate::marker_rings::MarkerRings,
     light_fog: crate::light_fog::LightFog,
+    sun_shafts: crate::sun_shafts::Shafts,
     batches: [Batch; 4],
     light_lenses: Batch,
     shader: wgpu::ShaderModule,
@@ -116,6 +117,7 @@ impl Effects {
             haze: crate::haze::Haze::new(device, bindings, cache),
             rings: crate::marker_rings::MarkerRings::new(device, bindings, cache),
             light_fog: crate::light_fog::LightFog::new(device, bindings, cache),
+            sun_shafts: crate::sun_shafts::Shafts::new(device, bindings, cache),
             batches: std::array::from_fn(|_| Batch::new(device)),
             light_lenses: Batch::new(device),
             shader,
@@ -140,6 +142,7 @@ impl Effects {
         self.haze.use_format(device, format);
         self.rings.use_format(device, format);
         self.light_fog.use_format(device, format);
+        self.sun_shafts.use_format(format);
         self.soft.use_format(device, format);
         self.textured.use_format(device, format);
         if !self.pipelines.contains_key(&format) {
@@ -213,6 +216,7 @@ impl Effects {
         self.flames.upload(device, queue, &layer.flames);
         self.haze.upload(device, queue, &layer.light_haze);
         self.light_fog.night_optics = layer.night_optics.clamp(0.0, 1.0);
+        self.sun_shafts.mist = layer.light_fog[1];
         self.rings.upload(device, queue, &layer.marker_rings);
         self.detailed = layer.detailed_particles;
         self.soft_distance = layer.soft_distance;
@@ -225,9 +229,16 @@ impl Effects {
         }
     }
 
-    /// Set directional scattering independently of local lights.
-    pub fn set_sun_shaft_strength(&mut self, strength: f32) {
-        self.light_fog.sun_strength = strength.clamp(0.0, 4.0);
+    /// Add shafts of sunlight to the completed scene, from the shadow maps in `draw`. Draws nothing without them.
+    pub fn draw_sun_shafts(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        draw: &SoftDraw<'_>,
+        shafts: crate::SunShafts,
+    ) {
+        self.sun_shafts.draw(device, queue, encoder, draw, shafts);
     }
 
     /// Supply the scene's local lights for the optional shared fog pass.
