@@ -236,6 +236,7 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         ..Default::default()
     }))
     .map_err(|e| RenderError::Device(e.to_string()))?;
+    super::errors::watch(&device);
     // Everything asked of a lost device fails without saying why; the reason comes only here.
     device.set_device_lost_callback(|reason, message| {
         if reason != wgpu::DeviceLostReason::Destroyed {

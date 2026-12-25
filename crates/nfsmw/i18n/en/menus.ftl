@@ -79,7 +79,7 @@ menus-jukebox-order-sequential = Sequential order
 # The same while Re-Order is on; $order is one of the two lines above.
 menus-jukebox-reordering = { $order }, re-order on
 
-## Outside the game's window (discord/presence.rs, app/pacing.rs, frontend/flow_coop.rs).
+## Outside the game's window (discord/presence.rs, app/pacing.rs, frontend/flow_coop.rs, out_of_memory.rs).
 
 # The line Discord shows under the application's name.
 menus-presence-playing = Playing NFS: Most Wanted
@@ -87,6 +87,9 @@ menus-presence-playing = Playing NFS: Most Wanted
 menus-presence-lan = In a LAN game
 # The game's name, the window's title until the first refresh.
 menus-game-title = Need for Speed Most Wanted
+# Shown in a window of its own after the game had to close.
+menus-out-of-graphics-memory = Your graphics card ran out of memory, so the game had to close. A lower graphics preset, a lower resolution or closing other programs can help.
+menus-out-of-memory = Your PC ran out of memory, so the game had to close. Closing other programs or a lower graphics preset can help.
 # The window's title, refreshed each second: the game's name, then $scene (the scene's name), $renderer (the graphics
 # backend), $fps (the frames of the last second), and $status the scene's own status (empty, or starting with " - ").
 menus-window-title = { menus-game-title } - { $scene } - { $renderer } - { $fps } fps{ $status }

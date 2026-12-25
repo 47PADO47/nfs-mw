@@ -163,6 +163,7 @@ pub fn run(scene: Box<dyn Scene>, settings: &Settings, options: RunOptions) -> R
     // Screenshots, `--offscreen` and benchmarks run in a hidden window off the desktop: they never take the focus, and
     // a benchmark measures a fixed size (`--screenshot-size`, else 1920x1080) instead of whatever the monitor is.
     let hidden = screenshot.is_some() || offscreen || bench_seconds.is_some();
+    crate::out_of_memory::show_window(!hidden);
     if hidden {
         let default = match screenshot.is_none() && bench_seconds.is_some() {
             true => BENCH_SIZE,

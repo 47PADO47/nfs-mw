@@ -21,6 +21,7 @@ mod draw_mask;
 #[cfg(test)]
 mod effect_shadow_tests;
 mod effects;
+mod errors;
 mod filtering;
 #[cfg(test)]
 mod flame_tests;
@@ -103,6 +104,7 @@ mod world_light;
 mod world_material_tests;
 
 pub use adapters::available_apis;
+pub use errors::{on_out_of_memory, simulate_out_of_memory};
 
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
