@@ -5,7 +5,7 @@ use super::super::details::{self, Standing};
 use super::super::{Page, Request, State};
 use super::Carousel;
 use crate::frontend::{
-    confirm::Alert,
+    confirm::{Alert, Look},
     ids,
     logic::{Command, Cx},
 };
@@ -26,7 +26,9 @@ impl Carousel {
             Door::Open => self.enter_backroom(cx),
             Door::Warns { then_opens } => {
                 self.door_opens = Some(then_opens);
-                cx.send(Command::Alert(Alert::untitled(Text::Game(backroom::UNUSABLE_MARKERS)).answered_ok()));
+                cx.send(Command::Alert(
+                    Alert::looking(Look::Info, Text::Game(backroom::UNUSABLE_MARKERS)).answered_ok(),
+                ));
             }
         }
     }
@@ -57,7 +59,7 @@ impl Carousel {
             if matches!(page, Page::Paint { color: 1, .. })
                 && !crate::garage::menu_rows::Row::Color(1).enabled(&self.handle.model())
             {
-                cx.send(Command::Alert(Alert::untitled(Text::Game(STOCK_RIMS)).answered_ok()));
+                cx.send(Command::Alert(Alert::looking(Look::Attention, Text::Game(STOCK_RIMS)).answered_ok()));
                 cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
                 return;
             }

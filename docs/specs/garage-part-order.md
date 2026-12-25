@@ -106,6 +106,8 @@ Accept on a locked choice, on one in the cart or on the installed one does not a
 lock's `0xCFFB7033`, or `0xD0582FEB` for the other two) plays its script `0x0280164F` again and the front end's "wrong"
 sound plays (cue 7) **[exe]** (`0x007AA200`, `0x007AA230`, `0x007AA260`). On the installed choice the part that would
 have replaced it leaves the cart first **[decomp]**.
+The door number refuses for its two digits together and leaves the cart alone; the paint page has no such answer
+**[decomp]**.
 
 ### The backroom
 

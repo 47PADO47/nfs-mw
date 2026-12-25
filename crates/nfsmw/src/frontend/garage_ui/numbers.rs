@@ -55,6 +55,21 @@ impl Numbers {
         state.requests.push(Request::event(MenuEvent::Preview(selection)));
     }
 
+    /// Puts the number in the cart. A locked number, or one that is in the cart or on the car already, is refused.
+    fn accept(&self, cx: &mut Cx) {
+        if self.digits.iter().any(Option::is_none) {
+            return;
+        }
+        let standing = {
+            let state = self.handle.0.lock().unwrap();
+            let row = Row::Number(0);
+            super::details::standing(&state.model, row, row.options(&state.model).1, &state.baseline, &state.cart)
+        };
+        if !super::details::refuse(cx, standing) {
+            self.handle.add_to_cart();
+        }
+    }
+
     fn step(&mut self, by: i8) {
         if self.digits.iter().any(Option::is_none) {
             self.digits = [Some(0); 2];
@@ -100,9 +115,7 @@ impl ScreenLogic for Numbers {
             PAD_UP => self.step(1),
             PAD_DOWN => self.step(-1),
             PAD_ACCEPT | BUTTON_PRESSED => {
-                if self.digits.iter().all(Option::is_some) && !self.handle.model().selection_locked {
-                    self.handle.add_to_cart();
-                }
+                self.accept(cx);
                 cx.rt.post_to_package(cx.package, crate::frontend::ids::INPUT_ENABLE);
             }
             PAD_BACK => {

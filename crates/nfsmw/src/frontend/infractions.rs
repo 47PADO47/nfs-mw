@@ -11,7 +11,7 @@ use nfsmw_career::economy::fine_of_counters;
 use nfsmw_career::economy::infractions_screen::{FIRST_VISIT_MARKERS, first_visit};
 use nfsmw_career::economy::markers::MarkerKind;
 
-use super::confirm::Alert;
+use super::confirm::{Alert, Look};
 use super::ids::INIT_COMPLETE;
 use super::logic::{Command, Cx, ScreenLogic};
 use crate::career::Career;
@@ -179,7 +179,7 @@ impl InfractionsLogic {
             return focus(cx, CASH_HOLDER);
         }
         focus(cx, MARKER_HOLDER);
-        cx.send(Command::Alert(Alert::untitled(Text::Game(FIRST_VISIT_HELP)).answered_ok()));
+        cx.send(Command::Alert(Alert::looking(Look::Attention, Text::Game(FIRST_VISIT_HELP)).answered_ok()));
     }
 
     /// Moves the focus to Marker, when the player has one.

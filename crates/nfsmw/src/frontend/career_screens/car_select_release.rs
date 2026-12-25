@@ -5,7 +5,7 @@ use nfsmw_career::economy::aftermath::{ReleaseDialog, release_dialog};
 use super::super::car_select_view::{LABEL_RELEASE, LABEL_USE_MARKER};
 use super::{CarSelectAction, TEXT_CANNOT_RELEASE, cost_of, notice, record_of};
 use crate::career::Career;
-use crate::frontend::confirm::Confirm;
+use crate::frontend::confirm::{Confirm, Look};
 use crate::frontend::logic::Command;
 use crate::i18n::fmt::grouped;
 use crate::ui::Text;
@@ -33,12 +33,12 @@ pub(super) fn accept_command(career: &Career, handle: u32) -> Option<Command> {
         }
         ReleaseDialog::Choose { cash: true, marker: false } => Command::Confirm(fee_question()),
         ReleaseDialog::Choose { cash: false, marker: true } => {
-            let mut ask = Confirm::new(Text::Game(TEXT_MARKER_RELEASE), release(true));
+            let mut ask = Confirm::new(Text::Game(TEXT_MARKER_RELEASE), release(true)).looking(Look::Selection);
             ask.yes = Text::Game(LABEL_USE_MARKER);
             Command::Confirm(ask)
         }
         ReleaseDialog::Choose { cash: true, marker: true } => {
-            let mut ask = Confirm::new(Text::Game(TEXT_MARKER_RELEASE), release(true));
+            let mut ask = Confirm::new(Text::Game(TEXT_MARKER_RELEASE), release(true)).looking(Look::Selection);
             ask.yes = Text::Game(LABEL_USE_MARKER);
             ask.no = Text::Game(LABEL_RELEASE);
             Command::Confirm(ask.or_else(Command::Confirm(fee_question())))

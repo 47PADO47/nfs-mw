@@ -19,7 +19,7 @@ use super::car_select_card::select_page;
 use super::car_select_view::{draw_car, hide_header, hide_lot_lines, set_title};
 use crate::career::{Career, CareerHandle};
 use crate::frontend::car_card::{Press, press};
-use crate::frontend::confirm::{Alert, Confirm};
+use crate::frontend::confirm::{Alert, Confirm, Look as DialogLook};
 use crate::frontend::ids::screen;
 use crate::frontend::logic::QuitTo;
 use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic, Sub};
@@ -295,14 +295,14 @@ impl CareerCarSelectLogic {
         if !over {
             return;
         }
-        let alert = Alert::then(Text::Game(TEXT_GAME_OVER), Command::QuitTo(QuitTo::Main));
-        cx.send(Command::Alert(Alert { title: Text::Literal(String::new()), ..alert }));
+        let then = Some(Box::new(Command::QuitTo(QuitTo::Main)));
+        cx.send(Command::Alert(Alert { on_close: then, ..notice(Text::Game(TEXT_GAME_OVER)) }));
     }
 }
 
-/// The notice with an empty title, as the original's one-button dialogs are.
+/// The attention notice.
 fn notice(message: Text) -> Alert {
-    Alert::untitled(message)
+    Alert::looking(DialogLook::Attention, message)
 }
 
 fn safehouse_args() -> Args {
