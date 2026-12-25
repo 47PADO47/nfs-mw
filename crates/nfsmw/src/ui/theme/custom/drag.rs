@@ -22,6 +22,7 @@ pub mod calls;
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 use blackbox_vehicle::drivetrain::{DragReadout, DragShift, DragWindow};
 
+use super::art;
 use super::feed::{CustomFeed, CustomFeedCell};
 use super::layout::Anchor;
 use super::mode::HudMode;
@@ -64,6 +65,11 @@ const PULSE_S: f32 = 0.16;
 const CALL_UP: f32 = 24.0;
 const CALL_BOX: (f32, f32) = (300.0, 30.0);
 const CALL_SIZE: f32 = 24.0;
+/// The soft shade behind the lamps and behind the call, over a bright sky or a road sign: how far it reaches each way at
+/// scale 1, and its share of the near-black.
+const ROW_SHADE: (f32, f32) = (134.0, 26.0);
+const CALL_SHADE: (f32, f32) = (134.0, 38.0);
+const SHADE: f32 = 0.45;
 
 /// The Custom `DragInstruments` component.
 pub struct Instruments {
@@ -156,10 +162,19 @@ fn draw(feed: &CustomFeed, up: Option<(Call, f32)>, cx: &LayoutCx<'_>) -> Drawn 
     parts.finish()
 }
 
+/// Adds the soft shade round `at` that keeps light parts readable over a bright view, reaching `reach` units at scale 1.
+fn shade(parts: &mut Parts<'_>, at: Rect, reach: (f32, f32)) {
+    let s = parts.scale();
+    let ink = parts.colour(keys::INK, SHADE);
+    let whole = Rect { w: 2.0 * reach.0 * s, h: 2.0 * reach.1 * s, ..at };
+    parts.shape(Shape::new().upright().texture(art::SHADE, whole, ink));
+}
+
 /// Adds the row with `pairs` lit in the colour of `verdict`, or none of them in the `dark` part of a blink.
 fn row(parts: &mut Parts<'_>, pairs: usize, verdict: DragShift, dark: bool) {
     let s = parts.scale();
     let row = parts.place(Anchor::Centre, (0.0, ROW_AT), (LAMPS as f32 * (LAMP.0 + LAMP_GAP) - LAMP_GAP, LAMP.1));
+    shade(parts, row, ROW_SHADE);
     let key = verdict_key(verdict);
     let (on, off, rim) = (parts.colour(key, 1.0), parts.colour(keys::INK, UNLIT), parts.colour(keys::TEXT, 0.16));
     let mut shape = Shape::new().upright();
@@ -225,6 +240,7 @@ fn rate(parts: &mut Parts<'_>, call: Call, age: f32, motion: &Motion) {
     let label = Label::stencil(call.words().to_uppercase(), CALL_SIZE * grown);
     let label = parts.fitted(label.colour(verdict_key(call.verdict)).justify(centred()), whole.w);
     parts.fade(ramp(age, motion.fade_in) * ramp(CALL_S - age, motion.fade_out));
+    shade(parts, whole, CALL_SHADE);
     if call.verdict == DragShift::Perfect {
         let flash = 1.0 - ramp(age, 1.5 * motion.pulse);
         let light = parts.colour(keys::SUCCESS, 0.5 * flash);

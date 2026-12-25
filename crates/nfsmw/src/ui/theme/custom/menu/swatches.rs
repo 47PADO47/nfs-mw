@@ -98,7 +98,7 @@ impl Parts<'_, '_> {
         let pictogram = match mark {
             PartMark::Installed => "checkpoint",
             PartMark::InCart => "cart",
-            PartMark::None | PartMark::Locked | PartMark::Won => return,
+            PartMark::None | PartMark::Locked | PartMark::Won | PartMark::Done => return,
         };
         let side = 0.55 * at.h;
         self.add(icon(pictogram, Rect::new(at.x, at.y, side, side), fade(over(rgb), come), DEFAULT_Z));

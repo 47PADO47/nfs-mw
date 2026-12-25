@@ -46,6 +46,11 @@ pub fn intro(viewport: [f32; 2]) -> HudState {
     }
 }
 
+/// The card some races open on: the world hides the HUD and asks for the card alone.
+pub fn message_card(viewport: [f32; 2]) -> HudState {
+    HudState { visible: false, message_card: true, ..car(0.0, 1, 900.0, viewport) }
+}
+
 /// Lap 2 of 3 at 187 km/h: 2nd of six, 55 % of the race done, 4.2 km left, gate 15 of 24 (checkpoint 7 of the lap)
 /// next, the leader 1.42 s ahead at the last checkpoint both passed. The player has just passed checkpoint 7 and moved up
 /// from 3rd.

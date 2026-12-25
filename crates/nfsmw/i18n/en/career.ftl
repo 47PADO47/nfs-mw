@@ -28,11 +28,8 @@ career-marker-card = Marker { $n }
 
 ## The rep sheets' vertical list (Remastered look).
 
-# A won race event: the race kind, then the mark.
-career-sheet-won = { $kind }  (won)
 career-sheet-speed-trap = Speed Trap
 career-sheet-complete = Complete
-career-sheet-locked = Locked
 
 ## The race kinds of the quick race board: a track's title, and its kind when the language table has no name for it.
 

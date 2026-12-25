@@ -18,7 +18,7 @@ use crate::frontend::logic::Footer;
 use crate::frontend::prompts::{self, HintArea};
 use crate::input::{Action, Bindings, InputDevice};
 use crate::settings::custom_fonts;
-use crate::ui::theme::{ElementId, MenuList};
+use crate::ui::theme::{ElementId, MenuList, MenuStyle};
 
 /// Numbers the trees that were built, across all screens, so a number names one tree's content for good (an `Arc` can be
 /// rebuilt in place at the same address, a number is never used twice).
@@ -173,9 +173,16 @@ impl Screens {
                 let shown = self.shown(screen, bindings, device);
                 (shown.tree.clone(), shown.serial)
             };
-            // Most of the garage's pages, the loading screens, the inbox, the lists of races and the rap sheet are lists under the Custom
-            // look. The others keep their package, on no slot.
-            let list = self.list_of(screen, bindings, device);
+            // Most of the garage's pages, the loading screens, the inbox, the lists of races, the rap sheet and the pages behind
+            // the Blacklist are lists under the Custom look. The others keep their package, on no slot.
+            let mut list = self.list_of(screen, bindings, device);
+            // Another screen is over the photo: its print stays, without its figures and its hints.
+            if let Some(photo) = list.as_mut().filter(|list| list.style == MenuStyle::Photo)
+                && self.stack.last().is_some_and(|top| top.id != screen.id)
+            {
+                photo.entries.clear();
+                photo.hints.clear();
+            }
             presented.push(Presented {
                 tree,
                 serial,
@@ -219,7 +226,15 @@ impl Screens {
 fn takes_list(slot: ElementId) -> bool {
     matches!(
         slot,
-        ElementId::Garage | ElementId::Loading | ElementId::Sms | ElementId::TrackSelect | ElementId::RapSheet
+        ElementId::Blacklist
+            | ElementId::Garage
+            | ElementId::Loading
+            | ElementId::Photo
+            | ElementId::RaceResults
+            | ElementId::RapSheet
+            | ElementId::RegionUnlock
+            | ElementId::Sms
+            | ElementId::TrackSelect
     )
 }
 

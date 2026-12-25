@@ -3,7 +3,8 @@
 //! a black `BasePoly.tga` panel, a `Number2.tga` image and the string "SIX DAYS LATER..." (label `0x290C9B44`). The
 //! package runs its own scripts from its init script: the panel fades in over 300 ticks and holds 4200, and at tick 200
 //! of the hold it sends the string the message that runs the string's 200 and 4000 tick scripts. The HUD loads it into
-//! its runtime while [`super::HudState::message_card`] is set and draws it alone over the frame; the world's text
+//! its runtime while [`super::HudState::message_card`] is set and draws it alone over the frame, or lets the active look draw
+//! it (`custom_feed::draws_alone`); the world's text
 //! stand-in is drawn only when the install has no such package ([`message_card_drawn`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,13 +45,15 @@ pub(super) fn play_posts(runtime: &mut Runtime) {
 pub struct MessageCard {
     package: Package,
     shown: Option<PackageId>,
+    /// Seconds it has been up.
+    age: f32,
 }
 
 impl MessageCard {
     /// The card from its package. The HUD draws the card from now on.
     pub fn new(package: Package) -> Self {
         DRAWN.store(true, Ordering::Relaxed);
-        Self { package, shown: None }
+        Self { package, shown: None, age: 0.0 }
     }
 
     /// Loads the card while `shown` is set, so its scripts start from their beginning each time, and unloads it when
@@ -61,8 +64,19 @@ impl MessageCard {
         }
         match self.shown.take() {
             Some(id) => runtime.unload(id),
-            None => self.shown = Some(runtime.load(self.package.clone())),
+            None => {
+                self.age = 0.0;
+                self.shown = Some(runtime.load(self.package.clone()));
+            }
         }
+    }
+
+    /// Lets the card run for `delta` seconds and gives how long it has been up, for a look that draws it itself.
+    pub fn advance(&mut self, delta: f32) -> Option<f32> {
+        self.shown?;
+        let age = self.age;
+        self.age += delta.max(0.0);
+        Some(age)
     }
 
     /// The card's package, while it is up.

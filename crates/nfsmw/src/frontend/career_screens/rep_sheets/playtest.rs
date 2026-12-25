@@ -99,8 +99,8 @@ impl Page for FixturePage {
     fn name(&self, at: usize) -> String {
         format!("row {at}")
     }
-    fn summary(&self, at: usize) -> String {
-        format!("details {at}")
+    fn card(&self, at: usize, _: bool) -> crate::ui::theme::PartCard {
+        crate::ui::theme::PartCard { name: format!("details {at}"), ..Default::default() }
     }
     fn heading(&self) -> u32 {
         blackbox_text::label_hash("REP_SHEET_RACE_EVENTS")
@@ -128,6 +128,8 @@ fn sheet(kind: Kind) -> Sheet {
         maps: Maps::default(),
         zoom: Zoom::at(Crop::WHOLE),
         shown_map: None,
+        first: 0,
+        metric: true,
         vertical: false,
         args: Args::default(),
     }

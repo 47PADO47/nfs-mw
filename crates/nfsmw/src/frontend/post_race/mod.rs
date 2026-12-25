@@ -81,7 +81,7 @@ impl Frontend {
     /// The rival's page of races over the frozen game.
     pub(super) fn show_rival_races(&mut self, bin: u8, place: Place, host: &mut Host, env: &mut Env) {
         log::info!("career: the races of rival {bin} are up ({place:?})");
-        self.open_over_game(IN_GAME_RIVAL_CHALLENGE, Box::new(RivalRaces { bin, place }), host, env);
+        self.open_over_game(IN_GAME_RIVAL_CHALLENGE, Box::new(RivalRaces::new(bin, place)), host, env);
     }
 
     /// The standings of a race, from the photo's Race Stats button.

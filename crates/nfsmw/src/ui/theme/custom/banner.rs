@@ -7,6 +7,8 @@
 //! - **Top centre**: the calls: the race's banner line (a checkpoint, a lap, the race-over line) and a mod's line
 //!   (`bb.hud`), the lines the HUD package's message group and the world's egui card showed.
 //!
+//! A race's message card (`message_card.rs`) takes the whole window and stands alone.
+//!
 //! Under Custom the world leaves its egui cards out (`hud/cards.rs`), so this is where the player reads them. Nothing
 //! shows while the HUD is hidden.
 
@@ -17,6 +19,7 @@ use super::free_roam::chips;
 use super::layout::Anchor;
 use super::map::cue;
 use super::memory::Frame;
+use super::message_card;
 use super::mode::{Detail, HudMode};
 use super::parts::{Drawn, Parts, centred, edges};
 use super::pursuit::end_card;
@@ -55,8 +58,10 @@ impl Component for Banner {
     /// The cards place themselves in the HUD's frame, not in `bounds`.
     fn layout(&mut self, cx: &LayoutCx<'_>, _bounds: Rect) {
         let feed = self.feed.get();
-        let frame = self.feed.memory().frame(&feed);
-        self.drawn = draw(&feed, &frame, cx);
+        self.drawn = match feed.card_age {
+            Some(age) => message_card::draw(&feed, age, cx),
+            None => draw(&feed, &self.feed.memory().frame(&feed), cx),
+        };
     }
 
     fn build(&self, out: &mut DrawList) {

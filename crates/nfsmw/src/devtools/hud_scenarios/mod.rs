@@ -77,6 +77,8 @@ pub enum HudScenario {
     Milestones,
     /// The arrest: the HUD hidden under the police camera, whose flash fires a while later.
     Busted,
+    /// A race's message card ("Six days later") over a hidden HUD.
+    MessageCard,
     /// A blown tyre, a punctured one and heavy body damage.
     CriticalDamage,
     /// A Low notice and two Medium ones up, then a Critical event that displaces the Low one.
@@ -91,7 +93,7 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::FreeRoam,
         Self::RaceIntro,
         Self::Racing,
@@ -104,6 +106,7 @@ impl HudScenario {
         Self::Takedown,
         Self::Milestones,
         Self::Busted,
+        Self::MessageCard,
         Self::CriticalDamage,
         Self::NotifyPreempt,
         Self::MapCompact,
@@ -126,6 +129,7 @@ impl HudScenario {
             Self::Takedown => "takedown",
             Self::Milestones => "milestones",
             Self::Busted => "busted",
+            Self::MessageCard => "message-card",
             Self::CriticalDamage => "critical-damage",
             Self::NotifyPreempt => "notify-preempt",
             Self::MapCompact => "map-compact",
@@ -173,6 +177,7 @@ impl HudScenario {
             Self::Takedown => pursuit::takedown(viewport),
             Self::Milestones => pursuit::milestones(0, viewport),
             Self::Busted => arrest::busted(0, viewport),
+            Self::MessageCard => race::message_card(viewport),
             Self::CriticalDamage => driving::critical_damage(viewport),
             Self::NotifyPreempt => driving::free_roam(viewport),
             Self::MapCompact | Self::MapCentered | Self::MapExpanded => map::route(viewport),

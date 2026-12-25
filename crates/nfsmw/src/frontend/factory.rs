@@ -144,9 +144,10 @@ const GARAGE_PAGES: [&str; 13] = [
     "decals",
 ];
 
-/// The menu slot the package called `name` is drawn for, or `None` when no slot takes it (the splash, the track options). It tests the same names and `Args` as [`make`], in the same order, so a
-/// package is never drawn by two slots. The screen's logic does not matter: a career screen with no career still has
-/// its slot (`docs/specs/ui-themes-menus.md`, section 3).
+/// The menu slot the package called `name` is drawn for, or `None` when no slot takes it (split screen's Press Start). It
+/// tests the same names and `Args` as [`make`], in the same order, so a package is never drawn by two slots. The
+/// screen's logic does not matter: a career screen with no career still has its slot (`docs/specs/ui-themes-menus.md`,
+/// section 3).
 pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     let name = name.to_ascii_lowercase();
     let is = |file: &str| name == file.to_ascii_lowercase();
@@ -168,7 +169,7 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     if is(screen::OPTIONS) || is(screen::PAUSE_OPTIONS) {
         return Some(ElementId::OptionTable);
     }
-    if is(screen::TRACK_SELECT) || is(screen::CHALLENGE_SERIES) {
+    if is(screen::TRACK_SELECT) || is(screen::TRACK_OPTIONS) || is(screen::CHALLENGE_SERIES) {
         return Some(ElementId::TrackSelect);
     }
     if is(screen::QUICK_RACE_BRIEF) {
@@ -191,7 +192,10 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     if results.into_iter().any(is) {
         return Some(ElementId::RaceResults);
     }
-    if is(screen::LOADING) || is(screen::LOADING_TIPS) {
+    if is(screen::PHOTO) {
+        return Some(ElementId::Photo);
+    }
+    if [screen::LOADING, screen::LOADING_TIPS, screen::SPLASH, screen::SPLASH_WIDE].into_iter().any(is) {
         return Some(ElementId::Loading);
     }
     if GARAGE_PAGES.contains(&name.trim_end_matches(".fng").trim_end_matches("_backroom")) {
@@ -285,11 +289,31 @@ pub fn pose_for(name: &str, args: &Args) -> Option<&'static str> {
     poses.iter().find(|(file, _)| is(file)).map(|(_, pose)| *pose)
 }
 
+/// The packages of the pages behind the Blacklist that are about one rival.
+const REPUTATION_PAGES: [&str; 9] = [
+    screen::SAFE_HOUSE_REPUTATION_OVERVIEW,
+    screen::IN_GAME_REPUTATION_OVERVIEW,
+    screen::SAFE_HOUSE_RACE_SHEET,
+    screen::IN_GAME_RACE_SHEET,
+    screen::SAFE_HOUSE_MILESTONES,
+    screen::IN_GAME_MILESTONES,
+    screen::SAFE_HOUSE_BOUNTY,
+    screen::IN_GAME_BOUNTY,
+    screen::IN_GAME_RIVAL_CHALLENGE,
+];
+
 /// The slot of a career screen, by its lower-case file name.
 fn career_slot(name: &str) -> Option<ElementId> {
     let is = |file: &str| name == file.to_ascii_lowercase();
     if is(screen::SAFE_HOUSE_RIVAL_CHALLENGE) || is(screen::SAFE_HOUSE_RIVAL_BIO) {
         return Some(ElementId::Blacklist);
+    }
+    // The pages about one rival are lists beside a card, as the lists of races are.
+    if REPUTATION_PAGES.into_iter().any(is) {
+        return Some(ElementId::TrackSelect);
+    }
+    if is(screen::SAFEHOUSE_MARKERS) {
+        return Some(ElementId::RaceResults);
     }
     if is(screen::CAR_SELECT) {
         return Some(ElementId::CarLot);
@@ -297,7 +321,7 @@ fn career_slot(name: &str) -> Option<ElementId> {
     if rap_sheet::is_rap_sheet_screen(name) {
         return Some(ElementId::RapSheet);
     }
-    if is(screen::SAFEHOUSE_REGION_UNLOCK) {
+    if is(screen::SAFEHOUSE_REGION_UNLOCK) || is(screen::GAME_WON) {
         return Some(ElementId::RegionUnlock);
     }
     if is(screen::MC_MAIN) || is(screen::MC_LIST) {

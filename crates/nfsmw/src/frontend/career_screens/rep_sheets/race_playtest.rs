@@ -116,6 +116,8 @@ fn career_playtest_race_list_uses_each_event_type_icon_and_keeps_details_on_the_
         maps: Maps::default(),
         zoom: Zoom::at(Crop::WHOLE),
         shown_map: None,
+        first: 0,
+        metric: true,
         vertical: false,
         args: Args::default(),
     };

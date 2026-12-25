@@ -2,16 +2,19 @@
 //! the photo of a speed trap in free roam. One group of the package is shown by the kind of result: `SPRINT_GROUP`,
 //! `RIVAL_GROUP` (career bosses), `TOLL_BOOTH_GROUP` or `SPEEDTRAP_GROUP`. The frozen world behind it is the
 //! photo. After a race win the buttons are Race Stats (the standings page of `post_race/`), Restart (which asks OK or
-//! Cancel first) and Continue; after a trap only Continue. `docs/provenance/race-mode.md` section 10 has what is known of the package.
+//! Cancel first) and Continue; after a trap only Continue. A look with a page of its own (`photo_page.rs`) gets the same
+//! figures as a list, once the photo is taken. `docs/provenance/race-mode.md` section 10 has what is known of the package.
 
 use blackbox_feng::fe_hash_upper;
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BUTTON0};
 use blackbox_feng::runtime::pad;
 
 use super::confirm::Confirm;
-use super::logic::{Command, Cx, ScreenLogic};
+use super::logic::{Command, Cx, ListScreen, ScreenLogic};
 use crate::i18n::{self, fmt::grouped, t};
 use crate::settings::SpeedUnits;
+use crate::ui::UiAssets;
+use crate::ui::theme::MenuList;
 use crate::viewer::{PhotoKind, PhotoReport, RaceAnswer, RaceReport};
 
 /// The groups and their APPEAR script; the separate fade-out ends hidden.
@@ -56,6 +59,9 @@ const RESTART_BITS: u32 = (pad::BUTTON0 << 1) | (pad::BUTTON0 << 5);
 const ENTRANCE_AT: f32 = 1.5;
 const INPUT_AT: f32 = ENTRANCE_AT + 0.5;
 
+#[path = "photo_page.rs"]
+mod page;
+
 /// Shows a [`PhotoReport`], with the race's report behind its Race Stats button.
 pub struct PhotoLogic {
     photo: PhotoReport,
@@ -69,17 +75,29 @@ pub struct PhotoLogic {
     /// The buttons that already acted in this frame, as pad bits: a press reaches the screen as a pad bit and as the package's
     /// message, and must act once.
     done: u32,
+    /// The look in use draws the page from its list, and the unit it says speeds in.
+    listed: bool,
+    units: SpeedUnits,
 }
 
 impl PhotoLogic {
     /// The photo of a won race, with the lap table behind Race Stats.
     pub fn for_race(photo: PhotoReport, report: RaceReport) -> Self {
-        Self { photo, report: Some(report), faded: false, elapsed: 0.0, picture: false, done: 0 }
+        Self { report: Some(report), ..Self::for_trap(photo) }
     }
 
     /// The photo of a speed trap: Continue only.
     pub fn for_trap(photo: PhotoReport) -> Self {
-        Self { photo, report: None, faded: false, elapsed: 0.0, picture: false, done: 0 }
+        Self {
+            photo,
+            report: None,
+            faded: false,
+            elapsed: 0.0,
+            picture: false,
+            done: 0,
+            listed: false,
+            units: SpeedUnits::default(),
+        }
     }
 
     /// Race Stats: the results, over the photo (their Back returns to it). Once per press.
@@ -102,6 +120,11 @@ impl PhotoLogic {
         let first = self.done & bit == 0;
         self.done |= bit;
         first
+    }
+
+    fn take_look(&mut self, cx: &Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Photo);
+        self.units = cx.settings.speed_units;
     }
 
     fn group(&self) -> u32 {
@@ -241,7 +264,17 @@ impl ScreenLogic for PhotoLogic {
         super::logic::Footer::RacePhoto { race: self.report.is_some() }
     }
 
+    /// The page is a list only once the photo is taken: until then the world is still seen through its cameras.
+    fn vertical(&self) -> bool {
+        self.listed && self.faded
+    }
+
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        self.vertical().then(|| self.page())
+    }
+
     fn start(&mut self, cx: &mut Cx) {
+        self.take_look(cx);
         crate::audio::menu::request_photo_transition();
         self.fill(cx);
         self.set_picture(cx);
@@ -250,6 +283,7 @@ impl ScreenLogic for PhotoLogic {
 
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
         self.done = 0;
+        self.take_look(cx);
         if dt.is_finite() && dt > 0.0 {
             self.elapsed += dt;
         }

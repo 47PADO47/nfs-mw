@@ -44,7 +44,7 @@ pub use car_card::{CarCard, CarFact, CarHeat, CarRace, CarRival, HeatStep};
 #[cfg(test)]
 pub use compose::hud_layer;
 pub use compose::{hud_layer_without, slot_layer};
-pub use part_card::{PartCard, PartMark, PartRow, Table, TableRow};
+pub use part_card::{PartCard, PartMark, PartRow, RivalNeed, RivalSheet, Table, TableRow};
 
 pub use element::ElementId;
 pub use lan::{LanCell, LanHud, LanLine, LanLineKind, LanPage, LanSpectator};

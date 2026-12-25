@@ -398,12 +398,12 @@ only the drawing and the input of the list change. `frontend/logic/look.rs` deci
 
 - `Cx::list_look`: Remastered or Custom, when no mod theme took the menus over. The icon menus, the option pages and the
   dialogs ask it.
-- `Cx::screen_list_look(ListScreen)`: the other list screens, per screen. Remastered draws them all; Custom draws the key
-  list (`Controls`), the EA Trax playlist (`Jukebox`), the credits (`Credits`) and the Blacklist (`Blacklist`, PR 11b),
-  and leaves the marker cards (`Markers`) and the rap sheet pages (`RepSheets`) to their packages.
+- `Cx::screen_list_look(ListScreen)`: the other list screens, per screen. Custom draws every one. Remastered draws the key
+  list (`Controls`), the EA Trax playlist (`Jukebox`), the credits (`Credits`), the Blacklist (`Blacklist`), the marker
+  cards (`Markers`) and a rival's sheets (`RepSheets`), and leaves the others to their packages.
 - **The Blacklist's flow** moves as one: the list of rivals and the bio (`SafeHouseRivalChallenge.fng`,
   `SafeHouseRivalBio.fng`, both on the `Blacklist` slot), the safe house's Blacklist entry (it opens the list rather than
-  the overview) and the reputation overview. The overview has no slot of its own, so no list look draws its list, but
+  the overview) and the reputation overview. The overview is on the `TrackSelect` slot, which Remastered leaves alone, but
   it takes the list's input whenever the Blacklist is a list: its Challenge entry is where a boss race starts from, and
   a list of rivals that led back to the overview's package could not reach it.
 - The truth table (screen by style, and every screen false under a mod theme) is the test in `look.rs`; under

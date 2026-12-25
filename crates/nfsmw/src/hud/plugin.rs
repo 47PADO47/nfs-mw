@@ -352,6 +352,7 @@ fn present(
     let routed =
         !themes.hud_is_static() && themes.provided_by(ElementId::Banner).is_some_and(|id| id != ThemeId::Original);
     super::set_cards_routed(routed);
+    let card_age = hud.card.as_mut().and_then(|card| card.advance(time.delta_secs()));
     let sources = |screen: Screen| Sources {
         state: &state,
         settings: &settings,
@@ -360,38 +361,35 @@ fn present(
         screen,
         bindings: bindings.as_deref(),
         input: input.as_deref(),
+        card_age,
     };
     if !state.busted_overlay {
         themes.custom().end_camera();
     }
-    // The message card is a full-screen package of its own: it alone runs and is drawn while it is up.
-    if let Some(card) = hud.card.as_ref().and_then(MessageCard::shown) {
+    // The message card is a full-screen package of its own: it alone runs and is drawn while it is up. A scene that hides the
+    // HUD during an arrest keeps the busted overlay over the frame the same way.
+    let hidden = !state.visible || !settings.hud;
+    let card = hud.card.as_ref().and_then(MessageCard::shown).map(|card| (card, ElementId::Banner));
+    let overlay = hud.overlay.as_ref().and_then(BustedOverlay::shown).filter(|_| hidden);
+    if let Some((package, slot)) = card.or_else(|| overlay.map(|overlay| (overlay, ElementId::BustedOverlay))) {
         drawn.shown();
         hud.runtime.update(time.delta_secs());
         play_posts(&mut hud.runtime);
         let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
-        presenter.0.present(&hud.runtime.tree(card), &assets.0, screen, &mut out);
+        let tree = match custom_feed::draws_alone(&themes, slot) {
+            true => {
+                custom_feed::fill(&themes, &sources(screen));
+                slot_layer(&themes, slot, time.elapsed_secs())
+            }
+            false => hud.runtime.tree(package),
+        };
+        presenter.0.present(&tree, &assets.0, screen, &mut out);
+        if slot == ElementId::BustedOverlay {
+            crate::parity::fe_dump::note_drawn("BUSTED_OVERLAY.fng", 1); // drawn (its object count is not taken)
+        }
         return;
     }
-    if !state.visible || !settings.hud {
-        // A scene hides the HUD, but an arrest keeps the busted overlay over the frame: it alone runs and is drawn.
-        if let Some(overlay) = hud.overlay.as_ref().and_then(BustedOverlay::shown) {
-            drawn.shown();
-            hud.runtime.update(time.delta_secs());
-            play_posts(&mut hud.runtime);
-            let screen =
-                Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
-            let tree = match custom_feed::draws_busted_overlay(&themes) {
-                true => {
-                    custom_feed::fill(&themes, &sources(screen));
-                    slot_layer(&themes, ElementId::BustedOverlay, time.elapsed_secs())
-                }
-                false => hud.runtime.tree(overlay),
-            };
-            presenter.0.present(&tree, &assets.0, screen, &mut out);
-            crate::parity::fe_dump::note_drawn("BUSTED_OVERLAY.fng", 1); // drawn (its object count is not taken)
-            return;
-        }
+    if hidden {
         drawn.hidden(&mut out, window.scale_factor());
         return;
     }

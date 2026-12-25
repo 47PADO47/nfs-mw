@@ -8,7 +8,7 @@
 //! Accept opens it; key 2 (`PAD_BUTTON4`) opens the rival challenge when the button is on; Back leaves for the safe
 //! house menu. The rules are pure functions below, tested in `reputation_overview_tests.rs`.
 
-use blackbox_feng::ids::{PAD_BACK, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
+use blackbox_feng::ids::{PAD_BACK, PAD_DOWN, PAD_LEFT, PAD_LTRIGGER, PAD_RIGHT, PAD_RTRIGGER, PAD_UP};
 use blackbox_feng::runtime::pad;
 use blackbox_feng::{ObjectRef, fe_hash_upper};
 use blackbox_text::label_hash;
@@ -25,7 +25,7 @@ use crate::frontend::disabled;
 use crate::frontend::icon_strip::Hit;
 use crate::frontend::ids::{EXIT_STARTED, screen};
 use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, Plain, ScreenLogic};
-use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle};
+use crate::ui::theme::MenuList;
 use crate::ui::{Text, UiAssets};
 
 /// Objects of the package by name hash. The title, alias, challenge text and ticker lines are groups whose strings get
@@ -119,6 +119,10 @@ struct Overview {
 #[path = "reputation_overview_row.rs"]
 mod row;
 use row::Row;
+
+#[path = "reputation_overview_page.rs"]
+mod page;
+use crate::ui::theme::custom::menu::shop::FIRST_FILTER;
 
 #[cfg(test)]
 #[path = "reputation_return_tests.rs"]
@@ -255,6 +259,12 @@ impl Overview {
         cx.script(PORTRAIT, if up { PORTRAIT_UP } else { PORTRAIT_DOWN });
         self.fill_rival(cx);
         self.fill_panel(cx);
+        self.keep_cursor();
+    }
+
+    /// A beaten rival has no challenge to stand on.
+    fn keep_cursor(&mut self) {
+        self.cursor = self.cursor.min(self.list_entries().len().saturating_sub(1));
     }
 
     fn step_sheet(&mut self, cx: &mut Cx, right: bool) {
@@ -351,36 +361,19 @@ impl ScreenLogic for Overview {
         self.vertical
     }
 
-    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
-        if !self.vertical {
-            return None;
-        }
-        let text = |label: u32| Text::Game(label).resolve().unwrap_or_default();
-        let entries = self
-            .list_entries()
-            .into_iter()
-            .map(|(entry, enabled)| match entry {
-                Entry::Sheet(sheet) => MenuEntry::plain(text(sheet.label()), enabled),
-                Entry::Challenge => MenuEntry::plain(text(0x3bf2_cf8c), enabled),
-            })
-            .collect();
-        let template = text(label_hash("TITLE_BLACKLIST_NUMBER"));
-        let title = blackbox_text::printf::fill(&template, &[self.shown.to_string().as_str()]);
-        Some(MenuList {
-            title,
-            message: String::new(),
-            entries,
-            selected: self.cursor,
-            first: 0,
-            hints: Vec::new(),
-            style: MenuStyle::Sub,
-            nudge: None,
-            scroll: 0.0,
-            aspect: DEFAULT_ASPECT,
-        })
+    fn list(&self, assets: &UiAssets) -> Option<MenuList> {
+        self.vertical.then(|| self.page(assets))
+    }
+
+    /// Left and right go to the next rival, as Up and Down do on the package's page.
+    fn sideways_filters(&self) -> bool {
+        self.vertical
     }
 
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        if row >= FIRST_FILTER {
+            return self.pick_rival(cx, row - FIRST_FILTER, pick);
+        }
         if row >= self.list_entries().len() {
             return;
         }
@@ -472,6 +465,8 @@ impl ScreenLogic for Overview {
                     false => self.cursor.saturating_sub(1),
                 };
             }
+            PAD_LTRIGGER if self.vertical => self.step_rival(cx, true),
+            PAD_RTRIGGER if self.vertical => self.step_rival(cx, false),
             PAD_UP => self.step_rival(cx, true),
             PAD_DOWN => self.step_rival(cx, false),
             PAD_LEFT => self.step_sheet(cx, false),

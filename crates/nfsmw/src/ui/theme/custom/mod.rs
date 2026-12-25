@@ -58,6 +58,7 @@ pub mod map;
 mod markers;
 mod memory;
 pub mod menu;
+mod message_card;
 pub mod mode;
 mod notify;
 pub mod palette;

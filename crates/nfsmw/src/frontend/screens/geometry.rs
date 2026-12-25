@@ -11,8 +11,8 @@ use crate::input::Action;
 use crate::settings::{Settings, UiStyle};
 use crate::ui::theme::custom::menu::layout::{self as custom_layout, MenuFrame, Side as CustomSide};
 use crate::ui::theme::custom::menu::{
-    blacklist_row_at, dialog_row_at, hint_at as custom_hint_at, report_row_at, shop_filter_at, showroom_row_at,
-    swatch_at,
+    blacklist_row_at, cards_row_at, dialog_row_at, hint_at as custom_hint_at, report_row_at, shop_filter_at,
+    showroom_row_at, swatch_at,
 };
 use crate::ui::theme::remastered::menu::layout as remastered;
 use crate::ui::theme::{MenuHint, MenuList, MenuStyle};
@@ -42,8 +42,12 @@ impl ListGeometry {
         let Self::Custom { text_size } = self else {
             return remastered_row_at(point, list, aspect);
         };
-        if matches!(list.style, MenuStyle::Loading | MenuStyle::Letter) {
+        let told = [MenuStyle::Loading, MenuStyle::Letter, MenuStyle::Story, MenuStyle::Photo, MenuStyle::Splash];
+        if told.contains(&list.style) {
             return None;
+        }
+        if list.style == MenuStyle::Cards {
+            return cards_row_at(point, list, aspect, text_size);
         }
         if list.style == MenuStyle::Dialog {
             return dialog_row_at(point, list, aspect, text_size);

@@ -12,12 +12,14 @@
 use blackbox_feng::ids::PAD_ACCEPT;
 use blackbox_feng::{fe_hash_upper, resource_handle};
 use glam::{Vec2, Vec3};
-use nfsmw_career::regions::unlock::FENG_TICKS_PER_SECOND;
-use nfsmw_career::regions::{RegionPicture, UnlockEvent, UnlockInput, UnlockScreen, region_unlock_screen};
+use nfsmw_career::regions::unlock::{FENG_TICKS_PER_SECOND, LEAVE_TICKS};
+use nfsmw_career::regions::{RegionPicture, UnlockEvent, UnlockInput, UnlockScreen, UnlockState, region_unlock_screen};
 
 use crate::career::CareerHandle;
 use crate::frontend::ids::{self, screen};
-use crate::frontend::logic::{Args, Command, Cx, ScreenLogic};
+use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, ScreenLogic};
+use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuIcon, MenuList, MenuStyle};
+use crate::ui::{Text, UiAssets};
 
 /// The background picture object: `H_BG` (`fe_hash_upper`, spec 7.2).
 const BACKGROUND: u32 = 0x2CBE_1DD0;
@@ -25,6 +27,8 @@ const BACKGROUND: u32 = 0x2CBE_1DD0;
 const LABEL: u32 = 0xD6C0_E097;
 /// The message that runs every object's out script after Accept (spec 7.4, step 2).
 const OUT_SCRIPTS: u32 = 0x97BD_B465;
+/// The words over the text in the package: "Congratulations!".
+const TITLE: u32 = 0x794E_4C49;
 /// The Continue button group, by name.
 const CONTINUE: &str = "Continue";
 /// Half the size of the Continue button in FEng units, around its centre. Not read from the package: a guess until
@@ -43,16 +47,50 @@ pub fn make(name: &str, _args: Args) -> Option<Box<dyn ScreenLogic>> {
 #[derive(Default)]
 pub struct RegionUnlockLogic {
     screen: UnlockScreen,
+    picture: Option<RegionPicture>,
+    /// Whether the look in use draws the page from its list (`ListScreen::Story`).
+    listed: bool,
 }
 
 impl ScreenLogic for RegionUnlockLogic {
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn footer(&self) -> Footer {
+        match (self.listed, self.screen.state) {
+            (true, UnlockState::Waiting) => Footer::Continue,
+            (true, _) => Footer::Loading { waits: false },
+            (false, _) => Footer::default(),
+        }
+    }
+
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        let picture = self.picture.filter(|_| self.listed)?;
+        let icon = MenuIcon { texture: resource_handle(&picture.texture_name()), uv: [0.0, 0.0, 1.0, 1.0] };
+        Some(MenuList {
+            title: Text::Game(TITLE).show(),
+            message: Text::Game(picture.label_hash).show(),
+            entries: vec![MenuEntry { icon: Some(icon), ..MenuEntry::plain("", true) }],
+            selected: 0,
+            first: 0,
+            hints: Vec::new(),
+            style: MenuStyle::Story,
+            nudge: None,
+            scroll: left_share(self.screen.state),
+            aspect: DEFAULT_ASPECT,
+        })
+    }
+
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Story);
         let picture = CareerHandle::shared().with(|career| region_unlock_screen(career.stage())).flatten();
         let Some(picture) = picture else {
             // No region opens at this stage: nothing to show, so the screen closes at once.
             cx.send(Command::Resume);
             return;
         };
+        self.picture = Some(picture);
         show(cx, picture);
         // The package starts with its button off; the intro keeps playing and input is live at once (spec 7.4).
         cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
@@ -71,6 +109,10 @@ impl ScreenLogic for RegionUnlockLogic {
     }
 
     fn click(&mut self, cx: &mut Cx, point: Vec2) -> bool {
+        // The look's own Continue is a hint of its footer.
+        if self.listed {
+            return false;
+        }
         let Some(centre) = continue_centre(cx) else { return false };
         if !is_continue_point(point, centre) {
             return false;
@@ -98,6 +140,15 @@ impl RegionUnlockLogic {
         if let Some(command) = command_for(event) {
             cx.send(command);
         }
+    }
+}
+
+/// How much of its leaving the screen has behind it, 0 to 1.
+fn left_share(state: UnlockState) -> f32 {
+    match state {
+        UnlockState::Waiting => 0.0,
+        UnlockState::Leaving { elapsed } => elapsed as f32 / LEAVE_TICKS as f32,
+        UnlockState::Finished => 1.0,
     }
 }
 

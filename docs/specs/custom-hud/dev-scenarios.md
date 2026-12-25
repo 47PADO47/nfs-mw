@@ -29,6 +29,7 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | `escape` | the escape card, 4:05, bounty earned |
 | `milestones` | `pursuit-active` with four milestones on the board: one rises, then is reached |
 | `busted` | the police camera of an arrest, with a flash |
+| `message-card` | a race's "Six days later" card |
 | `critical-damage` | rear-left tyre blown, front-right punctured with 12 s left, heavy body damage |
 | `notify-preempt` | three Medium notifications visible, then a Critical arrives and displaces the oldest |
 | `map-compact` | free roam with a GPS route and two turns ahead, a shop and a discovered race, map Compact |

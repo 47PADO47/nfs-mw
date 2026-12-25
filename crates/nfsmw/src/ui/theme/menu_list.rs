@@ -193,6 +193,18 @@ pub enum MenuStyle {
     RapSheet,
     /// A loading screen: `title` the word, a single entry with a tip's title and picture, and `message` its text.
     Loading,
+    /// The cards a beaten rival leaves: one `MenuValue::Part` entry per card (`part`), `Done` when it is turned over, with
+    /// its picture and, on the selected one, what it is; then the entry that goes on. `message` is the prompt over them.
+    Cards,
+    /// A page that tells something: `title`, `message` its text (empty for the last page, which shows the logo), the first
+    /// entry its picture and the second the logo. `scroll` is how far the page has gone dark as it is left.
+    Story,
+    /// A photo of the world: a single [`Headline`] entry, with `message` the name of the camera that took it, empty for a
+    /// won race's. Without an entry another page is over it.
+    Photo,
+    /// The title screen: its picture and its logo as entries, then the prompt once the game takes the button, selected.
+    /// `message` is the notice at its foot.
+    Splash,
 }
 
 /// A menu as a theme draws it.

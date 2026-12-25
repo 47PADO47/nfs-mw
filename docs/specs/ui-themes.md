@@ -167,7 +167,7 @@ are in [ui-themes-slots.md](ui-themes-slots.md).
 | `Blacklist` (40) | `SafeHouseRivalChallenge.fng`, `SafeHouseRivalBio.fng` → `career_screens/blacklist.rs` |
 | `CarLot` (41) | `Car_Select.fng` → `career_screens/car_lot.rs`, `Quick_Race_Brief.fng` → `frontend/quick_play.rs`. Custom draws both as a showroom (`ListScreen::Cars`, `ListScreen::Brief`) |
 | `RapSheet` (42) | `RapSheetLogin.fng`, `RapSheetLogin2.fng`, `RapSheetMain.fng`, `RapSheetUS.fng`, `RapSheetVD.fng`, `RapSheetCTS.fng`, `RapSheetRankings.fng`, `RapSheetRankingsDetail.fng`, `RapSheetRS.fng`, `RapSheetTEP.fng`, `RapSheetPD.fng` → `career_screens/rap_sheet/`. Only once `unlocked()`. Custom draws them as lists (`ListScreen::RapSheet`) |
-| `RegionUnlock` (43) | `SafehouseRegionUnlock.fng` → `career_screens/region_unlock.rs` |
+| `RegionUnlock` (43) | `SafehouseRegionUnlock.fng` → `career_screens/region_unlock.rs`, `GameWon.fng` → `career_screens/end_game_page.rs` |
 | `MemoryCard` (44) | `MC_Main.fng`, `MC_List.fng` → `career_screens/save.rs` |
 | `Sms` (45) | `SMS_Mailboxes.fng`, `SMS_Message.fng` → `career_screens/sms.rs`. Custom draws both as lists (`ListScreen::Messages`) |
 | `Garage` (46) | `CustomizeMain.fng`, `CustomizeCategory.fng`, `CustomizeGenericTop.fng`, `CustomizeParts.fng`, `CustomizePerformance.fng`, `Rims.fng`, `Spoilers.fng`, `Decals.fng` and their `_BACKROOM` ones → `garage_ui/carousel.rs`; `Paint.fng`, `ShoppingCart.fng`, `MyCarsManager.fng`, `Pause_Performance_Tuning.fng` → `garage_ui/palette.rs`, `garage_ui/table` |

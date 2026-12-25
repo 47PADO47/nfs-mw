@@ -75,13 +75,13 @@ impl Parts<'_, '_> {
     }
 
     /// A rival's rank, huge, its left edge at `at`.
-    fn rank(&mut self, rank: u8, at: (f32, f32), come: f32) {
+    pub(super) fn rank(&mut self, rank: u8, at: (f32, f32), come: f32) {
         let text = Label::stencil(rank.to_string(), RANK_SIZE).colour(keys::ACCENT).opacity(come);
         self.text(text, at, Align::Left);
     }
 
     /// A rival's picture, fading into the sheet at its foot. A rival not reached yet is dimmed.
-    fn rival_picture(&mut self, info: &RivalInfo, rect: Rect, come: f32) {
+    pub(super) fn rival_picture(&mut self, info: &RivalInfo, rect: Rect, come: f32) {
         if info.portrait == 0 {
             return;
         }

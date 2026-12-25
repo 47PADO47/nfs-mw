@@ -96,6 +96,8 @@ pub struct CustomFeed {
     /// The live binding of the Interact action on the device the player uses (`ui/prompts.rs`), for the entry card;
     /// `None` before the input is set up.
     pub interact: Option<Prompt>,
+    /// Seconds the race's message card ("Six days later") has been up; it covers the whole window (`message_card.rs`).
+    pub card_age: Option<f32>,
     /// How far down the top-left corner the performance readout reaches (`devtools/overlay.rs`), canvas units from the
     /// safe area's top; 0 without one. [`CustomFeedCell::get`] fills it.
     pub readout: f32,
@@ -121,6 +123,7 @@ impl Default for CustomFeed {
             screen: CANVAS,
             notifications: None,
             interact: None,
+            card_age: None,
             readout: 0.0,
         }
     }

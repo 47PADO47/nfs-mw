@@ -1,5 +1,6 @@
 //! The installed marker screen has independently animated groups, images and a cursor.
 use super::*;
+use crate::ui::theme::{MenuIcon, MenuValue, PartCard, PartMark, PartRow};
 use blackbox_feng::ObjectRef;
 
 const SLOT: u32 = 0x47df_0e1d;
@@ -9,6 +10,8 @@ const CURSOR_OFFSET: u32 = 0xe72f_0412;
 const TITLE: u32 = 0x4960_f369;
 const HELP: u32 = 0xeb0a_8abd;
 const COUNT: u32 = 0x5fc2_3571;
+/// The text over the cards: how many may be turned (`%d`) of whose markers (`%s`).
+const PROMPT: u32 = 0xae5b_c899;
 
 fn face(reward: &Reward) -> (u32, u32, u32) {
     match reward.part {
@@ -48,18 +51,24 @@ fn revealed(reward: &Reward) -> Option<(u32, u32)> {
     })
 }
 
+/// The texture a card shows: its kind's, or the marker's once it is turned over.
+fn icon(card: &Card) -> u32 {
+    revealed(&card.reward).filter(|_| card.revealed).map_or(face(&card.reward).0, |marker| marker.0)
+}
+
 impl MarkersLogic {
-    pub(super) fn slots(&self, cx: &Cx) -> Vec<ObjectRef> {
-        (0..self.deck.cards.len() as u32).filter_map(|i| cx.object(BUTTON + i)).collect()
+    /// The text over the cards.
+    fn prompt(&self) -> String {
+        let text = crate::i18n::game_or_error;
+        let remaining = PICKS.min(self.deck.cards.len()) - self.deck.picks;
+        let alias = text(label_hash(&super::super::blacklist::rival_key(self.rival, "AKA")));
+        text(PROMPT).replace("%d", &remaining.to_string()).replace("%s", &alias)
     }
 
-    pub(super) fn show_cards(&self, cx: &mut Cx) {
-        let remaining = (PICKS.min(self.deck.cards.len()) - self.deck.picks).to_string();
+    /// The name of what the cursor is on, and what it does.
+    fn words(&self) -> (String, String) {
         let text = crate::i18n::game_or_error;
-        cx.text_group(COUNT, &text(0x5bb3_a130).replace("%d", &remaining));
-        let alias = text(label_hash(&super::super::blacklist::rival_key(self.rival, "AKA")));
-        cx.text_group(0xd6c0_e097, &text(0xae5b_c899).replace("%d", &remaining).replace("%s", &alias));
-        let (title, help) = match self.deck.cards.get(self.cursor) {
+        match self.deck.cards.get(self.cursor) {
             Some(card) if card.revealed => {
                 let info = revealed(&card.reward).and_then(|(_, key)| crate::i18n::game(key)).unwrap_or_default();
                 let amount = crate::i18n::fmt::grouped(i64::from(card.reward.value));
@@ -69,17 +78,64 @@ impl MarkersLogic {
                 let (_, label, description) = face(&card.reward);
                 (text(label), text(description))
             }
-            None => (
-                text(CONTINUE_LABEL),
-                self.deck
-                    .cards
-                    .iter()
-                    .filter(|c| c.revealed)
-                    .map(|c| card_name(&c.reward))
-                    .collect::<Vec<_>>()
-                    .join(" / "),
-            ),
+            None => {
+                let kept = self.deck.cards.iter().filter(|card| card.revealed).map(|card| card_name(&card.reward));
+                (text(CONTINUE_LABEL), kept.collect::<Vec<_>>().join(" / "))
+            }
+        }
+    }
+
+    /// The cards as the Custom look's row of them (`MenuStyle::Cards`).
+    pub(super) fn card_page(&self) -> MenuList {
+        let card_of = |at: usize| {
+            (at == self.cursor).then(|| {
+                let (name, help) = self.words();
+                Box::new(PartCard { name, lines: vec![help], ..PartCard::default() })
+            })
         };
+        let faces = self.deck.cards.iter().enumerate().map(|(i, card)| {
+            let (label, mark) = match card.revealed {
+                true => (card_name(&card.reward), PartMark::Done),
+                false => (crate::i18n::game_or_error(face(&card.reward).1), PartMark::None),
+            };
+            MenuEntry {
+                value: MenuValue::Part(PartRow { part: true, mark, card: card_of(i), ..PartRow::default() }),
+                icon: Some(MenuIcon { texture: icon(card), uv: [0.0, 0.0, 1.0, 1.0] }),
+                ..MenuEntry::plain(label, card.revealed || self.deck.can_pick())
+            }
+        });
+        let mut entries: Vec<MenuEntry> = faces.collect();
+        entries.push(MenuEntry {
+            value: MenuValue::Part(PartRow { card: card_of(self.deck.cards.len()), ..PartRow::default() }),
+            ..MenuEntry::plain(Text::Game(CONTINUE_LABEL).show(), self.deck.can_continue())
+        });
+        MenuList {
+            title: Text::Game(TITLE_LABEL).show(),
+            message: match self.deck.can_pick() {
+                true => self.prompt(),
+                false => String::new(),
+            },
+            entries,
+            selected: self.cursor,
+            first: 0,
+            hints: Vec::new(),
+            style: MenuStyle::Cards,
+            nudge: None,
+            scroll: 0.0,
+            aspect: DEFAULT_ASPECT,
+        }
+    }
+
+    pub(super) fn slots(&self, cx: &Cx) -> Vec<ObjectRef> {
+        (0..self.deck.cards.len() as u32).filter_map(|i| cx.object(BUTTON + i)).collect()
+    }
+
+    pub(super) fn show_cards(&self, cx: &mut Cx) {
+        let remaining = (PICKS.min(self.deck.cards.len()) - self.deck.picks).to_string();
+        let text = crate::i18n::game_or_error;
+        cx.text_group(COUNT, &text(0x5bb3_a130).replace("%d", &remaining));
+        cx.text_group(0xd6c0_e097, &self.prompt());
+        let (title, help) = self.words();
         cx.text_object(TITLE, &title);
         cx.text_object(HELP, &help);
         if let Some(button) = cx.object(BUTTON + self.cursor as u32)
@@ -89,8 +145,7 @@ impl MarkersLogic {
         }
         for (i, card) in self.deck.cards.iter().enumerate() {
             if let Some(image) = cx.object(BUTTON + i as u32) {
-                let icon = revealed(&card.reward).filter(|_| card.revealed).map_or(face(&card.reward).0, |v| v.0);
-                cx.rt.set_texture(image, icon);
+                cx.rt.set_texture(image, icon(card));
             }
         }
         self.draw_slots(cx);

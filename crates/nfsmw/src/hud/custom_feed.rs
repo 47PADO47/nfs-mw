@@ -1,6 +1,6 @@
 //! Fills the Custom HUD's feed (`ui/theme/custom/feed.rs`) from the frame: the HUD state, the options, the clock and the
 //! window. The HUD plugin calls it on each frame a theme with its own components draws, and on the ones that hide the HUD
-//! but keep the police camera of an arrest.
+//! but keep the police camera of an arrest, or show a race's message card.
 
 use std::sync::Arc;
 
@@ -24,6 +24,8 @@ pub(super) struct Sources<'a> {
     pub screen: Screen,
     pub bindings: Option<&'a Bindings>,
     pub input: Option<&'a InputPresentation>,
+    /// Seconds the race's message card has been up (`message_card.rs`).
+    pub card_age: Option<f32>,
 }
 
 /// Stores this frame's feed for `themes`' components: the state is cloned once here and shared after.
@@ -45,10 +47,16 @@ pub(super) fn fill(themes: &UiThemes, from: &Sources<'_>) {
             let device = from.input.map(|input| input.device).unwrap_or_default();
             crate::ui::prompts::for_action(bindings, Action::Interact, device)
         }),
+        card_age: from.card_age,
     });
 }
 
-/// Whether the active theme draws the busted overlay with its own component, not from the package.
-pub(super) fn draws_busted_overlay(themes: &UiThemes) -> bool {
-    !themes.hud_is_static() && themes.provided_by(ElementId::BustedOverlay).is_some_and(|id| id != ThemeId::Original)
+/// Whether the active theme draws what stands alone over the frame with its own component of `slot`, not from the package.
+/// The message card is a part of Custom's banner only.
+pub(super) fn draws_alone(themes: &UiThemes, slot: ElementId) -> bool {
+    let theme = themes.provided_by(slot).filter(|_| !themes.hud_is_static());
+    match slot {
+        ElementId::Banner => theme == Some(ThemeId::Custom),
+        _ => theme.is_some_and(|id| id != ThemeId::Original),
+    }
 }

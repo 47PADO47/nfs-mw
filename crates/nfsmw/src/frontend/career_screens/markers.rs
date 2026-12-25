@@ -13,8 +13,8 @@
 //! A reward with no category (any other kind, no route) is not offered. The shuffle swaps each of the first three cards
 //! with a random one of the first three (F-24) and draws from the quick play generator.
 //!
-//! The package uses one horizontal row of cards. The Remastered list uses vertical navigation.
-//! Both use the current device bindings and offer Continue after the last pick.
+//! The package uses one horizontal row of cards, and so does the Custom look (`marker_view.rs`). The Remastered list uses
+//! vertical navigation. All use the current device bindings and offer Continue after the last pick.
 
 use blackbox_feng::runtime::pad;
 use blackbox_text::label_hash;
@@ -25,11 +25,12 @@ use crate::frontend::ids::screen;
 use crate::frontend::logic::{Args, Command, Cx, ListScreen, Pick, ScreenLogic};
 use crate::frontend::quick_play::pool::Rng;
 use crate::i18n::t;
+use crate::settings::UiStyle;
 use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle};
 use crate::ui::{Text, UiAssets};
 
 /// The kind of Get Out of Jail Free (`0x11`, `career-text.md` 7.1).
-const KIND_JAIL_FREE: u8 = 0x11;
+pub(super) const KIND_JAIL_FREE: u8 = 0x11;
 /// The kind of an extra impound strike (`0x14`).
 const KIND_EXTRA_STRIKE: u8 = 0x14;
 /// The kind of an impound release (`0x15`).
@@ -214,14 +215,16 @@ pub struct MarkersLogic {
     deck: Deck,
     /// The highlighted row: a card, or the Continue row after the last card.
     cursor: usize,
-    /// Whether the Remastered look draws the cards as a list (`Cx::screen_list_look`, `ListScreen::Markers`).
+    /// Whether the look in use draws the screen from its list (`Cx::screen_list_look`, `ListScreen::Markers`).
     vertical: bool,
+    /// Whether that look has a row of cards for it, as the package does: Custom.
+    cards: bool,
 }
 
 impl MarkersLogic {
     /// A screen whose shuffle draws from `rng`. The cards are made when the screen starts.
     pub fn new(rng: Rng) -> Self {
-        Self { rival: 0, rng, deck: Deck::default(), cursor: 0, vertical: false }
+        Self { rival: 0, rng, deck: Deck::default(), cursor: 0, vertical: false, cards: false }
     }
 
     /// Reveals the card at `index` if the player may pick it, and applies its reward at once.
@@ -259,6 +262,11 @@ impl MarkersLogic {
         }
     }
 
+    fn take_look(&mut self, cx: &Cx) {
+        self.vertical = cx.screen_list_look(ListScreen::Markers);
+        self.cards = self.vertical && cx.settings.ui_style == UiStyle::Custom;
+    }
+
     fn move_cursor(&mut self, down: bool) {
         if self.deck.can_continue() {
             return;
@@ -279,11 +287,11 @@ mod view;
 
 impl ScreenLogic for MarkersLogic {
     fn footer(&self) -> crate::frontend::logic::Footer {
-        crate::frontend::logic::Footer::RewardCards { vertical: self.vertical, complete: self.deck.can_continue() }
+        crate::frontend::logic::Footer::RewardCards { vertical: self.rotate_pad(), complete: self.deck.can_continue() }
     }
 
     fn start(&mut self, cx: &mut Cx) {
-        self.vertical = cx.screen_list_look(ListScreen::Markers);
+        self.take_look(cx);
         cx.rt.set_manual_navigation(cx.package, true);
         let queue = CareerHandle::shared().with(|career| career.popups.entries().to_vec()).unwrap_or_default();
         self.deck = Deck::new(build_cards(&queue, &mut self.rng));
@@ -300,7 +308,7 @@ impl ScreenLogic for MarkersLogic {
     }
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
-        self.vertical = cx.screen_list_look(ListScreen::Markers);
+        self.take_look(cx);
         self.draw_slots(cx);
     }
 
@@ -354,14 +362,17 @@ impl ScreenLogic for MarkersLogic {
         self.vertical
     }
 
-    /// Up and Down move the highlight as Left and Right do (the Remastered look's list).
+    /// Up and Down move the highlight as Left and Right do in the Remastered look's list.
     fn rotate_pad(&self) -> bool {
-        self.vertical
+        self.vertical && !self.cards
     }
 
     fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
         if !self.vertical {
             return None;
+        }
+        if self.cards {
+            return Some(self.card_page());
         }
         let mut entries: Vec<MenuEntry> = self
             .deck

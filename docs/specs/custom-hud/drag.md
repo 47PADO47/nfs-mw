@@ -45,6 +45,9 @@ the start of the danger, and pulses from there. At its end the engine is lost.
 The game's own words for the last shift, over the lamps, for 1.9 s as the original's scripts **[verified]**: `Early Shift`,
 `Good Shift`, `Perfect Shift!`, `Over Rev`. A shift up from a forward gear is rated once (`custom/drag/calls.rs`).
 
+A soft dark shade with no edge lies behind the lamps, and another behind the call while it is up, so both stay readable over
+a bright sky and over road signs.
+
 ## 5. What it answers to
 
 - **Gauges off:** no lamps, heat and call, and no gauge but the speed.

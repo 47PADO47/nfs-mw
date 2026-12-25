@@ -2,7 +2,7 @@
 //! with the car, and, on the selected one, the money and what is known of the part. The inbox and the lists of races
 //! (`MenuStyle::Tracks`) are pages of the same kind: rows with marks, filters over them and a card about the selected one.
 
-use super::{CarFact, MenuIcon};
+use super::{CarFact, MenuIcon, RivalInfo};
 
 /// A row of a garage page: a page of parts, or a part. The entry's label is its name.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -33,6 +33,8 @@ pub enum PartMark {
     Locked,
     /// The event was won.
     Won,
+    /// The milestone was reached.
+    Done,
 }
 
 /// What a garage page says besides its rows.
@@ -56,8 +58,36 @@ pub struct PartCard {
     pub filter: usize,
     /// The map of a race, once it is loaded, and the part of it in view.
     pub map: Option<MenuIcon>,
+    /// The way the marker at the middle of `map` faces, in degrees clockwise from up: the place a page behind the
+    /// Blacklist takes the car to.
+    pub pin: Option<f32>,
     /// The lines of a page of the rap sheet.
     pub table: Table,
+    /// The rival the page is about, in place of a card about its selected row.
+    pub rival: Option<Box<RivalSheet>>,
+}
+
+/// A rival of the Blacklist, as the pages that are about one show them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RivalSheet {
+    pub name: String,
+    pub info: RivalInfo,
+    pub defeated: bool,
+    /// What the rival has to say about a challenge.
+    pub words: String,
+    /// The names of the two columns of `needs`: what the player has, and what it takes.
+    pub columns: [String; 2],
+    /// What the rival asks for before they race the player.
+    pub needs: Vec<RivalNeed>,
+}
+
+/// One thing a rival asks for.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RivalNeed {
+    pub name: String,
+    pub have: String,
+    pub need: String,
+    pub met: bool,
 }
 
 /// A small table: what is counted, and one or two figures about it.

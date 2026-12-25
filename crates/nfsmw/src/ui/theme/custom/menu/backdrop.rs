@@ -62,7 +62,7 @@ impl Parts<'_, '_> {
         let scene = match style {
             MenuStyle::Pause | MenuStyle::Report => FROZEN,
             // In the safe house the board with the same names is behind them.
-            MenuStyle::Blacklist | MenuStyle::Rival => BOARD,
+            MenuStyle::Blacklist | MenuStyle::Rival | MenuStyle::Cards => BOARD,
             _ => SCENE,
         };
         // The leaning edges start a little outside the window, so no corner of it is left bare.

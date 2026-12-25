@@ -124,17 +124,16 @@ pub(super) fn accent() -> [u8; 4] {
 }
 
 #[test]
-fn the_custom_theme_draws_the_menus_and_leaves_the_screens_it_has_no_page_for() {
+fn the_custom_theme_draws_every_menu_slot() {
     let theme = theme(&MenuListCell::new());
     let skin = skin(MenuLook::default());
     let cx = BuildCx::new(&skin);
     for slot in super::SLOTS {
         assert!(theme.element(slot.slot(), &cx).is_some(), "{} is a Custom menu", slot.name());
     }
-    for slot in [ElementId::ControlsList, ElementId::Jukebox, ElementId::Credits, ElementId::Blacklist] {
-        assert!(super::SLOTS.contains(&slot), "{} is drawn since PR 11b", slot.name());
+    for slot in ElementId::ALL.iter().filter(|slot| slot.is_menu()) {
+        assert!(super::SLOTS.contains(slot), "{} has a page", slot.name());
     }
-    assert!(theme.element(ElementId::RegionUnlock.slot(), &cx).is_none(), "the region's page stays Original");
 }
 
 #[test]

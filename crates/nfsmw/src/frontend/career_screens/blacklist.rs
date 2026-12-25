@@ -182,7 +182,7 @@ pub(super) fn rank_title(bin: u8) -> Option<String> {
 }
 
 /// A text of the game's table, empty when it is missing.
-fn game_text(key: &str) -> String {
+pub(super) fn game_text(key: &str) -> String {
     Text::Game(label_hash(key)).resolve().unwrap_or_default()
 }
 
@@ -198,10 +198,9 @@ pub fn status_of(row: &RivalRow, current: u8) -> RivalStatus {
     RivalStatus::Locked
 }
 
-/// What the Remastered look shows of one rival: the name is the entry's label, the rest is here.
-fn rival_entry(bin: u8, status: RivalStatus, bounty: u32) -> MenuEntry {
-    let name = game_text(&rival_key(bin, "NAME"));
-    let info = RivalInfo {
+/// What a list look shows of one rival besides the name.
+pub(super) fn rival_info(bin: u8, status: RivalStatus, bounty: u32) -> RivalInfo {
+    RivalInfo {
         rank: bin,
         portrait: fe_hash_upper(&format!("RIVAL_{bin:02}")),
         alias: game_text(&rival_key(bin, "AKA")),
@@ -209,11 +208,15 @@ fn rival_entry(bin: u8, status: RivalStatus, bounty: u32) -> MenuEntry {
         strength: game_text(&rival_key(bin, "STRENGTH")),
         bounty: grouped(i64::from(bounty)),
         status,
-    };
+    }
+}
+
+/// A rival as an entry of the Blacklist: the name is its label.
+fn rival_entry(bin: u8, status: RivalStatus, bounty: u32) -> MenuEntry {
     MenuEntry {
-        label: name,
+        label: game_text(&rival_key(bin, "NAME")),
         enabled: true,
-        value: MenuValue::Rival(info),
+        value: MenuValue::Rival(rival_info(bin, status, bounty)),
         icon: None,
         flags: crate::ui::theme::EntryFlags::ROW,
     }
@@ -262,13 +265,33 @@ struct ChallengeLogic {
     overview: bool,
     /// Whether a list look draws the list of rivals (`Cx::screen_list_look`, `ListScreen::Blacklist`).
     vertical: bool,
+    /// Whether the look in use draws the page of one rival's races (`ListScreen::RivalRaces`).
+    races: bool,
     /// What the screen was opened with, for the menu it goes back to.
     args: Args,
 }
 
 impl ChallengeLogic {
     fn new(args: Args) -> Self {
-        Self { selected: FIRST_RIVAL_STAGE, asked: args.rival, overview: args.overview, vertical: false, args }
+        let (asked, overview) = (args.rival, args.overview);
+        Self { selected: FIRST_RIVAL_STAGE, asked, overview, vertical: false, races: false, args }
+    }
+
+    /// Asks the look in use what it draws: the list of rivals, or the races of the one the page was opened for.
+    fn ask_look(&mut self, cx: &Cx) {
+        let one = self.args.sequence || self.overview;
+        self.vertical = !one && cx.screen_list_look(ListScreen::Blacklist);
+        self.races = one && cx.screen_list_look(ListScreen::RivalRaces);
+    }
+
+    /// Whether the races of `row` can be run again: a beaten rival's, with the mods that allow it.
+    fn replays(&self, row: &RivalRow) -> bool {
+        self.overview
+            && !self.args.sequence
+            && crate::modding::content::career_mods::active().rematches
+            && CareerHandle::shared()
+                .with(|c| row.bin > c.blacklist.current_bin() || c.settings.flags.contains(Flags::CAREER_COMPLETE))
+                .unwrap_or(false)
     }
 
     /// Leaves for the screen the player came from: the reputation overview at this rival, or the safe house menu.
@@ -293,12 +316,7 @@ impl ChallengeLogic {
     fn fill(&self, cx: &mut Cx) {
         let Some(row) = self.selected_row() else { return };
         media::bind(cx, row.bin);
-        let replay = self.overview
-            && !self.args.sequence
-            && crate::modding::content::career_mods::active().rematches
-            && CareerHandle::shared()
-                .with(|c| row.bin > c.blacklist.current_bin() || c.settings.flags.contains(Flags::CAREER_COMPLETE))
-                .unwrap_or(false);
+        let replay = self.replays(&row);
         legs::bind(cx, row.bin, replay);
         if let Some(title) = rank_title(row.bin) {
             cx.text_group(CHALLENGE_TITLE, &title);
@@ -351,7 +369,7 @@ impl ScreenLogic for ChallengeLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
-        self.vertical = !self.args.sequence && !self.overview && cx.screen_list_look(ListScreen::Blacklist);
+        self.ask_look(cx);
         post_opening(cx, &[RIVAL_OPENED_CAREER, RIVAL_LIST_READY, RIVAL_CONTENT_START]);
         if let Some(bin) = current_bin() {
             self.selected = start_bin(bin);
@@ -363,11 +381,11 @@ impl ScreenLogic for ChallengeLogic {
     }
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
-        self.vertical = !self.args.sequence && !self.overview && cx.screen_list_look(ListScreen::Blacklist);
+        self.ask_look(cx);
     }
 
     fn vertical(&self) -> bool {
-        self.vertical
+        self.vertical || self.races
     }
 
     /// Up and Down step the list as Left and Right step the package's stepper.
@@ -375,7 +393,12 @@ impl ScreenLogic for ChallengeLogic {
         self.vertical
     }
 
-    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+    fn list(&self, assets: &UiAssets) -> Option<MenuList> {
+        if self.races {
+            let row = self.selected_row()?;
+            let beaten = row.state == RivalState::Beaten;
+            return Some(super::rival_card::races_page(assets, row.bin, self.replays(&row), beaten));
+        }
         if !self.vertical {
             return None;
         }
@@ -398,9 +421,10 @@ impl ScreenLogic for ChallengeLogic {
     }
 
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
-        if self.args.sequence {
+        // The races of one rival are not a choice: a press is the button's.
+        if self.args.sequence || self.overview {
             if matches!(pick, Pick::Press(..)) {
-                self.back(cx);
+                cx.press_sound(|cx| self.accept(cx));
             }
             return;
         }
