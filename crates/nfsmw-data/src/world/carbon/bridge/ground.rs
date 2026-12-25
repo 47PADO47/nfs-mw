@@ -23,7 +23,7 @@ pub fn build(number: u32) -> Result<CollisionPack> {
     let mut whole = CollisionPack { section: number, instances: Vec::new(), articles: Vec::new(), objects: Vec::new() };
     let spans =
         roads().into_iter().flat_map(|road| road.spans().map(move |(_, stations)| span(number, road, &stations)));
-    let across = routes::CLOSED.into_iter().chain(rail::barrels());
+    let across = routes::CLOSED.into_iter().chain(routes::ROCK).chain(rail::barrels());
     let gore: Vec<_> = gore::floor().into_iter().map(|corners| corners.map(to_physics)).collect();
     let beside = std::iter::once_with(|| pack(number, &gore, &[]));
     for pack in spans.chain(across.map(|ends| closed(number, ends))).chain(beside) {
@@ -84,21 +84,34 @@ fn pack(number: u32, floor: &[[[f32; 3]; 3]], walls: &[[[f32; 3]; 2]]) -> Result
         let length = (p1[0] - p0[0]).hypot(p1[2] - p0[2]);
         Barrier { p0, p1, surface: 0, flags: BARRIER_TWO_SIDED, inv_xz_len: length.recip() }
     }));
-    instance.half_height += WALL[0];
+    // Nothing over this height meets the instance: a wall over a floor that lies below the road has to fit in as well.
+    instance.half_height += WALL[0] + FLOOR[0];
     Ok(pack)
 }
 
 #[cfg(test)]
 mod tests {
-    use blackbox_collision::STRIP_UP_FACING;
+    use blackbox_collision::{CollisionWorld, RayOptions, STRIP_UP_FACING};
 
     use super::*;
+
+    #[test]
+    fn a_wall_across_a_road_is_as_high_as_it_was_made() {
+        let mut world = CollisionWorld::new(None);
+        world.insert(closed(1, [[0.0, -5.0, 8.0], [0.0, 5.0, 8.0]]).unwrap());
+        let meets = |z: f32| {
+            let [from, to] = [-3.0, 3.0].map(|x| to_physics([x, 0.0, z]));
+            world.ray_cast(from, to, &RayOptions { faces: false, ..RayOptions::default() }).is_some()
+        };
+        assert!([7.5, 8.6, 10.2].into_iter().all(meets) && !meets(11.0));
+    }
 
     #[test]
     fn every_span_has_its_deck_and_its_walls_where_they_stand() {
         let pack = build(10_101).unwrap();
         let spans: Vec<_> = roads().into_iter().flat_map(|r| r.spans().map(move |(_, s)| (r, s))).collect();
-        assert_eq!(pack.instances.len(), spans.len() + routes::CLOSED.len() + rail::barrels().len() + 1);
+        let across = routes::CLOSED.len() + routes::ROCK.len() + rail::barrels().len();
+        assert_eq!(pack.instances.len(), spans.len() + across + 1);
         for (instance, (road, stations)) in pack.instances.iter().zip(spans) {
             let article = &pack.articles[usize::from(instance.article)];
             let middles: Vec<f32> = stations.windows(2).map(|w| (w[0].along + w[1].along) / 2.0).collect();
