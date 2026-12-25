@@ -15,6 +15,8 @@ World > Weather (F5), the home page (F7) or `set weather <mode>`. The choice is 
 - Fog is a grey of its own in the original's scattering, light by day and dim at sunset and at night. It softens the
   sun and its shadows. One sees about 240 m in full fog. The
   enhanced sky fades with it; the original's painted sky does not.
+- Trees dim along with the ground under clouds: the extra light that the enhanced sky and ground light gives leaves goes
+  with the sun. In Original and in clear weather they keep it.
 - Career races and story scenes that set rain or an overcast keep their own, and fog makes room for them.
 - The rows for clouds, rain and road below the choice still hold one thing by hand. Choosing a mode releases them.
 - `environment settle` skips the change and shows the new weather at once, for tests and pictures.

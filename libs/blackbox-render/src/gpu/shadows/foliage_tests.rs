@@ -2,7 +2,7 @@
 use crate::{Renderer, gpu::test_support};
 use blackbox_gfx::{
     AoQuality, AoSettings, BlendMode, FrameParams, GraphicsSettings, Instance, LightingDebug, PixelFormat, Projection,
-    RenderBackend, RenderExperiments, Shading, SurfaceLight, TextureDesc,
+    RenderBackend, RenderExperiments, Shading, SkyLayerKind, SkyMaterialDesc, SkyState, SurfaceLight, TextureDesc,
 };
 use blackbox_gfx_testkit::mesh::MeshBuilder;
 use glam::{Mat4, Vec3};
@@ -116,6 +116,35 @@ fn hedges_match_ordinary_scenery_until_the_enhanced_skylight_lights_their_leaves
     assert!(draw(&wall, false) == draw(&hedge, false), "without the enhancement a hedge is ordinary scenery");
     let (wall, hedge) = (draw(&wall, true)[CENTRE], draw(&hedge, true)[CENTRE]);
     assert!(u32::from(hedge) > 2 * u32::from(wall), "the shaded side of a hedge {hedge}, of a wall {wall}");
+}
+
+#[test]
+#[ignore = "requires a real GPU"]
+fn an_overcast_takes_the_extra_light_from_leaves_and_nothing_from_the_ground() {
+    let _serial = test_support::serial();
+    let mut r = test_support::headless((240, 160)).expect("foliage GPU");
+    let (mut frame, _, _) = super::tests::scene(&mut r);
+    frame.surface_light = Some(daylight());
+    // The renderer keeps the state of a sky only when there is one.
+    let white = TextureDesc { label: "sky", width: 1, height: 1, format: PixelFormat::Rgba8, mips: vec![&[255; 4]] };
+    let texture = r.create_texture(&white);
+    let sky = SkyMaterialDesc { kind: SkyLayerKind::Base, diffuse: texture, miscellaneous: texture };
+    r.create_sky_material(&sky).expect("a sky");
+    let [ground, tree] = [Shading::World, Shading::Tree].map(|shading| [card(&mut r, shading, frame.light_dir)]);
+    let mut draw = |instances: &[Instance], world_skylight, leaf_shade| {
+        r.set_render_experiments(RenderExperiments {
+            original_world_materials: true,
+            world_skylight,
+            world_skylight_strength: 0.65,
+            ..Default::default()
+        });
+        r.set_sky_state(SkyState { leaf_shade, ..Default::default() });
+        r.capture(240, 160, &frame, instances).unwrap()
+    };
+    assert!(draw(&ground, true, 0.0) == draw(&ground, true, 1.0));
+    assert!(draw(&tree, false, 0.0) == draw(&tree, false, 1.0), "the original's trees have no extra light to lose");
+    let [open, half, full] = [0.0, 0.5, 1.0].map(|shade| u32::from(draw(&tree, true, shade)[CENTRE]));
+    assert!(open > half + 10 && half > full + 10, "{open} {half} {full}");
 }
 
 #[test]
