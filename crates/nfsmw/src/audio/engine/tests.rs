@@ -197,6 +197,8 @@ fn the_synthesizer_sees_each_controller_tick_of_a_slow_frame() {
     for revision in 1..=12 {
         sound.process(&mut [Frame::ZERO; 800], 1.0 / 48_000.0, &info);
         assert_eq!(handle.consumed_revision(), Some(revision));
+        assert_eq!(handle.previous_frequency(revision + 1), Some(handle.current_frequency()));
+        assert_eq!(handle.previous_frequency(revision + 2), None);
     }
     handle.set_tick(mix(180.0, 1.0), 13, true);
     handle.set_tick(mix(180.0, 1.0), 14, false);

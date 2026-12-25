@@ -22,14 +22,15 @@ const NIS_START_SLOT: usize = 1;
 const NIS_BUSTED_SLOT: usize = 2;
 const ON: i32 = 32767;
 
-/// The main-state events shared with independently clocked vehicle mixers.
+/// The main-state and music-state events shared with independently clocked vehicle mixers.
 /// The map determines their consumers, curves and attenuation.
-const SHARED: [u8; 7] = [1, 9, 10, 14, 15, 16, 33];
+const SHARED: [(u8, u8); 12] =
+    [(0, 1), (0, 9), (0, 10), (0, 14), (0, 15), (0, 16), (0, 33), (1, 0), (1, 1), (1, 2), (1, 3), (1, 4)];
 pub(crate) type Shared = [blackbox_mixmap::EventOutput; SHARED.len()];
 
 pub(super) fn publish(mixer: &mut Mixer, shared: Option<Shared>) {
-    for (index, event) in SHARED.into_iter().enumerate() {
-        mixer.override_event(0, 0, event, shared.map(|outputs| outputs[index]));
+    for (index, (state, event)) in SHARED.into_iter().enumerate() {
+        mixer.override_event(state, 0, event, shared.map(|outputs| outputs[index]));
     }
 }
 
@@ -78,6 +79,13 @@ pub(super) struct Line {
     pub double_level: bool,
 }
 
+/// Active music drives the vehicle mixer events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Music {
+    Song,
+    Pursuit,
+}
+
 /// What the streams' levels depend on this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Signals {
@@ -85,6 +93,7 @@ pub(super) struct Signals {
     pub speedbreaker: bool,
     /// A pursuit breaker's recording started.
     pub pursuit_breaker: bool,
+    pub music: Option<Music>,
     pub view: super::AudioView,
 }
 
@@ -140,6 +149,8 @@ impl StreamMixer {
         // Both the jump and the roadblock use the car-tracking camera. The cop zoom keeps the driving mix.
         self.mixer.set_input(InputKey::controller(0, 0, 0, 9), on(signals.view.camera_state == 3));
         self.mixer.set_input(InputKey::object(0, 0, 6, 5), on(signals.pursuit_breaker));
+        self.mixer.set_input(InputKey::object(1, 0, 1, 6), on(signals.music == Some(Music::Song)));
+        self.mixer.set_input(InputKey::object(1, 0, 1, 7), on(signals.music == Some(Music::Pursuit)));
         if sounding {
             let clarity = line.clarity.min(10) as i32 * ON / 10;
             self.mixer.set_input(InputKey::object(0, 0, 1, 3), clarity);
@@ -183,8 +194,8 @@ impl Slot {
     pub(super) fn snapshot(&self) -> Option<Shared> {
         let mixer = &self.mixer.as_ref()?.mixer;
         let mut output = Shared::default();
-        for (index, event) in SHARED.into_iter().enumerate() {
-            output[index] = mixer.event_output(0, 0, event)?;
+        for (index, (state, event)) in SHARED.into_iter().enumerate() {
+            output[index] = mixer.event_output(state, 0, event)?;
         }
         Some(output)
     }
@@ -210,6 +221,17 @@ impl Audio {
         self.stream_levels.pursuit_breaker = true;
     }
 
+    /// Silence clears both triggers so the map releases the driving mix.
+    pub(super) fn music_sounding(&self) -> Option<Music> {
+        if self.volumes.music <= 0.001 {
+            return None;
+        }
+        if self.interactive.sounding() {
+            return Some(Music::Pursuit);
+        }
+        self.now_playing().is_some_and(|now| !now.paused).then_some(Music::Song)
+    }
+
     /// Once per frame: moves every stream to its authored level. `menu` says the songs play at the menus' level.
     pub(super) fn update_stream_levels(&mut self, menu: bool, view: super::AudioView, dt: f32) {
         if !dt.is_finite() || dt < 0.0 {
@@ -220,6 +242,7 @@ impl Audio {
             line: self.speech.loaded().and_then(|speech| speech.line()),
             speedbreaker: view.speedbreaker,
             pursuit_breaker,
+            music: self.music_sounding(),
             view,
         };
         let Some(levels) = self.evaluate_stream_levels(&signals, dt) else { return };

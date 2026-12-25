@@ -79,7 +79,7 @@ impl Audio {
             self.menu_bed.level = None;
             return;
         };
-        let song = self.volumes.music > 0.001 && self.now_playing().is_some_and(|now| !now.paused);
+        let song = self.music_sounding() == Some(super::stream_levels::Music::Song);
         let target = self.stream_levels.menu_ambience() * if song { 0.20 } else { 1.0 };
         let Some(out) = self.output.as_mut() else { return };
         let bed = &mut self.menu_bed;

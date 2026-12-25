@@ -3,8 +3,9 @@
 
 use blackbox_mixmap::{InputKey, ObjectRef};
 
-/// The main state (volume sliders) and the player's car state.
+/// The main state (volume sliders), the music's and the player's car state.
 pub const MAIN: u8 = 0;
+pub const MUSIC: u8 = 1;
 pub const PLAYER: u8 = 2;
 
 /// Sound objects of the player's car.

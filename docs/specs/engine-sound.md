@@ -319,6 +319,15 @@ mix       = lerp(dec, acc, load); then smooth each toward the new value by at mo
 (0.25 in most data) is the fraction of the window over which the decel loop fades in at the low end, and
 `GINSU_DECEL_FADE_IN` (0.001 to 0.02) the fraction it fades out over at the top, which makes it end abruptly.
 
+The game uses the completed synthesis frequency for the sampled engine. **[decomp]**
+Pair feedback with its controller tick. If that tick has yet to finish, use the requested
+frequency in the same way as subsequent ticks in a batch. **[ours]**
+
+The PC player engine sets up the five points before the car sound collection is available.
+They stay at zero RPM. In scripted GTI and BMW M3 GTR drives, the decelerate mix and volume
+were zero in all 7,178 audio updates. The sampled layer settles at its full deceleration level
+after a lift. Pass the engine mixer a closed window to reproduce this behavior. **[verified]**
+
 ### 5.5 Volumes
 
 ```

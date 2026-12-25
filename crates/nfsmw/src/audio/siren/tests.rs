@@ -88,6 +88,14 @@ fn installed_map_routes_the_siren_to_the_slots_the_mixer_reads() {
             .collect::<Vec<_>>()
     };
     assert_eq!(slots(OutputKind::Volume), vec![vec![(0, true), (1, false)], vec![(4, false)]]);
+    let music_events: Vec<_> = masters
+        .iter()
+        .flat_map(|m| &m.inputs)
+        .filter(|input| input.kind() == blackbox_mixmap::SourceKind::Event && input.state() == 1)
+        .map(|input| input.element())
+        .collect();
+    assert_eq!(music_events, [4], "only the pursuit boost reaches the siren");
+    assert_eq!(map.state(1).unwrap().events[4].swing, 155);
     assert_eq!(slots(OutputKind::Pitch), vec![vec![(3, false)]]);
     assert!(state.spatial.iter().all(|s| s.id.object() == 7), "the 3D controls read the position controller");
 }
