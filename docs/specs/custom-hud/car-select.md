@@ -13,8 +13,7 @@ screen knows besides:
 | Screen | Facts | Also |
 |---|---|---|
 | Career car select | bounty and fines, or the release cost and the cash of a car the police hold; the markers that could help, when the player has any | strikes, heat, the stamp |
-| Car lot, cars for sale | the price (in the danger colour above the cash) and the cash | the lock's sentence; the bars are measured against the car the player drives |
-| Car lot, own cars | what the lot pays and the cash | |
+| Car lot | the price (in the danger colour above the cash) and the cash | the lock's sentence; the bars are measured against the car the player drives. The cars for sale are the only list, as in the original; own cars are sold in the career car select |
 | Custom race | the rival a Blacklist car belongs to | the five lists; the lock's sentence; the empty list's sentence |
 | Add Car | | why a car cannot be added |
 

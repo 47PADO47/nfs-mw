@@ -45,10 +45,6 @@ career-race-kind-race = Race
 
 car-select-title = Car select
 car-select-add = Add a car
-# The list of the cars the player owns, beside the car lot's.
-car-select-owned = Your cars
-# What the lot pays for one of the player's cars.
-car-select-sale = Sells for
 car-select-strikes = Impound strikes
 car-select-strike-markers = Strike markers
 car-select-release-markers = Release markers

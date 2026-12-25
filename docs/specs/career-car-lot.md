@@ -246,7 +246,10 @@ lot record's vehicle key and the car's folder.
 
 2. Whether the car lot lists locked cars with a lock icon or hides them in the retail UI. Answered (observed 2026-11-18): the
    locked cars are listed, each with its unlock line (section 1.2).
-3. Where the per-car "tab" filter of the Car Select screen (six tabs) maps to class bits.
+3. Where the per-car "tab" filter of the Car Select screen (six tabs) maps to class bits. Part answered **[exe]**: Up and
+   Down step that filter in quick race only. The step does nothing in career mode and in customize mode, so the career's
+   car lot has one list, the cars for sale, and selling is the safe house's (section 4). The remake's Custom look follows
+   this. Its Original and Remastered looks still offer the owned cars as a second list in the first car's lot.
 4. How the default stable decides the flag combinations seen in saves (`career-save.md` open question 3).
 5. The order of the lot's list: answered (section 1.2). Open: the table size is the class's collection reserve by the fit
    to the observation, not read where the table is created.

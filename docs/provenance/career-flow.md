@@ -162,6 +162,7 @@ only; the private symbol map for names. Checked against the first car lot observ
 | Item | Address | Note |
 |---|---|---|
 | Car select list build (`UIQRCarSelect::RefreshCarList`) | `0x007BF7B0` | stable slots 0..199 (`GetCarByIndex` `0x0056ECF0`), filter `0x0056F180`, availability `0x0058A9F0`; sorts for filter `& 0xFFFF` in {1, 2, 8, 0x10} |
+| Step to the next list (`UIQRCarSelect::ScrollLists`) | `0x007BF970` | returns at once when the front end's mode word has the career bit (`0x1`) or the customize bit (`0x20`); read 2026-12-25 |
 | Lot comparison (`SortCarsByUnlock`, no function defined) | `0x007AE450` | both cars' `frontend` records; returns `rank(a) > rank(b)` (layout byte `+0x59`) |
 | List sort (`bList::Sort`) | `0x00462830` | first pass moving a node before a predecessor that is not before it; merge sort only when it moved something |
 | Merge sort (`bList::MergeSort`) | `0x0045D490` | bottom-up, widths 1, 2, 4...; takes the left node only when the comparison is positive; stops after a pass with fewer than two merges |
