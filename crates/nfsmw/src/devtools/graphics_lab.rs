@@ -1,5 +1,6 @@
 //! F8 graphics lab: canonical previews, explicit persistence and reversible comparisons.
 mod bevy;
+mod choices;
 mod detail;
 mod diagnostics;
 mod display;
@@ -41,6 +42,8 @@ pub struct GraphicsLab {
     options: RenderExperiments,
     startup_options: Option<RenderExperiments>,
     tab: profiles::Tab,
+    /// The pages with every single value are listed too.
+    pub(super) developer: bool,
     save_requested: bool,
     disk: saved::Presets,
     profile_path: Option<std::path::PathBuf>,
@@ -92,6 +95,7 @@ impl Default for GraphicsLab {
                 || std::env::var("NFSMW_LAB_DEBUG").is_ok())
             .then_some(options),
             tab: std::env::var("NFSMW_LAB_TAB").ok().as_deref().and_then(profiles::Tab::parse).unwrap_or_default(),
+            developer: false,
             tail_preview: None,
             save_requested: false,
             disk: Default::default(),
@@ -225,6 +229,7 @@ impl GraphicsLab {
     /// Show the page called `name`; `None` when there is none.
     pub(super) fn go_to(&mut self, name: &str) -> Option<()> {
         self.tab = profiles::Tab::parse(name)?;
+        self.developer |= self.tab.for_developers();
         Some(())
     }
 

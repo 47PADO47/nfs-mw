@@ -15,10 +15,9 @@ use blackbox_gfx::reflection::content::ReflectionContent;
 use blackbox_gfx::reflection::lod::ReflectionLod;
 
 /// The original's titles of the rows it has (`OPT_DO_WORLD_LOD`, `OPT_DO_CAR_GEOMETRY_DETAIL`,
-/// `OPT_DO_ROAD_REFLECT_DETAIL`, `OPT_DO_TEXTURE_FILTERING`).
+/// `OPT_DO_TEXTURE_FILTERING`).
 const LABEL_WORLD_LOD: u32 = 0xA271_A8E9;
 const LABEL_CAR_GEOMETRY: u32 = 0x5F56_0D76;
-const LABEL_ROAD_REFLECTIONS: u32 = 0x9032_DF3F;
 const LABEL_TEXTURE_FILTERING: u32 = 0xFD06_8897;
 
 /// The On or Off label.
@@ -54,7 +53,6 @@ impl GraphicsSetting {
         let id = match self {
             Self::WorldDetail => return Title::Label(LABEL_WORLD_LOD),
             Self::CarGeometry => return Title::Label(LABEL_CAR_GEOMETRY),
-            Self::RoadReflections => return Title::Label(LABEL_ROAD_REFLECTIONS),
             Self::TextureFiltering => return Title::Label(LABEL_TEXTURE_FILTERING),
             Self::Hdr => "options-hdr",
             Self::Style => "options-visual-style",
@@ -122,8 +120,8 @@ impl GraphicsSetting {
             Self::ShadowPreset | Self::ReflectionPreset => unreachable!("feature preset handled above"),
             Self::Style => Data::Text(s.visual_style().menu_label()),
             Self::Quality => match s.overall_quality() {
-                Some(quality) => Data::Text(quality.label()),
-                None => message("options-custom"),
+                Some(quality) => Data::Text(quality.preset_label()),
+                None => Data::Text(t!("options-preset-changed", preset = s.appearance.quality.preset_label())),
             },
             Self::Preset => match s.graphics_preset {
                 GraphicsPreset::Custom => message("options-custom"),
@@ -151,7 +149,6 @@ impl GraphicsSetting {
             Self::CarShading => Data::Text(s.car_shading.menu_label()),
             Self::WorldDetail => Data::Text(s.detail.world.menu_label()),
             Self::CarGeometry => Data::Text(s.detail.car.menu_label()),
-            Self::RoadReflections => Data::Text(s.road_reflections.menu_label()),
             Self::Shadows => match (s.appearance.lighting.sun_shadows, s.appearance.lighting.shadow_resolution) {
                 (false, _) => off_low_medium_high(0),
                 (true, 0..=1024) => off_low_medium_high(1),

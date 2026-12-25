@@ -3,7 +3,7 @@ use crate::frontend::logic::Category;
 use crate::settings::Transmission;
 
 #[test]
-fn traffic_range_cycles_in_video_and_persists_without_adding_player_rows() {
+fn traffic_range_cycles_in_advanced_video_and_persists_without_adding_player_rows() {
     use crate::settings::TrafficPreset;
     let mut settings = Settings::from(Partial::default());
     let mut layer = Partial::default();
@@ -13,7 +13,7 @@ fn traffic_range_cycles_in_video_and_persists_without_adding_player_rows() {
         assert_eq!(Settings::from(layer).traffic_preset(), expected);
     }
     let caps = crate::settings::test_caps::native();
-    assert!(rows(Category::Video, &caps).iter().any(|r| r.setting == Setting::TrafficPreset));
+    assert!(rows(Category::VideoAdvanced, &caps).iter().any(|r| r.setting == Setting::TrafficPreset));
     assert!(!rows(Category::Player, &caps).iter().any(|r| r.setting == Setting::TrafficPreset));
 }
 

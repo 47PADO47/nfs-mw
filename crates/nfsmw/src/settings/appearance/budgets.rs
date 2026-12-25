@@ -1,5 +1,6 @@
 //! Shared overall and feature budgets for the game menu and graphics overlay.
-use super::{Quality, Settings, VisualStyle};
+use super::{Quality, Settings};
+use crate::settings::levels::{Group, Level};
 use crate::settings::{CarShading, RendererKind, ShadowQuality};
 use blackbox_gfx::reflection::{ReflectionSize, distance::ReflectionDistance};
 use blackbox_gfx::{AoQuality, ReflectionQuality};
@@ -8,9 +9,6 @@ impl Settings {
     pub fn select_overall_quality(&mut self, quality: Quality) {
         if self.renderer == RendererKind::Blackbox {
             self.appearance.lighting.sun_shadows = true;
-        }
-        if self.renderer == RendererKind::Blackbox && self.appearance.style != VisualStyle::OriginalPc {
-            self.ao = AoQuality::High;
         }
         self.select_graphics_quality(quality);
     }
@@ -23,6 +21,9 @@ impl Settings {
 
     pub fn select_ao_budget(&mut self, quality: AoQuality) {
         self.ao = quality;
+        if self.has_levels() {
+            return;
+        }
         if self.renderer == RendererKind::Blackbox && quality == AoQuality::High {
             self.ao_method = crate::settings::AoMethod::XeGtao;
             self.ao_intensity = crate::settings::Percent(80);
@@ -31,6 +32,9 @@ impl Settings {
     }
 
     pub fn select_reflection_budget(&mut self, quality: Option<Quality>) {
+        if self.has_levels() {
+            return self.select_level(Group::Reflections, quality);
+        }
         let Some(quality) = quality else {
             self.reflections = ReflectionQuality::Off;
             return;
@@ -57,6 +61,9 @@ impl Settings {
         if self.reflections == ReflectionQuality::Off {
             return None;
         }
+        if self.has_levels() {
+            return self.chosen_level(Group::Reflections);
+        }
         for &quality in Quality::offered(self.renderer) {
             let mut expected = *self;
             expected.select_reflection_budget(Some(quality));
@@ -68,6 +75,9 @@ impl Settings {
     }
 
     pub fn select_shadow_budget(&mut self, quality: Option<Quality>) {
+        if self.has_levels() {
+            return self.select_level(Group::Shadows, quality);
+        }
         let Some(quality) = quality else {
             self.shadows = ShadowQuality::Off;
             self.appearance.lighting.sun_shadows = false;
@@ -84,6 +94,9 @@ impl Settings {
         if self.shadows == ShadowQuality::Off {
             return None;
         }
+        if self.has_levels() {
+            return self.chosen_level(Group::Shadows);
+        }
         for &quality in Quality::offered(self.renderer) {
             let mut expected = *self;
             expected.select_shadow_budget(Some(quality));
@@ -92,6 +105,13 @@ impl Settings {
             }
         }
         None
+    }
+
+    fn chosen_level(&self, group: Group) -> Option<Quality> {
+        match self.level(group) {
+            Level::At(quality) => Some(quality),
+            _ => None,
+        }
     }
 
     fn copy_shadow_budget(&mut self, source: &Self) {

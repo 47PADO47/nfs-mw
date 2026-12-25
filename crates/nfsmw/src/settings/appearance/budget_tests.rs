@@ -14,6 +14,12 @@ fn overall_and_feature_presets_share_budgets_and_custom_state() {
     let lighting = s.appearance.lighting;
     let ao = s.ao;
     s.select_reflection_budget(Some(Quality::Balanced));
+    let lighting = blackbox_gfx::RenderExperiments {
+        road_reflection_range: s.appearance.lighting.road_reflection_range,
+        ray_car_range: s.appearance.lighting.ray_car_range,
+        ray_texture_quality: s.appearance.lighting.ray_texture_quality,
+        ..lighting
+    };
     assert_eq!(s.overall_quality(), None);
     assert_eq!(s.reflection_budget(), Some(Quality::Balanced));
     assert_eq!(s.appearance.lighting, lighting);

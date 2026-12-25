@@ -54,9 +54,17 @@ impl Storm {
         COLOUR * 0.55 * reach * self.level()
     }
 
-    /// How much brighter the air between the viewer and the city gets.
-    pub fn haze(&self) -> f32 {
-        1.0 + 1.2 * self.level()
+    /// How much brighter the air between the viewer and the city gets; by day it is bright already.
+    pub fn haze(&self, night: f32) -> f32 {
+        1.0 + (0.3 + 0.9 * night.clamp(0.0, 1.0)) * self.level()
+    }
+
+    /// What the clouds of a storm leave of the brightness of the sky, against which its bolts stand out.
+    pub fn gloom(&self, rain: f32) -> f32 {
+        if !self.enabled {
+            return 1.0;
+        }
+        1.0 - 0.7 * ((rain - 0.5) * 2.0).clamp(0.0, 1.0)
     }
 
     /// For the sky: the direction of the flash and its level.
@@ -153,7 +161,7 @@ mod tests {
     fn the_originals_weather_has_no_lightning_and_keeps_its_own_thunder() {
         let mut options = EnhancedWeather { mode: WeatherMode::Original, lightning: true, ..Default::default() };
         let mut storm = Storm::default();
-        let mut struck = |storm: &mut Storm, options, seconds: usize| {
+        let struck = |storm: &mut Storm, options, seconds: usize| {
             (0..seconds * 10).any(|_| {
                 storm.step(options, 1.0, Vec3::X, 0.1);
                 storm.striking()
@@ -163,8 +171,13 @@ mod tests {
         assert_eq!((storm.thunder(1.0), storm.clap.number), (None, 0));
         storm.lightning.strike_ahead(Vec3::X);
         assert!(struck(&mut storm, options, 1), "a strike by command still shows");
+        (0..60).for_each(|_| storm.step(options, 1.0, Vec3::X, 0.1));
+        assert!(!storm.striking());
+        assert_eq!(storm.clap.number, 0, "and has no thunder");
         options.mode = WeatherMode::Storm;
         assert!(struck(&mut storm, options, 600));
+        // The sound of the farthest strike takes 18 seconds.
+        (0..200).for_each(|_| storm.step(options, 1.0, Vec3::X, 0.1));
         assert!(storm.thunder(1.0).is_some_and(|clap| clap.number > 0));
         options.mode = WeatherMode::Original;
         assert!(!struck(&mut storm, options, 600), "going back to the original ends it at once");
@@ -174,9 +187,11 @@ mod tests {
     #[test]
     fn a_strike_lights_the_scene_and_draws_a_bolt_then_leaves_everything_as_it_was() {
         let mut storm = Storm { enabled: true, ..Default::default() };
-        assert_eq!((storm.ambient(), storm.haze(), storm.sky()), (Vec3::ZERO, 1.0, [0.0; 4]));
+        assert_eq!((storm.ambient(), storm.haze(1.0), storm.sky()), (Vec3::ZERO, 1.0, [0.0; 4]));
         assert_eq!(storm.thunder(0.3), None, "the original's own thunder below a storm");
+        assert_eq!((storm.gloom(0.5), storm.gloom(1.0) < 0.7), (1.0, true), "only a storm darkens the sky");
         storm.lightning.strike_ahead(Vec3::X);
+        assert!(storm.haze(0.0) < storm.haze(1.0));
         let mut vertices = Vec::new();
         storm.draw(Vec3::ZERO, &mut vertices);
         assert!(vertices.len() > 300 && vertices.len() % 6 == 0);

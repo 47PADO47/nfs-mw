@@ -1,10 +1,10 @@
 //! The rows of the option screens and how each changes a setting (docs/specs/frontend-menus.md, section 3.1).
-//! The labels are the original language keys where one exists; the rest are messages of the rewrite's catalogue
-//! (`i18n/en/options.ftl`, `options-graphics.ftl`).
+//! The labels are the original language keys where one exists, else messages (`i18n/en/options*.ftl`).
 
 use std::str::FromStr;
 
 use super::graphics_options::GraphicsSetting;
+use super::graphics_page::PageSetting;
 use super::ids::{LABEL_OFF, LABEL_ON};
 use super::input_options::InputSetting;
 use super::post_options::PostSetting;
@@ -68,6 +68,7 @@ pub enum Setting {
     CustomHud(hud_options::HudSetting),
     Post(PostSetting),
     Graphics(GraphicsSetting),
+    Page(PageSetting),
     Renderer(RendererSetting),
     HudLayout,
     UiStyle,
@@ -194,6 +195,8 @@ mod language;
 mod map_options;
 #[path = "options_sections.rs"]
 pub mod sections;
+#[path = "video_rows.rs"]
+mod video_rows;
 #[path = "options_world.rs"]
 mod world;
 
@@ -241,8 +244,7 @@ impl Setting {
         percent_of(s, self).map_or(Control::Toggle, |p| Control::Slider(p.0))
     }
 
-    /// Whether the row can be changed now. A disabled row still shows its value, dimmed, and ignores left and right.
-    /// The row stays selectable so the whole list can be browsed, as the greyed-out icons are.
+    /// Whether the row can be changed now. A disabled one shows its value, dimmed, and can still be selected.
     pub fn enabled(self, s: &Settings) -> bool {
         match self {
             // With vsync on the display paces the frames, so the limiter is greyed out.
@@ -250,6 +252,7 @@ impl Setting {
             Setting::Autosave => crate::career::CareerHandle::shared().is_loaded(),
             Setting::Custom(row) => super::custom_race::options::enabled(row),
             Setting::Graphics(setting) => setting.enabled(s),
+            Setting::Page(setting) => setting.enabled(s),
             Setting::Post(PostSetting::Aa) => !s.upscaler.upscaler().is_temporal(),
             Setting::SmokeQuality | Setting::SmokeColorMode => s.tire_smoke,
             Setting::SmokeColor => s.tire_smoke && s.smoke_color_mode != crate::settings::SmokeColorMode::Off,
@@ -270,10 +273,7 @@ impl Setting {
     /// Returns whether the value changed (a slider at its end does not).
     #[cfg(test)]
     pub fn step(self, s: &mut Settings, changed: &mut Partial, forward: bool) -> bool {
-        if self == Setting::AdvancedGraphics {
-            return false;
-        }
-        if !self.enabled(s) {
+        if self == Setting::AdvancedGraphics || !self.enabled(s) {
             return false;
         }
         let moved = self.step_value(s, changed, forward);
@@ -294,8 +294,7 @@ impl Setting {
         let before = *s;
         match self {
             Setting::AdvancedGraphics | Setting::Autosave => return false,
-            // A Mods row's value lives in its mod (`mod_options.rs`), not in the settings. The theme choice lives in the
-            // bridge too.
+            // A Mods row's value lives in its mod (`mod_options.rs`), and the theme choice in the bridge.
             Setting::Mod(_) | Setting::ModManaged(_) | Setting::ModTheme | Setting::GameplayOption(_) => return false,
             Setting::Heading | Setting::ModHeading(_) => return false,
             Setting::Custom(row) => {
@@ -306,6 +305,7 @@ impl Setting {
             Setting::Input(setting) => return setting.step(s, changed, forward),
             Setting::Post(setting) => return setting.step(s, changed, forward),
             Setting::Graphics(setting) => return setting.step(s, changed, forward),
+            Setting::Page(setting) => return setting.step(s, changed, forward),
             Setting::Renderer(setting) => return setting.step(s, changed, forward),
             Setting::Hd(setting) => return setting.step(s, changed, forward),
             Setting::CustomHud(setting) => return setting.step(s, changed, forward),
