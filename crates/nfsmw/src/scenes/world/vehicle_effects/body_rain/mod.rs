@@ -1,11 +1,13 @@
 //! Rain breaking up on a car: drops that splash on the panels facing it, a thin veil just above them, and the water
 //! the air tears off the rear edges at speed (`docs/enhanced-wet-surfaces.md`). Everything is kept in the car's frame,
 //! so it stays with the body however fast that moves.
+mod standing;
 mod surface;
 
 use blackbox_gfx::{EffectLayer, EffectVertex};
 use glam::{Mat4, Vec3};
 use nfsmw_data::car::CarModel;
+pub(in crate::scenes::world) use standing::StandingWater;
 use surface::Surface;
 
 /// How fast rain falls, in metres per second.
@@ -59,12 +61,19 @@ pub(in crate::scenes::world) struct BodyRain {
     veils: Vec<Veil>,
     due: [f32; 3],
     random: u32,
-    level: f32,
+    water: StandingWater,
 }
 
 impl Default for BodyRain {
     fn default() -> Self {
-        Self { surface: None, splashes: Vec::new(), veils: Vec::new(), due: [0.0; 3], random: 0x9E37_79B9, level: 0.0 }
+        Self {
+            surface: None,
+            splashes: Vec::new(),
+            veils: Vec::new(),
+            due: [0.0; 3],
+            random: 0x9E37_79B9,
+            water: StandingWater::default(),
+        }
     }
 }
 
@@ -72,12 +81,12 @@ impl BodyRain {
     pub fn clear(&mut self) {
         self.splashes.clear();
         self.veils.clear();
-        self.level = 0.0;
+        self.water = StandingWater::default();
     }
 
-    /// How hard it rains on the car right now, 0 to 1; it follows a bridge within a fraction of a second.
-    pub fn level(&self) -> f32 {
-        self.level
+    /// The water on the panels, for the paint and glass.
+    pub fn water(&self) -> StandingWater {
+        self.water
     }
 
     pub fn step(&mut self, model: &CarModel, scale: f32, on: RainOnCar, dt: f32) {
@@ -87,7 +96,7 @@ impl BodyRain {
         self.age(dt);
         let rain = on.rain.clamp(0.0, 1.0);
         let open = on.open.iter().sum::<f32>() / 3.0;
-        self.level += (rain * open - self.level) * (1.0 - (-dt / 0.15).exp());
+        self.water.step(rain * open, on.speed, dt);
         if rain <= 0.0 || open <= 0.0 {
             self.due = [0.0; 3];
             return;

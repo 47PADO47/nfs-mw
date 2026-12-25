@@ -1,5 +1,5 @@
 //! Rain on the player's car: how much of it arrives, and the light it shows in.
-use blackbox_gfx::EffectVertex;
+use blackbox_gfx::{EffectVertex, SurfaceWater};
 use glam::{Mat4, Vec3};
 
 use super::super::WorldScene;
@@ -51,12 +51,25 @@ fn open_sky(map: Option<&EnvironmentMap>, at: Vec3) -> f32 {
 }
 
 impl WorldScene {
-    /// How hard rain hits cars, for the paint and glass; 0 keeps them as they were.
-    pub(in crate::scenes::world) fn car_rain(&self) -> f32 {
+    /// The water on the road and on the cars. Every car near the camera shares what falls on the player's.
+    pub(in crate::scenes::world) fn surface_water(&self) -> SurfaceWater {
+        let road = self.wet_road.water();
         if !self.tuning.weather.car_rain {
-            return 0.0;
+            // Without rain that lands on them, cars are as wet as the road.
+            return SurfaceWater { car_wet: road.dampness, ..road };
         }
-        self.players.lead().map_or(self.rain.visible_intensity(), |drive| drive.vehicle_effects.body_rain.level())
+        match self.players.lead() {
+            Some(drive) => {
+                let water = drive.vehicle_effects.body_rain.water();
+                SurfaceWater {
+                    car_rain: water.rain,
+                    car_wet: water.wet.max(self.wet_road.held()),
+                    car_flow: water.flow,
+                    ..road
+                }
+            }
+            None => SurfaceWater { car_rain: self.rain.visible_intensity(), car_wet: road.dampness, ..road },
+        }
     }
 
     pub(in crate::scenes::world) fn step_body_rain(&mut self, enhanced: bool, dt: f32) {

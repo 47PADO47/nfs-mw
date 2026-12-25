@@ -127,9 +127,11 @@ struct VsOut {
     @location(9) original_normal: vec3<f32>,
     @location(10) original_light: vec3<f32>,
     @location(12) @interpolate(flat) environment_open: f32,
-    @location(14) @interpolate(flat) runoff: vec3<f32>,
+    // The pull on water in the model's frame, and whether the sun shadow falls on this instance.
+    @location(14) @interpolate(flat) runoff: vec4<f32>,
     @location(13) local_position: vec3<f32>,
-    @location(11) @interpolate(flat) receives_shadow: u32,
+    // From the camera: world coordinates are too coarse for slopes a drop wide.
+    @location(11) seen_from: vec3<f32>,
 };
 
 @vertex
@@ -138,16 +140,16 @@ fn vs_main(v: VsIn) -> VsOut {
     let world = model * vec4<f32>(v.position, 1.0);
     var out: VsOut;
     out.environment_open = 1.0 - v.shadow_flags.z;
-    out.receives_shadow = u32(v.shadow_flags.x);
     out.clip = globals.view_proj * world;
     out.normal = (model * vec4<f32>(v.normal, 0.0)).xyz;
     out.color = v.color_bgra.zyxw;
     out.uv = v.uv;
     out.world = world.xyz;
     out.local_position = v.position;
+    out.seen_from = world.xyz - globals.camera_pos.xyz;
     // The model's X axis points forward. Project world gravity into its local frame.
-    out.runoff = -vec3<f32>(model[0].z, model[1].z, model[2].z)
-        - vec3<f32>(clamp(v.shadow_flags.w / 12.0, -3.0, 3.0), 0.0, 0.0);
+    out.runoff = vec4<f32>(-model[0].z - clamp(v.shadow_flags.w / 12.0, -3.0, 6.0), -model[1].z, -model[2].z,
+        v.shadow_flags.x);
     original_vertex(&out, v, model);
     return out;
 }
@@ -180,7 +182,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     // Screen masks and the main view's shadow/contact coverage do not describe captures.
     let main_view = globals.fog_range.w < 0.5;
     var visibility = 1.0;
-    if main_view && in.receives_shadow != 0u {
+    if main_view && in.runoff.w >= 1.0 {
         // The screen shadow mask belongs to the opaque seat, driver or street behind the pane.
         if !receive_ao && shadow_data.environment.w > 0.5 {
             shadow_footprint = shadow_receiver_footprint(in.world);
@@ -273,24 +275,27 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         + env * (occlusion * reflection_gain * diff.a * reflection_intensity);
     let rough_paint = finish_on && !layered && surface.x >= 0.45;
     var surface_alpha = diff.a;
+    var drops = CarWater(n, 0.0, 0.0, 0.0);
     if layered {
         let layer_albedo = select(diff.rgb * tex.rgb, tex.rgb, surface.w > 10.5);
         var layer_normal = n;
         var layer_ray = probe_ray;
         var layer_sharp = sharp_env;
         if u32(surface.w + 0.1) == 6u && globals.water.x > 0.001 {
-            let beads = beaded_surface(n, in.world, in.local_position, globals.water.x, in.runoff);
-            if beads.w > 0.0 {
-                layer_normal = beads.xyz;
+            drops = car_water(n, in.seen_from, in.local_position, globals.water.x, in.runoff.xyz, true);
+            if drops.cover > 0.0 {
+                layer_normal = drops.normal;
                 layer_ray = probe_direction(in.world, reflect(-v, layer_normal), surface.x);
                 // Thin water keeps the pane's own (traced) reflection; only a drop shows the stored one.
-                layer_sharp = mix(sharp_env, env_scale * textureSampleLevel(env_map, env_sampler, layer_ray, 0.0).rgb, smoothstep(0.03, 0.3, beads.w));
+                let through = env_scale * textureSampleLevel(env_map, env_sampler, layer_ray, 0.0).rgb;
+                layer_sharp = mix(sharp_env, through, smoothstep(0.03, 0.3, drops.cover));
             }
         }
         let color = layered_material(layer_normal, saturate(dot(n,v)), v, sun, diffuse_rgb, layer_albedo, diff.a,
             visibility, occlusion, specular_ao, in.local_position, layer_sharp, in.world, layer_ray, coat_width, surface);
-        out.rgb = color.rgb;
-        surface_alpha = color.a;
+        let pane = drops_on_glass(color, drops, n, v);
+        out.rgb = pane.rgb;
+        surface_alpha = pane.a;
     }
     if rough_paint {
         let matte_env = layer_environment(probe_ray, surface.x, sharp_env);
@@ -321,19 +326,10 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
             + coat_env * fresnel * 0.4 * coat_scale * reflection_intensity + rig.color[0].xyz * coat * coat_scale;
     }
     if water > 0.001 {
-        let beads = beaded_surface(n, in.world, in.local_position, water, in.runoff);
-        let wet_normal = beads.xyz;
+        drops = car_water(n, in.seen_from, in.local_position, globals.water.x, in.runoff.xyz, false);
         let satin = select(0.0, 1.0 - film, rough_paint);
-        let matte_film = satin * (1.0 - beads.w);
-        let width = mix(0.10, 0.34, matte_film);
-        let ray = reflect(-v, wet_normal);
-        let wet_probe = probe_direction(in.world, ray, width);
-        let env_water = layer_environment(wet_probe, width, env_scale * textureSampleLevel(env_map, env_sampler, wet_probe, 0.0).rgb);
-        let water_f = layer_reflectance(vec3<f32>(0.021), saturate(dot(wet_normal,v)), width);
-        let water_sun = visibility * rig.color[0].xyz * surface_brdf(wet_normal,v,sun,max(0.13, width),vec3<f32>(0.021));
-        let base = paint_linear(out.rgb);
-        let coated = base * (1.0 - water_f) + occlusion * (env_water * water_f * reflection_intensity + water_sun);
-        out.rgb = paint_encoded(mix(base, coated, water * (1.0 - 0.48 * matte_film)));
+        out.rgb = drops_on_paint(out.rgb, drops, n, v, in.world, sun, visibility, occlusion, reflection_intensity,
+            smoothstep(0.0, 0.25, water), satin * (1.0 - drops.cover));
     }
     if emissive {
         let source = paint_linear(tex.rgb);
@@ -370,10 +366,11 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         let roughness = select(0.3, surface.x, finish_on);
         let gloss = 1.0 - smoothstep(0.15, 0.55, roughness);
         let lobe = select(mix(48.0, 384.0, gloss), 1.0/(1.0/mix(48.0, 1600.0, gloss*gloss) + variance), finish_on);
-        let local = local_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,n,select(0.0, lobe, gloss > 0.0 && !emissive),0.0,select(0.0, shadow_data.car_night.w, finish_on),vec2(0.0));
+        let local = local_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,lamp_normal(n, drops),
+            select(0.0, drop_lobe(lobe, drops), gloss > 0.0 && !emissive),0.0,select(0.0, shadow_data.car_night.w, finish_on),vec2(0.0));
         let coat_fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0);
         out.rgb += tex.rgb*diff.rgb*local.diffuse + clamp(spec,vec3(0.0),vec3(1.0))*diff.a*occlusion*local.specular
-            + local.glint*gloss*mix(0.5, 1.0, coat_fresnel)*diff.a*occlusion*select(1.0, mix(1.0, shadow_data.car_night.y, saturate(shadow_data.local_options.w)), finish_on);
+            + local.glint*lamp_share(lobe, drops)*gloss*mix(0.5, 1.0, coat_fresnel)*diff.a*occlusion*select(1.0, mix(1.0, shadow_data.car_night.y, saturate(shadow_data.local_options.w)), finish_on);
     }
     if panel { out.rgb = max(out.rgb, panel_light(tex.rgb, in.uv, shadow_data.local_options.w)); }
     let distance = length(in.world - globals.camera_pos.xyz);
@@ -474,7 +471,7 @@ fn original_pixel(in: VsOut, tex: vec4<f32>) -> Shaded {
         let reflection = 2.0 * dot(in.original_normal, light) * in.original_normal - light;
         highlight = 2.0 * pow(clamp(dot(reflection, in.original_eye), 0.0, 1.0), 16.0);
         environment_gain = 0.5;
-        if in.receives_shadow != 0u {
+        if in.runoff.w >= 1.0 {
             visibility = car_direct_visibility(in.world, receiver_normal(in.world, in.normal), in.clip.xy);
         }
     }
