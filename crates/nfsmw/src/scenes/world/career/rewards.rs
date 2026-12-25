@@ -6,7 +6,6 @@
 //! rewrite's own.
 
 use blackbox_pursuit::InfractionLog;
-use blackbox_text::label_hash;
 use nfsmw_career::milestones::{Banked, MilestoneSet, MilestoneState, StatType};
 use nfsmw_career::rapsheet::PursuitStats;
 use nfsmw_data::gameplay::GameplayData;
@@ -46,12 +45,7 @@ pub(super) fn milestone_page(
     let in_bin = set.milestones().iter().filter(|m| m.def.bin == bin);
     for (slot, milestone) in lines.iter_mut().zip(in_bin) {
         let stat = milestone.def.stat;
-        let label = data
-            .milestone_types
-            .iter()
-            .find(|kind| kind.name == stat.name())
-            .and_then(|kind| kind.label)
-            .map(|index| label_hash(&format!("BLACKLIST_PURSUIT_MILESTONES_{index:02}_SHORT")));
+        let label = super::milestone_board::short_name(data, stat);
         let status = match milestone.state {
             MilestoneState::AtStake => MilestoneStatus::AtStake,
             MilestoneState::Complete => MilestoneStatus::Complete,

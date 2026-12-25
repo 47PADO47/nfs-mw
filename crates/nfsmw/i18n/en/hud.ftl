@@ -159,6 +159,10 @@ hud-pursuit-to-evade = To evade
 hud-pursuit-bounty-label = Bounty
 # The heading of the seconds until the backup the police called is there.
 hud-pursuit-backup-label = Backup in
+# Under the count of the milestones done, such as 1/4.
+hud-pursuit-goals-done = Done
+# A milestone the chase has just reached; its name stands beside it.
+hud-pursuit-goal-reached = Reached
 hud-pursuit-hiding = Hiding
 hud-pursuit-escaped-card = Escaped
 hud-pursuit-busted-card = Busted

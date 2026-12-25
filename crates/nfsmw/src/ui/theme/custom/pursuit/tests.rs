@@ -10,7 +10,10 @@ use super::PursuitPanel;
 use super::end_card::{Bounty, CARD_SECS, EndKind, card_opacity, end_kind, escape_line};
 use super::meter::lit;
 use super::model::{Cops, PanelModel, Status};
-use crate::hud::{HudContext, HudState, LastKnown, PoliceIntel, PursuitEndCard, PursuitHud, PursuitPhase};
+use crate::hud::{
+    BoardSlot, HudContext, HudState, LastKnown, MilestoneBoard, MilestoneDisplay, PoliceIntel, PursuitEndCard,
+    PursuitHud, PursuitPhase,
+};
 use crate::settings::hud::HudSettings;
 use crate::ui::theme::custom::feed::{CustomFeed, CustomFeedCell};
 use crate::ui::theme::custom::mode::Detail;
@@ -200,4 +203,36 @@ fn the_cost_to_the_state_comes_up_when_it_rises_and_goes_again() {
     assert!(!texts(1000, 2.0).contains("1,000"));
     assert!(texts(3500, 3.0).contains("3,500"), "a rise shows the total");
     assert!(!texts(3500, 9.0).contains("3,500"), "for a moment");
+}
+
+#[test]
+fn the_milestones_say_what_is_done_what_rises_and_what_was_reached() {
+    let cell = CustomFeedCell::new();
+    let mut panel = PursuitPanel::new(cell.clone());
+    let skin = skin(CustomLook::default(), [255, 200, 80, 255]);
+    let slot = |value: f32, goal: f32| {
+        let display = MilestoneDisplay::Number;
+        BoardSlot { icon: 1, label: None, display, value, goal, done: value >= goal }
+    };
+    let mut texts = |wrecked: f32, now: f32, info: bool| -> Vec<String> {
+        let mut hud = chase(PursuitPhase::Active);
+        hud.milestone_board = Some(MilestoneBoard { slots: vec![slot(7.0, 90.0), slot(wrecked, 8.0), slot(5.0, 5.0)] });
+        let settings = HudSettings { pursuit_info: info, ..HudSettings::default() };
+        cell.set(CustomFeed { hud: Arc::new(hud), settings, elapsed_s: now, ..CustomFeed::default() });
+        panel.layout(&LayoutCx::new(&skin, now), Rect::SCREEN);
+        let mut out = DrawList::new();
+        panel.build(&mut out);
+        out.iter().filter_map(|node| node.text.clone()).map(|text| text.to_string()).collect()
+    };
+    let has = |texts: &[String], wanted: &str| texts.iter().any(|text| text == wanted);
+    texts(6.0, 0.0, true);
+    let first = texts(6.0, 1.0, true);
+    assert!(has(&first, "1/3") && has(&first, "DONE") && has(&first, "/90"), "{first:?}");
+    let risen = texts(7.0, 2.0, true);
+    assert!(has(&risen, "/8") && !has(&risen, "/90"), "the one that rose is there at once: {risen:?}");
+    let reached = texts(8.0, 3.0, true);
+    assert!(has(&reached, "2/3") && has(&reached, "REACHED"), "{reached:?}");
+    let later = texts(8.0, 6.5, true);
+    assert!(has(&later, "/90") && !has(&later, "REACHED"), "{later:?}");
+    assert!(!has(&texts(8.0, 7.0, false), "2/3"), "off with the panel's details");
 }

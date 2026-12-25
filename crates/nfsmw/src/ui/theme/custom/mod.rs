@@ -202,6 +202,8 @@ pub fn hud_component(
         ElementId::BountyRow => Some(Box::new(free_roam::Extras::new(feed.clone()))),
         // The map and the edge arrows show what the player can know of the police.
         ElementId::PoliceRadar => Some(Box::new(Empty)),
+        // The milestones are on a plate under the pursuit panel, drawn with it (`pursuit/goals.rs`).
+        ElementId::MilestoneBoard => Some(Box::new(Empty)),
         // The original tells nothing about the car's damage, and neither does this look: the car shows it itself.
         ElementId::VehicleCondition => Some(Box::new(Empty)),
         ElementId::Minimap => {

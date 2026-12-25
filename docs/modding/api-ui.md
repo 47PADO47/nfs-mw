@@ -63,7 +63,7 @@ never reused.
 | 11 | `BustedOverlay` | 44 | `MemoryCard` |
 | 12 | `PoliceRadar` | 45 | `Sms` |
 | 13 | `RaceStatus` | 33 | `RaceResults` |
-| 14 | `Leaderboard` |  |  |
+| 14 | `Leaderboard` | 34 | `MilestoneBoard` (HUD) |
 | 15 | `BountyRow` |  |  |
 | 16 | `Banner` |  |  |
 | 17 | `Notifications` |  |  |

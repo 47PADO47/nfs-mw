@@ -17,6 +17,8 @@
 //!   composer), which is what that theme drew before the slot existed.
 //! - **RaceStatus, Leaderboard and Banner.** The race information group, `LeaderBoardGroup`, and the generic message and
 //!   3-2-1-GO groups. No other slot's roots are above them, so they were drawn as unclaimed nodes before their slots.
+//! - **MilestoneBoard.** The career chase's milestones, a group of their own that no other slot's roots are above. Before
+//!   the slot a theme with its own pursuit display had the original's board drawn as well.
 //! - **Notifications, WorldMarkers and VehicleCondition.** No Original source: the Original theme leaves them empty.
 //! - **RadioCard and BustedOverlay.** Their packages have no HUD root, so each emits its whole package.
 //!
@@ -38,9 +40,9 @@ use super::frame::{FengSource, FrameCell};
 use super::structure::NONE;
 use super::subtree::{FengSubtree, Scope};
 
-/// The slots of the HUD layer, in catalogue order. The composer builds them in this order. The last three have no
-/// Original source and are drawn only by a theme that provides them.
-pub(crate) const HUD_SLOTS: [ElementId; 17] = [
+/// The slots of the HUD layer, in catalogue order. The composer builds them in this order. The three before the last
+/// have no Original source and are drawn only by a theme that provides them.
+pub(crate) const HUD_SLOTS: [ElementId; 18] = [
     ElementId::Tachometer,
     ElementId::Speedometer,
     ElementId::GearIndicator,
@@ -58,6 +60,7 @@ pub(crate) const HUD_SLOTS: [ElementId; 17] = [
     ElementId::Notifications,
     ElementId::WorldMarkers,
     ElementId::VehicleCondition,
+    ElementId::MilestoneBoard,
 ];
 
 /// The slots whose FEng objects sit inside another slot's objects in the package, each with that host slot. When the
@@ -93,6 +96,7 @@ fn hud_scope(slot: ElementId) -> Option<Scope> {
         ElementId::Leaderboard => scope(roots::leaderboard()),
         ElementId::BountyRow => scope(roots::bounty_row()),
         ElementId::Banner => scope(roots::banner()),
+        ElementId::MilestoneBoard => scope(roots::milestone_board()),
         _ => return None,
     })
 }

@@ -82,6 +82,7 @@ fn tree_of(nodes: Vec<UiNode>) -> UiTree {
 ///   row (BountyRow), 25 its value.
 /// - Under the radar group (9): 26 the generic message group with 27 its text, 28 the countdown group with 29 its text
 ///   (Banner).
+/// - 30 the milestone board under 17 (MilestoneBoard), 31 an icon of it.
 fn synthetic_hud() -> UiTree {
     let tach = roots::tachometer().roots[0];
     let gear = roots::gear().roots[0];
@@ -127,6 +128,8 @@ fn synthetic_hud() -> UiTree {
         text(27, 0x1111_001B, Some(26), 1.5),
         group(28, countdown, Some(9), 0.0, true),
         text(29, 0x1111_001D, Some(28), 1.5),
+        group(30, roots::milestone_board().roots[0], Some(17), 0.0, true),
+        image(31, 0x1111_001F, Some(30), 1.5, true),
     ])
 }
 
@@ -135,10 +138,10 @@ const RACE_PARTS: u32 = 0x5C7A_5C8A;
 const BOUNTY_VALUE: u32 = 0x1111_0019;
 
 /// The slot roots whose parent lies outside their slot: the gear's root (inside the tachometer), the blip icon (inside
-/// the minimap), and the roots of the race readout, the leaderboard, the pursuit board, the bounty row (inside the board)
-/// and the two banner groups, whose parents no slot takes. Their composed `parent` is `None`, the one documented
+/// the minimap), and the roots of the race readout, the leaderboard, the pursuit board, the bounty row (inside the board),
+/// the two banner groups and the milestone board, whose parents no slot takes. Their composed `parent` is `None`, the one documented
 /// difference of the composed tree.
-const DETACHED_ROOTS: [usize; 8] = [2, 12, 18, 20, 22, 24, 26, 28];
+const DETACHED_ROOTS: [usize; 9] = [2, 12, 18, 20, 22, 24, 26, 28, 30];
 
 /// Asserts that `actual` holds the same nodes as `expected`, in the same order, with the same draw order.
 fn assert_same(actual: &UiTree, expected: &UiTree) {
@@ -199,7 +202,7 @@ fn the_hud_slots_claim_each_node_at_most_once() {
     assert_eq!(counts[16], 0);
     // The race parts' group is no slot's; everything under it is one slot's, the bounty row included.
     assert_eq!(counts[17], 0);
-    assert!(counts[18..30].iter().all(|count| *count == 1), "a race, board or banner node is unclaimed: {counts:?}");
+    assert!(counts[18..32].iter().all(|count| *count == 1), "a race, board or banner node is unclaimed: {counts:?}");
 }
 
 #[test]
@@ -215,6 +218,7 @@ fn the_new_hud_slots_emit_the_race_leaderboard_bounty_and_banner_objects() {
     assert_eq!(emitted(ElementId::Leaderboard), vec![20, 21]);
     assert_eq!(emitted(ElementId::BountyRow), vec![24, 25]);
     assert_eq!(emitted(ElementId::Banner), vec![26, 27, 28, 29]);
+    assert_eq!(emitted(ElementId::MilestoneBoard), vec![30, 31]);
     // The board keeps its backing and loses the bounty row to the bounty row's own slot.
     assert_eq!(emitted(ElementId::PursuitMeter), vec![22, 23]);
     for slot in [ElementId::Notifications, ElementId::WorldMarkers, ElementId::VehicleCondition] {
@@ -237,6 +241,7 @@ fn remastered_still_draws_no_bounty_row_with_its_own_pursuit_display() {
     assert!(has_name(&composed, roots::race_status().roots[0]), "the race readout is lost");
     assert!(has_name(&composed, roots::leaderboard().roots[0]), "the leaderboard is lost");
     assert!(has_name(&composed, roots::banner().roots[0]), "the message group is lost");
+    assert!(has_name(&composed, roots::milestone_board().roots[0]), "the milestone board is lost");
     assert!(has_name(&composed, roots::banner().roots[1]), "the countdown is lost");
 }
 
@@ -281,6 +286,7 @@ fn the_custom_theme_draws_every_hud_slot_but_the_busted_overlay() {
     assert!(!has_name(&composed, blip), "the FEng blips are still drawn");
     assert!(!has_name(&composed, roots::gear().roots[0]), "the FEng gear is still drawn");
     assert!(!has_name(&composed, roots::tachometer().roots[0]), "the FEng tachometer is still drawn");
+    assert!(!has_name(&composed, roots::milestone_board().roots[0]), "the FEng milestone board is still drawn");
 }
 
 #[test]

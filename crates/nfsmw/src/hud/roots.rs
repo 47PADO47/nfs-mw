@@ -115,6 +115,12 @@ pub(crate) fn pursuit_meter() -> Roots {
     shared(&ROOTS, || Roots::new(PURSUIT_BOARD.into_iter().chain(PURSUIT_COPS).chain(COOLDOWN), BOUNTY_ROW))
 }
 
+/// The career chase's milestone board: the icons, the number done and the progress line.
+pub(crate) fn milestone_board() -> Roots {
+    static ROOTS: OnceLock<Roots> = OnceLock::new();
+    shared(&ROOTS, || Roots::new(super::milestone_board::BOARD, []))
+}
+
 /// The race readout: the race information group (the place, the clock and its icon, the progress and the held lap group)
 /// and the roots the layout shows with it, all inside that group.
 pub(crate) fn race_status() -> Roots {

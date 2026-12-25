@@ -81,4 +81,5 @@ dodged. Evasion time and escapes in a row are set at the escape.
 `crates/nfsmw/src/hud/milestone_board.rs` (the objects and the behaviour above) and
 `crates/nfsmw/src/scenes/world/career/milestone_board.rs` (the slots from the career). **[ours]** The rotation's 3 s and
 the slide's end are timed by the HUD's own frame time and the script's length. The pursuit race's single slot is not
-built: the remake has no pursuit races yet.
+built: the remake has no pursuit races yet. A slot also carries the label of the milestone's short name, which only the
+Custom HUD shows ([custom-hud/pursuit.md](custom-hud/pursuit.md) section 2.1).
