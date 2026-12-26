@@ -295,6 +295,9 @@ impl Audio {
                 self.nis.voice = Some(voice);
                 self.nis.voice_instance = instance;
                 self.nis.voice_scene = Some(scene);
+                if self.streams_paused() {
+                    self.nis.set_paused(true);
+                }
             }
             Err(error) => log::warn!("NIS audio cannot play {scene}: {error}"),
         }

@@ -91,6 +91,7 @@ pub(super) enum Music {
 pub(super) struct Signals {
     pub line: Option<Line>,
     pub speedbreaker: bool,
+    pub photo_fade: bool,
     /// A pursuit breaker's recording started.
     pub pursuit_breaker: bool,
     pub music: Option<Music>,
@@ -100,6 +101,7 @@ pub(super) struct Signals {
 /// The linear gains of one frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Levels {
+    pub world_gain: f32,
     pub menu_song: f32,
     pub game_song: f32,
     pub pursuit: f32,
@@ -112,6 +114,7 @@ pub(super) struct Levels {
 impl Levels {
     /// Every stream at full level, for an install whose mixer map cannot be read.
     const FULL: Self = Self {
+        world_gain: 1.0,
         menu_song: 1.0,
         game_song: 1.0,
         pursuit: 1.0,
@@ -145,6 +148,7 @@ impl StreamMixer {
         let on = |wanted: bool| i32::from(wanted) * ON;
         self.mixer.set_input(InputKey::object(0, 0, 1, 0), on(sounding && !line.phone_call));
         self.mixer.set_input(InputKey::object(0, 0, 1, 4), on(sounding && line.phone_call));
+        self.mixer.set_input(InputKey::controller(0, 0, 1, 12), on(signals.photo_fade));
         self.mixer.set_input(InputKey::controller(0, 0, 0, 8), on(signals.speedbreaker));
         // Both the jump and the roadblock use the car-tracking camera. The cop zoom keeps the driving mix.
         self.mixer.set_input(InputKey::controller(0, 0, 0, 9), on(signals.view.camera_state == 3));
@@ -162,7 +166,14 @@ impl StreamMixer {
         if line.double_level {
             speech = (speech * 2.0).min(1.0);
         }
+        // The scene may retain the last vehicle frame throughout the fade. Apply this
+        // event on its output tracks, leaving it out of the shared vehicle events.
+        let world_gain = self
+            .mixer
+            .event_output(0, 0, 29)
+            .map_or(1.0, |event| blackbox_mixmap::q15_from_db(event.level) as f32 / ON as f32);
         Some(Levels {
+            world_gain,
             menu_song: percent_gain(level(MUSIC, MENU_SONG_SLOT)?),
             game_song: percent_gain(level(MUSIC, GAME_SONG_SLOT)?),
             pursuit: percent_gain(level(MUSIC, PURSUIT_SLOT)?),
@@ -183,6 +194,10 @@ pub(super) struct Slot {
 }
 
 impl Slot {
+    pub(super) fn world_gain(&self) -> f32 {
+        self.levels.unwrap_or(Levels::FULL).world_gain
+    }
+
     pub(super) fn menu_ambience(&self) -> f32 {
         self.mixer.as_ref().and_then(|m| m.mixer.volume(MUSIC, 4)).map(percent_gain).unwrap_or(0.25)
     }
@@ -241,12 +256,16 @@ impl Audio {
         let signals = Signals {
             line: self.speech.loaded().and_then(|speech| speech.line()),
             speedbreaker: view.speedbreaker,
+            photo_fade: self.photo == Some(false),
             pursuit_breaker,
             music: self.music_sounding(),
             view,
         };
         let Some(levels) = self.evaluate_stream_levels(&signals, dt) else { return };
         let previous = self.stream_levels.levels.replace(levels);
+        if previous.unwrap_or(Levels::FULL).world_gain != levels.world_gain {
+            self.set_world_levels();
+        }
         if let Some(speech) = self.speech.loaded_mut() {
             speech.set_level(levels.speech);
         }

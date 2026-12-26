@@ -38,7 +38,7 @@ fn fe_cues(name: &str, movie: bool) -> Vec<String> {
     let mut audio = Audio::replay(GameDir::open(&dir).unwrap(), 48_000);
     let trace = dir.join("trace.jsonl");
     audio.trace.start(&trace).unwrap();
-    audio.set_presentation_mix(false, movie);
+    audio.set_presentation_mix(None, movie);
     request_cue(2, note(None));
     note_suppressed(note(Some("screen gate: IconMenu")));
     audio.update_menu(1.0 / 60.0);

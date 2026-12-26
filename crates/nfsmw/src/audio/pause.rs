@@ -12,18 +12,55 @@ pub(super) fn hold(track: &mut TrackHandle, paused: bool) {
 }
 
 impl Audio {
+    pub(super) fn streams_paused(&self) -> bool {
+        self.race_paused || self.photo == Some(true)
+    }
+
+    fn update_stream_pause(&mut self, was_paused: bool) {
+        let paused = self.streams_paused();
+        if paused == was_paused {
+            return;
+        }
+        if let Some(out) = self.output.as_mut() {
+            hold(&mut out.music, paused);
+            hold(&mut out.radio, paused);
+        }
+        self.speech.set_paused(paused);
+        self.nis.set_paused(paused);
+    }
+
+    /// The photo fades the mix during its entrance and takes pause ownership at the shutter.
+    pub(super) fn set_presentation_mix(&mut self, photo: Option<bool>, movie: bool) {
+        if (photo, movie) == (self.photo, self.movie_active) {
+            return;
+        }
+        let was_paused = self.streams_paused();
+        self.photo = photo;
+        self.movie_active = movie;
+        self.world_muted = photo == Some(true) || movie;
+        self.update_stream_pause(was_paused);
+        self.set_world_levels();
+        let phase = match (photo, movie) {
+            (_, true) => "movie",
+            (Some(false), false) => "photo_fade",
+            (Some(true), false) => "photo",
+            (None, false) => "resume",
+        };
+        self.trace.note("presentation_mix", phase);
+    }
+
     pub(super) fn set_race_paused(&mut self, paused: bool) {
         if self.race_paused == paused {
             return;
         }
+        let was_paused = self.streams_paused();
         self.race_paused = paused;
+        self.update_stream_pause(was_paused);
         if let Some(out) = self.output.as_mut() {
-            for track in [&mut out.engine, &mut out.world, &mut out.music, &mut out.hud, &mut out.radio] {
+            for track in [&mut out.engine, &mut out.world, &mut out.hud] {
                 hold(track, paused);
             }
         }
-        self.speech.set_paused(paused);
-        self.nis.set_paused(paused);
         self.trace.note("gameplay_audio", if paused { "pause" } else { "resume" });
     }
 }
@@ -46,6 +83,40 @@ mod tests {
 
     fn peak(audio: &mut Audio) -> f32 {
         audio.render_replay(2048).iter().copied().map(f32::abs).fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn photo_and_manual_pause_release_the_streams_only_after_both_clear() {
+        let path = std::env::temp_dir().join(format!("nfsmw-photo-audio-{}", std::process::id()));
+        std::fs::create_dir_all(&path).unwrap();
+        let mut audio = Audio::replay(GameDir::open(&path).unwrap(), 48_000);
+        let _ = std::fs::remove_dir(&path);
+        let streams = [Group::Music, Group::Radio].map(|group| audio.play(group, tone()).unwrap());
+        let scene = audio.play(Group::Sfx, tone()).unwrap();
+        audio.nis.set_voice(scene);
+        for photo_first in [true, false] {
+            audio.set_presentation_mix(Some(false), false);
+            audio.render_replay(4096);
+            assert!(peak(&mut audio) > 0.1);
+            audio.set_presentation_mix(Some(true), false);
+            audio.render_replay(4096);
+            assert!(peak(&mut audio) < 1e-5);
+            let held = streams.each_ref().map(|voice| voice.position());
+            audio.set_race_paused(true);
+            if photo_first {
+                audio.set_presentation_mix(None, false);
+            }
+            if !photo_first {
+                audio.set_race_paused(false);
+            }
+            audio.render_replay(4096);
+            assert!(peak(&mut audio) < 1e-5);
+            assert_eq!(held, streams.each_ref().map(|voice| voice.position()));
+            audio.set_presentation_mix(None, false);
+            audio.set_race_paused(false);
+            audio.render_replay(4096);
+            assert!(peak(&mut audio) > 0.1);
+        }
     }
 
     #[test]

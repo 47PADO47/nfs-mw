@@ -181,7 +181,7 @@ mod tests {
         assert!(player.radar.is_some(), "the second click plays");
         assert!(player.active.is_empty(), "the click is no menu cue");
         player.radar = None;
-        audio.set_presentation_mix(false, true);
+        audio.set_presentation_mix(None, true);
         request_radar_click(0.5);
         player.service(&mut audio, 1.0 / 60.0);
         assert!(player.radar.is_none(), "a movie silences the HUD");

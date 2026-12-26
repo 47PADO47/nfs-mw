@@ -88,16 +88,16 @@ fn overlapping_presentations_mute_world_and_engine_until_both_clear() {
         audio.render_replay(800).iter().fold(0.0_f32, |max, sample| max.max(sample.abs()))
     };
     assert!(peak(&mut audio) > 0.05);
-    audio.set_presentation_mix(true, false);
+    audio.set_presentation_mix(Some(true), false);
     assert!(peak(&mut audio) < 0.001);
-    audio.set_presentation_mix(true, true);
-    audio.set_presentation_mix(false, true);
+    audio.set_presentation_mix(Some(true), true);
+    audio.set_presentation_mix(None, true);
     assert!(peak(&mut audio) < 0.001);
     audio.play_music(super::super::pcm::sound(&tone())).unwrap();
     assert!(peak(&mut audio) > 0.05, "the movie's own track plays");
     audio.stop_music("test");
     assert!(peak(&mut audio) < 0.001);
-    audio.set_presentation_mix(false, false);
+    audio.set_presentation_mix(None, false);
     assert!(peak(&mut audio) > 0.05, "the retained world voices resume");
     assert!(
         trace_lines(&mut audio, &trace).iter().any(|line| line.contains("presentation_mix") && line.contains("resume"))

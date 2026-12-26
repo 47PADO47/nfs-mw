@@ -114,7 +114,7 @@ impl Audio {
             Rng::for_run(Stream::SpeechEvents),
         );
         speech.set_volume(self.speech.volume);
-        speech.sink.set_paused(self.race_paused);
+        speech.sink.set_paused(self.streams_paused());
         Ok(speech)
     }
 
