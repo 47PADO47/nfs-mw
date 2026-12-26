@@ -312,7 +312,7 @@ impl CarSim {
             }
             let mut contact = effects::project(wheel, forward, collision)?;
             contact.loose = self.wheel_surface(i).is_some_and(effects::is_loose_surface);
-            contact.slide = effects::slide_of(wheel.lateral_speed, wheel.slip);
+            contact.set_slide(wheel.lateral_speed, wheel.slip);
             if let Some(tire) = visual {
                 contact.width = tire.width;
             }

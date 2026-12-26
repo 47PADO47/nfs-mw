@@ -24,7 +24,7 @@ mod world;
 use blackbox_gfx::EffectLayer;
 use glam::Vec3;
 
-pub use contacts::{Contact, is_loose_surface, project, slide_of};
+pub use contacts::{Contact, is_loose_surface, project};
 use marks::Marks;
 use marks_variant::MarksVariant;
 use profile::SmokeVariant;

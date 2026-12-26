@@ -10,6 +10,8 @@ it hangs over, and the windows stay clear. These are observations, not measured 
   less for a tyre that slides sideways, gone at 9 m/s of road speed). The throw dies in
   the air; the rise starts low (0.15 m/s) and grows to 0.55 to 0.9 m/s. A standing car's
   puffs have half the opacity of a moving one's.
+- A tyre that slides slower than 3 m/s over the road smokes in proportion, so the held front
+  wheels of a standing burnout, dragged along at a crawl, lay next to nothing.
 - Every car within 40 m of the player, and the player's own, has a box from its body
   dimensions. A puff keeps three quarters of its radius away from it. It is pushed to the
   nearest side or end, at most 3 m/s, never up through the roof. A puff that would still
