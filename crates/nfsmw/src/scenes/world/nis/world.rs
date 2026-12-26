@@ -95,7 +95,7 @@ impl WorldScene {
     }
 
     /// The map positions the view reaches soon because a scene's camera goes there; empty without a scene.
-    pub(in crate::scenes::world) fn nis_route(&mut self) -> Vec<[f32; 2]> {
+    pub(in crate::scenes::world) fn nis_route(&mut self) -> Vec<crate::scenes::world::residency::RoutePlace> {
         if self.race.is_none() {
             self.nis.forget_ahead();
         }

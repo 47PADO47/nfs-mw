@@ -14,6 +14,7 @@ use super::cars::{self, CarTrack};
 use super::characters::Characters;
 use super::kind::NisKind;
 use super::player::Plan;
+use crate::scenes::world::residency::RoutePlace;
 use crate::scenes::world::scene_space::Anchor;
 
 /// What the loading thread reads: the scene's bundle, the camera library and the light materials.
@@ -44,7 +45,7 @@ pub struct Loading {
     receiver: Receiver<Result<Loaded, String>>,
     /// What was read, once [`Loading::look`] saw it, and the map positions the scene's camera starts at.
     arrived: Option<Result<Loaded, String>>,
-    places: Vec<[f32; 2]>,
+    places: Vec<RoutePlace>,
 }
 
 impl Loading {
@@ -97,7 +98,7 @@ impl Loading {
     }
 
     /// The map positions of the camera over the scene's first seconds; empty until the scene is read.
-    pub fn places(&self) -> &[[f32; 2]] {
+    pub fn places(&self) -> &[RoutePlace] {
         &self.places
     }
 

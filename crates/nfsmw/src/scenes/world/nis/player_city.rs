@@ -8,13 +8,16 @@ use game_install::GameDir;
 
 use super::cars_api::camera_slot;
 use super::{CarTrack, Loading, NisKind, NisPlayer, Plan, camera};
-use crate::scenes::world::scene_space::{Anchor, place_on_car};
+use crate::scenes::world::residency::RoutePlace;
+use crate::scenes::world::scene_space::{Anchor, lens_on_car};
 
 /// The longest a scene waits for the city, real seconds. [ours] A section that never loads must not hold it for good.
 const LONGEST_WAIT: f32 = 4.0;
 /// How far ahead the camera's places are named, in steps, and the scene seconds between two steps. [ours]
 const STEPS_AHEAD: u8 = 6;
 const STEP_SECS: f32 = 0.5;
+/// The picture's shape for a camera place's field of view: it says how far off fine textures count, so near is enough. [ours]
+const ASPECT: f32 = 16.0 / 9.0;
 
 /// Whether the scene still waits for the city.
 #[derive(Debug, Default)]
@@ -98,7 +101,7 @@ impl NisPlayer {
 
     /// The map positions the view reaches over the next seconds, soonest first: the camera's of the scene that plays or
     /// comes next. Past the scene's end it is `after`, where the view goes then. Empty when there is no scene.
-    pub fn camera_ahead(&self, after: Option<[f32; 2]>) -> Vec<[f32; 2]> {
+    pub fn camera_ahead(&self, after: Option<[f32; 2]>) -> Vec<RoutePlace> {
         let Some(playing) = self.play.as_ref() else {
             let next = self.loading.as_ref().or_else(|| self.early.as_ref()?.loading.as_ref());
             return next.map_or_else(Vec::new, |loading| loading.places().to_vec());
@@ -107,7 +110,7 @@ impl NisPlayer {
         let step = |step: u8| {
             let ahead = f32::from(step) * STEP_SECS;
             if ahead > left {
-                return after;
+                return after.map(|at| RoutePlace { at: at.into(), half_tangent: None });
             }
             let time = playing.run.scene_time() + ahead;
             camera_place(playing.camera.as_ref()?, &playing.anchor, &playing.cars, time)
@@ -124,20 +127,21 @@ fn read_with_voice(dir: &GameDir, scene: &str, marker: Anchor, kind: NisKind, tr
 }
 
 /// The map positions of the camera over the first seconds of `plan`, whose cars run on `cars`.
-pub fn first_places(plan: &Plan, cars: &[CarTrack]) -> Vec<[f32; 2]> {
+pub fn first_places(plan: &Plan, cars: &[CarTrack]) -> Vec<RoutePlace> {
     let Some(camera) = plan.camera.as_ref() else { return Vec::new() };
     let start = Playback::new(plan.clock, false).scene_time();
     let time = |step: u8| start + f32::from(step) * STEP_SECS;
     (0..=STEPS_AHEAD).filter_map(|step| camera_place(camera, &plan.anchor, cars, time(step))).collect()
 }
 
-/// The camera's map position at the scene time `time`, on its car's recorded path when it follows one.
-fn camera_place(camera: &Track, anchor: &Anchor, cars: &[CarTrack], time: f32) -> Option<[f32; 2]> {
+/// The camera's place and lens at the scene time `time`, on its car's recorded path when it follows one.
+fn camera_place(camera: &Track, anchor: &Anchor, cars: &[CarTrack], time: f32) -> Option<RoutePlace> {
     let sample = camera::track_sample(camera, time)?;
     let car = cars.iter().find(|car| car.slot == camera_slot()).map(|car| car.spot(anchor, time));
     let car = car.map(|spot| (spot.position, spot.rotation));
-    let eye = place_on_car(anchor, sample.eye_space, sample.eye, car)?;
-    Some([eye.x, eye.y])
+    let lens = lens_on_car(anchor, &sample, car, ASPECT)?;
+    let half_tangent = (lens.fov_y_degrees.to_radians() * 0.5).tan();
+    Some(RoutePlace { at: lens.position.truncate(), half_tangent: Some(half_tangent) })
 }
 
 #[cfg(test)]
@@ -177,9 +181,10 @@ mod tests {
         nis.note_city(true);
         let early = nis.camera_ahead(Some([9000.0, 0.0]));
         assert_eq!(early.len(), usize::from(STEPS_AHEAD));
-        assert_ne!(early[0], [9000.0, 0.0]);
+        assert_ne!(early[0].at.x, 9000.0);
+        assert!(early[0].half_tangent.is_some(), "the shot's own lens");
         let length = nis.play.as_ref().unwrap().run.clock().duration();
         nis.advance(SETTLE_SECS + length - 0.1);
-        assert!(nis.camera_ahead(Some([9000.0, 0.0])).iter().all(|&place| place == [9000.0, 0.0]));
+        assert!(nis.camera_ahead(Some([9000.0, 0.0])).iter().all(|place| place.at.x == 9000.0));
     }
 }

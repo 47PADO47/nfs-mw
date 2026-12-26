@@ -99,12 +99,29 @@ struct Item {
     state: State,
 }
 
+/// A place the view reaches soon, and the pixels per radian it has there.
+#[derive(Clone, Copy)]
+struct RouteView {
+    at: [f32; 2],
+    view: f32,
+}
+
 /// Where the camera was at a look, how sharp its view was, and which world it looked at.
 struct Look {
     centres: Vec<[f32; 2]>,
-    route: Vec<[f32; 2]>,
+    route: Vec<RouteView>,
     view: f32,
     revision: u64,
+}
+
+/// Pixels per radian in the middle of a view `height` pixels high whose upper half spans the tangent `half`.
+fn view_scale(height: f32, half: f32) -> f32 {
+    height / (2.0 * half.max(0.05))
+}
+
+/// Whether the view's scale changed enough between two looks to look again.
+fn zoomed(before: f32, now: f32) -> bool {
+    (now / before - 1.0).abs() > VIEW_STEP
 }
 
 /// The streamed textures of a world.
@@ -113,10 +130,11 @@ pub(super) struct TextureStream {
     items: Vec<Item>,
     by_hash: HashMap<u32, usize>,
     reader: Option<Reader>,
-    /// Pixels per radian in the middle of the view ([`TextureStream::set_view`]).
+    /// Pixels per radian in the middle of the view ([`TextureStream::set_view`]), and the picture's height in pixels.
     view: f32,
+    height: f32,
     /// Places the view reaches soon ([`TextureStream::follow_route`]).
-    route: Vec<[f32; 2]>,
+    route: Vec<RouteView>,
     /// What the last look was from.
     looked: Option<Look>,
     /// Items to read, nearest first, and items to give back, as of the last look.
@@ -155,13 +173,17 @@ impl TextureStream {
 
     /// The view is `height` pixels high and half of it spans the tangent `half`.
     pub(super) fn set_view(&mut self, height: u32, half: f32) {
-        self.view = height as f32 / (2.0 * half.max(0.05));
+        self.height = height as f32;
+        self.view = view_scale(self.height, half);
     }
 
-    /// Names the places the view reaches soon, when they are known: what shows there is read before it does.
-    pub(super) fn follow_route(&mut self, places: impl Iterator<Item = [f32; 2]>) {
+    /// Names the places the view reaches soon, when they are known: what shows there is read before it does. Each has the tangent
+    /// of half its field of view, `None` for the view's own: a scene cuts to a long lens, which sees fine levels from far off.
+    pub(super) fn follow_route(&mut self, places: impl Iterator<Item = ([f32; 2], Option<f32>)>) {
+        let (height, own) = (self.height, self.view);
         self.route.clear();
-        self.route.extend(places);
+        self.route
+            .extend(places.map(|(at, half)| RouteView { at, view: half.map_or(own, |half| view_scale(height, half)) }));
     }
 
     /// Whether every texture whose finest levels could be seen from where the camera is has them.
@@ -203,11 +225,11 @@ impl TextureStream {
         let Some(last) = &self.looked else { return true };
         let moved = |(a, b): (&[f32; 2], &[f32; 2])| (a[0] - b[0]).hypot(a[1] - b[1]) > STEP;
         last.revision != revision
-            || (self.view / last.view - 1.0).abs() > VIEW_STEP
+            || zoomed(last.view, self.view)
             || last.centres.len() != centres.len()
             || last.centres.iter().zip(centres).any(moved)
             || last.route.len() != self.route.len()
-            || last.route.iter().zip(&self.route).any(moved)
+            || last.route.iter().zip(&self.route).any(|(a, b)| moved((&a.at, &b.at)) || zoomed(a.view, b.view))
     }
 
     fn look<'a>(&mut self, centres: &[[f32; 2]], uses: impl Iterator<Item = &'a Use>) {
@@ -219,8 +241,9 @@ impl TextureStream {
             let Some(item) = self.items.get_mut(used.item) else { continue };
             let reach = used.texel * pixels;
             item.gap = item.gap.min(used.distance(centres) - reach);
-            if used.distance(&self.route) <= reach {
-                item.gap = item.gap.min(SOON);
+            let shows = |place: &RouteView| used.distance(&[place.at]) <= used.texel * UPSCALER_BIAS * place.view;
+            if item.gap > SOON && self.route.iter().any(shows) {
+                item.gap = SOON;
             }
         }
         let items = &self.items;

@@ -31,6 +31,7 @@ mod textures;
 mod traffic_support;
 mod upload;
 use crate::modding::content::scenery::MapPack;
+pub(super) use ahead::RoutePlace;
 
 #[cfg(test)]
 mod installed_tests;
