@@ -12,6 +12,7 @@ mod logfile;
 mod menu;
 mod metrics;
 mod mods_panel;
+mod notices;
 mod overlay;
 pub(crate) mod pad_nav;
 pub(crate) mod panels;
@@ -32,7 +33,7 @@ use bevy_time::{Real, Time};
 use bevy_window::{PrimaryWindow, Window};
 
 use crate::gui::{Gui, GuiInput, UiOutput};
-use crate::settings::Settings;
+use crate::settings::{Settings, UiStyle};
 pub(crate) use graphics_lab::GraphicsLab;
 pub use logbuf::install as install_logging;
 use metrics::Metrics;
@@ -107,19 +108,18 @@ fn run_ui(
     dev.keep_focus(&gui.ctx, clean);
     // A frame with nothing egui-drawn up skips the whole pass (run, tessellation, conversion, output). The pass that
     // follows the last panel clears the renderer's layer; after it nothing is handed over until a panel is up again.
-    let testing = host.scene.extra_options().is_some_and(|state| state.testing.active());
+    let now = time.elapsed_secs_f64();
+    extra.follow_testing(host.scene.extra_options().is_some_and(|state| state.testing.active()), now);
+    extra.follow_toast(host.scene.extra_options(), now);
+    let notices = notices::all(trace::notice(&lab.recorder), &extra, now);
     let visible = ui_gate::Visible {
         scene: host.scene.wants_ui(),
         console: console.open,
         garage: garage.open,
-        graphics_lab: lab.open
-            || extra.open
-            || extra.toast_up()
-            || testing
-            || host.scene.extra_options().is_some_and(|state| state.toast.is_some()),
+        graphics_lab: lab.open || extra.open,
         metrics: settings.show_metrics != ShowMetrics::Off || dev.prefs.shot,
         readout: !metrics.hud.is_empty(),
-        trace: trace::notice(&lab.recorder).is_some(),
+        notices: !notices.is_empty(),
         platform_feedback: platform.visible(),
         scenario: scenario.is_some(),
         devtools: dev.any(),
@@ -206,7 +206,6 @@ fn run_ui(
             if let Some(request) = kit::take_request(ctx) {
                 dev.request(request);
             }
-            extra_options::toast(ctx, &mut extra, host.scene.extra_options(), time.elapsed_secs_f64());
         }
         let net = lan_ui.as_deref_mut().and_then(|ui| crate::frontend::lan::stats_line(ui, lan_backend.as_deref_mut()));
         let net = overlay::net_line_shown(settings.show_metrics, settings.net.show_stats, net);
@@ -226,8 +225,8 @@ fn run_ui(
                 true => "",
                 false => &metrics.hud,
             },
-            trace: trace::notice(&lab.recorder),
-            testing: testing && !extra.open,
+            notices: &notices,
+            beside_hud: settings.ui_style != UiStyle::Custom && host.scene.extra_options().is_some(),
         };
         // The Custom HUD's top left column starts under what stands there.
         let reach = overlay::show(ctx, &view);

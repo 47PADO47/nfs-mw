@@ -1,10 +1,13 @@
-//! The overlays over the game: the performance card, the shot line, the car's readout and what is recording. Each stands in a corner,
-//! and the ones that share a corner stand under each other.
+//! The overlays over the game: the performance card, the shot line, the car's readout and the short notices. Each stands in a corner,
+//! and the ones that share a corner stand under each other. The readout and the notices stand where the HUD on screen has no part: at the
+//! top left over the Custom HUD, whose own column there starts under them, and at the left edge between the heat shield's list and
+//! the minimap over the Original and Remastered ones.
 
 use egui::{Align, Color32, FontId, Frame, Layout, Margin, RichText, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use super::kit::Look;
 use super::metrics::{HISTORY, Metrics, ShowMetrics};
+use super::notices::{Notice, Tone};
 use super::prefs::{Corner, Prefs};
 use super::shot::Shot;
 
@@ -14,6 +17,9 @@ const GRAPH_MAX_MS: f32 = 33.3;
 const FACTS: f32 = 320.0;
 const GRAPH: egui::Vec2 = vec2(HISTORY as f32, 44.0);
 const MARGIN: f32 = 10.0;
+/// Where the readout and the notices start over the Original and Remastered HUD, in window heights: under the heat shield with its
+/// infractions, which end at 0.32, and above the heat level over the minimap, which starts at 0.62.
+const BESIDE_HUD: f32 = 0.36;
 
 /// Whether the overlay shows the session's `net` line (MP-82): at the advanced level, or at every level with
 /// `net_show_stats` on; never without a session.
@@ -36,10 +42,10 @@ pub(super) struct View<'a> {
     pub top: f32,
     /// The car's own line (`Scene::readout`); empty for none.
     pub readout: &'a str,
-    /// What the trace recorder does, and whether it records.
-    pub trace: Option<(String, bool)>,
-    /// A testing option of the World panel is on.
-    pub testing: bool,
+    /// The short notices.
+    pub notices: &'a [Notice],
+    /// The HUD on screen has its own parts at the top left and does not move them down: the readout and the notices stand under them.
+    pub beside_hud: bool,
 }
 
 /// Draw everything that is on. Returns how far down the top left corner's stack reaches, in points; 0 with none there.
@@ -63,23 +69,36 @@ pub(super) fn show(ctx: &egui::Context, view: &View) -> f32 {
             true => Align::Max,
             false => Align::Min,
         };
-        let stack = egui::Area::new(egui::Id::new(("devtools_overlay", corner.name())))
-            .anchor(corner.anchor(), vec2(x, y))
-            .order(egui::Order::Background)
-            .interactable(false)
-            .fade_in(false)
-            .show(ctx, |ui| {
-                ui.with_layout(Layout::top_down(align), |ui| {
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    view.stack(ui, corner);
-                });
+        let stack = area(corner.name(), corner.anchor(), vec2(x, y)).show(ctx, |ui| {
+            ui.with_layout(Layout::top_down(align), |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                view.stack(ui, corner);
             });
+        });
         if corner == Corner::TopLeft {
-            reach = stack.response.rect.bottom();
+            reach = stack.response.rect.bottom() * view.taken();
         }
     }
+    if view.beside_hud && view.words() {
+        let at = vec2(MARGIN + view.left, ctx.content_rect().height() * BESIDE_HUD);
+        area("beside_hud", egui::Align2::LEFT_TOP, at).show(ctx, |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            view.readout(ui);
+            view.notices(ui);
+        });
+    }
     reach
+}
+
+/// A place for overlays: they take no input and stand under every panel.
+fn area(name: &str, anchor: egui::Align2, offset: egui::Vec2) -> egui::Area {
+    egui::Area::new(egui::Id::new(("devtools_overlay", name)))
+        .anchor(anchor, offset)
+        .order(egui::Order::Background)
+        .interactable(false)
+        .fade_in(false)
 }
 
 /// The shot line alone, for a picture without an interface.
@@ -94,8 +113,8 @@ pub(super) fn shot_only(ctx: &egui::Context, prefs: &Prefs, shot: &Shot) {
         left: 0.0,
         top: 0.0,
         readout: "",
-        trace: None,
-        testing: false,
+        notices: &[],
+        beside_hud: false,
     };
     show(ctx, &view);
 }
@@ -108,39 +127,67 @@ impl View<'_> {
     fn any_in(&self, corner: Corner) -> bool {
         (corner == self.prefs.metrics_corner && self.metrics_up())
             || (corner == self.prefs.shot_corner && self.shot.is_some())
-            || (corner == Corner::BottomLeft && !self.readout.is_empty())
-            || (corner == Corner::TopRight && (self.trace.is_some() || self.testing))
+            || (corner == Corner::TopLeft && !self.beside_hud && self.words())
+    }
+
+    /// Whether the readout or a notice is up.
+    fn words(&self) -> bool {
+        !self.readout.is_empty() || !self.notices.is_empty()
+    }
+
+    /// How much of the top left corner is taken, 0 to 1: a notice that stands there alone gives it back as it fades.
+    fn taken(&self) -> f32 {
+        let metrics = self.prefs.metrics_corner == Corner::TopLeft && self.metrics_up();
+        let shot = self.prefs.shot_corner == Corner::TopLeft && self.shot.is_some();
+        match metrics || shot || !self.readout.is_empty() {
+            true => 1.0,
+            false => self.notices.iter().map(|notice| notice.strength).fold(0.0, f32::max),
+        }
     }
 
     fn stack(&self, ui: &mut Ui, corner: Corner) {
-        if corner == Corner::TopRight {
-            self.notices(ui);
+        let metrics = corner == self.prefs.metrics_corner && self.metrics_up();
+        let words = corner == Corner::TopLeft && !self.beside_hud;
+        let notices = words && !self.notices.is_empty();
+        match (metrics, notices) {
+            (true, true) => _ = ui.horizontal_top(|ui| (card(ui, |ui| self.performance(ui)), self.notices(ui))),
+            (true, false) => card(ui, |ui| self.performance(ui)),
+            (false, _) => {}
         }
-        if corner == self.prefs.metrics_corner && self.metrics_up() {
-            card(ui, |ui| self.performance(ui));
+        if words {
+            self.readout(ui);
         }
-        if corner == Corner::BottomLeft && !self.readout.is_empty() {
-            card(ui, |ui| {
-                for line in self.readout.lines() {
-                    ui.label(RichText::new(line).monospace().size(16.0));
-                }
-            });
+        // Last, so nothing moves when they go.
+        if notices && !metrics {
+            ui.horizontal_top(|ui| self.notices(ui));
         }
         if let Some(shot) = self.shot.filter(|_| corner == self.prefs.shot_corner) {
             card(ui, |ui| shot_line(ui, shot));
         }
     }
 
-    fn notices(&self, ui: &mut Ui) {
-        if let Some((text, recording)) = &self.trace {
-            let ink = match recording {
-                true => Look::BAD,
-                false => Look::of(ui.visuals()).text,
-            };
-            card(ui, |ui| ui.label(RichText::new(text).color(ink)));
+    fn readout(&self, ui: &mut Ui) {
+        if self.readout.is_empty() {
+            return;
         }
-        if self.testing {
-            card(ui, |ui| ui.label(RichText::new("Testing options are on  F5").small().color(Look::WARN)));
+        card(ui, |ui| {
+            for line in self.readout.lines() {
+                ui.label(RichText::new(line).monospace().size(16.0));
+            }
+        });
+    }
+
+    fn notices(&self, ui: &mut Ui) {
+        for notice in self.notices {
+            let ink = match notice.tone {
+                Tone::Plain => Look::of(ui.visuals()).text,
+                Tone::Warn => Look::WARN,
+                Tone::Recording => Look::BAD,
+            };
+            ui.scope(|ui| {
+                ui.set_opacity(notice.strength);
+                card(ui, |ui| ui.label(RichText::new(&notice.text).color(ink)));
+            });
         }
     }
 
@@ -341,13 +388,22 @@ mod tests {
             left: 0.0,
             top: 0.0,
             readout: "",
-            trace: None,
-            testing: false,
+            notices: &[],
+            beside_hud: false,
         };
         let up = |view: &View| Corner::ALL.map(|corner| view.any_in(corner));
         assert_eq!(up(&view), [true, false, false, false]);
         view.level = ShowMetrics::Off;
-        view.testing = true;
-        assert_eq!(up(&view), [false, true, false, false]);
+        assert_eq!(up(&view), [false; 4]);
+        let fading = [Notice { text: "on".into(), tone: Tone::Warn, strength: 0.5 }];
+        view.notices = &fading;
+        assert_eq!(up(&view), [true, false, false, false], "the Custom HUD moves its column down");
+        assert_eq!(view.taken(), 0.5, "the corner comes back as the notice fades");
+        view.readout = "BMWM3GTR";
+        assert_eq!(up(&view), [true, false, false, false]);
+        assert_eq!(view.taken(), 1.0);
+        view.beside_hud = true;
+        assert_eq!(up(&view), [false; 4], "the Original HUD has its heat shield there");
+        assert!(view.words());
     }
 }
