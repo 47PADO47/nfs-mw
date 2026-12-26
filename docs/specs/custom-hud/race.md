@@ -28,6 +28,7 @@ PR 8 (slots `RaceStatus` 13, `Leaderboard` 14, `Banner` 16); data from PR 3a. In
   starts. **[ours]**
 - **Countdown** (`Banner` slot, top-centre, upper third): large numeric digits `3`, `2`, `1`, then `GO` from the
   catalogue, one `pulse` per step, from `RaceHud::count`. Under motion reduction each step is a static change.
+  A lamp flashes white as it comes on, and `GO` leaves within 0.18 s, so a perfect start's line has the place to itself.
 - **The message card** ("Six days later", `Banner` slot, `custom/message_card.rs`): the words alone on black over a stroke of
   paint, in the time the original's `SixDaysLater.fng` takes. The rest of the HUD waits under it.
 - The intro does not delay the race: it is a view of the race's own intro timing, not a timer of its own.

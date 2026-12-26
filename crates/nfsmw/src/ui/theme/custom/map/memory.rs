@@ -4,10 +4,12 @@
 //! - the local set of roads round the car ([`LocalSet`], `roads.rs`), rebuilt only past a move or zoom threshold;
 //! - the zoom's spring ([`ZoomSpring`]): a zoom step glides on a critically damped spring that settles in about
 //!   `Motion::map_zoom`; with motion reduction the zoom jumps and the overlay fades back in instead;
-//! - the mode change in progress ([`ModeFade`]).
+//! - the mode change in progress ([`ModeFade`]);
+//! - the heat on the ring, and when its level rose ([`HeatRing`]).
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use super::heat::HeatRing;
 use super::roads::LocalSet;
 use crate::settings::hud::MapMode;
 use crate::ui::theme::custom::tokens::ramp;
@@ -18,6 +20,7 @@ pub struct MapMemory {
     pub local: LocalSet,
     pub zoom: ZoomSpring,
     pub mode: ModeFade,
+    pub heat: HeatRing,
 }
 
 /// The shared memory. Clones share one memory; it is `Send + Sync`, as the theme requires.

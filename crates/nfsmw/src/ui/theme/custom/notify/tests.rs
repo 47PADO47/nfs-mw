@@ -6,6 +6,7 @@ use std::sync::Arc;
 use blackbox_ui::notify::Priority;
 use blackbox_ui::{Component, DrawList, LayoutCx, NodeKind, Rect, Skin, UiNode};
 
+use super::super::arrive;
 use super::super::cluster;
 use super::super::feed::{ChipView, CustomFeed, CustomFeedCell, NoticeView, NotificationView};
 use super::super::layout::{Anchor, HudBox};
@@ -82,7 +83,7 @@ fn at_most_two_plates_stack_downwards_left_of_the_road() {
     let frame = HudBox::new(WIDE, 1.0);
     let sizing = Sizing::default();
     let notices: Vec<NoticeView> = (0..5).map(|n| notice(Priority::Medium, &format!("n{n}"), None)).collect();
-    let rects = stack::rects(&notices, &frame, sizing);
+    let rects = stack::rects(&notices, &frame, sizing, Motion::FULL);
     assert_eq!(rects.len(), MAX_PLATES);
     let content = frame.content();
     assert!(
@@ -103,8 +104,8 @@ fn at_most_two_plates_stack_downwards_left_of_the_road() {
 #[test]
 fn a_second_line_makes_the_plate_taller() {
     let frame = HudBox::default();
-    let one = stack::rects(&[notice(Priority::Medium, "a", None)], &frame, Sizing::default());
-    let two = stack::rects(&[notice(Priority::Medium, "a", Some("b"))], &frame, Sizing::default());
+    let one = stack::rects(&[notice(Priority::Medium, "a", None)], &frame, Sizing::default(), Motion::FULL);
+    let two = stack::rects(&[notice(Priority::Medium, "a", Some("b"))], &frame, Sizing::default(), Motion::FULL);
     assert!(two[0].h > one[0].h);
 }
 
@@ -168,8 +169,8 @@ fn a_notice_fades_in_and_out_and_a_repeat_does_not_replay_its_entry() {
     // A repeat folded in keeps the age and pushes the end out: the card stays in full.
     let refreshed = NoticeView { age: 2.5, remaining: 4.0, count: 2, ..entering.clone() };
     assert_eq!(stack::fade(&refreshed, motion), 1.0);
-    let leaving = NoticeView { remaining: motion.fade_out / 2.0, ..refreshed };
-    assert!((stack::fade(&leaving, motion) - 0.5).abs() < 1e-3, "half way out");
+    let leaving = NoticeView { remaining: arrive::LEAVE_S / 2.0, ..refreshed };
+    assert!((stack::fade(&leaving, motion) - 0.75).abs() < 1e-3, "on its way out");
 }
 
 #[test]

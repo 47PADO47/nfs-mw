@@ -119,8 +119,8 @@ while the Custom look is on (`HudBinding::set_infractions_told`).
 - A plate: the icon on a solid tile, the text in the display face, size 13, a secondary line, size 11, on a dark leaning
   ground that thins out to the right. The tile has the colour of the priority; the words are always `text`.
 - Critical: a solid ground, top slot, at least 0.8 alpha whatever `opacity` is.
-- Entering slides in from the left over `slide` (200 ms); leaving fades over `fade_out`. A refreshed item does not
-  replay its entry. Motion reduction: fades only.
+- It comes and goes as every message does ([visual-identity.md](visual-identity.md) section 7): 0.20 s in, 0.14 s out. The
+  one under it moves up as it goes. A refreshed item does not replay its entry. Motion reduction: fades only.
 - The egui mod message card (`hud/message.rs`, `bb.hud`) becomes a Medium queue item with the mod's text when the style
   is Custom.
 

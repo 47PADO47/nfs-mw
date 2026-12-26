@@ -4,7 +4,8 @@
 //!   where the language has one, the laps of a lapped race, and the opponents. It slides in with the intro and leaves
 //!   when the countdown starts. It is a view of the race's own intro timing, never a timer.
 //! - **Countdown**, top-centre in the upper third: very large digits `3`, `2`, `1`, then the game's `GO`, one stamp per
-//!   step (a held highlight under motion reduction), from `RaceHud::count`, over three lamps that light with the steps.
+//!   step (a held highlight under motion reduction), from `RaceHud::count`, over three lamps that light with the steps. The
+//!   `GO` leaves towards the player as the lamps part ([`go_leaves`]).
 
 use blackbox_ui::Rect;
 
@@ -13,9 +14,9 @@ use crate::i18n::t;
 
 use super::super::layout::Anchor;
 use super::super::parts::{Parts, centred, edges, left};
-use super::super::shape::{Shape, ease_out, leaned};
+use super::super::shape::{Shape, ease_out, leaned, mix};
 use super::super::text::Label;
-use super::super::tokens::{Motion, keys};
+use super::super::tokens::{Motion, keys, ramp};
 use super::super::words::race_type;
 
 /// The card at scale 1: its width, the type's slab and its size, a line's height, what the name's line adds to it, and
@@ -41,6 +42,10 @@ const COUNT_SIZE: f32 = 84.0;
 const COUNT_GROWTH: f32 = 0.7;
 const LAMP: (f32, f32) = (30.0, 5.0);
 const LAMP_GAP: f32 = 5.0;
+/// The `GO` leaving: how long it takes, seconds, how much larger it gets, and how far the outer lamps go, at scale 1.
+pub const GO_LEAVES: f32 = 0.18;
+const GO_GROWTH: f32 = 0.35;
+const LAMPS_PART: f32 = 46.0;
 
 /// The lines of the intro card, from the top: the type, the name, the laps and opponents, the opponents' names.
 pub fn intro_lines(intro: &RaceIntro) -> Vec<String> {
@@ -127,16 +132,41 @@ pub fn countdown(parts: &mut Parts<'_>, count: Count, age: f32, motion: &Motion)
         _ => Label::stencil(count.text(), COUNT_SIZE * grow),
     };
     parts.dim(t.max(0.3), |parts| parts.bare(text.justify(centred()), rect));
-    let (on, off) = (parts.colour(key, 1.0), parts.colour(keys::INK, 0.55));
+    let (on, off, white) = (parts.colour(key, 1.0), parts.colour(keys::INK, 0.55), parts.colour(keys::TEXT, 1.0));
     let mut lamps = Shape::new();
     for i in 0..3 {
-        let x = rect.x + (i as f32 - 1.0) * (LAMP.0 + LAMP_GAP) * s;
-        let lamp = Rect::new(x, rect.max_y() + 8.0 * s, LAMP.0 * s, LAMP.1 * s);
+        // The lamp of this step comes on white; at the start all of them do.
+        let new = i + 1 == lit || count == Count::Go;
         let colour = match i < lit {
+            true if new && motion.pulse_moves => mix(white, on, t),
             true => on,
             false => off,
         };
-        lamps = lamps.slab(lamp, colour);
+        lamps = lamps.slab(lamp(rect, i, 0.0, s), colour);
     }
     parts.shape(lamps);
+}
+
+/// The lamp `i` of the three under `rect`, the outer ones `apart` units further out.
+fn lamp(rect: Rect, i: usize, apart: f32, s: f32) -> Rect {
+    let away = (i as f32 - 1.0) * (LAMP.0 + LAMP_GAP + apart);
+    Rect::new(rect.x + away * s, rect.max_y() + 8.0 * s, LAMP.0 * s, LAMP.1 * s)
+}
+
+/// The `GO`, `gone` seconds after the countdown was over.
+pub fn go_leaves(parts: &mut Parts<'_>, gone: f32, motion: &Motion) {
+    let t = ramp(gone, GO_LEAVES);
+    let (grow, apart) = match motion.pulse_moves {
+        true => (1.0 + GO_GROWTH * t * t, LAMPS_PART * t * t),
+        false => (1.0, 0.0),
+    };
+    let s = parts.scale();
+    let rect = parts.place(Anchor::TopCentre, (0.0, COUNT_DOWN - COUNT_BOX.1 / 2.0), COUNT_BOX);
+    let text = Label::stencil(Count::Go.text(), COUNT_SIZE * grow).colour(keys::SUCCESS).justify(centred());
+    parts.dim(1.0 - t, |parts| {
+        parts.bare(text, rect);
+        let green = parts.colour(keys::SUCCESS, 1.0);
+        let lamps = (0..3).fold(Shape::new(), |shape, i| shape.slab(lamp(rect, i, apart, s), green));
+        parts.shape(lamps);
+    });
 }

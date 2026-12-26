@@ -2,18 +2,19 @@
 //! section 3, `feedback.md` section 1): what the player just earned, as a small card with the chip's icon and its text.
 //! The bounty delta is in the numeric face, in `success`; a near miss counts its repeats (`×3`).
 //!
-//! The chip rises into place over `slide` and fades in over `fade_in`, then fades out over `fade_out` before it goes;
+//! The chip rises into place over `slide`, and comes and goes as every message does (`custom/arrive.rs`);
 //! motion reduction leaves the fades only. A repeat folded into it keeps its age, so its entry does not replay.
 
 use blackbox_ui::Rect;
 
+use super::super::arrive::stand;
 use super::super::cluster;
 use super::super::feed::{ChipView, CustomFeed};
 use super::super::layout::{Anchor, HudBox};
 use super::super::parts::{Card, Parts, left, right};
 use super::super::shape::ease_out;
 use super::super::text::{Label, size};
-use super::super::tokens::{Motion, keys, ramp};
+use super::super::tokens::{Motion, keys};
 use super::icon::icon;
 use super::stack::icon_rect;
 use crate::hud::ChipKind;
@@ -37,7 +38,7 @@ pub fn rect(frame: &HudBox, hud: &HudState, settings: &HudSettings) -> Rect {
 
 /// How much of the HUD's opacity the chip has: its entry and exit fades.
 pub fn fade(chip: &ChipView, motion: Motion) -> f32 {
-    ramp(chip.age, motion.fade_in) * ramp(chip.remaining, motion.fade_out)
+    stand(chip.age, chip.remaining, &motion).opacity
 }
 
 /// How far below its place the chip is, `age` seconds after it came up, at HUD scale `s`: 0 with motion reduction.

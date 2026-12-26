@@ -94,6 +94,7 @@ fn play_cell_calls(mut audio: NonSendMut<Audio>) {
 }
 
 fn play_menu_sounds(mut audio: NonSendMut<Audio>, time: Res<Time>) {
+    super::record::advance(time.delta_secs());
     audio.update_menu(time.delta_secs());
 }
 

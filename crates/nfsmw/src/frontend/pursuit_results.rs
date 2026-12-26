@@ -157,12 +157,13 @@ impl PursuitResultsLogic {
         }
     }
 
-    /// What the results say first: how long the chase took, and what it cost.
+    /// What the results say first: how long the chase took, and what it cost. A challenge's time is what it was about; a
+    /// chase's is a fact like the others, after what it paid.
     fn headline(&self) -> Headline {
         let cost = grouped(i64::from(self.report.cost_to_state));
         Headline {
             figure: lap_time(self.report.secs),
-            won: self.report.evasion.is_some(),
+            won: self.report.page != PursuitPage::Chase && self.report.evasion.is_some(),
             facts: vec![(crate::i18n::game_or_error(COST_LABEL), cost)],
             ..Headline::default()
         }

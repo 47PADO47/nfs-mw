@@ -13,7 +13,7 @@ pub use blackbox_ui::menu::EntryFlags;
 
 use crate::input::Action;
 use crate::ui::prompts::Prompt;
-use crate::ui::theme::{CarCard, PartRow};
+use crate::ui::theme::{CarCard, PartRow, Tally};
 
 /// What an entry of a settings page shows to the right of its label.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -56,6 +56,15 @@ pub struct Headline {
     /// The racers the page can be about, and which one it is.
     pub racers: Vec<String>,
     pub racer: usize,
+    /// How far the page is counted out, when it is; every line and the figure are there from the start without it.
+    pub count: Option<Count>,
+}
+
+/// A page being counted out: the figure so far, and the beat its lines land on.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Count {
+    pub figure: String,
+    pub tally: Tally,
 }
 
 /// The columns of one line of a results page, besides its label. An empty string is an empty column.

@@ -334,12 +334,14 @@ pub enum RaceAnswer {
 /// One row of the rewards screen: the chase's time or wrecks, or a milestone it banked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RewardLine {
-    /// What was achieved, for example `Pursuit Duration` or `10 police cars destroyed`.
+    /// What was achieved, for example `Pursuit Duration` or `10 Police Cars Destroyed`.
     pub text: String,
     /// The bounty it paid.
     pub bounty: u32,
     /// The texture of its icon in `PostRace_MilestoneRewards.fng`.
     pub icon: &'static str,
+    /// Whether it is a milestone, and not what every chase pays.
+    pub milestone: bool,
 }
 
 /// What `PostRace_MilestoneRewards.fng` shows after a chase: its rows one at a time, the total adding up as they come
@@ -355,14 +357,32 @@ impl RewardsReport {
     /// A report for `nfsmw view-screen`: an escape in free roam with its duration, its wrecks and one milestone, whose
     /// Continue opens the statistics page.
     pub fn sample() -> Self {
-        let line = |text: &str, bounty, icon| RewardLine { text: text.into(), bounty, icon };
+        let line = |text: &str, bounty, icon| RewardLine { text: text.into(), bounty, icon, milestone: false };
         Self {
             lines: vec![
                 line("Pursuit Duration", 2500, "Milestone_Pursuit_Duration"),
                 line("Immobilized Police Vehicles: 3", 1500, "Cops_TakenOut_Icon"),
-                line("10 police cars destroyed", 5000, "Cops_TakenOut_Icon"),
+                RewardLine { milestone: true, ..line("10 Police Cars Destroyed", 5000, "Cops_TakenOut_Icon") },
             ],
             pursuit: Some(PursuitReport { goal: None, page: PursuitPage::Chase, ..PursuitReport::sample() }),
         }
+    }
+
+    /// The same for a chase that paid as much as one can: every kind of milestone of a stage and more than a million.
+    pub fn sample_full() -> Self {
+        let milestone = |text: &str, bounty, icon| RewardLine { text: text.into(), bounty, icon, milestone: true };
+        let Self { mut lines, pursuit } = Self::sample();
+        (lines[0].bounty, lines[1].bounty) = (320_000, 185_000);
+        lines.extend([
+            milestone("Chase for 12:00", 75_000, "Milestone_Pursuit_MinTime"),
+            milestone("Escape Within 04:30", 60_000, "Milestone_Pursuit_MaxTime"),
+            milestone("500,000 Bounty in One Chase", 250_000, "Milestone_PursuitBounty"),
+            milestone("750,000 Cost to State", 125_000, "Milestone_Cost_To_State"),
+            milestone("14 Roadblocks Dodged", 90_000, "Milestone_Roadblocks"),
+            milestone("25 Police Cars Hit", 45_000, "Cops_Damaged_Icon"),
+            milestone("8 Infractions in One Chase", 55_000, "Milestone_Infractions"),
+            milestone("9 Spike Strips Dodged", 40_000, "Milestone_SpikeStrips"),
+        ]);
+        Self { lines, pursuit }
     }
 }

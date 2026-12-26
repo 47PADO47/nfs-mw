@@ -55,7 +55,7 @@ impl Screens {
         };
         note.candidate = candidate;
         match self.sound_trigger(package, message, candidate) {
-            Ok(id) => crate::audio::menu::request_cue(id, note),
+            Ok(id) => self.quick.cue(id, note),
             Err(gate) => {
                 note.gate = Some(gate);
                 crate::audio::menu::note_suppressed(note);

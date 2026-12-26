@@ -33,6 +33,7 @@ mod bars;
 pub mod blacklist;
 mod brief;
 mod cards;
+mod count_out;
 mod credits;
 mod dialog;
 mod event;

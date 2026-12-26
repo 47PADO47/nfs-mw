@@ -30,10 +30,13 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | `milestones` | `pursuit-active` with four milestones on the board: one rises, then is reached |
 | `takedown` | `pursuit-active` with cop cars wrecked: one alone at 1 s, then three in a row (x1, x2, x3) from 5 s, every 12 s |
 | `detector` | the police detector: nothing found, a cop far off, one at the side, one close by, a speed camera |
+| `cop-nears` | the police detector with a cop that comes from 290 m on the left to right beside the car in 9 s |
+| `race-start` | the countdown, a perfect start, and two lines of the race, the second of which follows while the first is up |
 | `speed-trap` | a speed trap race: a camera in the detector, then three driven past, two of them close together |
 | `camera-miss` | free roam: a speed camera passed too slowly |
 | `letter` | free roam: a message arrives on the phone, for 6 s of every 8 s |
 | `speedbreaker` | `pursuit-active` with the Speedbreaker used from 2 s to 8 s of every 10 s |
+| `charges` | `pursuit-active` over 13 s: the nitrous burns from 1 s to 3.5 s and refills from 5 s to 9 s, the Speedbreaker fills from nothing, the heat goes up a level at 7 s |
 | `busted` | the police camera of an arrest, with a flash |
 | `message-card` | a race's "Six days later" card |
 | `critical-damage` | rear-left tyre blown, front-right punctured with 12 s left, heavy body damage |

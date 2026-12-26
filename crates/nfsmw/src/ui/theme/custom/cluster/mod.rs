@@ -32,7 +32,7 @@ mod speed;
 mod tests;
 
 pub use frame::height;
-pub use memory::ClusterMemory;
+pub use memory::{ClusterMemory, Spring};
 
 use blackbox_ui::{Component, DEFAULT_Z, DrawList, LayoutCx, Rect};
 
