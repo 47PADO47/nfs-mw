@@ -40,10 +40,12 @@ Every 6 m, and when the resident world changes, the stream compares this with wh
 
 - 130 m before the finest levels could be seen, they are asked for, nearest first. A thread reads them.
 - 260 m beyond that point they are given back.
+- While a story scene plays or is about to, the places its camera reaches in the next 3 s are known. What shows there is
+  asked for right after what shows now, and nothing waits for it.
 - The world counts as loaded only when nothing in sight lacks them, so a loading screen never ends on a coarse wall.
 
 At most 2 MiB per frame are written while the world is shown, and 8 MiB while
-something in view lacks its finest levels, which happens when the camera jumps.
+something in view, or in view at one of those places, lacks its finest levels.
 
 ## How a texture changes size
 

@@ -286,6 +286,7 @@ impl WorldScene {
         let Stage::Intro { steps, current } = &mut session.stage else { return true };
         let progress = drive(self, current, dt, &mut || next_intro_cue(steps, &env));
         if progress == Progress::Running {
+            self.read_intro_nis(&env, steps.front());
             return true;
         }
         // The pursuit has no grid engine. The next running frame starts the chase.
@@ -295,6 +296,23 @@ impl WorldScene {
         }
         self.after_intro(session, env.nis_shell);
         true
+    }
+
+    /// Reads the scene of the step after the one that plays, so that it starts at once.
+    fn read_intro_nis(&mut self, env: &IntroEnv, next: Option<&IntroStep>) {
+        let Some(IntroStep::Nis { scene, .. }) = next else { return };
+        let anchor = self.race_start_anchor(env.spawn);
+        self.nis.read_ahead(&self.dir, scene, env.track, anchor);
+    }
+
+    /// Reads the scene a race's intro has, while the race loads.
+    pub(super) fn read_first_nis(&mut self, session: &RaceSession) {
+        if !self.rules.race_screens {
+            return;
+        }
+        let steps = intro_queue(session);
+        let scene = steps.iter().find(|step| matches!(step, IntroStep::Nis { scene, .. } if !scene.is_empty()));
+        self.read_intro_nis(&IntroEnv::of(session, self.tutorials_seen()), scene);
     }
 
     /// The tutorials that have played: the career's flags, which its save keeps, and this world's own for a career race

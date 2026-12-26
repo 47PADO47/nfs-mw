@@ -105,6 +105,9 @@ the car, so what is drawn does not change. The tiles of the zones ahead (48 at m
 of the current zone, and are kept until the car is 250 m from where it last headed for them. A car put elsewhere has no
 direction until it moves, and a lockstep session does not look ahead. The authored zones and barriers are not read.
 
+Where the view goes next is known while a story scene plays or is about to: then the zones of those places count as ahead
+too, wherever they are, with 160 tiles at most.
+
 ## Constants
 
 | Value | Where | Meaning |

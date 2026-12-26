@@ -4,9 +4,11 @@ use super::NisPlayer;
 use crate::audio::nis::NisAudioRequest;
 
 impl NisPlayer {
-    /// The audio request of the playing scene: its name, while it plays. `None` when no scene plays.
+    /// The audio request of the playing scene: its name, while it plays. `None` when no scene plays, or when it
+    /// still waits for the city.
     pub fn audio_request(&self) -> Option<&NisAudioRequest> {
-        self.play.as_ref().map(|playing| &playing.audio).or(self.countdown_audio.as_ref())
+        let playing = self.play.as_ref().filter(|playing| !playing.city.is_waiting());
+        playing.map(|playing| &playing.audio).or(self.countdown_audio.as_ref())
     }
 
     /// Restarts and unavailable intros use the installed countdown-only take.

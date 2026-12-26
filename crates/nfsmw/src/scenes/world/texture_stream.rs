@@ -22,6 +22,8 @@ pub(super) use uses::{Use, uses};
 
 /// How far ahead of the point where a texture's finest levels first show they are read, in metres: over a second at full speed.
 const AHEAD: f32 = 130.0;
+/// How far off a texture counts that shows at a place the view reaches soon: read after what shows now, before what lies ahead.
+const SOON: f32 = 1.0;
 /// How far beyond that a texture keeps them, so a car that turns around does not read them again.
 const BEHIND: f32 = 130.0;
 /// How far the camera moves between two looks at what is near.
@@ -100,6 +102,7 @@ struct Item {
 /// Where the camera was at a look, how sharp its view was, and which world it looked at.
 struct Look {
     centres: Vec<[f32; 2]>,
+    route: Vec<[f32; 2]>,
     view: f32,
     revision: u64,
 }
@@ -112,6 +115,8 @@ pub(super) struct TextureStream {
     reader: Option<Reader>,
     /// Pixels per radian in the middle of the view ([`TextureStream::set_view`]).
     view: f32,
+    /// Places the view reaches soon ([`TextureStream::follow_route`]).
+    route: Vec<[f32; 2]>,
     /// What the last look was from.
     looked: Option<Look>,
     /// Items to read, nearest first, and items to give back, as of the last look.
@@ -153,6 +158,12 @@ impl TextureStream {
         self.view = height as f32 / (2.0 * half.max(0.05));
     }
 
+    /// Names the places the view reaches soon, when they are known: what shows there is read before it does.
+    pub(super) fn follow_route(&mut self, places: impl Iterator<Item = [f32; 2]>) {
+        self.route.clear();
+        self.route.extend(places);
+    }
+
     /// Whether every texture whose finest levels could be seen from where the camera is has them.
     pub(super) fn sharp(&self) -> bool {
         self.items.iter().all(|item| item.gap > 0.0 || matches!(item.state, State::Full | State::Failed))
@@ -173,10 +184,12 @@ impl TextureStream {
         let _trace = blackbox_trace::scope("World: texture streaming");
         if self.must_look(centres, revision) {
             self.look(centres, uses);
-            self.looked = Some(Look { centres: centres.to_vec(), view: self.view, revision });
+            self.looked =
+                Some(Look { centres: centres.to_vec(), route: self.route.clone(), view: self.view, revision });
         }
         self.receive(renderer);
-        let (bytes, reads) = match (shown, self.sharp()) {
+        let hurry = !self.sharp() || (!self.route.is_empty() && !self.wanted.is_empty());
+        let (bytes, reads) = match (shown, !hurry) {
             (true, true) => (BYTES_PER_FRAME, MAX_READING),
             (true, false) => (LATE_BYTES_PER_FRAME, CONCEALED_MAX_READING),
             (false, _) => (CONCEALED_BYTES_PER_FRAME, CONCEALED_MAX_READING),
@@ -193,6 +206,8 @@ impl TextureStream {
             || (self.view / last.view - 1.0).abs() > VIEW_STEP
             || last.centres.len() != centres.len()
             || last.centres.iter().zip(centres).any(moved)
+            || last.route.len() != self.route.len()
+            || last.route.iter().zip(&self.route).any(moved)
     }
 
     fn look<'a>(&mut self, centres: &[[f32; 2]], uses: impl Iterator<Item = &'a Use>) {
@@ -202,7 +217,11 @@ impl TextureStream {
         }
         for used in uses {
             let Some(item) = self.items.get_mut(used.item) else { continue };
-            item.gap = item.gap.min(used.distance(centres) - used.texel * pixels);
+            let reach = used.texel * pixels;
+            item.gap = item.gap.min(used.distance(centres) - reach);
+            if used.distance(&self.route) <= reach {
+                item.gap = item.gap.min(SOON);
+            }
         }
         let items = &self.items;
         let gap = |index: &usize| items[*index].gap;

@@ -22,6 +22,8 @@ const FASTEST: f32 = 250.0;
 const KEEP: f32 = 250.0;
 /// The most tiles kept for zones ahead. The nearest go first.
 const MOST_TILES: usize = 48;
+/// The same while the way is known: a cut leads anywhere, so nothing of the next zones is near already.
+const MOST_ROUTE_TILES: usize = 160;
 
 /// One streaming centre as it moves.
 #[derive(Clone, Copy)]
@@ -33,6 +35,8 @@ struct Moving {
 #[derive(Default)]
 pub(super) struct Ahead {
     centres: Vec<Moving>,
+    /// The places the view is known to reach soon, soonest first ([`Residency::follow_route`]).
+    pub(super) route: Vec<Vec2>,
     /// The zones ahead, with where the car was when each was last seen ahead.
     zones: Vec<(i16, Vec2)>,
     /// Their tiles that no current zone wants, nearest first.
@@ -65,15 +69,18 @@ impl Ahead {
             .collect();
     }
 
-    /// The points each centre is about to pass.
+    /// The points each centre is about to pass, and the known ones of the first.
     fn points(&self) -> impl Iterator<Item = (Vec2, Vec2)> + '_ {
-        self.centres.iter().filter(|centre| centre.velocity.length() >= SLOWEST).flat_map(|centre| {
+        let route =
+            self.centres.first().into_iter().flat_map(|centre| self.route.iter().map(|&point| (centre.at, point)));
+        let ways = self.centres.iter().filter(|centre| centre.velocity.length() >= SLOWEST).flat_map(|centre| {
             let speed = centre.velocity.length();
             let reach = (speed * SECONDS).min(LONGEST);
             let steps = (reach / STEP).ceil() as usize;
             let way = centre.velocity / speed;
             (1..=steps).map(move |i| (centre.at, centre.at + way * (i as f32 * STEP).min(reach)))
-        })
+        });
+        route.chain(ways)
     }
 }
 
@@ -100,6 +107,13 @@ impl Residency {
         self.ahead.zones = zones;
     }
 
+    /// Names the places the view reaches soon, soonest first, when they are known: a scene's camera cuts across the city,
+    /// and no direction tells where to. Empty when nothing is known.
+    pub(in crate::scenes::world) fn follow_route(&mut self, places: &[[f32; 2]]) {
+        self.ahead.route.clear();
+        self.ahead.route.extend(places.iter().copied().map(Vec2::from_array));
+    }
+
     /// Works out the tiles of the zones ahead again after those or the current zone changed.
     pub(super) fn update_ahead(&mut self) {
         if !std::mem::take(&mut self.ahead.stale) {
@@ -109,11 +123,11 @@ impl Residency {
         let mut wanted = self.zones.wanted_from(zones);
         wanted.retain(|i| !self.wanted_set.contains(i));
         let distance = |i: usize| {
-            let from = |centre: &Moving| self.sections[i].distance_to(centre.at.x, centre.at.y);
-            self.ahead.centres.iter().map(from).fold(f32::INFINITY, f32::min)
+            let places = self.ahead.centres.iter().map(|centre| centre.at).chain(self.ahead.route.iter().copied());
+            places.map(|at| self.sections[i].distance_to(at.x, at.y)).fold(f32::INFINITY, f32::min)
         };
         wanted.sort_by(|&a, &b| distance(a).total_cmp(&distance(b)));
-        wanted.truncate(MOST_TILES);
+        wanted.truncate(if self.ahead.route.is_empty() { MOST_TILES } else { MOST_ROUTE_TILES });
         self.ahead.wanted = wanted;
     }
 }
@@ -178,6 +192,19 @@ mod tests {
         let x = drive(&mut residency, x, -40.0, 60);
         assert_eq!(residency.ahead.wanted, [3], "turning at the border does not drop it");
         drive(&mut residency, x, -74.0, 240);
+        assert!(residency.ahead.wanted.is_empty());
+    }
+
+    #[test]
+    fn a_known_route_loads_its_places_without_any_motion() {
+        let (mut residency, _) = two_zones();
+        residency.follow_route(&[[-350.0, 0.0], [900.0, 0.0]]);
+        residency.look_ahead(&[[-400.0, 0.0]], 1.0 / 60.0);
+        residency.update_ahead();
+        assert_eq!(residency.ahead.wanted, [3], "a cut to the other zone is prepared");
+        residency.follow_route(&[]);
+        residency.look_ahead(&[[-900.0, 0.0]], 1.0 / 60.0);
+        residency.update_ahead();
         assert!(residency.ahead.wanted.is_empty());
     }
 

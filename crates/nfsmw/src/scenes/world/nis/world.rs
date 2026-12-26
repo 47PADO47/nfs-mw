@@ -94,6 +94,14 @@ impl WorldScene {
         played
     }
 
+    /// The map positions the view reaches soon because a scene's camera goes there; empty without a scene.
+    pub(in crate::scenes::world) fn nis_route(&mut self) -> Vec<[f32; 2]> {
+        if self.race.is_none() {
+            self.nis.forget_ahead();
+        }
+        self.nis.camera_ahead(self.players.lead().map(crate::scenes::world::focus::car_focus))
+    }
+
     /// Ends the scene that plays. Returns whether one did.
     pub(in crate::scenes::world) fn stop_nis(&mut self) -> bool {
         let stopped = self.nis.stop();
@@ -133,6 +141,7 @@ impl WorldScene {
             crate::audio::nis::note_skip();
         }
         let ending = self.nis.playing_name().map(str::to_owned);
+        self.nis.note_city(self.residency.complete());
         let events = self.nis.advance(self.nis_capture_step(dt));
         self.apply_nis_events(events);
         if let Some(outcome) = self.nis.take_outcome() {

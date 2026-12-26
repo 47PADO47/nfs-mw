@@ -22,6 +22,7 @@ pub struct Loaded {
     library: Arc<CameraLibrary>,
     light_materials: Vec<LightMaterial>,
     revs: Option<nfsmw_data::sound::NisRevs>,
+    cars: Vec<CarTrack>,
 }
 
 /// What a scene starts from.
@@ -41,6 +42,9 @@ pub struct Loading {
     kind: NisKind,
     track: u32,
     receiver: Receiver<Result<Loaded, String>>,
+    /// What was read, once [`Loading::look`] saw it, and the map positions the scene's camera starts at.
+    arrived: Option<Result<Loaded, String>>,
+    places: Vec<[f32; 2]>,
 }
 
 impl Loading {
@@ -69,16 +73,48 @@ impl Loading {
         track: u32,
         receiver: Receiver<Result<Loaded, String>>,
     ) -> Self {
-        Self { name: scene.to_owned(), marker, kind, track, receiver }
+        Self { name: scene.to_owned(), marker, kind, track, receiver, arrived: None, places: Vec::new() }
     }
 
     /// The result, once the thread has one: `None` while it reads.
     pub fn poll(&mut self) -> Option<Result<Loaded, String>> {
-        match self.receiver.try_recv() {
+        self.look();
+        self.arrived.take()
+    }
+
+    /// Takes over what the thread has read, and works out where the scene's camera starts.
+    pub fn look(&mut self) {
+        if self.arrived.is_some() {
+            return;
+        }
+        self.arrived = match self.receiver.try_recv() {
             Ok(result) => Some(result),
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => Some(Err("the loading thread stopped".into())),
-        }
+        };
+        let Some(Ok(loaded)) = self.arrived.as_ref() else { return };
+        self.places = self.plan(loaded).map_or_else(Vec::new, |plan| super::player::first_places(&plan, &loaded.cars));
+    }
+
+    /// The map positions of the camera over the scene's first seconds; empty until the scene is read.
+    pub fn places(&self) -> &[[f32; 2]] {
+        &self.places
+    }
+
+    /// Whether this reads the scene `scene` with its camera track `track`.
+    pub fn is_for(&self, scene: &str, track: u32) -> bool {
+        self.name == scene && self.track == track
+    }
+
+    /// The scene stands at `marker` and is of `kind` after all: it was read before that was known for certain.
+    pub fn place_at(&mut self, marker: Anchor, kind: NisKind) {
+        (self.marker, self.kind) = (marker, kind);
+    }
+
+    fn plan(&self, loaded: &Loaded) -> Option<Plan> {
+        let bundle = &loaded.bundle;
+        let camera = camera_track(&loaded.library, &bundle.name, self.track);
+        Plan::new(&bundle.name, &bundle.scene, camera, self.marker, self.kind)
     }
 
     /// Waits for the thread's result (for a headless run: the frame thread never waits).
@@ -88,16 +124,15 @@ impl Loading {
 
     /// The scene's plan, car tracks, events and characters from what was read. The error names what failed.
     pub fn prepare(&self, loaded: Loaded) -> Result<Prepared, String> {
-        let Loaded { bundle, library, light_materials, revs } = loaded;
-        let camera = camera_track(&library, &bundle.name, self.track);
-        if camera.is_none() {
+        let plan =
+            self.plan(&loaded).ok_or_else(|| format!("{} has neither a frame window nor a camera track", self.name))?;
+        let Loaded { bundle, light_materials, revs, cars, .. } = loaded;
+        if plan.camera.is_none() {
             log::info!("NIS {}: no camera set, so a slow orbit plays for the scene", bundle.name);
         }
-        let plan = Plan::new(&bundle.name, &bundle.scene, camera, self.marker, self.kind)
-            .ok_or_else(|| format!("{} has neither a frame window nor a camera track", self.name))?;
         Ok(Prepared {
             plan,
-            cars: cars::read_tracks(&bundle.anim.banks),
+            cars,
             sequence: bundle.sequence.clone(),
             characters: Characters::from_bundle(&bundle, &light_materials),
             revs,
@@ -121,7 +156,8 @@ fn read(dir: &GameDir, scene: &str) -> Result<Loaded, String> {
             }
         }
     });
-    Ok(Loaded { bundle, library, light_materials: light_materials(dir), revs })
+    let cars = cars::read_tracks(&bundle.anim.banks);
+    Ok(Loaded { bundle, library, light_materials: light_materials(dir), revs, cars })
 }
 
 /// The light materials the characters' shading groups name (`nis-player-2.md` section 9.6): the car tables' own, which
