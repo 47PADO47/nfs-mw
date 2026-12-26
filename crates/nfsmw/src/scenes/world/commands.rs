@@ -253,7 +253,10 @@ fn tp(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
 
 /// `gps <x> <y>` sets the route to a point on the road (render space, as the map shows it); `gps off` clears it.
 fn gps(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
-    const USAGE: &str = "usage: gps <x> <y> | gps off";
+    const USAGE: &str = "usage: gps <x> <y> | gps off | gps trail amber|ice|off";
+    if let ["trail", colour] = args {
+        return scene.trail_preview(colour);
+    }
     if args == ["off"] {
         scene.route_to(None);
         return Ok("GPS off".into());

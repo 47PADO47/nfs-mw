@@ -7,8 +7,9 @@
 mod arrow;
 mod hud;
 mod trace;
+mod trail;
 
-use blackbox_gfx::Instance;
+use blackbox_gfx::{Instance, Shading, ShadowFlags};
 use blackbox_hash::bstring_hash;
 use blackbox_roads::{Gps, GpsEnd};
 use glam::Vec3;
@@ -22,11 +23,22 @@ use crate::viewer::camera::Lens;
 /// The original's arrow model: `MARKER_DIRECTION_AID` in `GLOBAL/InGameA.bun`, loaded with the shared models.
 const ARROW_MODEL: &str = "MARKER_DIRECTION_AID";
 
+/// The marker has its own baked face, bevel and edge colours. The vertex-lit
+/// pass multiplies them by the texture once, without scenery or car lights.
+pub(super) fn arrow_material(name: &str, groups: &mut [Option<Shading>]) {
+    if name == ARROW_MODEL {
+        groups.fill(Some(Shading::Character));
+    }
+}
+
 /// The route being followed and the arrow's animation. The lead's guide also holds one guide per co-op guest, each routed
 /// from its own car to the same target; a guest's guide keeps no guests of its own.
 #[derive(Default)]
 pub struct Guide {
     route: Option<Gps>,
+    paused: bool,
+    trail: trail::Trail,
+    max_deviation: f32,
     motion: arrow::Motion,
     /// Real seconds since the arrow was last drawn.
     undrawn: f32,
@@ -36,6 +48,13 @@ pub struct Guide {
 }
 
 impl Guide {
+    /// Pause drawing for all seats, keeping each route and its turn animation.
+    pub(super) fn set_paused(&mut self, paused: bool) -> bool {
+        let changed = self.paused != paused;
+        self.paused = paused;
+        changed && (self.route.is_some() || self.guests.iter().any(|(_, g)| g.route.is_some()))
+    }
+
     /// The guide of player `id`: the lead's own, or the guest's.
     fn of_mut(&mut self, id: PlayerId) -> Option<&mut Guide> {
         if id == LEAD {
@@ -104,26 +123,39 @@ impl WorldScene {
     /// the time since it was last drawn. `None` without a route for them, or when the game's arrow model is not in the
     /// install.
     pub(super) fn draw_route_arrow(&mut self, id: PlayerId, lens: &Lens) -> Option<Instance> {
+        if self.guide.trail.active() && !self.split_on() {
+            return None;
+        }
         let mesh = self.residency.shared.meshes.get(&bstring_hash(ARROW_MODEL))?.0;
         let picture = match (self.split_on(), self.tuning.rear_view_mirror) {
             (true, _) => arrow::Picture::Split,
             (false, true) => arrow::Picture::WithMirror,
             (false, false) => arrow::Picture::Whole,
         };
-        let origin = arrow::place(lens, picture);
-        let velocity = self.players.get(id)?.player_view().velocity;
+        let native = id == LEAD
+            && crate::viewer::camera::original::index_of(self.camera_mode).is_some()
+            && self.bike_shot().is_none();
         let guide = self.guide.of_mut(id)?;
         let route = guide.route.as_ref()?;
-        // The camera moves with the car, so the car's speed stands for the camera's.
-        let at = aim(route, velocity.length());
+        let drive = self.players.get(id)?;
+        let native_angle = if native {
+            drive.original_body(true).and_then(|body| self.original_camera.sample(body, true)).map(|s| s.fov_bangle)
+        } else {
+            None
+        };
+        let origin = arrow::place(lens, picture, native_angle);
         let dt = std::mem::take(&mut guide.undrawn);
+        let speed = guide.motion.camera_speed(lens.position, dt, drive.player_view().velocity.length());
+        let at = aim(route, speed);
         guide.motion.advance((at - origin).truncate(), route.state(), route.deviation(), dt);
-        Some(Instance::new(mesh, guide.motion.transform(origin)))
+        let shadows = ShadowFlags { cast: false, receive: false };
+        Some(Instance::new(mesh, guide.motion.transform(origin)).with_shadow(shadows))
     }
 
     /// Whether the picture is one of the driving cameras on the car: the arrow shows in those only.
     pub(super) fn drive_camera_shown(&self) -> bool {
-        let staged = self.nis.is_playing()
+        let staged = self.guide.paused
+            || self.cutscene_playing()
             || self.photo_shot.is_some()
             || self.moment.lens(1.0).is_some()
             || self.moment_cams_lens(1.0).is_some();
@@ -148,6 +180,8 @@ fn engage(guide: &mut Guide, drive: &Drive, traffic: &ai::TrafficWorld, [x, y]: 
     };
     log::info!("gps: route to ({x:.0}, {y:.0}), {} segments", route.path().len());
     guide.motion = arrow::Motion::default();
+    guide.trail.reset();
+    guide.max_deviation = max_deviation;
     guide.route = Some(route);
     true
 }
@@ -161,6 +195,15 @@ fn follow(guide: &mut Guide, drive: &Drive, traffic: &ai::TrafficWorld, dt: f32)
     let heading = physics_direction(pose.rotation * Vec3::X);
     let velocity = physics_direction(drive.player_view().velocity);
     let ended = route.update(net, index, physics_point(pose.position), heading, velocity, dt);
+    if guide.trail.advance(dt, route.state())
+        && ended.is_none()
+        && let Some(replacement) =
+            Gps::engage(net, index, physics_point(pose.position), heading, route.target(), guide.max_deviation)
+    {
+        guide.trail.reset();
+        guide.route = Some(replacement);
+        return;
+    }
     if let Some(end) = ended {
         let text = match end {
             GpsEnd::Finished => "finished",
@@ -205,6 +248,25 @@ fn aim(route: &Gps, metres: f32) -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_camera_marker_uses_its_baked_colours() {
+        let mut groups = [None, Some(Shading::World)];
+        arrow_material("CHECKPOINT", &mut groups);
+        assert!(groups[0].is_none() && matches!(groups[1], Some(Shading::World)));
+        arrow_material(ARROW_MODEL, &mut groups);
+        assert!(groups.iter().all(|m| matches!(m, Some(Shading::Character))));
+    }
+
+    #[test]
+    fn pausing_without_a_route_keeps_animation_and_needs_no_effect_refresh() {
+        let mut guide = Guide { undrawn: 0.125, ..Default::default() };
+        assert!(!guide.set_paused(true));
+        assert!(guide.paused);
+        assert!(!guide.set_paused(false));
+        assert!(!guide.paused);
+        assert_eq!(guide.undrawn, 0.125);
+    }
 
     #[test]
     fn a_guest_gets_one_guide_that_is_kept_between_targets() {

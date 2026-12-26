@@ -27,6 +27,11 @@ pub struct Frame {
 
 impl Frame {
     pub fn find(tree: &UiTree, name: &str, footer: Footer, assets: &crate::ui::UiAssets) -> Option<Self> {
+        if matches!(footer, Footer::WorldMap { .. }) {
+            let root = tree.nodes.iter().find(|node| node.guid == 0xF9622)?;
+            let world = root.world * Mat4::from_translation(Vec3::new(0.0, 204.0, 0.0));
+            return Some(Self::new(root, world, 580.0, 25.0, true));
+        }
         if let Some(frame) = super::prompts::sheets::frame(tree, name) {
             return Some(frame);
         }

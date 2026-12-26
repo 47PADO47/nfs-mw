@@ -149,6 +149,7 @@ pub enum Command {
     LeaveCarLot,
     /// Set the GPS route to a point on the road (render space x, y), then close the map and go on driving.
     SetWaypoint([f32; 2]),
+    ClearWaypoint,
     /// Show the lap table of a race (`PostRace_Results.fng`) in place of the screen on top (`photo.rs`).
     ShowResults(crate::viewer::RaceReport),
     /// Show the win photo of a race again, in place of the results the photo's Race Stats opened (`post_race/screen.rs`).

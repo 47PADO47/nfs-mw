@@ -181,6 +181,7 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         exhaust_flames: value(&get, EXHAUST_FLAMES, parse_bool),
         enhanced_exhaust: value(&get, "NFSMW_ENHANCED_EXHAUST", parse_bool),
         enhanced_event_rings: value(&get, "NFSMW_ENHANCED_EVENT_RINGS", parse_bool),
+        race_checkpoints: None,
         scene_depth_of_field: value(&get, "NFSMW_SCENE_DEPTH_OF_FIELD", parse_bool),
         enhanced_lamps: None,
         exhaust_style: None,

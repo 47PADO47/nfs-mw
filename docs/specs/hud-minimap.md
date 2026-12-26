@@ -197,10 +197,12 @@ Race types with no icon object in the package (challenge, checkpoint race, cash 
 jump) have no blip. A race's blip sits at its start (`racestart`), heading along the grid. Race starts are not
 active. They hide while a race runs and, in the career, for a race the Blacklist has not opened.
 
-**Race blips in a race (in place).** While a race runs the world adds the player's next gate as a `checkpoint` blip
-(`MMICON_CHECKPOINT`, active), one `racer` blip per opponent still running (`MMICON_AIRACER_0..7`, with the car's
-heading when simulated). A speed-trap race replaces the gate with `race_camera` blips for the
-player's remaining traps (`scenes/world/race/blips.rs`). The two camera pools share the usual
+**Race blips in a race.** By default only the racers and event-specific cameras are added.
+The next gate is a progress measurement, not a minimap icon. F8 → Effects → Race checkpoints on map
+restores the extra gate blip on the minimap and world map. Speed-trap races still use remaining
+camera icons instead. The extra option defaults off in both layouts and does not change scoring,
+road markers or the GPS target. See [race-map-icons.md](../provenance/race-map-icons.md).
+The two camera pools share the usual
 rim and distance fade, and take the nearest eight targets in the road plane. The `race_speedtrap`
 pool belongs to event entrances. It stays zone gated.
 

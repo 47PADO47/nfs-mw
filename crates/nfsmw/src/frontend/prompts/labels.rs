@@ -23,6 +23,13 @@ pub enum HintLabel {
     Remap,
     ChangeMode,
     Move,
+    Legend,
+    Map,
+    MapIcon,
+    Icons,
+    Visibility(&'static str, bool),
+    MapGps,
+    MapClear,
     Grab,
     Preview,
     Order,
@@ -85,6 +92,19 @@ impl HintLabel {
             Self::Column => return t!("prompts-column"),
             Self::Remap => return t!("prompts-remap"),
             Self::ChangeMode => return t!("prompts-change-mode"),
+            Self::Legend => return t!("prompts-legend"),
+            Self::Map => return t!("map-title"),
+            Self::Icons => return t!("map-icons"),
+            Self::Visibility(style, hidden) => {
+                let name = crate::frontend::world_map::control::style_name(style);
+                return match hidden {
+                    true => t!("map-show-type", name = name),
+                    false => t!("map-hide-type", name = name),
+                };
+            }
+            Self::MapIcon => return t!("map-icon"),
+            Self::MapGps => return t!("map-set"),
+            Self::MapClear => return t!("map-clear"),
             Self::Move => return t!("prompts-move"),
             Self::Grab => 0x84F9_A1E5,
             Self::Preview => 0x325E_1F8F,

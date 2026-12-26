@@ -214,6 +214,42 @@ fn installed_pause_follows_the_career_and_a_bust_opens_the_restart_menu() {
 }
 
 #[test]
+fn world_map_from_pause_keeps_the_world_frozen_and_returns_to_pause() {
+    use crate::frontend::world_map::{Chrome, MapInput, PlacedBlip, WorldMapOverlay, control};
+    use crate::input::{Bindings, InputDevice};
+    let Some(mut rig) = install_rig() else { return };
+    rig.with(|fe, host, env| {
+        fe.stage = Stage::Playing;
+        fe.pause(host, env);
+        for _ in 0..90 {
+            let commands = fe.screens.update(1.0 / 60.0, 0, env);
+            fe.apply(commands, host, env);
+        }
+        assert!(fe.screens.offers_pause_map());
+        let mut overlay = WorldMapOverlay::default();
+        control::open(fe, &mut overlay, host, env);
+        assert!(fe.paused.get() && overlay.from_pause);
+        overlay.blips = vec![PlacedBlip { style: crate::hud::SAFE_HOUSE, world: [20.0; 2], map: [0.5; 2] }];
+        let pad = MapInput { pad_delta: Some([0.0; 2]), ..Default::default() };
+        for _ in 0..90 {
+            control::step(fe, &mut overlay, pad, 1.0 / 60.0, Chrome::Original, host, env);
+        }
+        let pages = fe.screens.presented(&Bindings::default(), InputDevice::Xbox);
+        let tree = &pages.last().unwrap().tree;
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|node| node.visible && node.text.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("Set GPS")))
+        );
+        let back = MapInput { back: true, ..pad };
+        control::step(fe, &mut overlay, back, 1.0 / 60.0, Chrome::Original, host, env);
+        assert!(fe.paused.get() && !overlay.open);
+        assert_eq!(fe.screens.top(), Some(screen::PAUSE_MENU));
+        assert_eq!(fe.stage, Stage::Paused);
+    });
+}
+
+#[test]
 #[ignore = "requires installed menu/career tables; set NFSMW_GAME_DIR"]
 fn installed_replayed_final_pursuit_has_no_roam_or_safe_house_exit() {
     let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());

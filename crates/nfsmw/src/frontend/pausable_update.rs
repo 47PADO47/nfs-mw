@@ -25,6 +25,7 @@ impl Pausable {
 
     pub(super) fn advance_scene(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
         self.presentation_changed = false;
+        self.effects_dirty |= self.inner.pause_navigation(self.paused.get());
         // A multiplayer client's world never stops (the server does not pause): it runs on under the menu with
         // neutral input.
         if self.paused.get() && self.inner.runs_while_paused() {

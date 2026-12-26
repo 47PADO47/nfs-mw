@@ -230,3 +230,143 @@ fn a_click_away_from_the_blips_asks_for_gps_there_only_in_a_joined_world() {
     assert_eq!(map.frame(&click([0.2, 0.2]), &blips()), Outcome::AskGps(0), "a blip still wins");
     assert_eq!(map.frame(&hover([0.5, 0.5]), &blips()), Outcome::Stay);
 }
+
+fn controller() -> MapInput {
+    MapInput { pad_delta: Some([0.0; 2]), ..Default::default() }
+}
+
+#[test]
+fn a_stationary_mouse_cannot_trap_back_on_an_icon() {
+    let mut map = WorldMap::new();
+    let pointer = hover([0.21, 0.2]);
+    let back = MapInput { back: true, ..pointer };
+    map.frame(&pointer, &blips());
+    assert_eq!(map.frame(&back, &blips()), Outcome::Stay);
+    map.frame(&pointer, &blips());
+    assert_eq!(map.frame(&back, &blips()), Outcome::Close);
+}
+
+#[test]
+fn held_stick_is_frame_rate_independent_and_can_leave_a_snap() {
+    for hz in [30, 60, 120] {
+        let mut map = WorldMap::new();
+        let places = [blip(SAFE_HOUSE, [0.5; 2])];
+        map.frame(&controller(), &places);
+        assert_eq!(map.attached, Some(0));
+        let input = MapInput {
+            pad_delta: Some(pad::travel([1.0, 0.0], 1.0 / hz as f32)),
+            cursor: Some([0.5; 2]),
+            ..controller()
+        };
+        for _ in 0..hz / 2 {
+            map.frame(&input, &places);
+        }
+        assert!(map.attached.is_none());
+        assert!((map.cursor.unwrap()[0] - 0.925).abs() < 1e-4);
+    }
+    assert_eq!(pad::travel([0.09, 0.11], 0.1), [0.0; 2]);
+    assert!(pad::travel([0.6, 0.0], 0.1)[0] < 0.03);
+}
+
+#[test]
+fn dpad_wraps_through_overlapping_icons_and_zoom_keeps_the_destination() {
+    let mut map = WorldMap::new();
+    let mut places = blips();
+    places.push(places[2]);
+    let step = MapInput { jump: -1, ..controller() };
+    map.frame(&step, &places);
+    assert_eq!(map.attached, Some(3));
+    map.frame(&controller(), &places);
+    assert_eq!(map.attached, Some(3));
+    map.frame(&step, &places);
+    assert_eq!(map.attached, Some(2));
+    map.frame(&step, &places);
+    assert_eq!(map.attached, Some(0));
+    map.frame(&MapInput { zoom_lines: 1.0, ..controller() }, &places);
+    assert_eq!(map.camera.zoom(), 2.0);
+    assert_eq!(map.frame(&MapInput { accept: true, ..controller() }, &places), Outcome::AskGps(0));
+    assert_eq!(map.frame(&MapInput { clear: true, ..controller() }, &places), Outcome::AskClear);
+    assert_eq!(map.frame(&MapInput { back: true, ..controller() }, &places), Outcome::Close);
+}
+
+#[test]
+fn a_joined_world_pans_across_the_edge_and_accepts_a_free_destination() {
+    let mut map = WorldMap::new();
+    map.camera = Camera::home(camera::Home { scale: 2.0, centre: [0.25, 0.5] });
+    map.free_pick = true;
+    for _ in 0..14 {
+        map.frame(&MapInput { pad_delta: Some([0.08, 0.0]), ..controller() }, &[]);
+    }
+    let at = map.camera.to_picture(map.cursor.unwrap());
+    assert!(at[0] > 0.8 && at[0] <= 1.0);
+    assert_eq!(map.frame(&MapInput { accept: true, ..controller() }, &[]), Outcome::AskGpsAt(at));
+}
+
+#[test]
+fn physical_pad_inputs_do_not_share_the_viewer_zoom_or_menu_stick() {
+    use crate::input::{ActionState, Bindings, InputDevice, Snapshot};
+    use bevy_input::gamepad::{GamepadAxis, GamepadButton};
+    let mut state = ActionState::default();
+    let mut snapshot = Snapshot { dt: 1.0 / 60.0, ..Default::default() };
+    let mut sample = |snapshot: &Snapshot| {
+        state.update(&Bindings::default(), snapshot, false);
+        let c = control::Controls { key: None, script: None, device: InputDevice::Xbox, dt: snapshot.dt };
+        control::input(&state, &Default::default(), c, &Default::default(), None, 340.0, Chrome::Original)
+    };
+    snapshot.pad_axes.insert(GamepadAxis::LeftStickX, -0.8);
+    let held = sample(&snapshot);
+    assert!(held.pad_delta.unwrap()[0] < 0.0 && !held.previous_filter);
+    snapshot.pad_axes.insert(GamepadAxis::RightStickY, 1.0);
+    let right_stick = sample(&snapshot);
+    assert!(right_stick.pad_delta.unwrap()[1] < 0.0 && right_stick.jump == 0);
+    snapshot.pad_buttons.insert(GamepadButton::DPadLeft);
+    let left = sample(&snapshot);
+    assert!(left.previous_filter && !left.back);
+    assert!(!sample(&snapshot).previous_filter);
+    snapshot.pad_buttons.insert(GamepadButton::DPadDown);
+    let down = sample(&snapshot);
+    assert_eq!((down.jump, down.zoom_lines), (1, 0.0));
+    snapshot.pad_buttons.insert(GamepadButton::West);
+    let x = sample(&snapshot);
+    assert!(x.visibility && !x.clear);
+    snapshot.pad_buttons.insert(GamepadButton::Select);
+    let view = sample(&snapshot);
+    assert!(view.clear && !view.visibility);
+    snapshot.pad_buttons.insert(GamepadButton::RightTrigger2);
+    assert_eq!(sample(&snapshot).zoom_lines, 1.0);
+    assert_eq!(sample(&snapshot).zoom_lines, 0.0);
+}
+
+#[test]
+fn map_pad_hints_use_glyphs_and_only_offer_clear_with_a_route() {
+    use crate::input::{Action, Bindings, InputDevice};
+    use crate::ui::prompts::Prompt;
+    for themed in [true, false] {
+        for active in [true, false] {
+            let hints = control::map_hints(&Bindings::default(), InputDevice::Xbox, active, true, themed, None);
+            assert!(hints.iter().flat_map(|h| &h.0).all(|key| matches!(key, Prompt::Icon(_))));
+            assert!(hints.iter().any(|h| h.2 == Some(Action::MenuButton2)));
+            assert_eq!(hints.iter().any(|h| h.2 == Some(Action::MenuQuit)), active);
+        }
+    }
+}
+
+#[test]
+fn visibility_editor_toggles_icons_without_requesting_a_route_or_trapping_back() {
+    let places = blips();
+    let mut map = WorldMap::new();
+    let x = MapInput { visibility: true, ..controller() };
+    let down = MapInput { jump: 1, ..controller() };
+    let accept = MapInput { accept: true, ..controller() };
+    let back = MapInput { back: true, ..controller() };
+    assert_eq!(map.frame(&x, &places), Outcome::Stay);
+    map.frame(&down, &places);
+    assert_eq!(map.editing_style(), Some((SAFE_HOUSE, false)));
+    assert_eq!(map.frame(&accept, &places), Outcome::Stay);
+    assert_eq!(map.editing_style(), Some((SAFE_HOUSE, true)));
+    assert_eq!(map.listed(&places), [2]);
+    assert_eq!(map.frame(&back, &places), Outcome::Stay);
+    map.frame(&down, &places);
+    assert_eq!(map.attached, Some(2));
+    assert_eq!(map.frame(&back, &places), Outcome::Close);
+}

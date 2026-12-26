@@ -1,24 +1,24 @@
 //! Writing settings to the per-user config file.
 //!
-//! The file is shared with `game_dir` (read by `game-install`) and may hold keys this version does not know, so
-//! a write reads the file, replaces the keys the layer sets and preserves unknown keys. Retired extension keys
-//! are removed explicitly. Comments and formatting are not kept: the file is written back by the TOML serializer.
-
+//! Keep unknown settings in the shared file. TOML serialization discards comments and formatting.
 use std::path::Path;
 
 use anyhow::{Context, Result};
 use toml::{Table, Value};
 
-use super::custom_fonts;
-use super::fe_shadows;
-use super::hd_content;
-use super::partial::Partial;
+use super::{custom_fonts, fe_shadows, hd_content, partial::Partial};
 
 /// The text of the file after `changes` are applied to the table in `existing` (empty text is an empty file).
 /// A file that is not valid TOML is an error: it is better left alone than overwritten.
 pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     let mut table: Table = existing.parse().context("the config file is not valid TOML")?;
     table.remove("traffic_avoidance");
+    if let Some(enabled) = changes.race_checkpoints {
+        let nav = table.entry("navigation").or_insert_with(|| Value::Table(Table::new()));
+        nav.as_table_mut()
+            .context("navigation must be a table")?
+            .insert("race_checkpoints".into(), Value::Boolean(enabled));
+    }
     let traffic = changes.traffic_policy.map(|v| v.merge(table.get("traffic_tuning"))).transpose()?;
     let pursuit = changes.pursuit_options.map(|v| v.merge(table.get("pursuit_options"))).transpose()?;
     let moments = changes.game_moments.map(|v| v.merge(table.get("game_moments"))).transpose()?;

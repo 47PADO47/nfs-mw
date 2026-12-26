@@ -78,11 +78,9 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
     if let Some(hints) = super::garage_ui::prompts::hints(footer, bindings, device) {
         return hints;
     }
-    let (rows, main, splash) = (
-        [screen::OPTIONS, screen::PAUSE_OPTIONS].iter().any(|s| name.eq_ignore_ascii_case(s)),
-        name.eq_ignore_ascii_case(screen::MAIN_MENU),
-        [screen::SPLASH, screen::SPLASH_WIDE].iter().any(|s| name.eq_ignore_ascii_case(s)),
-    );
+    let rows = [screen::OPTIONS, screen::PAUSE_OPTIONS].iter().any(|s| name.eq_ignore_ascii_case(s));
+    let main = name.eq_ignore_ascii_case(screen::MAIN_MENU);
+    let splash = [screen::SPLASH, screen::SPLASH_WIDE].iter().any(|s| name.eq_ignore_ascii_case(s));
     let action = |a| vec![prompts::for_action(bindings, a, device)];
     let button = |a, label| (action(a), label, Some(a));
     let (back, accept) = (button(Action::MenuBack, L::Back), button(Action::MenuAccept, L::Accept));
@@ -104,6 +102,10 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         ];
     }
     match footer {
+        Footer::WorldMap { route, target, editor } => {
+            return super::world_map::control::map_hints(bindings, device, route, target, false, editor);
+        }
+        Footer::PauseMap => return vec![accept, back, button(Action::MenuButton2, L::Map)],
         Footer::ControlsCapture => {
             return vec![(
                 vec![Prompt::Key(prompts::key_word(bevy_input::keyboard::KeyCode::Escape))],

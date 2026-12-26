@@ -7,7 +7,7 @@ use super::super::menu::Parts;
 use super::super::skin::keys;
 use super::ease_out;
 use crate::frontend::world_map::WorldMapFrame;
-use crate::frontend::world_map::control::{blip_rgba, icon_name, style_name};
+use crate::frontend::world_map::control::{blip_rgba, icon_name};
 use crate::i18n::t;
 use crate::ui::theme::remastered::group::Group;
 use crate::ui::theme::remastered::menu::layout as menu;
@@ -110,7 +110,14 @@ pub fn legend(parts: &mut Parts, frame: &WorldMapFrame, half_width: f32) {
             true => keys::MENU_TITLE,
             false => keys::MENU_TEXT,
         };
-        inner.text(keys::FONT_MENU, &style_name(style).to_uppercase(), colour, ROW_SCALE, (name_x, y), false);
+        inner.text(
+            keys::FONT_MENU,
+            &frame.session.icon_label(style).to_uppercase(),
+            colour,
+            ROW_SCALE,
+            (name_x, y),
+            false,
+        );
         let count = frame.blips.iter().filter(|blip| blip.style == *style).count();
         inner.text(keys::FONT_MENU, &count.to_string(), keys::MENU_TAGLINE, ROW_SCALE, (count_x, y), true);
     }

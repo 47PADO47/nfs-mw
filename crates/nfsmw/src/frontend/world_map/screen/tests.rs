@@ -51,7 +51,8 @@ impl Harness {
             mods: None,
             name: WORLD_MAP,
         };
-        WorldMapLogic { variant: MapVariant::Full, last_attached: None }.tick(&mut cx, 1.0 / 60.0);
+        WorldMapLogic { variant: MapVariant::Full, last_attached: None, route: false, free_pick: false, editor: None }
+            .tick(&mut cx, 1.0 / 60.0);
     }
 
     fn object(&self, guid: u32) -> ObjectRef {
