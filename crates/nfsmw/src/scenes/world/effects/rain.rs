@@ -1,6 +1,7 @@
 //! Runtime-installed PC precipitation textures; no generated replacement sprites.
 use super::super::WorldScene;
 use super::body_rain::WaterLight;
+use crate::weather::shower::Kind;
 use blackbox_gfx::{BlendMode, DistortionRegion, EffectLayer, EffectVertex, ScreenDistortion, TexturedEffect};
 use blackbox_hash::bstring_hash;
 use glam::Vec3;
@@ -12,8 +13,11 @@ thread_local! {
     /// The enhanced rain of the frame being built.
     static SHOWER: RefCell<Vec<EffectVertex>> = const { RefCell::new(Vec::new()) };
 }
-/// Marks a falling streak for `body_rain.wgsl`.
+/// These mark a falling streak and a sheet of rain for `body_rain.wgsl`.
 const FALLING_SEED: f32 = 2000.0;
+const SHEET_SEED: f32 = 3000.0;
+/// What a sheet covers where its drops are, by day and at night, when there is little behind it to hide it.
+const SHEET_COVER: [f32; 2] = [0.8, 0.6];
 
 /// What the falling rain is drawn for.
 pub(super) struct RainView<'a> {
@@ -89,12 +93,19 @@ impl WorldScene {
 
     fn shower(&self, light: &WaterLight<'_>, view: &RainView<'_>) {
         let car = self.players.lead().map(|drive| drive.render_pose().transform());
+        let sheet_cover = SHEET_COVER[0] + (SHEET_COVER[1] - SHEET_COVER[0]) * light.night;
         SHOWER.with_borrow_mut(|out| {
             self.rain.streaks(view.camera, view.pixel, |streak| {
                 let (colour, gain) = light.falling(streak.middle, car);
-                let colour = colour.min(Vec3::ONE).extend((streak.opacity * gain).min(1.0));
+                let (cover, detail) = match streak.kind {
+                    // Rain is hardly seen against a bright sky, but it is against a night's: the shader takes the
+                    // whole number for that. One drop after another changes over at dusk.
+                    Kind::Drop(own) => (gain, [own + f32::from(u8::from(own < light.night)), -FALLING_SEED]),
+                    Kind::Sheet { fallen, seed } => (gain * sheet_cover, [fallen, -SHEET_SEED - seed]),
+                };
+                let colour = colour.min(Vec3::ONE).extend((streak.opacity * cover).min(1.0));
                 let colour = (colour * 255.0).to_array().map(|channel| channel as u8);
-                EffectLayer::particle_quad_uv(out, streak.corners, colour, [0.0, -FALLING_SEED], [[-1.0; 2], [1.0; 2]]);
+                EffectLayer::particle_quad_uv(out, streak.corners, colour, detail, [[-1.0; 2], [1.0; 2]]);
             });
         });
     }

@@ -49,10 +49,19 @@ renderer adds [wet materials](specs/enhanced-wet-surfaces.md) and optional
 ### Falling rain
 
 With the enhanced wet surfaces, the falling rain is an own model too (`weather/shower.rs`); without them the original's 350
-drops fall in the seven metres around the camera. The enhanced drops stand in the world in three layers, up to 50 m away,
-and the camera drives through them. A streak is what a drop passes while a shutter is open, so it leans with the car's
-speed. Drizzle has fewer and finer drops. None fall under an authored tunnel, overpass or garage, but those beyond its
-mouth stay visible. At night the street lamps and the player's headlights light them.
+drops fall in the seven metres around the camera. The enhanced drops fall in three layers, up to 50 m away.
+
+- A streak is what a drop passes while a shutter is open. Drops fall at 4 to 9 m/s by size, lean with the wind and, as
+  seen from a moving car, with its speed.
+- At its real pace a car at 100 km/h would only meet rain from straight ahead. The rain is met at no more than 16 m/s; above
+  that, it is carried along with the camera. Streaks and their motion agree, tilt gradually and still come from above.
+- A look back or a cut to another camera does not change the streaks: the camera's speed only changes at a car's pace.
+- One wind (`weather/breeze.rs`) turns slowly and has gusts. It grows from a breeze in light rain to about 7 m/s in a storm
+  and also leans the splashes of a mod's rain splash variant.
+- Light rain is many fine drops, mostly far away. A storm has nearly twice as many, larger and longer ones.
+- Behind the drops hang soft sheets of rain, 20 to 85 m away: hardly there in light rain, plain in a storm.
+- By day, rain hardly shows against the sky. At night the street lamps and the player's headlights light it.
+- None fall under an authored tunnel, overpass or garage, but those beyond its mouth stay visible.
 
 ### Rain on cars
 

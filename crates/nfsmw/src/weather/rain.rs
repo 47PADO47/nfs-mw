@@ -1,5 +1,5 @@
 //! Stock PC precipitation in the renderer's Z-up world. Spec: `rain-pc.md`.
-use super::{drops::DropPool, lens::LensRain};
+use super::{breeze::Breeze, drops::DropPool, lens::LensRain};
 use blackbox_hash::bstring_hash;
 use blackbox_paramap::Layer;
 use glam::Vec3;
@@ -30,6 +30,7 @@ pub struct Rain {
     intensity: f32,
     pool: DropPool,
     shower: super::shower::Shower,
+    breeze: Breeze,
     lens: LensRain,
     always: bool,
     amount: f32,
@@ -54,6 +55,7 @@ impl Rain {
             intensity: 0.0,
             pool: DropPool::default(),
             shower: Default::default(),
+            breeze: Breeze::default(),
             lens: LensRain::default(),
             always: false,
             amount: 1.0,
@@ -154,6 +156,10 @@ impl Rain {
     pub fn lens(&self) -> &[super::lens::Droplet] {
         self.lens.visible(self.exposed && self.intensity > 0.0 && self.amount > 0.0)
     }
+    /// The wind in the enhanced rain, metres a second.
+    pub fn wind(&self) -> Vec3 {
+        self.breeze.velocity()
+    }
     #[cfg(test)]
     pub fn update(&mut self, dt: f32, camera: Vec3) {
         self.update_view(dt, camera, Vec3::X, true);
@@ -172,7 +178,9 @@ impl Rain {
         let displacement = self.previous.map_or(Vec3::ZERO, |old| camera - old);
         self.previous = Some(camera);
         self.pool.update(dt, camera, forward, self.intensity * self.amount, exposed);
-        self.shower.update(dt, displacement, self.intensity * self.amount);
+        let falling = self.intensity * self.amount;
+        self.breeze.step(dt, falling);
+        self.shower.update(dt, displacement, falling, self.breeze.velocity());
         let zone = self.zones.as_ref().and_then(|zones| {
             zones.zones.iter().find(|zone| {
                 matches!(zone.kind, 3 | 4 | 5 | 7) && zone.contains(camera.truncate()) && zone.elevation > camera.z
@@ -193,7 +201,7 @@ impl Rain {
     pub fn streaks(&self, camera: Vec3, pixel: f32, out: impl FnMut(super::shower::Streak)) {
         let at = camera.truncate();
         let near = |zone: &&blackbox_roads::TrackZone| {
-            matches!(zone.kind, 3 | 4 | 5 | 7) && at.distance(at.clamp(zone.bbox_min, zone.bbox_max)) < 75.0
+            matches!(zone.kind, 3 | 4 | 5 | 7) && at.distance(at.clamp(zone.bbox_min, zone.bbox_max)) < 95.0
         };
         let shelters: Vec<_> = self.zones.iter().flat_map(|zones| &zones.zones).filter(near).collect();
         self.shower.streaks(camera, pixel, &shelters, out);

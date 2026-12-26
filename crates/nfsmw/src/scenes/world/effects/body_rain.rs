@@ -9,7 +9,7 @@ use crate::audio::environment_context::EnvironmentMap;
 use crate::scenes::world::space;
 
 /// How much brighter than the air a falling drop is, by day and at night: a thin streak would drown in it otherwise.
-const FALLING_GAIN: [f32; 2] = [2.0, 6.0];
+const FALLING_GAIN: [f32; 2] = [1.6, 6.0];
 
 /// The light on water in the air around a car.
 pub(super) struct WaterLight<'a> {
