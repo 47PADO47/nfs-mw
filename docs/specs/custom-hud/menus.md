@@ -121,7 +121,7 @@ When leaving the page, the category list follows the new style.
 | Page | Original | Custom |
 |---|---|---|
 | Gameplay | HUD placement and Gauge pack | Placement is part of split-screen setup only |
-| Player | Camera, Camera shake, Wider view at speed, Speed units, Gauges, race switches and both maps | Same camera, unit and gauge controls. Race readout, Leaderboard and both maps move to HUD |
+| Player | Camera, Camera shake, Wider view at speed, Speed units, Gauges, race switches and both maps | Same camera, unit and gauge controls. Position and time, Leaderboard and both maps move to HUD |
 | Control Options | Controller vibration | Controller vibration |
 | Audio | Standard audio controls | Also Alert sounds and Alert volume |
 | HUD | No category | The groups below |
@@ -133,11 +133,11 @@ format stay the same in all three styles. [HUD settings](../../hud-settings.md) 
 |---|---|
 | First rows | HUD detail, HUD size, HUD opacity, Text size, Accent colour |
 | Map | Map position, Free roam map, Race map, Map zoom, Road visibility |
-| Driving | Race panels, Race readout, Leaderboard, Pursuit details, Free roam details, Markers on the road, Car readings, Driving alerts |
+| Driving | Race panels, Position and time, Leaderboard, Pursuit details, Free roam details, Markers on the road, Car readings, Driving alerts |
 | Accessibility | Colour blind mode, High contrast, Reduce motion |
 
 Basic and Detailed apply the existing six preset options at once. The row reads Custom when those options
-differ from the selected preset. Race panels gates both switches below it without changing their saved values.
+differ from the selected preset. Turning off Race panels hides both panels without changing the two choices below it.
 The two map rows change only their own context. The shared orientation shortcut still sets both for the session.
 The help card explains the selected row. To inspect the page use
 `view-screen Options.fng --options --category hud --ui-style custom`.
