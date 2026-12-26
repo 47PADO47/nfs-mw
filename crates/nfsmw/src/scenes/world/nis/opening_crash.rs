@@ -162,7 +162,11 @@ impl WorldScene {
             let start = if continuous { actor.last } else { spot };
             actor.last = spot;
             let racer = target == Target::Player || sim.collision_racer;
-            let input = released_input(opening && racer, motion.brake_lock);
+            let mut input = released_input(opening && racer, motion.brake_lock);
+            // The later junction crossing needs its own drive command (nis-events-3.md).
+            if !opening {
+                input.throttle = if motion.burnout != 0.0 { 1.0 } else { 0.5 };
+            }
             frame.push((at, slot, start, input));
         }
         let active = frame.iter().any(|&(at, ..)| crash.actors[at].released);

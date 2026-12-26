@@ -92,8 +92,9 @@ The release of a scene also hides the camera overlay (section 4). **[pc]**
   brakes and another rolled freely. Civilian cars use traffic suspension. **[live + pc]**
   Retain the chassis and tire selection when making a temporary actor. Sample its
   wheels before release. On the opening racers hold service brake until reattachment.
-  Without a measured driver request, let traffic coast and use the explicit brake
-  cues as the police fallback. **[ours]**
+  Without a measured driver request in that pile-up, let traffic coast and use the explicit brake
+  cues as the police fallback. Keep the separate junction crossing in `EndingNis03` on its prior
+  half-throttle or burnout command. Coasting there stops the wagon short. **[ours]**
 - The channel goes on without it; at the reattach the car is placed on the channel again. In `IntroNisDD` the channel
   is often cut to another place during the detach (40 to 270 m away), while the car stays where its own motion takes it.
   **[live, 1 run]**
