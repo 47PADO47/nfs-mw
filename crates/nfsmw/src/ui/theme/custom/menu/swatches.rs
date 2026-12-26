@@ -4,7 +4,7 @@
 //! A swatch is painted like the car would be: from the colour seen from the front to the one along the car's edges, with
 //! the paint's own shine over it. Many paints share one body colour and differ only in these.
 //!
-//! A pictogram tells how a colour stands with the car, and a dot on the corner that the career has just unlocked it.
+//! A pictogram tells how a colour stands with the car, and a dot in the corner that the career has just unlocked it.
 
 use blackbox_ui::{DEFAULT_Z, Rect};
 use glam::Vec2;
@@ -37,9 +37,9 @@ const MIRROR: f32 = 0.55;
 const MARK: f32 = 0.62;
 const PADLOCK: f32 = 0.50;
 /// The dot of a new colour: its side, the dark edge round it, and how far inside the swatch's corner its middle is.
-const DOT: f32 = 4.4;
-const DOT_EDGE: f32 = 1.0;
-const DOT_IN: f32 = 1.4;
+const DOT: f32 = 3.0;
+const DOT_EDGE: f32 = 0.8;
+const DOT_IN: f32 = 3.0;
 /// How long after the one before each row of swatches comes in.
 const STAGGER: f32 = 0.018;
 

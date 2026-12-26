@@ -48,7 +48,7 @@ eight beside each other, where the other pages have their rows, under the same t
 are the finishes of the car's paint, or the colours of a vinyl. The selected swatch grows out of the grid in a frame of the
 accent, and the grid keeps enough room above for it not to touch the tabs. A tick marks the colour the car has, a cart the
 one in the cart and a small padlock one the career has not unlocked, in black or white, whichever reads on the colour. A dot
-with a dark edge on the swatch's top right corner marks a colour the career has just unlocked. The corner names the colour in
+with a dark edge in the swatch's top right corner marks a colour the career has just unlocked. The corner names the colour in
 the game's words, or by its finish when the game has no name for it, with NEW before the name of a new one, and says what
 unlocks a locked one.
 
