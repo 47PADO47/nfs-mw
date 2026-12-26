@@ -133,12 +133,12 @@ impl RewardsLogic {
 
     /// The count goes on by `dt` seconds. It is not counted out with motion reduced.
     fn count(&mut self, cx: &Cx, dt: f32) {
-        if !self.entered || self.tally.done() {
+        if !self.entered {
             return;
         }
-        if cx.settings.hud_options.motion_reduction {
-            self.hurry();
-            return;
+        if cx.settings.hud_options.motion_reduction && !self.tally.done() {
+            self.tally.settle();
+            play(Beat::Total, false);
         }
         for beat in self.tally.advance(dt) {
             let milestone = matches!(beat, Beat::Row(i) if self.report.lines.get(i).is_some_and(|line| line.milestone));

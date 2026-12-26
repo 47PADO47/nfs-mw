@@ -14,6 +14,9 @@ const ROWS_MOST: f32 = 1.8;
 const RUN: f32 = 0.24;
 const REST: f32 = 0.42;
 
+/// Longer than anything on the page moves after its beat.
+const SETTLED: f32 = 10.0;
+
 /// What happens on a beat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Beat {
@@ -51,7 +54,8 @@ impl Tally {
         Self { lands, total, now: 0.0, beats: 0 }
     }
 
-    /// Goes on by `dt` seconds and returns the beats that were passed.
+    /// Goes on by `dt` seconds and returns the beats that were passed. After the last one it still has to go on, for what
+    /// the look moves from there.
     pub fn advance(&mut self, dt: f32) -> Vec<Beat> {
         self.now += dt.max(0.0);
         let mut passed = Vec::new();
@@ -79,6 +83,12 @@ impl Tally {
         }
         (self.total, self.beats) = (self.now, self.lands.len() + 1);
         true
+    }
+
+    /// Ends the count long ago: everything stands, and nothing is still falling into its place.
+    pub fn settle(&mut self) {
+        self.finish();
+        self.now += SETTLED;
     }
 
     pub fn done(&self) -> bool {
@@ -154,6 +164,10 @@ mod tests {
         assert_eq!(tally.counted([2_500, 5_000]), 7_500);
         assert!(!tally.finish(), "the second press goes on");
         assert_eq!(ran(&mut tally, 3.0), []);
+        assert!(tally.total_age() > 2.9, "what the look moves after the hit still runs");
+        let mut still = Tally::new([false, true]);
+        still.settle();
+        assert!(still.done() && still.row_age(1) >= SETTLED && still.total_age() >= SETTLED);
     }
 
     #[test]

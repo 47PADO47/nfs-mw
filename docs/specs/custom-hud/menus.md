@@ -148,7 +148,7 @@ What an escape paid (`PostRace_MilestoneRewards.fng`) is told in beats, as the o
 
 - One press finishes the count at once: what is left lands together with the hit on the total. The next press continues.
 - It is told once. Back from the statistics page everything stands, and there is no sound.
-- With motion reduced the lines and the total appear in place, on the same beats.
+- With motion reduced it is not counted out: everything stands at once, with the total's sound.
 
 **The sounds of a page that is run ahead.** The packages play their sounds from scripts. Custom runs a page's scripts ahead
 to where the page listens (section 1), so the ticks of the statistics' rows all came in one frame and were heard as one.
