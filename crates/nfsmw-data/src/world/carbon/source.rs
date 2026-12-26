@@ -13,7 +13,7 @@ use blackbox_streaming::StreamingSection;
 
 use super::bridge::{self, Bridge};
 use super::part::Part;
-use super::{backdrop, backs, breakers, heights, model, parked, place, props};
+use super::{backdrop, backs, breakers, heights, model, parked, place, props, walls};
 use crate::world::SectionData;
 use crate::world::section::{Format, parse_with};
 
@@ -119,6 +119,8 @@ impl CarbonSections {
         let mut data =
             parse_with(index, &bytes, &format).with_context(|| format!("parsing section {}", section.name))?;
         data.solids.retain(|solid| !solid.name.starts_with(SKY) || solid.name.starts_with(RAILWAY));
+        data.solids.retain(|solid| !walls::is_model(&solid.name));
+        data.textures.retain(|picture| !walls::PICTURES.contains(&picture.name_hash));
         let part = Part::of(section.number, &self.canyon);
         data.solids.iter_mut().for_each(|s| model::adapt(s, part));
         data.scenery.iter_mut().for_each(|s| place::scenery(s, part));
