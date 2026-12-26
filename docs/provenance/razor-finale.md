@@ -16,3 +16,12 @@
   [the bust sequence](../specs/busted-sequence.md#104-a-bust-in-a-race-the-restart-menu) and
   [race restart](../specs/race-restart.md). The door and losing trigger are described by the installed
   pursuit script. Exact loss presentation and post-quit state still need a matched play check.
+
+### Bridge loss
+
+In an isolated PC continuation of an incomplete profile, placed the active car in
+the installed lose volume for one simulation step. Confirmed the totalled callback,
+the loss text over the road and the two-item restart menu. The simulation clock
+advanced from 3.80 at the callback to 6.80 at the menu. The camera stayed on the
+road behind the car. This checks the transition independently of the jump physics.
+The language table supplied the finish loss and DNF knockout labels.

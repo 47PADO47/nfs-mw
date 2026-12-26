@@ -88,7 +88,7 @@ impl WorldScene {
             if drag_loss.is_some()
                 && let Some(sim) = drive.sim_mut()
             {
-                sim.disable_for_drag_loss(true);
+                sim.disable_for_race_loss(true);
             }
         }
         if let Some(traffic) = self.traffic.as_mut() {
@@ -212,10 +212,12 @@ impl WorldScene {
         self.traffic_manual = session.previous_traffic;
         if let Some(drive) = self.players.lead_mut() {
             drive.hold_on_grid(false);
-            if session.result.is_some_and(|r| r.drag_loss.is_some())
+            let knocked_out =
+                session.challenge.as_ref().and_then(|c| c.final_run.as_ref()).is_some_and(|run| run.knocked_out());
+            if (knocked_out || session.result.is_some_and(|r| r.drag_loss.is_some()))
                 && let Some(sim) = drive.sim_mut()
             {
-                sim.disable_for_drag_loss(false);
+                sim.disable_for_race_loss(false);
             }
             drive.set_launch_mode(false);
             drive.set_steer_assist(None);

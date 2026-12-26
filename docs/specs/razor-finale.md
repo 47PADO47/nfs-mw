@@ -30,3 +30,16 @@ prepares the car again and starts a fresh event clock. Close the bridge door and
 The pending special setup is subject to the same one-time check on restart. A quit leaves the existing
 resume rule in force. The lose box totals the racer before a successful crossing. It is separate from
 a police arrest and does not issue a ticket.
+
+## Loss before the bridge
+
+**[PC]** Entering the loss volume before winning totals the racer. The camera detaches,
+the pursuit HUD remains up and the game displays the lost and knocked-out messages.
+After three simulation seconds, show the same two choices as after an arrest. No arrest
+movie or ordinary challenge result intervenes. Keep the event restartable through the
+delay and menu. Do not apply a race result or mark the career complete.
+
+**[host]** Keep the chase view from the moment of failure. Disable driving for the
+remaining shot, restore it when the session is released, and use the restart menu
+request once. The existing camera look and vehicle disable approximate the detached
+camera and physical response.
