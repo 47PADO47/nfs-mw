@@ -307,9 +307,11 @@ impl Parts<'_, '_> {
         self.shape(shade);
     }
 
-    /// The name, where the row does not say it: a colour's, or the car's.
+    /// The name, where the row does not say it: a colour's, or the car's. A colour has no row to say that it is new, so
+    /// that word stands before its name.
     fn corner_name(&mut self, list: &MenuList, card: &PartCard, y: f32) -> f32 {
-        let row = &list.entries[list.selected].label;
+        let entry = &list.entries[list.selected];
+        let row = &entry.label;
         if card.name.is_empty() || row.to_lowercase().ends_with(&card.name.to_lowercase()) {
             return 0.0;
         }
@@ -318,7 +320,13 @@ impl Parts<'_, '_> {
         let height = sizing.units(NAME);
         let come = ease_out(self.told("name", &card.name), COME);
         let name = Label::display(card.name.to_uppercase(), NAME).fitted(WIDTH * frame.scale(), sizing).opacity(come);
-        self.lettered(name, (frame.safe().max_x(), y + height / 2.0), Align::Right);
+        let (right, middle) = (frame.safe().max_x(), y + height / 2.0);
+        let wide = name.width(sizing);
+        self.lettered(name, (right, middle), Align::Right);
+        if row.is_empty() && matches!(&entry.value, MenuValue::Part(part) if part.new) {
+            let new = word_label(&t!("garage-new")).colour(keys::ACCENT).opacity(come);
+            self.lettered(new, (right - wide - MARK_GAP * frame.scale(), middle), Align::Right);
+        }
         height
     }
 

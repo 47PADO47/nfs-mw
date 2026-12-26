@@ -47,8 +47,10 @@ A paint page is a `MenuList` of the style `Palette`: its entries have a colour a
 eight beside each other, where the other pages have their rows, under the same title, tabs, money and corner. The tabs
 are the finishes of the car's paint, or the colours of a vinyl. The selected swatch grows out of the grid in a frame of the
 accent, and the grid keeps enough room above for it not to touch the tabs. A tick marks the colour the car has, a cart the
-one in the cart, in black or white, whichever reads on the colour. The corner names the colour in the game's words, or by its
-finish when the game has no name for it.
+one in the cart and a small padlock one the career has not unlocked, in black or white, whichever reads on the colour. A dot
+with a dark edge in the swatch's top right corner marks a colour the career has just unlocked. The corner names the colour in
+the game's words, or by its finish when the game has no name for it, with NEW before the name of a new one, and says what
+unlocks a locked one.
 
 Many paints of the game share one colour and differ only in how it changes over the body: a pearl has another colour at a
 grazing angle, a candy is dark to the front and glows in the shine, a chrome mirrors, a matte does not shine. A swatch shows
