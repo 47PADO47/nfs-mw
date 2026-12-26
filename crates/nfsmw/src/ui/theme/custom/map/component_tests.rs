@@ -10,8 +10,8 @@ use glam::{Mat4, Vec3};
 
 use super::CustomMap;
 use crate::hud::{
-    HudState, MapPicture, MapPosition, MapRoad, MapRoads, MapRoadsHandle, NavRoute, RaceRoute, RaceRouteHandle,
-    RoadClass, next_turn,
+    HudState, MapFace, MapPicture, MapPosition, MapRoad, MapRoads, MapRoadsHandle, MapSource, NavRoute, PoliceIntel,
+    RaceRoute, RaceRouteHandle, RoadClass, next_turn,
 };
 use crate::settings::hud::{HudSettings, MapMode};
 use crate::ui::present::Screen;
@@ -215,4 +215,72 @@ fn the_games_icons_draw_the_marks_but_not_the_arrow_where_the_package_has_them()
     let without = built_with_icons(feed(hud, MapMode::Centered), Vec::new());
     assert!(!uses(&without, 4242), "no package icon: the shapes");
     assert!(!without.is_empty());
+}
+
+/// Where [`game_feed`]'s tree has the middle of the original's window.
+const WINDOW_AT: [f32; 2] = [-341.0, 139.0];
+
+/// A feed whose HUD has the game's minimap, showing `stem`, in `hud`.
+fn game_feed(hud: HudState, stem: &str) -> CustomFeed {
+    let picture = Arc::new(MapPicture::new(stem, Calibration { origin: [-3000.0, -3000.0], width: 6400.0 }));
+    let face = MapFace { picture, centre: WINDOW_AT.into(), unit: 1.0, zoom: 1.0 };
+    CustomFeed { map_face: Some(face), ..feed(hud, MapMode::Compact) }
+}
+
+fn placed(name: &str, texture: u32, at: [f32; 2]) -> UiNode {
+    let place = Mat4::from_translation(Vec3::new(WINDOW_AT[0] + at[0], WINDOW_AT[1] + at[1], 0.0));
+    let node = icon_node(name, texture);
+    UiNode { world: place * node.world, visible: true, z: 30.0, world_colour: [0, 0, 255, 255], ..node }
+}
+
+fn drawing(nodes: &[UiNode], key: u32) -> Vec<&UiNode> {
+    let uses = |node: &&UiNode| matches!(node.kind, NodeKind::Image { texture, .. } if texture == key);
+    nodes.iter().filter(uses).collect()
+}
+
+#[test]
+fn the_corner_shows_the_games_own_tiles_icons_and_arrow() {
+    use super::modes::Overlay;
+    use super::place::Area;
+
+    // A cop 30 HUD units right of the car, and one the HUD does not show.
+    let hidden = UiNode { visible: false, ..placed("MMICON_COPCAR_1", 11, [0.0, 0.0]) };
+    let objects = vec![
+        placed("MMICON_COPCAR_0", 10, [30.0, 0.0]),
+        UiNode { index: 1, ..hidden },
+        UiNode { index: 2, z: 20.0, ..placed("PLAYERCARINDICATOR", 12, [-1.0, 0.0]) },
+    ];
+    // The redrawn map and our own marks have no part in it.
+    let seen = PoliceIntel { sightings: vec![[10.0, 0.0]], ..Default::default() };
+    let hud = HudState { map_picture: Some(redrawn()), police_intel: seen, ..on_map(None) };
+    let nodes = built_with_icons(game_feed(hud, "MINI_MAP"), objects);
+    assert!(tile_nodes(&nodes) > 0, "the original's tiles");
+    assert!(drawing(&nodes, fe_hash_upper("INK_CHOP27")).is_empty());
+    assert!(drawing(&nodes, 11).is_empty() && drawing(&nodes, crate::ui::theme::custom::art::CHEVRON).is_empty());
+    let (cop, arrow) = (drawing(&nodes, 10), drawing(&nodes, 12));
+    let [cop] = cop[..] else { panic!("one cop: {cop:?}") };
+    let [arrow] = arrow[..] else { panic!("one arrow: {arrow:?}") };
+    assert_eq!(cop.world_colour[..3], [0, 0, 255], "in the light bar's colour");
+    assert!(arrow.z < cop.z, "the player's arrow stays over the icons");
+    let frame = CustomFeed { screen: SCREEN, ..Default::default() }.frame();
+    let area = Area::of(&Overlay::of(MapMode::Compact, 0.35), &frame, true);
+    assert_eq!(area.car, area.centre, "the car is in the middle, as in the original");
+    let scale = area.half.x / 63.0;
+    let place = cop.world.w_axis;
+    assert!((place.x - (area.centre.x + 30.0 * scale)).abs() < 1e-2 && (place.y - area.centre.y).abs() < 1e-2);
+    assert!((cop.world.x_axis.x - 14.0 * scale).abs() < 1e-3, "as large on the face as on the original's window");
+}
+
+fn redrawn() -> Arc<MapPicture> {
+    Arc::new(MapPicture::new("INK", Calibration { origin: [-3000.0, -3000.0], width: 6400.0 }))
+}
+
+#[test]
+fn a_races_own_map_has_its_route_and_another_map_gets_it_drawn() {
+    let samples = vec![([-100.0, 0.0], 0.0), ([100.0, 0.0], 200.0), ([100.0, 100.0], 300.0)];
+    let lap = RaceRouteHandle::new(RaceRoute::from_samples(samples, 300.0, 300.0, true).unwrap());
+    let hud = |race_route| HudState { race_route, map_source: MapSource::Event("10.2.1".into()), ..on_map(None) };
+    let count = |route: Option<RaceRouteHandle>, stem| built_with_icons(game_feed(hud(route), stem), Vec::new()).len();
+    assert_eq!(count(Some(lap.clone()), "MINI_MAP_10_2_1"), count(None, "MINI_MAP_10_2_1"));
+    assert!(count(Some(lap), "MINI_MAP") > count(None, "MINI_MAP"), "until the race's tiles are read");
 }

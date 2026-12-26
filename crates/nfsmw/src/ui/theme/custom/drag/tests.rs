@@ -125,6 +125,22 @@ fn nothing_is_drawn_outside_a_drag_race() {
 }
 
 #[test]
+fn the_lamps_come_with_the_go() {
+    let counting = |count| {
+        let state = racing(1, 6100.0, readout(None));
+        HudState { race: state.race.map(|race| RaceHud { count, ..race }), ..state }
+    };
+    let cell = CustomFeedCell::new();
+    for (now, count) in [(1.0, Count::Three), (2.0, Count::Two), (3.0, Count::One)] {
+        assert!(built(&cell, counting(Some(count)), now).is_empty(), "{count:?}: no shift counts yet");
+    }
+    built(&cell, counting(Some(Count::Go)), 4.0);
+    let go = built(&cell, counting(Some(Count::Go)), 4.5).len();
+    assert!(go > LAMPS);
+    assert_eq!(built(&cell, counting(None), 5.0).len(), go);
+}
+
+#[test]
 fn a_soft_shade_lies_behind_the_lamps_and_the_call() {
     let is_shade = |node: &UiNode| matches!(node.kind, NodeKind::Image { texture: art::SHADE, .. });
     let shades = |nodes: &[UiNode]| nodes.iter().filter(|node| is_shade(node)).count();

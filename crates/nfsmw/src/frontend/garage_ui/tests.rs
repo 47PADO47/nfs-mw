@@ -12,6 +12,7 @@ mod gauge_highlight;
 mod harness;
 mod manager_visual;
 mod manager_window;
+mod page_times;
 mod paint_controls;
 mod return_state;
 mod samples;

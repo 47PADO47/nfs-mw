@@ -248,14 +248,15 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
         let pace = self.pace();
-        let come = ease_out(pace.moved, COME_SECS).min(ease_out(pace.open, COME_SECS));
-        let slide = way(pace.left, card) * TRAVEL * s * (1.0 - come);
+        let come = ease_out(self.told("name", (name, card.locked.is_some())), COME_SECS);
+        let maker_come = ease_out(self.told("maker", &card.maker), COME_SECS);
+        let slide = |come: f32| way(pace.left, card) * TRAVEL * s * (1.0 - come);
         let line = |up: f32| frame.footer_y() - sizing.units(up);
         let left = frame.text_left();
 
         let x = left + self.place(card, (left, line(MAKER_UP)));
-        let maker = Label::heading(card.maker.to_uppercase(), MAKER_SIZE).colour(keys::TEXT).opacity(0.85 * come);
-        self.text(maker, (x + slide * 0.4, line(MAKER_UP)), Align::Left);
+        let maker = Label::heading(card.maker.to_uppercase(), MAKER_SIZE).colour(keys::TEXT).opacity(0.85 * maker_come);
+        self.text(maker, (x + slide(maker_come) * 0.4, line(MAKER_UP)), Align::Left);
 
         let room = frame.safe().max_x() - (BARS_WIDTH + 30.0) * s - left;
         let shown = match card.locked.is_some() {
@@ -263,8 +264,9 @@ impl Parts<'_, '_> {
             false => 1.0,
         };
         let label = Label::stencil(name.to_uppercase(), NAME_SIZE).fitted(room, sizing).opacity(shown * come);
-        self.text(label, (left + slide, line(NAME_UP)), Align::Left);
+        self.text(label, (left + slide(come), line(NAME_UP)), Align::Left);
         if let Some(why) = &card.locked {
+            let come = ease_out(self.told("lock", why), COME_SECS);
             self.lock(why, (left, line(LOCK_UP)), room, come);
         }
     }

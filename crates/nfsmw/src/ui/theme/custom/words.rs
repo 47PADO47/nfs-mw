@@ -3,12 +3,14 @@
 
 use nfsmw_data::gameplay::RaceType;
 
-use crate::hud::NavMarkerKind;
+use crate::hud::{LABEL_KMH, LABEL_MPH, NavMarkerKind, game_word};
 use crate::i18n::t;
 use crate::settings::SpeedUnits;
 
 const METRES_PER_MILE: f32 = 1609.344;
 const FEET_PER_METRE: f32 = 3.280_84;
+/// Kilometres per hour in a mile per hour.
+const KMH_PER_MPH: f32 = 1.609_344;
 
 /// A distance with one decimal in the long unit: `4.2 km` or `2.6 mi`. The race strip's remaining distance.
 pub fn distance_long(metres: f32, units: SpeedUnits) -> String {
@@ -30,6 +32,18 @@ pub fn distance_near(metres: f32, units: SpeedUnits) -> String {
             t!("hud-distance-ft", value = tens(metres * FEET_PER_METRE))
         }
         _ => distance_long(metres, units),
+    }
+}
+
+/// A speed of `kmh` in whole `units`, and the game's word for the unit.
+pub fn speed(kmh: f32, units: SpeedUnits) -> (u32, String) {
+    let kmh = match kmh.is_finite() {
+        true => kmh.max(0.0),
+        false => 0.0,
+    };
+    match units {
+        SpeedUnits::Metric => (kmh.round() as u32, game_word(LABEL_KMH, "KM/H")),
+        SpeedUnits::Imperial => ((kmh / KMH_PER_MPH).round() as u32, game_word(LABEL_MPH, "MPH")),
     }
 }
 
@@ -88,6 +102,13 @@ mod tests {
         assert_eq!(distance_near(246.0, SpeedUnits::Metric), "250 m");
         assert_eq!(distance_near(100.0, SpeedUnits::Imperial), "330 ft");
         assert_eq!(distance_near(1500.0, SpeedUnits::Metric), "1.5 km");
+    }
+
+    #[test]
+    fn a_speed_reads_in_the_players_units() {
+        assert_eq!(speed(212.4, SpeedUnits::Metric).0, 212);
+        assert_eq!(speed(160.934, SpeedUnits::Imperial).0, 100);
+        assert_eq!(speed(f32::NAN, SpeedUnits::Metric).0, 0);
     }
 
     #[test]

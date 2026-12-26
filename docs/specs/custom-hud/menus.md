@@ -22,6 +22,8 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 - **Rows:** a menu of places to go is set large in the display face, a page of settings in the label face on dark
   slats with the values in a column. The selected row is the one solid slab of the accent on the page; the slab glides
   from row to row, leaves an afterglow, and a light crosses it once as it lands. A disabled row is dimmed.
+- **Words come in when they change.** A name, a line or a price fades in when it says something else, not when the
+  selection moves: the car's name stands still while the player goes through what can be done to it (`menu/pace.rs`).
 - **About the selection:** beside a page of settings a card says what the selected setting does
   (`frontend/options_about.rs`, `options-about.ftl`). In a narrow window it is a line at the bottom left.
 - **Pictures:** an entry that has a picture (the icon menus' own textures) shows it before its label in every HUD theme;
@@ -44,10 +46,23 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   Left and right choose, as in the original.
 - **Told pages:** a region that opens and the end of the career are the game's picture over the whole window with the words
   at its foot (`menu/story.rs`). The win screen's texts change when the package's do and end on the logo.
-- **Photos:** a won race's photo and a speed trap's keep the frozen world as the picture (`menu/photo.rs`): a flash, a
-  print's thin frame or the police camera's corner marks, and the figures at the bottom left.
+- **Photos:** a won race's photo and a speed trap's keep the frozen world as the picture (`menu/photo.rs`), with a
+  print's thin frame or the police camera's corner marks and the figures at the bottom left. The page opens on the shutter's
+  sound, not at a fixed time: a white flash, then the frame, the title, its brush stroke, the figure and the facts within a
+  second. The picture settles from overexposed, and a flash at the camera lights the car at night
+  ([../race-finish-effects.md](../race-finish-effects.md) section 3.1). Only the corner with the text and the edge under the
+  prompts have a shade. For a win a light runs along the stroke every 5.5 s, with a little grain, and the picture moves in
+  slowly; a speed trap's photo has neither the stroke nor the movement. The buttons answer from the moment they do in the
+  original, whatever still moves. **Reduced flashes** (F8 > Sky) makes the flash one soft light.
 - **Title screen:** the game's own picture and logo, and the prompt on a stroke of paint once the button is taken.
 - **Motion:** the rows come in from the left 22 ms apart. Motion reduction: everything at rest.
+- **From page to page [ours]:** a press answers at once. The packages under the look are not on screen, so their entrance
+  and leave scripts (about half a second each, in which the original takes no input) are run ahead: the next page is up in
+  the frame of the press and listens a frame or two later (`frontend/screens/quick.rs`). A button held over from the page
+  before is dead until it is let go while the others work, so one press never goes two pages on. The last press made while
+  no page listens is kept for 0.4 s and carried out once, but never answers a question (a dialog). Pages that tell
+  something at their own pace (a photo, a message, the marker cards, the loading screen, results) keep the package's time.
+  Original and Remastered keep every wait.
 - **Scale:** menus have their own scale (1.0) and take `[custom_hud] text_size`, `high_contrast` and `palette`, not
   `[custom_hud] scale` ([visual-identity.md](visual-identity.md) section 6).
 
@@ -121,7 +136,7 @@ settings, in this order:
   high contrast". It updates as rows change.
 - The page shows in every style, because the camera, haptics and volume rows apply to every look; the Custom-only rows
   say so in their description when another style is active.
-- The speech volume row elsewhere is relabelled `Police dispatch volume` ([feedback.md](feedback.md) section 2.1).
+- The speech volume row elsewhere is relabelled `Police dispatch volume` ([feedback.md](feedback.md) section 3.1).
 - `view-screen … --options --category hud` renders the page offscreen for checks.
 
 ## 5. Tests (PR 11a, PR 11b)

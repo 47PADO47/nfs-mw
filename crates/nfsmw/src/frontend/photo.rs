@@ -15,7 +15,7 @@ use crate::i18n::{self, fmt::grouped, t};
 use crate::settings::SpeedUnits;
 use crate::ui::UiAssets;
 use crate::ui::theme::MenuList;
-use crate::viewer::{PhotoKind, PhotoReport, RaceAnswer, RaceReport};
+use crate::viewer::{PhotoKind, PhotoMoment, PhotoReport, RaceAnswer, RaceReport};
 
 /// The groups and their APPEAR script; the separate fade-out ends hidden.
 const SPRINT_GROUP: u32 = 0xE057_94EB;
@@ -58,6 +58,8 @@ const RESTART_BITS: u32 = (pad::BUTTON0 << 1) | (pad::BUTTON0 << 5);
 /// The native screen's two camera intervals, followed by its 500 ms input entrance.
 const ENTRANCE_AT: f32 = 1.5;
 const INPUT_AT: f32 = ENTRANCE_AT + 0.5;
+/// How long a page of the look's own waits for the shutter's sound before it does without, seconds.
+const NO_SOUND: f32 = 0.1;
 
 #[path = "photo_page.rs"]
 mod page;
@@ -70,6 +72,8 @@ pub struct PhotoLogic {
     /// frame.
     faded: bool,
     elapsed: f32,
+    /// When the shutter's sound was asked for.
+    shutter: Option<f32>,
     /// The picture is swapped for the race's backdrop and shown (the install has the texture).
     picture: bool,
     /// The buttons that already acted in this frame, as pad bits: a press reaches the screen as a pad bit and as the package's
@@ -93,6 +97,7 @@ impl PhotoLogic {
             report: None,
             faded: false,
             elapsed: 0.0,
+            shutter: None,
             picture: false,
             done: 0,
             listed: false,
@@ -120,6 +125,28 @@ impl PhotoLogic {
         let first = self.done & bit == 0;
         self.done |= bit;
         first
+    }
+
+    /// Whether the photo is taken now. The package shows its print as it asks for the shutter's sound, as the original does. A
+    /// page of the look's own flashes, so it waits until the sound plays, a frame later as a rule.
+    fn shutter_went(&mut self) -> bool {
+        if self.elapsed < ENTRANCE_AT {
+            return false;
+        }
+        let Some(asked) = self.shutter else {
+            self.shutter = Some(self.elapsed);
+            crate::audio::menu::request_photo_finish();
+            return !self.listed;
+        };
+        crate::audio::menu::photo_finish_answered() || self.elapsed - asked >= NO_SOUND
+    }
+
+    /// Tells the world, whose picture settles from the flash. Only for a page of the look's own.
+    fn light_the_picture(&self, cx: &mut Cx) {
+        if self.listed {
+            let calm = cx.settings.enhanced_weather.reduced_flashes;
+            cx.send(Command::PhotoMoment(PhotoMoment::Taken { won: self.report.is_some(), calm }));
+        }
     }
 
     fn take_look(&mut self, cx: &Cx) {
@@ -288,7 +315,7 @@ impl ScreenLogic for PhotoLogic {
             self.elapsed += dt;
         }
         self.hold(cx);
-        if !self.faded && self.elapsed >= ENTRANCE_AT {
+        if !self.faded && self.shutter_went() {
             self.faded = true;
             // The package's entrance script, on its event handler: it sends the message the footer and the backing fade in
             // on, the end of the entrance and the one that switches the buttons on.
@@ -296,7 +323,7 @@ impl ScreenLogic for PhotoLogic {
                 cx.rt.run_script(handler, ENTRANCE);
             }
             self.appear(cx);
-            crate::audio::menu::request_photo_finish();
+            self.light_the_picture(cx);
         }
     }
 

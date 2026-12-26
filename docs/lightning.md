@@ -19,7 +19,7 @@ does in lighter rain.
 ## Flashing
 
 The strokes of a strike are at least a third of a second apart, so there are never more than three flashes in a second.
-F8 > Sky > **Reduced flashes** (`set reduced_flashes on`) replaces them with one soft swell of light, at most 30% as
+F8 > Sky > **Reduced flashes** (`set reduced_flashes on`), which also softens the flash of the Custom look's photos, replaces them with one soft swell of light, at most 30% as
 bright.
 
 `environment lightning` strikes at once, straight ahead of the camera and with a bolt, in any weather and mode. In Original it has no thunder.

@@ -131,6 +131,8 @@ pub enum Command {
     },
     /// Close the pause menu and go on driving.
     Resume,
+    /// The photo page took its photo: the world shows it as one.
+    PhotoMoment(crate::viewer::PhotoMoment),
     /// Resume driving and request the speed camera photo autosave.
     AcceptTrapPhoto,
     /// End co-op from the pause menu: player 2's car leaves the world, then the game goes on for player 1 alone.

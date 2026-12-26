@@ -89,7 +89,7 @@ fn two_infractions_at_once_are_two_notices_in_the_games_words() {
     let both = vec![HudEvent::Infraction(Infraction::Racing), HudEvent::Infraction(Infraction::Assault)];
     notifications.take_events(&frame(1, both), NotificationLevel::Important);
     notifications.tick(1.0 / 60.0, true);
-    let view = notifications.view(crate::settings::SpeedUnits::Metric, true);
+    let view = notifications.view(true);
     let texts: Vec<&str> = view.notices.iter().map(|notice| notice.text.as_str()).collect();
     assert_eq!(texts, ["Speeding", "Ramming a Police Vehicle"]);
 }

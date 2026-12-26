@@ -81,7 +81,7 @@ use blackbox_ui::{Component, DrawList, LayoutCx, Rect, SlotId, justify};
 
 use self::blacklist::BlacklistFrame;
 use self::layout::MenuFrame;
-use self::pace::Pace;
+use self::pace::{Pace, PaceCell};
 use super::shape::{Rgba, Shape};
 use super::text::Label;
 use super::tokens::fade;
@@ -158,6 +158,7 @@ fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &G
     };
     let pace = glide.pace.of(slot, (&list.title, step), cx.time_s, look.reduce_motion());
     let mut parts = Parts::new(cx, MenuFrame::new(list.aspect, look.text_size()), pace);
+    parts.words = (!look.reduce_motion()).then(|| (glide.pace.clone(), slot));
     let duration = match look.reduce_motion() {
         true => 0.0,
         false => glide::GLIDE_SECS,
@@ -239,17 +240,31 @@ pub(super) struct Parts<'a, 'b> {
     cx: &'a LayoutCx<'b>,
     frame: MenuFrame,
     pace: Pace,
+    /// The clocks of what the page says; none when nothing moves.
+    words: Option<(PaceCell, SlotId)>,
     parts: Vec<Box<dyn Component>>,
 }
 
 impl<'a, 'b> Parts<'a, 'b> {
     fn new(cx: &'a LayoutCx<'b>, frame: MenuFrame, pace: Pace) -> Self {
-        Self { cx, frame, pace, parts: Vec::new() }
+        Self { cx, frame, pace, words: None, parts: Vec::new() }
     }
 
     /// How long ago the menu opened and its selection moved.
     pub(super) fn pace(&self) -> Pace {
         self.pace
+    }
+
+    /// How long the `part` of the page has said `words`, in seconds. What a page says about the selected entry fades in by
+    /// this and not by the selection's own clock: words that stay the same stand still.
+    pub(super) fn told(&self, part: &'static str, words: impl std::hash::Hash) -> f32 {
+        let Some((clocks, slot)) = &self.words else { return Pace::REST.open };
+        clocks.told(*slot, (part, words), self.cx.time_s)
+    }
+
+    /// Whether the player asked for soft flashes.
+    fn reduces_flashes(&self) -> bool {
+        MenuLook::from_skin(self.cx.skin).reduce_flashes()
     }
 
     /// The skin colour `key`, its alpha multiplied by `opacity`; clear when the skin lacks it.

@@ -4,7 +4,7 @@
 //! - **Top-left column**: the race's intro card during the intro (with the Advanced preset; the original has none); otherwise the discovery chips (`free_roam/chips.rs`).
 //! - **Bottom centre**: the entry prompt of the place the car stands in.
 //! - **Upper third, top-centre**: the countdown (`race/intro.rs`), the escape and busted cards (`pursuit/end_card.rs`), or
-//!   the card of a cop car wrecked (`pursuit/takedown.rs`).
+//!   the card of a cop car wrecked (`pursuit/takedown.rs`) or of a speed camera (`camera_card.rs`).
 //! - **Top centre**: the calls: the race's banner line (a checkpoint, a lap, the race-over line) and a mod's line
 //!   (`bb.hud`), the lines the HUD package's message group and the world's egui card showed.
 //!
@@ -15,6 +15,7 @@
 
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
+use super::camera_card;
 use super::feed::{CustomFeed, CustomFeedCell};
 use super::free_roam::chips;
 use super::layout::Anchor;
@@ -27,6 +28,7 @@ use super::pursuit::{end_card, takedown};
 use super::race::intro::{countdown, intro_card};
 use super::radar;
 use super::shape::ease_out;
+use super::strike;
 use super::text::Label;
 use super::tokens::{Motion, keys, ramp};
 use crate::hud::{Message, MessageKind, ModMessageTone};
@@ -111,22 +113,46 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
             end_card::Bounty { earned: frame.marks.chase_bounty, total: hud.total_bounty.or(hud.career_bounty) };
         end_card::draw(&mut parts, end, kind, bounty, &motion);
     }
-    let wreck = hud.message.as_ref().and_then(|message| message.wreck.as_ref());
-    if let (Some(wreck), Some(hit), None, None) = (wreck, frame.marks.takedown, count, end) {
-        takedown::draw(&mut parts, wreck, (hit, frame.age(hit.since)), &motion);
+    if count.is_none() && end.is_none() {
+        strikes(&mut parts, feed, frame, &motion);
     }
     calls(&mut parts, feed, frame, &motion);
     parts.finish()
 }
 
+/// The card of a speed camera or of a cop car wrecked: of the later one, when both are up.
+fn strikes(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Motion) {
+    let wreck = feed.hud.message.as_ref().and_then(|message| message.wreck.as_ref()).zip(frame.marks.takedown);
+    let shot = frame.marks.shot.filter(|shot| shot.up(frame.now));
+    if let Some(shot) = shot.filter(|shot| wreck.is_none_or(|(_, hit)| shot.since >= hit.since)) {
+        let middle = strike::middle(feed, camera_card::HEIGHT);
+        camera_card::draw(parts, &shot, frame.age(shot.since), (middle, feed.units), motion);
+        return;
+    }
+    if let Some((wreck, hit)) = wreck {
+        let middle = strike::middle(feed, takedown::HEIGHT);
+        takedown::draw(parts, wreck, (hit, frame.age(hit.since)), middle, motion);
+    }
+}
+
+/// How far down the first call starts at scale 1: under the detector, and under a card that the mirror pushed down.
+fn calls_down(feed: &CustomFeed, frame: &Frame) -> f32 {
+    let carded = feed.mirror && frame.marks.shot.is_some_and(|shot| shot.up(frame.now));
+    CALL_DOWN
+        + match carded {
+            true => strike::middle(feed, camera_card::HEIGHT) + camera_card::HEIGHT / 2.0,
+            false => radar::taken(feed),
+        }
+}
+
 /// The calls at the top: the race's, then a mod's.
 fn calls(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Motion) {
     let hud = &feed.hud;
-    let mut down = CALL_DOWN + radar::taken(feed);
-    // The end card says "busted" already, and a cop car wrecked has its own card.
+    let mut down = calls_down(feed, frame);
+    // The end card says "busted" already, and a cop car wrecked and a speed camera have their own card.
     let told = |message: &Message| {
         let busted = message.kind == MessageKind::Busted && hud.context.pursuit_end.is_some();
-        busted || message.wreck.is_some()
+        busted || message.wreck.is_some() || matches!(message.kind, MessageKind::SpeedTrap { .. })
     };
     if let Some(message) = hud.message.as_ref().filter(|message| !message.text.is_empty() && !told(message)) {
         let age = frame.marks.message.map_or(0.0, |mark| frame.age(mark.since));

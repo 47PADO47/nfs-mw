@@ -1,4 +1,4 @@
-//! The sounds and pad rumbles the notifications ask for (`docs/specs/custom-hud/feedback.md` sections 2.2 and 3),
+//! The sounds and pad rumbles the notifications ask for (`docs/specs/custom-hud/feedback.md` sections 3.2 and 4),
 //! collected here and handed to the HUD's audio and haptics once a frame (`output.rs`).
 //!
 //! The rules:

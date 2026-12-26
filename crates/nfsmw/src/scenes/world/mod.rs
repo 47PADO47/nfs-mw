@@ -21,6 +21,7 @@ mod dash_feed;
 mod day;
 pub(crate) use day::DayClock;
 mod detail;
+mod detector;
 #[cfg(test)]
 mod determinism_tests;
 pub(crate) mod drive;
@@ -74,6 +75,7 @@ pub mod net;
 pub mod net_client;
 mod nis;
 mod nitrous_screen;
+mod photo_flash;
 mod photo_shot;
 pub mod players;
 mod tail_light_trails;

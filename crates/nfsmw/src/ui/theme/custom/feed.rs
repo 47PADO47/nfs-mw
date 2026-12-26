@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use blackbox_ui::notify::Priority;
 
-use crate::hud::{ChipKind, HudState, NoticeCategory, NoticeId};
+use crate::hud::{ChipKind, HudState, MapFace, NoticeCategory, NoticeId};
 use crate::settings::hud::HudSettings;
 use crate::settings::{SpeedUnits, Transmission};
 use crate::ui::present::{FENG_HEIGHT, Screen};
@@ -100,6 +100,9 @@ pub struct CustomFeed {
     pub card_age: Option<f32>,
     /// Seconds since the police detector's last click, or since it saw the cop (`hud/radar.rs`).
     pub radar_beat: f32,
+    /// The game's minimap in the HUD's tree, for the round map (`map/game.rs`). `None` without one: the drag HUD, or an
+    /// install without the map.
+    pub map_face: Option<MapFace>,
     /// Whether the rear-view mirror is on (`Settings::rear_view_mirror`).
     pub mirror: bool,
     /// How far down the top-left corner the performance readout reaches (`devtools/overlay.rs`), canvas units from the
@@ -132,6 +135,7 @@ impl Default for CustomFeed {
             interact: None,
             card_age: None,
             radar_beat: 0.0,
+            map_face: None,
             mirror: false,
             readout: 0.0,
             shown: 1.0,

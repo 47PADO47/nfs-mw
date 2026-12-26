@@ -82,7 +82,9 @@ pub fn sync_active_theme(settings: Res<Settings>, mut themes: ResMut<UiThemes>) 
     themes.bypass_change_detection().select(settings.ui_style);
     themes.bypass_change_detection().set_ui_theme(settings.ui_theme);
     themes.bypass_change_detection().set_custom_look(CustomLook::of(&settings.hud_options));
-    themes.bypass_change_detection().set_menu_look(MenuLook::of(&settings.hud_options));
+    themes
+        .bypass_change_detection()
+        .set_menu_look(MenuLook::of(&settings.hud_options).calmed(settings.enhanced_weather.reduced_flashes));
 }
 
 /// Keeps the mod themes and the player's mod theme choice in step with the mods, every frame. The mods are a non-send

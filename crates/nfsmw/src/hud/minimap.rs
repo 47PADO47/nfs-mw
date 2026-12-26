@@ -2,7 +2,7 @@
 //! (`docs/specs/hud-minimap.md` section 4). The maths is `blackbox-minimap`; this finds the objects, hands them the
 //! tile textures of the view, scrolls and turns the group of pieces, and turns the arrow.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use blackbox_feng::{ObjectRef, PackageId, Runtime, fe_hash_upper};
 use blackbox_minimap::{Blip, Calibration, Grid, Orientation, View, place_blip, speed_zoom, tile_name};
@@ -11,8 +11,13 @@ use glam::Vec3;
 use nfsmw_career::regions::MapVariant;
 use nfsmw_data::minimap::{GRID, MAX_SPEED};
 
+use super::map_face::MapFace;
+use super::map_picture::MapPicture;
 use super::state::{HudState, MapPosition};
+use crate::settings::hud::HudSettings;
 use crate::ui::UiAssets;
+use crate::ui::theme::custom::map::memory::ZoomSpring;
+use crate::ui::theme::custom::tokens::Motion;
 
 /// The group of the four pieces, its backing disc and the arrow: what the minimap shows and the layout turns on.
 pub const GROUP: &str = "TRACK_MAP";
@@ -62,6 +67,11 @@ pub struct MinimapBinding {
     /// The tile number each piece last showed and the texture key hashed from it. A piece is renamed only when its
     /// tile changes, so a frame on the same tiles formats and hashes nothing.
     tile_keys: Mutex<[Option<(i32, u32)>; 4]>,
+    /// The picture shown now, for a look that draws it in a frame of its own ([`MapFace`]).
+    picture: Arc<MapPicture>,
+    /// How far the player zoomed in, and the spring it follows. The original has no such zoom: it is 1 there.
+    zoom: f32,
+    spring: ZoomSpring,
 }
 
 impl MinimapBinding {
@@ -84,11 +94,15 @@ impl MinimapBinding {
             }
             mask_windows[i] = rt.object(pieces[i])?.data.multi_uv(0);
         }
+        let header = header.to_ascii_uppercase();
         Some(Self {
+            picture: Arc::new(MapPicture::with_side(&header, calibration, GRID.tiles_per_side)),
+            zoom: 1.0,
+            spring: ZoomSpring::default(),
             calibration,
             home: calibration,
             grid: GRID,
-            header: header.to_ascii_uppercase(),
+            header,
             group,
             pieces,
             masks,
@@ -162,6 +176,7 @@ impl MinimapBinding {
         self.header = stem.to_ascii_uppercase();
         self.calibration = calibration;
         self.grid = grid;
+        self.picture = Arc::new(MapPicture::with_side(&self.header, calibration, grid.tiles_per_side));
         *self.tile_keys.get_mut().unwrap_or_else(|e| e.into_inner()) = [None; 4];
         true
     }
@@ -184,9 +199,25 @@ impl MinimapBinding {
         }
         self.masks.iter().enumerate().all(|(i, mask)| self.masks[..i].contains(mask) || mask_readable(*mask))
     }
-    /// The view for this frame: the player's place, the car's heading and the speed zoom.
+    /// The view for this frame: the player's place, the car's heading, and the speed zoom with the player's own on top.
     pub fn view(&self, state: &HudState, at: &MapPosition) -> View {
-        View::new(self.grid, &self.calibration, at.position, at.heading, speed_zoom(state.speed, MAX_SPEED))
+        let zoom = speed_zoom(state.speed, MAX_SPEED) * self.zoom;
+        View::new(self.grid, &self.calibration, at.position, at.heading, zoom)
+    }
+
+    /// Follows the zoom of the Custom look's `options` over `dt` seconds. Without them the map is at the game's own scale.
+    pub(super) fn follow_zoom(&mut self, options: Option<&HudSettings>, dt: f32) {
+        let Some(options) = options else {
+            (self.zoom, self.spring) = (1.0, ZoomSpring::default());
+            return;
+        };
+        let settle = Motion::for_settings(options).map_zoom;
+        self.zoom = self.spring.step(options.map_zoom, dt, 0.0, settle, options.motion_reduction);
+    }
+
+    /// The map for a look with a frame of its own, in a HUD tree the viewport placed with `placement`.
+    pub(super) fn face(&self, placement: (f32, f32)) -> MapFace {
+        MapFace::new(self.picture.clone(), self.centre(), placement, self.zoom)
     }
 
     /// Where a world position and heading land on the picture (`docs/specs/hud-minimap.md` section 7).

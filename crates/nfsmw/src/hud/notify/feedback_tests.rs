@@ -7,7 +7,7 @@ use super::feedback::{COUNT_UP, MIN_UP, NEAR_MISS_HOLD, NITROUS_PULSE};
 use super::output::{TAP, THUMP, plays_cues, rumble, rumble_pad, trigger};
 use super::*;
 use crate::settings::hud::HudSettings;
-use crate::settings::{Partial, Settings, SpeedUnits, UiStyle};
+use crate::settings::{Partial, Settings, UiStyle};
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -35,7 +35,7 @@ fn idle(notifications: &mut HudNotifications, n: &mut u64, seconds: f32) {
 fn the_view_resolves_the_visible_notices_most_urgent_first() {
     let mut notifications = HudNotifications::default();
     step(&mut notifications, 1, vec![HudEvent::ContactLost, HudEvent::HelicopterTracking]);
-    let view = notifications.view(SpeedUnits::Metric, true);
+    let view = notifications.view(true);
     let texts: Vec<&str> = view.notices.iter().map(|notice| notice.text.as_str()).collect();
     assert_eq!(texts, ["Helicopter tracking you", "Visual contact lost"], "High above Medium");
     let lost = &view.notices[1];
@@ -56,7 +56,7 @@ fn a_repeat_refreshes_the_notice_without_restarting_it() {
     idle(&mut notifications, &mut n, 1.0);
     n += 1;
     step(&mut notifications, n, vec![HudEvent::Lap { lap: 3, laps: 4 }]);
-    let view = notifications.view(SpeedUnits::Metric, true);
+    let view = notifications.view(true);
     assert_eq!(view.notices.len(), 1, "one notice, refreshed");
     let lap = &view.notices[0];
     assert_eq!(lap.text, "Lap 3/4", "the newer value wins");
@@ -100,10 +100,10 @@ fn the_nitrous_plays_at_once_and_pulses_the_cluster() {
     let mut notifications = HudNotifications::default();
     step(&mut notifications, 1, vec![HudEvent::NitrousOn]);
     assert_eq!(notifications.take_cues(), [AudioCue::Nitrous]);
-    assert!(notifications.view(SpeedUnits::Metric, true).nitrous_age.is_some_and(|age| age < 0.1));
+    assert!(notifications.view(true).nitrous_age.is_some_and(|age| age < 0.1));
     let mut n = 1;
     idle(&mut notifications, &mut n, NITROUS_PULSE);
-    assert!(notifications.view(SpeedUnits::Metric, true).nitrous_age.is_none(), "the pulse is over");
+    assert!(notifications.view(true).nitrous_age.is_none(), "the pulse is over");
 }
 
 #[test]
@@ -114,13 +114,13 @@ fn near_misses_count_up_on_one_chip_and_are_no_notice() {
     idle(&mut notifications, &mut n, 1.5);
     n += 1;
     step(&mut notifications, n, vec![HudEvent::NearMiss]);
-    let view = notifications.view(SpeedUnits::Metric, true);
+    let view = notifications.view(true);
     assert!(view.notices.is_empty(), "a near miss is not a queue notice");
     let chip = view.chip.expect("the near-miss chip");
     assert_eq!((chip.kind, chip.text.as_str(), chip.count), (ChipKind::NearMiss, "Near miss", 2));
     assert!(chip.age > 1.5, "the repeat did not replay the entry");
     idle(&mut notifications, &mut n, NEAR_MISS_HOLD);
-    assert!(notifications.view(SpeedUnits::Metric, true).chip.is_none(), "gone once the near misses stop");
+    assert!(notifications.view(true).chip.is_none(), "gone once the near misses stop");
 }
 
 #[test]
@@ -131,11 +131,11 @@ fn bounty_gains_add_up_and_count_up() {
     idle(&mut notifications, &mut n, 0.3);
     n += 1;
     step(&mut notifications, n, vec![HudEvent::BountyGained { amount: 1_500 }]);
-    let counting = notifications.view(SpeedUnits::Metric, true).chip.expect("the bounty chip");
+    let counting = notifications.view(true).chip.expect("the bounty chip");
     assert_ne!(counting.text, "+2,500", "still counting up");
-    assert_eq!(notifications.view(SpeedUnits::Metric, false).chip.expect("the chip").text, "+2,500", "no count-up");
+    assert_eq!(notifications.view(false).chip.expect("the chip").text, "+2,500", "no count-up");
     idle(&mut notifications, &mut n, COUNT_UP);
-    let chip = notifications.view(SpeedUnits::Metric, true).chip.expect("the bounty chip");
+    let chip = notifications.view(true).chip.expect("the bounty chip");
     assert_eq!((chip.kind, chip.text.as_str(), chip.count), (ChipKind::Bounty, "+2,500", 2));
 }
 
@@ -145,13 +145,11 @@ fn a_chip_of_another_kind_waits_until_the_one_up_has_had_its_time() {
     let mut n = 1;
     step(&mut notifications, n, vec![HudEvent::NearMiss]);
     n += 1;
-    step(&mut notifications, n, vec![HudEvent::SpeedTrap { kmh: 212.0, passed: true }]);
-    let kind = |notifications: &HudNotifications| notifications.view(SpeedUnits::Metric, true).chip.map(|c| c.kind);
+    step(&mut notifications, n, vec![HudEvent::BountyGained { amount: 2_500 }]);
+    let kind = |notifications: &HudNotifications| notifications.view(true).chip.map(|c| c.kind);
     assert_eq!(kind(&notifications), Some(ChipKind::NearMiss));
     idle(&mut notifications, &mut n, MIN_UP);
-    assert_eq!(kind(&notifications), Some(ChipKind::SpeedTrap));
-    let chip = notifications.view(SpeedUnits::Imperial, true).chip.expect("the speed-trap chip");
-    assert_eq!(chip.text, "Speed trap 132 MPH", "in the player's units");
+    assert_eq!(kind(&notifications), Some(ChipKind::Bounty));
 }
 
 #[test]
@@ -159,7 +157,7 @@ fn the_lane_is_quiet_with_notifications_off() {
     let mut notifications = HudNotifications::default();
     notifications.take_events(&frame(1, vec![HudEvent::NearMiss]), NotificationLevel::Off);
     notifications.tick(DT, false);
-    assert!(notifications.view(SpeedUnits::Metric, true).chip.is_none());
+    assert!(notifications.view(true).chip.is_none());
 }
 
 #[test]
@@ -213,13 +211,12 @@ fn the_pad_rumbles_only_with_haptics_on() {
 }
 
 #[test]
-fn a_camera_miss_uses_one_custom_chip() {
+fn a_speed_camera_is_no_chip_and_keeps_its_cue() {
     let mut notifications = HudNotifications::default();
-    let miss = HudEvent::SpeedTrap { kmh: 124.0, passed: false };
-    step(&mut notifications, 1, vec![miss]);
-    step(&mut notifications, 1, vec![miss]);
-    let view = notifications.view(SpeedUnits::Metric, true);
-    assert!(view.notices.is_empty());
-    let chip = view.chip.unwrap();
-    assert_eq!((chip.kind, chip.count, chip.text.as_str()), (ChipKind::SpeedTrap, 1, "Speed trap: too slow"));
+    step(&mut notifications, 1, vec![HudEvent::SpeedTrap { kmh: 124.0, passed: false }]);
+    assert!(notifications.take_cues().is_empty());
+    step(&mut notifications, 2, vec![HudEvent::SpeedTrap { kmh: 212.0, passed: true }]);
+    assert_eq!(notifications.take_cues(), [AudioCue::Checkpoint]);
+    let view = notifications.view(true);
+    assert!(view.notices.is_empty() && view.chip.is_none(), "it has a card of its own");
 }

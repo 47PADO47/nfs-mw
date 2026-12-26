@@ -1,7 +1,7 @@
 # Custom HUD: HUD audio and haptics, as built
 
 The Custom HUD's own sound cues and controller rumble, as PR 10 built them. The design is
-[custom-hud/feedback.md](custom-hud/feedback.md) sections 2 and 3; this page records the choices the code made: which
+[custom-hud/feedback.md](custom-hud/feedback.md) sections 3 and 4; this page records the choices the code made: which
 install sound each cue plays, the volume group, when a cue plays and when the pad rumbles.
 
 - **Sources read:** `crates/nfsmw/src/audio/menu.rs` and [frontend-audio.md](frontend-audio.md) (the front-end bank

@@ -443,8 +443,8 @@ impl Scene for WorldScene {
     fn take_trap_photo(&mut self) -> Option<crate::viewer::PhotoReport> {
         self.take_camera_report()
     }
-    fn dismiss_trap_photo(&mut self) {
-        self.end_photo_shot();
+    fn photo_moment(&mut self, moment: crate::viewer::PhotoMoment) {
+        self.photo_moment_now(moment);
     }
     fn take_rewards_report(&mut self) -> Option<crate::viewer::RewardsReport> {
         self.career.rewards.take()

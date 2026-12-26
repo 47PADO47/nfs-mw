@@ -52,8 +52,9 @@ The brief asks to keep these separate; each has its own look:
 ## 4. Enforcement and tests
 
 - `PoliceIntel` (PR 3b) is the only source of police positions for the HUD. It is built from the sightings, so a unit
-  that is not sighted has no position in it. The Custom map skips the cop entries of `HudState::blips`: those follow
-  the original minimap's rules ([hud-cop-blips.md](../hud-cop-blips.md)), which Original and Remastered keep.
+  that is not sighted has no position in it. The Custom on-screen map skips the cop entries of `HudState::blips`: those
+  follow the original minimap's rules ([hud-cop-blips.md](../hud-cop-blips.md)). The minimap in the corner is the original's
+  under every look, so its cops follow those rules ([map.md](map.md) section 4d).
 - Tests (PR 3b): with no sighting, `PoliceIntel` holds no cop position; a sighting gives one; the end of the sighting
   turns it into a last-known mark that stays where it was while the unit moves; the mark expires at 20 s.
 - Tests (PR 7b, PR 9): the map and the edge arrows draw nothing for a cop without a sighting.

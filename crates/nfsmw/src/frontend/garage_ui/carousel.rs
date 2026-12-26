@@ -25,6 +25,8 @@ pub(super) struct Carousel {
     picked: usize,
     pending: Option<Request>,
     leaving: bool,
+    /// The choice Accept was pressed on while the car was still being made up with it.
+    wanted: Option<usize>,
     filter_cursors: [usize; 4],
     failure: u64,
     decal_black: bool,
@@ -65,6 +67,7 @@ impl Carousel {
             picked: 0,
             pending: None,
             leaving: false,
+            wanted: None,
             filter_cursors: [0; 4],
             failure,
             decal_black,
@@ -142,6 +145,7 @@ impl Carousel {
             return;
         }
         self.picked = picked;
+        self.wanted = None;
         cx.memory.insert(format!("garage:{:?}", self.page), picked);
         self.strip.select(cx, self.strip.first() + picked);
         cx.rt.set_focus(cx.package, self.strip.focus_guid());
@@ -194,6 +198,7 @@ impl Carousel {
     }
 
     fn back(&mut self, cx: &mut Cx) {
+        self.wanted = None;
         if self.row().is_some() {
             let cart = self.handle.0.lock().unwrap().cart.clone();
             self.handle.restore(cart);
@@ -361,9 +366,11 @@ impl ScreenLogic for Carousel {
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
         if self.handle.recover(cx, &mut self.failure) {
             self.pending = None;
+            self.wanted = None;
             self.leaving = false;
             self.strip.restore();
         }
+        self.accept_wanted(cx);
         self.strip.tick(dt);
         self.strip.place(cx);
         self.refresh(cx);
@@ -424,7 +431,8 @@ impl ScreenLogic for Carousel {
     }
 
     fn footer(&self) -> Footer {
-        if self.page != Page::Showcase && self.handle.model().preview_loading {
+        // The hints of a list stay as they are: Accept is kept until the car is ready.
+        if self.page != Page::Showcase && self.shown.is_none() && self.handle.model().preview_loading {
             return Footer::GarageLoading;
         }
         match self.page {

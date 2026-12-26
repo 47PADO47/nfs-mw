@@ -6,8 +6,8 @@ use nfsmw_data::gameplay::RaceType;
 
 use super::common::{HEADING, at, car, on_ground};
 use crate::hud::{
-    Count, HudEvent, HudState, HudTelemetry, LeaderEntry, LeaderRow, Leaders, MapBlip, RACER, RaceHud, RaceInfo,
-    RivalGap,
+    Count, HudEvent, HudState, HudTelemetry, LeaderEntry, LeaderRow, Leaders, MapBlip, Message, MessageKind, RACER,
+    RaceHud, RaceInfo, RadarHud, RivalGap,
 };
 
 /// The racers, the player among them.
@@ -86,6 +86,55 @@ pub fn racing(viewport: [f32; 2]) -> HudState {
         ],
         ..car(187.0, 5, 6900.0, viewport)
     }
+}
+
+/// The cameras [`speed_trap`]'s round passes: the frame and the speed. The third is so close behind the second that its card
+/// is still up.
+pub const CAMERAS: [(u64, f32); 3] = [(240, 312.0), (600, 347.0), (690, 281.0)];
+/// How many frames a camera's line is up, and when the round starts again.
+const LINE_UP: u64 = 144;
+const CAMERAS_ROUND: u64 = 960;
+
+/// A speed trap race at 324 km/h: 2nd of six, with a camera ahead for the detector and one passed now and then
+/// ([`CAMERAS`]).
+pub fn speed_trap(frame: u64, viewport: [f32; 2]) -> HudState {
+    const KMH: f32 = 324.0;
+    let (round, at) = (frame / CAMERAS_ROUND, frame % CAMERAS_ROUND);
+    let ahead = CAMERAS.iter().find_map(|(when, _)| when.checked_sub(at).filter(|frames| *frames > 0));
+    let passed = CAMERAS.iter().filter(|(when, _)| *when <= at).count();
+    let last = passed.checked_sub(1).map(|i| CAMERAS[i]);
+    let message = last.filter(|(when, _)| at < when + LINE_UP).map(|(_, kmh)| {
+        let serial = round as u32 * CAMERAS.len() as u32 + passed as u32;
+        Message::of(serial, format!("+{kmh:.0} KM/H"), MessageKind::SpeedTrap { mph: (kmh * 0.621_371).round() as u32 })
+    });
+    let shot = last.filter(|(when, _)| *when == at).map(|(_, kmh)| HudEvent::SpeedTrap { kmh, passed: true });
+    let race = RaceHud { place: 2, racers: RACERS, lap: None, clock: 74.0, progress: 0.42, count: None };
+    let info = RaceInfo {
+        kind: RaceType::SpeedTrap,
+        next_gate: None,
+        gate: None,
+        gates: 0,
+        remaining_m: Some(5200.0),
+        rival_gap: None,
+    };
+    let points = [1204.0, 1187.0, 1105.0, 982.0, 871.0, 640.0];
+    HudState {
+        race: Some(race),
+        leaders: Some(scores(2, points)),
+        race_info: Some(info),
+        radar: camera_ahead(ahead, KMH),
+        message,
+        events: shot.into_iter().collect(),
+        ..car(KMH, 6, 7100.0, viewport)
+    }
+}
+
+/// What the detector sees of a camera at the right of the road, `frames` before a car at `kmh` is there; nothing without
+/// one and past the detector's range.
+pub fn camera_ahead(frames: Option<u64>, kmh: f32) -> Option<RadarHud> {
+    let distance = frames.filter(|frames| *frames > 0)? as f32 / 60.0 * kmh / 3.6;
+    let right = (9.0 / distance).atan();
+    (distance <= crate::hud::police::RADAR_RANGE).then(|| RadarHud::camera(-right, distance))
 }
 
 /// Over the line in 2nd at 4:47.35, slowing in 3rd: every gate passed, the leader 0.86 s ahead at the finish, the
@@ -167,18 +216,27 @@ pub fn drag(frame: u64, viewport: [f32; 2]) -> HudState {
 /// The leaderboard with the player in `player_place` and each place's share of the race done, first place first. The
 /// rival names are fixture labels.
 fn board(player_place: u32, percents: [f32; 6]) -> Leaders {
-    let entries = percents
+    Leaders::pick(entries(player_place, percents.map(|percent| (percent, 0.0))), LENGTH_M, false)
+}
+
+/// The leaderboard of a speed trap race: each place's points, first place first.
+fn scores(player_place: u32, points: [f32; 6]) -> Leaders {
+    Leaders::pick(entries(player_place, points.map(|points| (42.0, points))), LENGTH_M, true)
+}
+
+/// The racers by their place, each with its share of the race done and its points.
+fn entries(player_place: u32, racers: [(f32, f32); 6]) -> Vec<LeaderEntry> {
+    racers
         .into_iter()
         .enumerate()
-        .map(|(i, percent)| {
+        .map(|(i, (percent, points))| {
             let place = i as u32 + 1;
             let player = place == player_place;
             let name = match player {
                 true => "Player".to_owned(),
                 false => format!("Racer {place}"),
             };
-            LeaderEntry { place, player, row: LeaderRow { name, percent, points: 0.0, out: false, busted: false } }
+            LeaderEntry { place, player, row: LeaderRow { name, percent, points, out: false, busted: false } }
         })
-        .collect();
-    Leaders::pick(entries, LENGTH_M, false)
+        .collect()
 }

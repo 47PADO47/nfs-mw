@@ -348,8 +348,8 @@ impl Scene for Pausable {
     fn take_trap_photo(&mut self) -> Option<crate::viewer::PhotoReport> {
         self.visible_scene()?.take_trap_photo()
     }
-    fn dismiss_trap_photo(&mut self) {
-        self.inner.dismiss_trap_photo();
+    fn photo_moment(&mut self, moment: crate::viewer::PhotoMoment) {
+        self.inner.photo_moment(moment);
     }
     fn take_rewards_report(&mut self) -> Option<crate::viewer::RewardsReport> {
         self.visible_scene()?.take_rewards_report()

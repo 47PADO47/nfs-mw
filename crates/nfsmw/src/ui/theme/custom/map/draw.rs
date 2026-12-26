@@ -16,6 +16,7 @@ use super::view::{MapView, pin};
 use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::notify::icon::icon;
 use crate::ui::theme::custom::tokens::fade;
+use crate::ui::theme::original::FrameCell;
 
 /// The player's arrowhead across at scale 1, on the on-screen map and on the panel, and how much larger the dark
 /// edge round it is.
@@ -43,8 +44,10 @@ pub struct Stage<'a> {
 
 /// The game's icons for the marks: the frame's HUD tree they are found in, and the clock the cop's light
 /// bar runs on (held at one colour with motion `reduced`). Without it every mark is its shape.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Art<'a> {
+    /// The cell `tree` came from, for the map that shows the game's objects as they are (`game.rs`).
+    pub frame: &'a FrameCell,
     pub tree: &'a UiTree,
     pub elapsed_s: f32,
     pub reduced: bool,

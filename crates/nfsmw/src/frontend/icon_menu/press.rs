@@ -190,6 +190,21 @@ impl IconMenu {
         self.leave(cx, Pending::Pressed(id));
     }
 
+    /// Back: the menu's own leave first, or at once where it has none.
+    pub(super) fn back(&mut self, cx: &mut Cx) {
+        match self.kind {
+            Kind::Main => {}
+            // The safe house menu that stands before the world goes back to the career menu; in the world it stays.
+            Kind::SafeHouse => cx.send(Command::LeaveSafeHouse),
+            Kind::Categories { pause: true, .. } | Kind::Pause => self.leave_by_script(cx, Pending::Back),
+            _ if self.vertical => self.act(cx, Pending::Back),
+            _ => {
+                self.pending = Some(Pending::Back);
+                self.reacts = false;
+            }
+        }
+    }
+
     /// The option list of a category: the pause menu's in game, the main menu's otherwise.
     pub(super) fn open_options(&self, cx: &mut Cx, category: Category) {
         let name = if self.pause() { screen::PAUSE_OPTIONS } else { screen::OPTIONS };

@@ -281,14 +281,7 @@ fn update(
         let commands = fe.screens.scroll(notches, &mut env);
         fe.apply(commands, host, &mut env);
     }
-    fe.latch |= remapping;
-    if fe.latch {
-        if mask != 0 || remapping {
-            mask = 0;
-        } else {
-            fe.latch = false;
-        }
-    }
+    mask = super::plugin_keys::after_transition(fe, mask, remapping, env.custom_look());
     match fe.stage {
         Stage::Boot(Boot::Movie { bypass, .. }) => {
             let skip = bypass

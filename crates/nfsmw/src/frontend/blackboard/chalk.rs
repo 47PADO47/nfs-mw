@@ -4,6 +4,8 @@
 //! leaves a wide, uneven line. The coverage of all strokes is kept in one [`Layer`] per colour of chalk; [`Layer::over`]
 //! turns it into chalk on the wall: broken up by the grain, with a haze of dust round it.
 
+use super::rows::rows;
+
 /// A repeatable source of small differences.
 #[derive(Clone, Copy)]
 pub struct Hand(u32);
@@ -118,22 +120,26 @@ impl Layer {
     /// Lays the chalk of `colour` (0 to 1) on the wall `rgb` (0 to 1, a pixel a triple).
     pub fn over(&self, wall: &mut [[f32; 3]], colour: [f32; 3], seed: u32) {
         let dust = blurred(&self.cover, self.width, self.height, 12);
-        for (i, pixel) in wall.iter_mut().enumerate() {
-            let (cover, haze) = (self.cover[i], dust[i]);
-            if haze <= 0.002 {
-                continue;
+        rows(wall, self.width, |y, row| {
+            let from = y * self.width;
+            for (x, pixel) in row.iter_mut().enumerate().filter(|(x, _)| dust[from + x] > 0.002) {
+                self.chalked(pixel, (x, y), dust[from + x], (colour, seed));
             }
-            let (x, y) = ((i % self.width) as f32, (i / self.width) as f32);
-            // The wall's high spots take the chalk first; hard pressing fills the low ones too.
-            let grain = 0.5 * noise(x / 2.3, y / 2.3, seed)
-                + 0.3 * noise(x / 6.0, y / 6.0, !seed)
-                + 0.2 * noise(x, y, seed ^ 7);
-            let caught = ((cover * 1.25 + grain - 0.92) / 0.34).clamp(0.0, 1.0) * cover.sqrt();
-            let film = (haze * (0.16 + 0.3 * grain)).min(0.3);
-            let alpha = (caught * 0.9 + film * (1.0 - caught)).min(0.93);
-            for (c, chalk) in pixel.iter_mut().zip(colour) {
-                *c += (chalk - *c) * alpha;
-            }
+        });
+    }
+
+    /// One pixel of the wall with the chalk and the `haze` of its dust on it.
+    fn chalked(&self, pixel: &mut [f32; 3], (x, y): (usize, usize), haze: f32, (colour, seed): ([f32; 3], u32)) {
+        let cover = self.cover[y * self.width + x];
+        let (x, y) = (x as f32, y as f32);
+        // The wall's high spots take the chalk first; hard pressing fills the low ones too.
+        let grain =
+            0.5 * noise(x / 2.3, y / 2.3, seed) + 0.3 * noise(x / 6.0, y / 6.0, !seed) + 0.2 * noise(x, y, seed ^ 7);
+        let caught = ((cover * 1.25 + grain - 0.92) / 0.34).clamp(0.0, 1.0) * cover.sqrt();
+        let film = (haze * (0.16 + 0.3 * grain)).min(0.3);
+        let alpha = (caught * 0.9 + film * (1.0 - caught)).min(0.93);
+        for (c, chalk) in pixel.iter_mut().zip(colour) {
+            *c += (chalk - *c) * alpha;
         }
     }
 }
@@ -169,15 +175,23 @@ fn curve(points: &[[f32; 2]]) -> Vec<[f32; 2]> {
 pub fn blurred(values: &[f32], width: usize, height: usize, reach: usize) -> Vec<f32> {
     let mut out = values.to_vec();
     for _ in 0..2 {
-        for row in out.chunks_exact_mut(width) {
-            let line = row.to_vec();
-            average(&line, reach, |i, v| row[i] = v);
-        }
-        for x in 0..width {
-            let line: Vec<f32> = (0..height).map(|y| out[y * width + x]).collect();
-            average(&line, reach, |y, v| out[y * width + x] = v);
-        }
+        out = turned(&averaged(&out, width, reach), width, height);
+        out = turned(&averaged(&out, height, reach), height, width);
     }
+    out
+}
+
+/// Every row of `values` averaged over `reach` to both sides.
+fn averaged(values: &[f32], width: usize, reach: usize) -> Vec<f32> {
+    let mut out = vec![0.0; values.len()];
+    rows(&mut out, width, |y, row| average(&values[y * width..][..width], reach, |i, v| row[i] = v));
+    out
+}
+
+/// The picture `values` with its rows as columns.
+fn turned(values: &[f32], width: usize, height: usize) -> Vec<f32> {
+    let mut out = vec![0.0; values.len()];
+    rows(&mut out, height, |x, row| row.iter_mut().enumerate().for_each(|(y, v)| *v = values[y * width + x]));
     out
 }
 

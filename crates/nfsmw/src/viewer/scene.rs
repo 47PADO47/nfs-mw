@@ -1,8 +1,8 @@
 //! Scene interface shared by the game and its viewers.
 
 use super::{
-    CameraReadout, Clip, Environment, Fullscreen, HandlingFeed, HandlingMakers, PhotoReport, PlayerCar, RaceAnswer,
-    RaceReport, RewardsReport, VehicleScene, WorldInfo,
+    CameraReadout, Clip, Environment, Fullscreen, HandlingFeed, HandlingMakers, PhotoMoment, PhotoReport, PlayerCar,
+    RaceAnswer, RaceReport, RewardsReport, VehicleScene, WorldInfo,
 };
 use anyhow::Result;
 use blackbox_gfx::{FrameParams, Instance, RenderBackend};
@@ -329,7 +329,7 @@ pub trait Scene {
     fn take_trap_photo(&mut self) -> Option<PhotoReport> {
         None
     }
-    fn dismiss_trap_photo(&mut self) {}
+    fn photo_moment(&mut self, _moment: PhotoMoment) {}
     /// The milestones a finished chase banked, once, when the front end should show the rewards screen.
     fn take_rewards_report(&mut self) -> Option<RewardsReport> {
         None

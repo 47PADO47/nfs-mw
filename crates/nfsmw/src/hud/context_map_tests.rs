@@ -27,6 +27,18 @@ fn batch18_hud_map_mode_follows_race_context_and_restores_free_roam() {
 }
 
 #[test]
+fn the_custom_map_stays_up_with_the_minimap_off() {
+    let settings = Settings { ui_style: UiStyle::Custom, ..Settings::from(Partial::default()) };
+    let off = Settings { minimap: MinimapMode::Off, ..settings };
+    let at = MapPosition { position: [10.0, 20.0], heading: [1.0, 0.0], orientation: Orientation::Heading };
+    assert_eq!(orientation(MinimapMode::Off, off.ui_style), Some(Orientation::North), "its own switch hides it");
+    assert_eq!(orientation(MinimapMode::Off, UiStyle::Original), None);
+    let mut state = HudState { minimap: Some(at), ..HudState::default() };
+    apply_map_mode(&mut state, &off);
+    assert!(state.minimap.is_some());
+}
+
+#[test]
 fn batch18_race_intro_uses_race_mode_before_event_tiles_and_readouts_exist() {
     let settings = Settings::from(Partial {
         free_roam_map_mode: Some(MinimapMode::Off),
