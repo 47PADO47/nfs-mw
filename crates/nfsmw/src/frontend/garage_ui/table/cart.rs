@@ -45,7 +45,7 @@ impl Cart {
         let state = self.handle.0.lock().unwrap();
         self.rows = rows::changed(&state.model, &state.baseline, &state.cart);
         self.picked = self.picked.min(self.rows.len().saturating_sub(1));
-        chrome::refresh(cx, self.page, &state.model);
+        chrome::refresh(cx, self.page, &state.model, None);
         super::super::finance::refresh(cx, self.page, &state.model, &state.baseline, &state.cart, state.section);
         let count = match self.page {
             Page::Cart { quick: true, .. } => 6,

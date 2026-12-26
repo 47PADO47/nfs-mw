@@ -4,16 +4,16 @@ use blackbox_feng::fe_hash_upper;
 use blackbox_feng::ids::PAD_ACCEPT;
 use nfsmw_data::car::physics::performance::PackageDetails;
 
-use super::choices::marks::Mark;
+use super::choices::marks::{self, Mark};
 use crate::audio::menu::{CueNote, request_cue};
 use crate::frontend::logic::Cx;
 use crate::garage::{Model, Selection, menu_rows::Row};
 use crate::ui::Text;
 
-/// The marks that show the state of a choice: installed or in the cart, and locked or new. The packages bring them in with one
-/// script, which is also the blink of a refused Accept.
+/// Installed or in the cart, and locked or new. A refused Accept blinks the corresponding badge.
 const FITTED_MARK: u32 = 0xd058_2feb;
 const LOCK_MARK: u32 = 0xcffb_7033;
+const LOCK_SCRIPT: u32 = 0x5079_c8f8;
 const MARK_SCRIPT: u32 = 0x0280_164f;
 /// The front end's "wrong" sound.
 const WRONG: i32 = 7;
@@ -82,9 +82,7 @@ pub(super) fn standing(model: &Model, row: Row, option: usize, baseline: &Select
 /// `option` is the underlying row index, before brand/group filtering.
 pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, baseline: &Selection, cart: &Selection) {
     let Standing { installed, in_cart, locked } = standing(model, row, option, baseline, cart);
-    let new = !locked
-        && super::choices::unlock_of(model, row, option)
-            .is_some_and(|(view, entity, level)| view.is_new(entity, level));
+    let new = !locked && marks::part(model, row, option) == Some(Mark::New);
     status(cx, installed, in_cart, locked, new);
 
     if model.selected().is_none() {
@@ -139,7 +137,7 @@ fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool, new: bool) {
     fitted(cx, installed, cart);
     if let Some(object) = cx.object(LOCK_MARK) {
         cx.rt.set_hidden(object, !locked && !new);
-        reveal_marker(cx, object, locked || new);
+        reveal_marker(cx, object, (locked || new).then_some(if locked { LOCK_SCRIPT } else { MARK_SCRIPT }));
         if locked {
             cx.rt.set_texture(object, 0xf057_4bb2);
         } else if new {
@@ -152,7 +150,7 @@ fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool, new: bool) {
 pub(super) fn fitted(cx: &mut Cx, installed: bool, cart: bool) {
     let Some(object) = cx.object(FITTED_MARK) else { return };
     cx.rt.set_hidden(object, !installed && !cart);
-    reveal_marker(cx, object, installed || cart);
+    reveal_marker(cx, object, (installed || cart).then_some(MARK_SCRIPT));
     if installed {
         cx.rt.set_texture(object, 0x696a_e039);
     }
@@ -175,22 +173,32 @@ pub(super) fn category_mark(cx: &mut Cx, mark: Option<Mark>, picked: usize) {
         }
     };
     cx.rt.set_texture(object, texture);
-    // The authored reveal plays once for each category the player steps to.
-    if cx.memory.insert(key, picked) != Some(picked) {
-        cx.rt.run_script(object, 0x5079_c8f8);
+    let script = if mark == Some(Mark::New)
+        && cx
+            .rt
+            .package(object.package)
+            .is_some_and(|p| p.objects[object.index].scripts.iter().any(|s| s.id == MARK_SCRIPT))
+    {
+        MARK_SCRIPT
+    } else {
+        LOCK_SCRIPT
+    };
+    if cx.memory.insert(key, picked) != Some(picked) || cx.rt.script_of(object) != Some(script) {
+        cx.rt.run_script(object, script);
     }
 }
 
-fn reveal_marker(cx: &mut Cx, object: blackbox_feng::ObjectRef, shown: bool) {
+fn reveal_marker(cx: &mut Cx, object: blackbox_feng::ObjectRef, script: Option<u32>) {
     let key = format!("garage:marker:{:?}:{}", object.package, object.index);
-    let previous = cx.memory.insert(key, usize::from(shown));
-    if !shown {
+    let Some(script) = script else {
+        cx.memory.remove(&key);
         return;
-    }
-    // These native markers initialize with a zero-alpha/zero-scale hide script.
-    // Clearing set_hidden alone does not make them visible. Replay the authored reveal once.
-    if previous != Some(1) || cx.rt.script_of(object) == Some(0x7ab7_0d67) {
-        cx.rt.run_script(object, MARK_SCRIPT);
+    };
+    // A resumed package replays INIT. Leave the refusal blink alone on subsequent frames.
+    if cx.memory.insert(key, script as usize) != Some(script as usize)
+        || !matches!(cx.rt.script_of(object), Some(LOCK_SCRIPT | MARK_SCRIPT))
+    {
+        cx.rt.run_script(object, script);
     }
 }
 

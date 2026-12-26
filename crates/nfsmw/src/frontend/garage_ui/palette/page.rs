@@ -2,7 +2,11 @@
 //! money of the garage's other pages (`carousel/page.rs`).
 
 use super::{Cx, Page, Palette, Part, Row, chrome};
-use crate::frontend::garage_ui::{State, details, finance};
+use crate::frontend::garage_ui::{
+    State, carousel,
+    choices::marks::{self, Mark},
+    details, finance,
+};
 use crate::frontend::logic::{ListScreen, Pick};
 use crate::garage::{Model, Selection};
 use crate::i18n::game;
@@ -42,10 +46,10 @@ impl Palette {
     pub(super) fn colour_page(&self) -> MenuList {
         let state = self.handle.0.lock().unwrap();
         let entry = |(i, swatch): (usize, &Swatch)| {
-            let mark = self.mark(swatch, &state);
+            let (mark, new) = self.mark(swatch, &state);
             let card = (i == self.picked).then(|| Box::new(self.card(swatch, mark, &state)));
             let (colour, sheen) = look(swatch);
-            let row = PartRow { part: true, mark, card, colour: Some(colour), sheen, ..PartRow::default() };
+            let row = PartRow { part: true, mark, new, card, colour: Some(colour), sheen, ..PartRow::default() };
             let (value, flags) = (MenuValue::Part(row), EntryFlags::ROW);
             MenuEntry { label: String::new(), enabled: true, value, icon: None, flags }
         };
@@ -63,12 +67,18 @@ impl Palette {
         }
     }
 
-    fn mark(&self, swatch: &Swatch, state: &State) -> PartMark {
-        match (self.wears(swatch, &state.baseline), self.wears(swatch, &state.cart)) {
-            (true, _) => PartMark::Installed,
-            (_, true) => PartMark::InCart,
-            _ => PartMark::None,
-        }
+    fn mark(&self, swatch: &Swatch, state: &State) -> (PartMark, bool) {
+        let badge = match self.color() {
+            0 => marks::part(&state.model, Row::Part(Part::Paint), swatch.option),
+            1 => marks::part(&state.model, Row::Part(Part::RimPaint), swatch.option),
+            _ => None,
+        };
+        let mark = carousel::part_mark(details::Standing {
+            installed: self.wears(swatch, &state.baseline),
+            in_cart: self.wears(swatch, &state.cart),
+            locked: badge == Some(Mark::Locked),
+        });
+        (mark, badge == Some(Mark::New))
     }
 
     /// Whether `selection` has this colour where the page puts it.

@@ -36,6 +36,7 @@ pub enum Request {
     Pop,
     Event(Box<MenuEvent>),
     Backroom(bool),
+    VisitMain,
     View(crate::garage::View, &'static str),
     /// Purchase/save the cart, then keep the garage open on its root screen.
     Save,
@@ -126,6 +127,16 @@ impl GarageUi {
         self.0.lock().unwrap().requests.push(request);
     }
 
+    /// Popping a category restores a retained main page. The original constructs it again,
+    /// whereas closing a dialog on top of it leaves the visit unchanged.
+    fn visit_main(&self, opening: bool) {
+        let mut state = self.0.lock().unwrap();
+        let from_section = state.section.take().is_some();
+        if opening || from_section {
+            state.requests.push(Request::VisitMain);
+        }
+    }
+
     fn enter(&self, page: Page) {
         if matches!(
             page,
@@ -161,8 +172,12 @@ impl GarageUi {
     }
 
     fn header(&self, cx: &mut super::logic::Cx, page: Page) {
+        self.header_with_reason(cx, page, None);
+    }
+
+    fn header_with_reason(&self, cx: &mut super::logic::Cx, page: Page, blocked: Option<&str>) {
         let state = self.0.lock().unwrap();
-        chrome::refresh(cx, page, &state.model);
+        chrome::refresh(cx, page, &state.model, blocked);
         finance::refresh(cx, page, &state.model, &state.baseline, &state.cart, state.section);
     }
 

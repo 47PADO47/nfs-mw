@@ -267,3 +267,20 @@ fn installed_garage_full_pages_hide_parents_and_dialogs_keep_the_current_page() 
     h.press(pad::BACK);
     assert_eq!(visible(&h), ["CustomizeMain.fng"]);
 }
+
+#[test]
+fn garage_main_counts_a_section_return_but_not_a_dialog_resume() {
+    let ui = super::GarageUi::new();
+    let visits = || ui.drain().into_iter().filter(|r| matches!(r, super::Request::VisitMain)).count();
+    ui.visit_main(true);
+    ui.enter(Page::Main);
+    assert_eq!(visits(), 1);
+    ui.enter(Page::Leave);
+    ui.visit_main(false);
+    assert_eq!(visits(), 0);
+    ui.enter(Page::Categories { section: Section::Parts, backroom: false });
+    ui.visit_main(false);
+    assert_eq!(visits(), 1);
+    ui.visit_main(false);
+    assert_eq!(visits(), 0);
+}

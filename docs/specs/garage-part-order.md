@@ -72,11 +72,16 @@ nothing is new.
 
 ### NEW marks and visits
 
-1. A part is new when its entity's new level equals the part's level.
+1. A part is new when its entity's new level equals the part's level. For gauges use the part
+   for the selected HUD index. For decals and digits use the part available on the current body.
 2. Each time the shop's main menu opens, every entity's visit count in the shop's half goes up by one; when it passes
    3 it returns to 0 and the new level to -1. The counts are not reset by an award, so a mark lasts one to four visits.
 3. The focused choice shows the lock marker when it is locked, otherwise the NEW marker when it is new. The NEW
    marker can show on an installed choice.
+
+A return from a category opens the main menu again and counts as a visit. Closing a prompt over the menu
+does not. My Cars counts visits separately from career and the backroom. Refresh the displayed marks
+as soon as a visit expires them. See [garage markers](../provenance/garage-markers.md).
 
 ### Category marks
 
@@ -102,6 +107,10 @@ category is one of `PARTS_BODYKITS`, `PARTS_SPOILERS`, `PARTS_HOODS`, `PARTS_ROO
 `PERF_SUPERCHARGER` (by the car's induction), `VISUAL_PAINT`, `VISUAL_RIMPAINT`, `VISUAL_WINDOWTINT`,
 `VISUAL_NUMBERS`, `VISUAL_HUDS`, `VISUAL_VINYLS` and `VISUAL_DECALS`. Performance packages use the global level. When
 the text is missing the original shows its default-string error text.
+
+Reveal the notice group on a locked choice. On leaving it, let the package fade the last notice away.
+The lock and NEW badges use their respective entrance scripts, including when returning from another
+page. Keep the fitted or cart marker independent of these badges.
 
 ### A refused Accept
 

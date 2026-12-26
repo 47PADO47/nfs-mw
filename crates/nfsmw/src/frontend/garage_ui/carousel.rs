@@ -79,12 +79,8 @@ impl Carousel {
 
     fn refresh(&mut self, cx: &mut Cx) {
         self.refresh_list(cx);
-        self.handle.header(cx, self.page);
-        // A choice the vehicle's own rules refuse says why, in the place the shop's other refusals use.
-        if let Some(reason) = self.entries.get(self.picked).and_then(|item| item.blocked.as_deref()) {
-            cx.hide(0xebc3_e6b7, false);
-            cx.text_object(0xa629_8e25, reason);
-        }
+        let blocked = self.entries.get(self.picked).and_then(|item| item.blocked.as_deref());
+        self.handle.header_with_reason(cx, self.page, blocked);
         if matches!(self.page, Page::Choices { row: crate::garage::menu_rows::Row::Part(Part::Spoiler), .. }) {
             // The list of a vehicle's own exhausts has no families to step through: the spoiler screen's family bar stays hidden.
             for hash in [0x7800_8599, 0x5363_9a10, 0x2c3c_c2d3] {
@@ -258,6 +254,7 @@ impl ScreenLogic for Carousel {
             super::gauge_preview::show(cx);
         }
         if self.page == Page::Main {
+            self.handle.visit_main(true);
             let message = match self.handle.model().backroom {
                 true => 0xa1ca_ff8d,
                 false => 0x005c_01c5,
@@ -296,6 +293,9 @@ impl ScreenLogic for Carousel {
 
     fn resume(&mut self, cx: &mut Cx) {
         chrome::restore(cx);
+        if self.page == Page::Main {
+            self.handle.visit_main(false);
+        }
         if self.row() == Some(crate::garage::menu_rows::Row::Gauge) {
             super::gauge_preview::show(cx);
         }

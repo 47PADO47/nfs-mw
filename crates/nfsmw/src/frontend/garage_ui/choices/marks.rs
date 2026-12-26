@@ -19,6 +19,15 @@ const RIM_PAINT: u32 = 24;
 const NUMBERS: u32 = 43;
 const GAUGES: u32 = 17;
 
+/// One lock or NEW badge per choice, independent of the installed and cart marks.
+pub(in crate::frontend::garage_ui) fn part(model: &Model, row: Row, option: usize) -> Option<Mark> {
+    let (view, entity, level) = unlock_of(model, row, option)?;
+    if !view.is_unlocked(entity, level) {
+        return Some(Mark::Locked);
+    }
+    view.is_new(entity, level).then_some(Mark::New)
+}
+
 /// The marker of `item`; `None` for an entry that is neither locked nor new, or that is a choice itself.
 pub(in crate::frontend::garage_ui) fn mark(item: &Item, model: &Model) -> Option<Mark> {
     let page = item.next?;
