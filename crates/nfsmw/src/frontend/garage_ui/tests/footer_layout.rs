@@ -43,3 +43,77 @@ fn batch12_category_footer_glyphs_do_not_overlap_the_selected_item_caption() {
         h.press(pad::RIGHT);
     }
 }
+
+#[test]
+#[ignore = "requires installed garage packages and fonts"]
+fn installed_garage_switches_device_and_rebinds_while_the_page_stays_open() {
+    use super::{Part, Row};
+    use crate::input::Action;
+    use bevy_input::keyboard::KeyCode;
+    use nfsmw_data::car::physics::PerformanceCategory;
+    let defaults = Bindings::default();
+    let mut moved = defaults.clone();
+    for action in [
+        Action::MenuAccept,
+        Action::MenuBack,
+        Action::MenuButton1,
+        Action::MenuButton2,
+        Action::MenuButton3,
+        Action::MenuStart,
+    ] {
+        moved.rebind_key(action, KeyCode::KeyZ);
+    }
+    let mut pages = vec![Page::Main, Page::Manager, Page::AddCar, Page::Numbers, Page::Tuning, Page::Showcase];
+    for backroom in [false, true] {
+        for section in [Section::Parts, Section::Performance, Section::Visual] {
+            pages.push(Page::Categories { section, backroom });
+        }
+        pages.extend([
+            Page::Choices { row: Row::Part(Part::Body), backroom },
+            Page::Choices { row: Row::Performance(PerformanceCategory::Engine), backroom },
+            Page::Choices { row: Row::Decal(0, 0), backroom },
+            Page::Choices { row: Row::Gauge, backroom },
+            Page::GaugeColors { backroom },
+            Page::RimBrands { backroom },
+            Page::Rims { brand: 0, radius: 0, backroom },
+            Page::Spoilers { group: 0, backroom },
+            Page::VinylGroups { backroom },
+            Page::Vinyls { group: 0, backroom },
+            Page::DecalZones { backroom },
+            Page::DecalSlots { zone: 0, backroom },
+            Page::Paint { color: 0, backroom },
+            Page::Cart { backroom, quick: false },
+        ]);
+    }
+    let mut stale = Vec::new();
+    for page in pages {
+        let mut model = model();
+        model.shop = page.backroom();
+        model.backroom = page.backroom();
+        let h = Harness::open(page, model);
+        let sample = |bindings: &Bindings, device| {
+            let frame = h.screens.presented(bindings, device).pop().expect("visible page");
+            let tree = &frame.tree;
+            tree.draw_order
+                .iter()
+                .filter_map(|&i| match tree.nodes[i].kind {
+                    NodeKind::Image { texture: t, .. }
+                        if crate::frontend::prompts::package_footer::KEY_ART.contains(&t) || t == 0x68A2_9A8D =>
+                    {
+                        Some(t)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let original = sample(&defaults, InputDevice::Keyboard);
+        for (bindings, device) in [(&defaults, InputDevice::Xbox), (&moved, InputDevice::Keyboard)] {
+            let keys = sample(bindings, device);
+            if !keys.is_empty() {
+                stale.push((page, device, keys));
+            }
+        }
+        assert_eq!(original, sample(&defaults, InputDevice::Keyboard), "{page:?}");
+    }
+    assert!(stale.is_empty(), "old keyboard art still drawn on {stale:?}");
+}
