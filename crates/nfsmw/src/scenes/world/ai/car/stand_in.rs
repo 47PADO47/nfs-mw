@@ -94,6 +94,8 @@ impl AiCar {
         self.stand_in.speed = speed;
         self.previous = self.current;
         self.current = self.sim.pose();
+        // Nothing burns on the stand-in: a trail from before it would never end.
+        self.tail_trails.step(self.current.transform(), false, speed);
         self.steps += 1;
         self.elapsed += self.step_delta;
     }

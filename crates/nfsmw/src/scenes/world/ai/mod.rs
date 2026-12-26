@@ -463,9 +463,11 @@ impl TrafficWorld {
     }
 
     /// Authored directional head, brake and reverse flares of every actor and trailer.
-    pub fn car_flares(&self, view: super::car_light_flares::FlareView, out: &mut Vec<blackbox_render::TexturedEffect>) {
+    /// Also the enhanced light trails of the cars that burn nitrous.
+    pub fn car_flares(&self, view: super::car_light_flares::FlareView, layer: &mut blackbox_render::EffectLayer) {
         for car in &self.cars {
-            car.flares(self.alpha, self.junctions.indicators(), view, out);
+            car.flares(self.alpha, self.junctions.indicators(), view, &mut layer.textured);
+            car.smooth_trails(self.alpha, view, layer);
         }
     }
 

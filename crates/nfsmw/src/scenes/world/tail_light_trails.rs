@@ -65,6 +65,14 @@ impl TailLightTrails {
     pub fn speed(&self) -> f32 {
         self.preview.map_or(self.speed, |(config, _)| f32::from(config.speed_kmh) / 3.6)
     }
+    /// Whether the enhanced trail has something to draw.
+    pub fn is_shown(&self) -> bool {
+        self.smooth.is_shown()
+    }
+    /// Whether the car's nitrous burned at the last step, at a speed that leaves a trail.
+    pub fn is_burning(&self) -> bool {
+        self.active
+    }
     pub fn time(&self) -> f32 {
         self.smooth.time()
     }

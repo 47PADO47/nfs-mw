@@ -43,6 +43,9 @@ impl Smooth {
             self.poses.push_back((time - f64::from(age), pose * past));
         }
     }
+    pub(super) fn is_shown(&self) -> bool {
+        !self.poses.is_empty()
+    }
     pub(super) fn time(&self) -> f32 {
         self.clock as f32
     }

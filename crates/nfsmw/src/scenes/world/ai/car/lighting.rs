@@ -33,6 +33,7 @@ impl AiCar {
             blend: self.nis_look.lights.is_none().then(|| self.lamp_sensor.blend(self.shows_headlights())).flatten(),
             separate: self.rig.lights().has_daytime(),
             enhanced: self.rig.enhanced_lamps(),
+            nos_glow: self.nos_glow(),
             ..Default::default()
         }
     }
@@ -130,8 +131,8 @@ impl AiCar {
         let state = LampState { time: self.lamp_time(alpha), indicators, ..self.lamp_state() };
         let world = self.lamp_frame(alpha);
         self.rig.flares().draw(self.rig.lights(), world, state, view, out);
-        // A cop's nitrous smears its brake flares along its last poses, as the player's does.
-        if self.nis_pose.is_none() {
+        // Nitrous smears the brake flares along the car's last poses, as the player's does.
+        if self.nis_pose.is_none() && self.tail_style.enabled && !self.tail_style.enhanced {
             self.rig.flares().draw_trails(self.rig.lights(), &self.tail_trails, world, state, view, out);
         }
         if let Some(trailer) = &self.trailer {

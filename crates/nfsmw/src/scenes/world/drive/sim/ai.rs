@@ -192,6 +192,11 @@ impl CarSim {
         (spec.chassis.wheel_base, spec.chassis.track_width[0], [split != 0.0, split != 0.0, split != 1.0, split != 1.0])
     }
 
+    /// The body box around the drawn model, in physics axes.
+    pub fn box_bounds(&self) -> nfsmw_data::car::physics::CarBounds {
+        nfsmw_data::car::physics::CarBounds { half_dimensions: self.vehicle.spec().dimension, pivot: self.pivot }
+    }
+
     /// Tread bottoms relative to the drawn model origin, at zero suspension travel.
     /// A body with baked wheels uses its installed chassis footprint.
     pub fn scene_treads(&self, pose: super::CarPose) -> ([Vec3; 4], bool) {

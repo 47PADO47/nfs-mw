@@ -315,8 +315,10 @@ impl WorldScene {
             let lamp_frame = drive.lamp_frame();
             drive.tail_trails.advance_visual(sim_dt, lamp_frame, style.enabled && style.enhanced);
         }
+        let camera = self.gameplay_lens(self.physics_aspect).position;
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.advance_flames(sim_dt);
+            traffic.advance_tail_trails(sim_dt, self.tuning.tail_trail_style, camera);
         }
         self.update_local_lights(renderer);
         self.upload_effects(renderer);

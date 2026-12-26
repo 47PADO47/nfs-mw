@@ -164,7 +164,7 @@ impl WorldScene {
             self.impact_fx.wall.draw(position, forward, glam::Vec3::ZERO, &mut layer);
             self.storm.draw(position, &mut layer.streaks);
             if let Some(traffic) = &self.traffic {
-                traffic.car_flares(flare_view, &mut layer.textured);
+                traffic.car_flares(flare_view, &mut layer);
                 traffic.cop_particles(position, forward, &mut layer.textured);
                 traffic.rain_particles(
                     position,
@@ -282,7 +282,7 @@ impl WorldScene {
         layer.particles.append(&mut leaves);
         if let Some(traffic) = &self.traffic {
             traffic.spike_geometry(&mut layer.streaks);
-            traffic.car_flares(flare_view, &mut layer.textured);
+            traffic.car_flares(flare_view, layer);
             traffic.cop_particles(position, forward, &mut layer.textured);
             traffic.rain_particles(position, forward, &self.residency.shared.materials, self.smoke_quality, layer);
             traffic.lamp_glows(position, forward, self.residency.props(), &mut layer.glows);

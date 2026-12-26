@@ -40,6 +40,7 @@ mod state_hash;
 mod stepping;
 pub(super) use stepping::AiStep;
 pub(super) mod support_drive;
+mod tail_trails;
 mod towing;
 mod traffic_steering;
 
@@ -89,6 +90,8 @@ pub struct AiCar {
     lamp_sensor: crate::scenes::world::lamp_sensor::LampSensor,
     /// The brake-flare history the nitrous taillight smear draws from (`docs/specs/nitrous-light-trails.md`).
     tail_trails: crate::scenes::world::tail_light_trails::TailLightTrails,
+    /// The player's setting for those trails (`tail_trails.rs`).
+    tail_style: crate::settings::TailTrailStyle,
     sim: CarSim,
     /// The trailer of a semi tractor, hitched or loose.
     trailer: Option<TrailerCar>,
@@ -247,6 +250,7 @@ impl AiCar {
             light_phase: (render_id.wrapping_mul(0x9e37_79b9) >> 8) as f32 / 16_777_216.0,
             lamp_sensor: Default::default(),
             tail_trails: Default::default(),
+            tail_style: Default::default(),
             sim,
             trailer,
             driver: match (&role, start.patrol) {
