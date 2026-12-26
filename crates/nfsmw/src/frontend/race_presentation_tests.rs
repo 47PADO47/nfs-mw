@@ -94,6 +94,27 @@ fn installed_race_presentation_standings_preserve_the_finished_photo() {
 }
 
 #[test]
+#[ignore = "needs installed FEng packages; the game puts the dim panel between the photo and its standings"]
+fn installed_race_presentation_standings_over_the_game_know_the_photo_under_them() {
+    let mut harness = Harness::open(screen::PHOTO, Args::default()).expect("NFSMW_GAME_DIR and photo package");
+    harness.wait(4.0);
+    harness.screens.set_in_game();
+    let mut env =
+        Env { settings: &mut harness.settings, changed: &mut harness.changed, caps: test_caps::native(), mods: None };
+    harness.screens.open_with(
+        screen::POST_RACE_RESULTS,
+        Box::new(crate::frontend::post_race::PostRaceLogic::new(crate::viewer::RaceReport::sample())),
+        false,
+        &mut env,
+    );
+    assert_eq!(harness.screens.trees().len(), 3, "the photo, the dim panel and the standings");
+    assert_eq!(harness.screens.previous(), Some(screen::PHOTO), "Back returns to it and opens no second photo");
+    harness.screens.pop(&mut env);
+    assert_eq!((harness.screens.top(), harness.screens.trees().len()), (Some(screen::PHOTO), 1));
+    assert_eq!(picture(&harness), (true, 255));
+}
+
+#[test]
 #[ignore = "needs installed photo UI, moment stream and camera bank; tests gameplay request delivery"]
 fn installed_race_presentation_photo_delivers_transition_and_shutter_audio() {
     let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
