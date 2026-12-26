@@ -123,17 +123,14 @@ impl Scene for WorldScene {
     fn refresh_effects(&mut self, renderer: &mut dyn RenderBackend) {
         self.refresh_shown(renderer);
     }
-
     fn set_spark_style(&mut self, style: crate::settings::SparkStyle) {
         self.scene_set_spark_style(style)
     }
-
     fn set_vehicle_effects(&mut self, sparks: bool, trails: bool) {
         self.vehicle_effects = [sparks, trails];
         self.impact_fx.set_enabled(sparks);
         self.apply_vehicle_effects();
     }
-
     fn set_speed_trail_style(&mut self, style: crate::settings::SpeedTrailStyle) {
         self.speed_trail_style = style;
         self.apply_vehicle_effects();
@@ -414,6 +411,9 @@ impl Scene for WorldScene {
     }
     fn jump_player(&mut self, point: crate::career::JumpPoint) -> bool {
         self.start_at_point(point)
+    }
+    fn accept_race_marker(&mut self, zone: &str) {
+        self.enter_stock_zone(super::entry_zones::ZoneKind::Race, zone);
     }
     fn start_career_event(&mut self, event: &str) -> bool {
         self.queue_career_event(event)

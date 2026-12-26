@@ -69,7 +69,7 @@ impl Frontend {
     }
 
     /// Freezes the game and puts a screen over it.
-    fn open_over_game(&mut self, name: &str, logic: Box<dyn ScreenLogic>, host: &mut Host, env: &mut Env) {
+    pub(super) fn open_over_game(&mut self, name: &str, logic: Box<dyn ScreenLogic>, host: &mut Host, env: &mut Env) {
         self.latch = true;
         self.paused.set(true);
         self.stage = Stage::Paused;

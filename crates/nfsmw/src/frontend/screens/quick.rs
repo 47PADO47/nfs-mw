@@ -85,6 +85,11 @@ impl Quick {
 }
 
 impl Screens {
+    /// Check before freezing the world for a screen which may be absent from an installation.
+    pub(in crate::frontend) fn has_package(&self, name: &str) -> bool {
+        self.catalog.find(name).is_some()
+    }
+
     fn is_quick(&self, env: &Env) -> bool {
         #[cfg(test)]
         if self.quick.off {

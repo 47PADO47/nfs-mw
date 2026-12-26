@@ -50,6 +50,23 @@ impl WorldScene {
         entry
     }
 
+    /// Only a road interaction opens the preview. Commands and rival challenges have their own paths.
+    pub(in crate::scenes::world) fn offer_road_event(&mut self, zone: &str) -> bool {
+        if self.players.has_guests() || self.roaming_entry(zone) != RaceEntry::Open {
+            return false;
+        }
+        let Some(event) = self.gameplay.as_ref().and_then(|data| data.race_named(zone)).map(race_event_id) else {
+            return false;
+        };
+        let bin = self.career.handle.with(|career| {
+            let (record, kind) = find_race(&career.blacklist, &event)?;
+            (kind == RaceKind::Free).then_some(record.def.number)
+        });
+        let Some(bin) = bin.flatten() else { return false };
+        self.career.requests.push_back(CareerRequest::EngageEvent { bin, event, zone: zone.to_owned() });
+        true
+    }
+
     /// Asks for the rival's page when the race `name` is an open one against a rival, and says whether it did: the race
     /// starts from the page (`docs/specs/career-rival-races.md`). With a second player the race starts at once.
     pub(in crate::scenes::world) fn career_show_rival(&mut self, name: &str) -> bool {

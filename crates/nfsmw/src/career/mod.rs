@@ -53,6 +53,8 @@ pub enum CareerRequest {
     /// The player engaged the start point of the rival of `bin`: the page of its races opens
     /// (`docs/specs/career-rival-races.md`).
     RivalRaces { bin: u8 },
+    /// Preview an ordinary race at its road marker, before the event-start autosave.
+    EngageEvent { bin: u8, event: String, zone: String },
     /// The player engaged a car lot: the car lot screen opens (`career-car-lot.md`).
     CarLot { zone: String },
     /// The scripted chase of 16.2.1 is over: `JumpToCarLot` opens the car lot in first-car mode, where the player picks the

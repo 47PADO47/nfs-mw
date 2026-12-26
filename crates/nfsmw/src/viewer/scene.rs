@@ -4,10 +4,9 @@ use super::{
     CameraReadout, Clip, Environment, Fullscreen, HandlingFeed, HandlingMakers, PhotoMoment, PhotoReport, PlayerCar,
     RaceAnswer, RaceReport, RewardsReport, VehicleScene, WorldInfo,
 };
+use crate::{extra_options::Action as ExtraAction, garage::View, hud::MapBlip, input::ActionState};
 use anyhow::Result;
 use blackbox_gfx::{FrameParams, Instance, RenderBackend};
-
-use crate::{extra_options::Action as ExtraAction, garage::View, hud::MapBlip, input::ActionState};
 
 pub trait Scene {
     fn extra_options(&mut self) -> Option<&mut crate::extra_options::State> {
@@ -347,6 +346,7 @@ pub trait Scene {
     fn jump_player(&mut self, _point: crate::career::JumpPoint) -> bool {
         false
     }
+    fn accept_race_marker(&mut self, _zone: &str) {}
     /// Starts the career event `event` (an event id) in the running world. Returns whether the race could start.
     fn start_career_event(&mut self, _event: &str) -> bool {
         false
