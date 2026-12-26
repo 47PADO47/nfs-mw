@@ -7,8 +7,26 @@ No source or assets are copied. See [provenance](../provenance/world-atmosphere.
 
 ## Preset inputs [PC checked]
 
-The existing two-stage colour blend also applies to all scalar inputs. Blend
-presets 0 and 2 for high sun, 1 and 3 for low sun, by cloud intensity. Blend
+The effective Visual Treatment switch selects four of the eight installed
+time-of-day presets. This is shared by the lighting constructor and every
+view that refreshes that lighting object. Graphics presets and capabilities
+can change the switch upstream. There is no second detail or view test here.
+
+| Visual Treatment | High sun (clear, cloudy) | Low sun (clear, cloudy) |
+|---|---|---|
+| On | 0, 2 | 1, 3 |
+| Off | 4, 6 | 5, 7 |
+
+**[ours]** Use the resolved post-processing strength. Zero selects Off, including
+an explicit zero override. Every positive strength uses On, including partial
+strengths and the Reference override. The Original PC style requests High by
+default. A change of strength within the same set leaves lighting untouched.
+Select the same set for scenery, the car specular scale and front-end lights.
+Keep the existing time, cloud amount and sun direction when changing sets.
+
+The two-stage blend applies to diffuse, ambient, specular, sky and haze colours,
+the sky and haze scales, sun falloff, distance and in-scattering scales. First
+blend each pair by cloud intensity. Blend
 these results by `1 - (clamp(sun_z, .25, .5) - .25) * 4`. The PC lighting
 update then unconditionally sets ambient alpha to **4.0**, which scales
 the ambient term separately from its RGB. This final runtime assignment

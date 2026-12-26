@@ -30,7 +30,7 @@ pub struct Room {
     floor_texture: Option<TextureHandle>,
     board: Option<TextureHandle>,
     normal_materials: Vec<NormalMaterialHandle>,
-    light: Option<super::backdrop_light::BackdropLight>,
+    light: Option<super::backdrop_light::BackdropLights>,
 }
 
 /// Textures of the room by name hash.
@@ -54,7 +54,7 @@ pub struct RoomData {
     shift: f32,
     floor: Option<u32>,
     /// The scenery light (`backdrop_light.rs`), `None` when the install's presets are unusable.
-    light: Option<super::backdrop_light::BackdropLight>,
+    light: Option<super::backdrop_light::BackdropLights>,
     /// The file's particle placements (`room_fx.rs`).
     placements: Vec<nfsmw_data::world::emitter_placements::Placement>,
 }
@@ -159,7 +159,11 @@ impl Room {
 
     /// The scenery light the room was authored for, when the install's presets are usable.
     pub fn light(&self) -> Option<super::backdrop_light::BackdropLight> {
-        self.light
+        *self.light.as_ref()?.active()
+    }
+
+    pub(super) fn select_lighting(&mut self, renderer: &dyn RenderBackend) -> bool {
+        self.light.as_mut().is_some_and(|banks| banks.select(renderer.graphics().post.colour_treatment))
     }
 
     /// The room's parts in the order the stage file lists its solids, one instance per mesh. The renderer draws blended

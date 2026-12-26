@@ -3,6 +3,8 @@
 //!
 //! A swatch is painted like the car would be: from the colour seen from the front to the one along the car's edges, with
 //! the paint's own shine over it. Many paints share one body colour and differ only in these.
+//!
+//! A pictogram tells how a colour stands with the car, and a dot in the corner that the career has just unlocked it.
 
 use blackbox_ui::{DEFAULT_Z, Rect};
 use glam::Vec2;
@@ -31,6 +33,13 @@ const STREAK: (f32, f32, f32) = (0.22, 0.86, 0.26);
 const SHINE: f32 = 0.80;
 /// From how much of the world on a paint counts as a mirror.
 const MIRROR: f32 = 0.55;
+/// The pictogram of a mark as a share of the swatch's height, and the smaller padlock, of which a grid can have many.
+const MARK: f32 = 0.62;
+const PADLOCK: f32 = 0.50;
+/// The dot of a new colour: its side, the dark edge round it, and how far inside the swatch's corner its middle is.
+const DOT: f32 = 3.0;
+const DOT_EDGE: f32 = 0.8;
+const DOT_IN: f32 = 3.0;
 /// How long after the one before each row of swatches comes in.
 const STAGGER: f32 = 0.018;
 
@@ -104,7 +113,7 @@ impl Parts<'_, '_> {
         Some((place(&self.frame(), i % COLUMNS, i / COLUMNS), row))
     }
 
-    /// One swatch in the paint of `row`, with a mark when the car has the colour or the cart does.
+    /// One swatch in the paint of `row`, with its marks.
     fn swatch(&mut self, at: Rect, row: &PartRow, come: f32) {
         let Some(facing) = row.colour else { return };
         let opaque = |[r, g, b]: [u8; 3]| fade([r, g, b, 255], come);
@@ -122,12 +131,26 @@ impl Parts<'_, '_> {
             self.mirrored(at, opaque(facing));
         }
         let pictogram = match row.mark {
-            PartMark::Installed => "checkpoint",
-            PartMark::InCart => "cart",
-            PartMark::None | PartMark::Locked | PartMark::Won | PartMark::Done | PartMark::Turning => return,
+            PartMark::Installed => Some(("checkpoint", MARK)),
+            PartMark::InCart => Some(("cart", MARK)),
+            PartMark::Locked => Some(("locked", PADLOCK)),
+            PartMark::None | PartMark::Won | PartMark::Done | PartMark::Turning => None,
         };
-        let side = 0.62 * at.h;
-        self.add(icon(pictogram, Rect::new(at.x, at.y, side, side), fade(over(facing), come), DEFAULT_Z));
+        if let Some((name, share)) = pictogram {
+            let side = share * at.h;
+            self.add(icon(name, Rect::new(at.x, at.y, side, side), fade(over(facing), come), DEFAULT_Z));
+        }
+        if row.new {
+            self.new_dot(at, come);
+        }
+    }
+
+    /// The dot at the top right of a colour the career has just unlocked. Its dark edge keeps it apart from any paint.
+    fn new_dot(&mut self, at: Rect, come: f32) {
+        let s = self.frame().scale();
+        let dot = |side: f32| Rect::new(at.max_x() - DOT_IN * s, at.min_y() + DOT_IN * s, side * s, side * s);
+        let (ink, accent) = (self.colour(keys::INK, come), self.colour(keys::ACCENT, come));
+        self.shape(Shape::new().slab(dot(DOT + 2.0 * DOT_EDGE), ink).slab(dot(DOT), accent));
     }
 
     /// Chrome shows the sky over a dark horizon, in its own colour.
@@ -147,9 +170,9 @@ impl Parts<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{ASPECT, built, list};
+    use super::super::tests::{ASPECT, built, list, texts};
     use super::*;
-    use crate::ui::theme::{ElementId, MenuEntry, MenuStyle, PartRow, Sheen};
+    use crate::ui::theme::{ElementId, MenuEntry, MenuStyle, PartCard, PartRow, Sheen};
 
     fn frame(page: &MenuList) -> MenuFrame {
         frame_of(page, ASPECT, 1.0)
@@ -181,6 +204,35 @@ mod tests {
         for i in 0..20u8 {
             assert!(nodes.iter().any(|node| node.colour == [i, 20, 30, 255]), "colour {i}");
         }
+    }
+
+    #[test]
+    fn a_locked_and_a_new_colour_are_marked() {
+        let drawn = |mark, new| {
+            let mut page = colours(4, 0);
+            let MenuValue::Part(row) = &mut page.entries[2].value else { unreachable!() };
+            (row.mark, row.new) = (mark, new);
+            built(ElementId::Garage, page).len()
+        };
+        let plain = drawn(PartMark::None, false);
+        assert!(drawn(PartMark::Locked, false) > plain);
+        assert!(drawn(PartMark::None, true) > plain);
+        assert!(drawn(PartMark::Installed, true) > drawn(PartMark::Installed, false));
+    }
+
+    #[test]
+    fn the_corner_says_that_the_selected_colour_is_new() {
+        let said = |selected| {
+            let mut page = colours(4, selected);
+            for (i, entry) in page.entries.iter_mut().enumerate() {
+                let MenuValue::Part(row) = &mut entry.value else { unreachable!() };
+                row.new = i == 2;
+                row.card = (i == selected).then(|| Box::new(PartCard { name: "Red".into(), ..PartCard::default() }));
+            }
+            texts(&built(ElementId::Garage, page)).contains(&"NEW")
+        };
+        assert!(said(2));
+        assert!(!said(1));
     }
 
     #[test]
