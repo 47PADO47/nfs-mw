@@ -9,7 +9,7 @@ use glam::Vec2;
 
 use super::layout::MenuFrame;
 use super::list::row_colour;
-use super::{Align, Parts, tabs};
+use super::{Align, Parts, count_out, tabs};
 use crate::i18n::fmt::grouped;
 use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::shape::{Shape, clear, ease_out};
@@ -25,6 +25,9 @@ const COLUMNS_Y: f32 = 63.0;
 const LINES_Y: f32 = 72.0;
 /// A line's pitch at text size 1, the gap between two of them, and the room kept above the footer.
 const PITCH: f32 = 23.0;
+/// A line's pitch and its text's size on a page that is counted out: a few lines, each with its picture.
+const EARNED_PITCH: f32 = 33.0;
+const EARNED_LINE: f32 = 18.0;
 const GAP: f32 = 2.0;
 const FOOTER_GAP: f32 = 20.0;
 /// The text sizes: the figure, what follows it, a fact, a line and its number.
@@ -77,7 +80,7 @@ struct Page {
 }
 
 impl Page {
-    fn of(frame: &MenuFrame, lines: usize, answers: usize) -> Self {
+    fn of(frame: &MenuFrame, lines: usize, answers: usize, pitch: f32) -> Self {
         let (s, sizing) = (frame.scale(), frame.sizing());
         let left = frame.plate_left();
         let top = frame.list_top() + sizing.units(LINES_Y);
@@ -87,7 +90,7 @@ impl Page {
         };
         let room = (frame.footer_y() - FOOTER_GAP * s - below - top) / lines.max(1) as f32;
         let right = (left + WIDTH * s).min(frame.safe().max_x());
-        Self { left, right, top, pitch: sizing.units(PITCH).min(room), scale: s }
+        Self { left, right, top, pitch: sizing.units(pitch).min(room), scale: s }
     }
 
     fn line(&self, i: usize) -> Rect {
@@ -109,7 +112,7 @@ impl Page {
 pub fn row_at(point: Vec2, list: &MenuList, aspect: f32, text_size: f32) -> Option<usize> {
     let frame = MenuFrame::new(aspect, text_size);
     let (lines, answers) = (lines(list).len(), answers(list));
-    let page = Page::of(&frame, lines, answers.len());
+    let page = Page::of(&frame, lines, answers.len(), PITCH);
     let on = |i: &usize| page.answer(lines, (*i, answers.len()), frame.sizing()).contains(point.x, point.y);
     (0..answers.len()).find(on).map(|i| answers[i].0)
 }
@@ -143,6 +146,8 @@ struct Columns {
     /// The right edge of the numbers, from the line's left; `None` without numbers.
     lead: Option<f32>,
     gap: bool,
+    /// The text's size.
+    size: f32,
 }
 
 impl Parts<'_, '_> {
@@ -151,30 +156,48 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let lines = lines(list);
         let answers = answers(list);
-        let page = Page::of(&frame, lines.len(), answers.len());
-        self.backdrop(list.style, page.right, true);
-        self.heading(&list.title, tabs::title_y(&list.hints, &frame));
-        self.tabs(&list.hints);
         let headline = list.entries.iter().find_map(|entry| match &entry.value {
             MenuValue::Headline(headline) => Some(headline),
             _ => None,
         });
+        let count = headline.and_then(|headline| headline.count.as_ref());
+        let (pitch, size) = match count {
+            Some(_) => (EARNED_PITCH, EARNED_LINE),
+            None => (PITCH, LINE),
+        };
+        let page = Page::of(&frame, lines.len(), answers.len(), pitch);
+        self.backdrop(list.style, page.right, true);
+        self.heading(&list.title, tabs::title_y(&list.hints, &frame));
+        self.tabs(&list.hints);
         if let Some(headline) = headline {
             self.headline(headline, &page);
         }
-        let columns =
-            Columns { lead: self.lead_right(&lines), gap: lines.iter().any(|(_, line)| !line.gap.is_empty()) };
+        let gap = lines.iter().any(|(_, line)| !line.gap.is_empty());
+        let columns = Columns { lead: self.lead_right(&lines, page.pitch), gap, size };
         let names = list.entries.iter().find(|entry| !entry.flags.highlightable);
         if let Some((entry, names)) = names.and_then(|entry| match_line(entry).map(|line| (entry, line))) {
             self.column_names(&entry.label, names, columns, &page);
         }
-        let count = lines.len();
+        let answers_from = lines.len();
         for (i, (entry, line)) in lines.into_iter().enumerate() {
-            self.result(&entry.label, line, columns, (i, page.line(i)));
+            let row = page.line(i);
+            let Some(count) = count else {
+                self.result(&entry.label, line, columns, (self.arrived(i + 3), row));
+                continue;
+            };
+            let age = count.tally.row_age(i);
+            if age < 0.0 {
+                continue;
+            }
+            self.result(&entry.label, line, columns, (ease_out(age, count_out::LAND), row));
+            if let Some(icon) = entry.icon {
+                self.earned(icon, row, row.min_x() + 0.75 * page.pitch, (age, line.mine));
+            }
+            self.landing(row, age, line.mine);
         }
         for (i, (index, entry)) in answers.iter().enumerate() {
-            let rect = page.answer(count, (i, answers.len()), frame.sizing());
-            self.payment(entry, *index == list.selected, rect, count + 4);
+            let rect = page.answer(answers_from, (i, answers.len()), frame.sizing());
+            self.payment(entry, *index == list.selected, rect, answers_from + 4);
         }
         self.footer(&list.hints);
     }
@@ -204,7 +227,10 @@ impl Parts<'_, '_> {
     }
 
     /// The right edge of the column of numbers that fits those of `lines`, from the line's left.
-    fn lead_right(&self, lines: &[(&MenuEntry, &ResultLine)]) -> Option<f32> {
+    fn lead_right(&self, lines: &[(&MenuEntry, &ResultLine)], pitch: f32) -> Option<f32> {
+        if lines.iter().any(|(entry, _)| entry.icon.is_some()) {
+            return Some(1.05 * pitch);
+        }
         if lines.iter().all(|(_, line)| line.lead.is_empty() && line.mark == ResultMark::None) {
             return None;
         }
@@ -231,9 +257,17 @@ impl Parts<'_, '_> {
         let left = frame.text_left() - 34.0 * s * (1.0 - come);
         let mut x = left + whole.width(sizing);
         // What was earned is counted up. Everything beside it has its place from the start.
-        let counted = counted(&headline.figure, ease_out(open - COUNT_FROM, COUNT_SECS));
-        let counted = counted.map(|text| figure(text).fitted((page.right - page.left) * 0.48, sizing));
-        self.text(counted.unwrap_or(whole), (left, y), Align::Left);
+        match &headline.count {
+            Some(count) => {
+                let size = whole.size();
+                self.total(count, (size, x - left), (left, y));
+            }
+            None => {
+                let counted = counted(&headline.figure, ease_out(open - COUNT_FROM, COUNT_SECS));
+                let counted = counted.map(|text| figure(text).fitted((page.right - page.left) * 0.48, sizing));
+                self.text(counted.unwrap_or(whole), (left, y), Align::Left);
+            }
+        }
         if !headline.of.is_empty() {
             let of = Label::stencil(headline.of.clone(), OF).colour(keys::TEXT_SECONDARY).opacity(come);
             let width = of.width(sizing);
@@ -268,11 +302,10 @@ impl Parts<'_, '_> {
         self.text(name(&names.value), (value_right(page.right, columns, s), y), Align::Right);
     }
 
-    /// The `i`th line, over `row`.
-    fn result(&mut self, about: &str, line: &ResultLine, columns: Columns, (i, row): (usize, Rect)) {
+    /// A line over `row`, as far as it has `come`.
+    fn result(&mut self, about: &str, line: &ResultLine, columns: Columns, (come, row): (f32, Rect)) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = self.arrived(i + 3);
         let travel = -30.0 * s * (1.0 - come);
         let alpha = come
             * match line.mark {
@@ -298,10 +331,10 @@ impl Parts<'_, '_> {
             self.text(lead, (row.min_x() + edge + travel, row.y), Align::Right);
         }
         let right = value_right(row.max_x(), columns, s);
-        let value = Label::numeric(line.value.clone(), LINE).colour(keys::TEXT).opacity(alpha);
+        let value = Label::numeric(line.value.clone(), columns.size).colour(keys::TEXT).opacity(alpha);
         let from = row.min_x() + label_left(columns, s);
         let room = (right - value.width(sizing) - 10.0 * s - from).max(0.0);
-        let about = Label::label(about.to_owned(), LINE).fitted(room, sizing).colour(keys::TEXT).opacity(alpha);
+        let about = Label::label(about.to_owned(), columns.size).fitted(room, sizing).colour(keys::TEXT).opacity(alpha);
         self.text(about, (from + travel, row.y), Align::Left);
         self.text(value, (right, row.y), Align::Right);
         let gap = Label::numeric(line.gap.clone(), LINE - 1.5).colour(quiet).opacity(alpha);

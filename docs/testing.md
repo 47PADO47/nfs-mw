@@ -343,6 +343,9 @@ samples and opens no output device (`crates/nfsmw/src/audio/silent.rs`). Sounds 
 audio trace (`NFSMW_AUDIO_TRACE=<file>`, JSON lines) shows what a player would have heard. Its `output` record names the
 output: `device`, `silent` or `none`.
 
+`NFSMW_AUDIO_RECORD=<file.wav>` with it keeps the samples: the mixer then runs at the pace of the game's own clock, so with
+`NFSMW_LAB_FRAME_SECONDS` the file fits a film made of every frame, however long each took (`audio/record.rs`).
+
 Every front-end sound message a screen sends is one `fe_cue` record (`crates/nfsmw/src/audio/menu/cue_log.rs`).
 `trigger` is the cue, `success` whether a voice started, and `detail` holds:
 

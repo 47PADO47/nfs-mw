@@ -1,10 +1,13 @@
 //! Tests for the results page: the figure and its facts, the player's line, the gaps, a checklist and the racers' tabs.
 
+use blackbox_ui::NodeKind;
+
 use super::report::row_at;
 use super::tabs::FIRST_TAB;
 use super::tests::{ASPECT, accent, built, list, tab_hints, text_at, texts};
 use crate::ui::theme::{
-    ElementId, EntryFlags, Headline, MenuEntry, MenuList, MenuStyle, MenuValue, ResultLine, ResultMark, Tabs,
+    Count, ElementId, EntryFlags, Headline, MenuEntry, MenuIcon, MenuList, MenuStyle, MenuValue, ResultLine,
+    ResultMark, Tabs, Tally,
 };
 
 fn line(about: &str, line: ResultLine) -> MenuEntry {
@@ -113,4 +116,31 @@ fn a_ticket_ends_in_its_two_payments_side_by_side_and_a_click_finds_them() {
     assert_eq!(hit(marker.x + 4.0, marker.y), Some(2), "its entry's index");
     assert_eq!(hit(cash.x + 4.0, cash.y), Some(3));
     assert_eq!(hit(offence.x + 4.0, offence.y), None, "a line takes no click");
+}
+
+#[test]
+fn a_page_that_is_counted_out_shows_a_line_once_it_landed_and_the_figure_so_far() {
+    let paid = |mine| ResultLine { value: "2,500".into(), mine, ..Default::default() };
+    let shown = |secs: f32| {
+        let mut tally = Tally::new([false, true]);
+        tally.advance(secs);
+        let icon = |texture| Some(MenuIcon { texture, uv: [0.0, 0.0, 1.0, 1.0] });
+        let mut page = page(vec![
+            MenuEntry { icon: icon(0x51), ..line("Duration", paid(false)) },
+            MenuEntry { icon: icon(0x52), ..line("Milestone", paid(true)) },
+        ]);
+        let MenuValue::Headline(headline) = &mut page.entries[0].value else { panic!("the headline") };
+        headline.figure = "5,000".into();
+        headline.of = String::new();
+        headline.count = Some(Count { figure: tally.counted([2_500, 2_500]).to_string(), tally });
+        built(ElementId::RaceResults, page)
+    };
+    let start = shown(0.1);
+    assert!(texts(&start).contains(&"0") && !texts(&start).contains(&"Duration"));
+    let first = shown(0.5);
+    assert!(texts(&first).contains(&"Duration") && !texts(&first).contains(&"Milestone"));
+    let end = shown(9.0);
+    assert!(["Duration", "Milestone", "5000", "TOP SPEED"].iter().all(|text| texts(&end).contains(text)));
+    let picture = |node: &&blackbox_ui::UiNode| matches!(node.kind, NodeKind::Image { texture: 0x51 | 0x52, .. });
+    assert_eq!(end.iter().filter(picture).count(), 2, "each with its picture");
 }

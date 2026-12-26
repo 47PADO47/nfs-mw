@@ -102,6 +102,7 @@ fn milestone_lines(set: &MilestoneSet, banked: &[Banked]) -> Vec<RewardLine> {
             text: milestone_text(m.def.stat, m.def.threshold),
             bounty,
             icon: milestone_icon(m.def.stat),
+            milestone: true,
         })
         .collect()
 }
@@ -119,6 +120,7 @@ pub(super) fn escape_report(set: &MilestoneSet, banked: &[Banked], escape: &Esca
         text: i18n::game_or_error(DURATION_LABEL),
         bounty: escape.time_bounty,
         icon: "Milestone_Pursuit_Duration",
+        milestone: false,
     }];
     if escape.destroy_bounty > 0 {
         let wrecked = grouped(i64::from(escape.stats.cops_destroyed));
@@ -126,6 +128,7 @@ pub(super) fn escape_report(set: &MilestoneSet, banked: &[Banked], escape: &Esca
             text: format!("{}: {wrecked}", i18n::game_or_error(IMMOBILIZED_LABEL)),
             bounty: escape.destroy_bounty,
             icon: "Cops_TakenOut_Icon",
+            milestone: false,
         });
     }
     lines.extend(milestone_lines(set, banked));

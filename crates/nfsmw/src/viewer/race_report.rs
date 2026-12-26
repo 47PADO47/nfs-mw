@@ -340,6 +340,8 @@ pub struct RewardLine {
     pub bounty: u32,
     /// The texture of its icon in `PostRace_MilestoneRewards.fng`.
     pub icon: &'static str,
+    /// Whether it is a milestone, and not what every chase pays.
+    pub milestone: bool,
 }
 
 /// What `PostRace_MilestoneRewards.fng` shows after a chase: its rows one at a time, the total adding up as they come
@@ -355,12 +357,12 @@ impl RewardsReport {
     /// A report for `nfsmw view-screen`: an escape in free roam with its duration, its wrecks and one milestone, whose
     /// Continue opens the statistics page.
     pub fn sample() -> Self {
-        let line = |text: &str, bounty, icon| RewardLine { text: text.into(), bounty, icon };
+        let line = |text: &str, bounty, icon| RewardLine { text: text.into(), bounty, icon, milestone: false };
         Self {
             lines: vec![
                 line("Pursuit Duration", 2500, "Milestone_Pursuit_Duration"),
                 line("Immobilized Police Vehicles: 3", 1500, "Cops_TakenOut_Icon"),
-                line("10 police cars destroyed", 5000, "Cops_TakenOut_Icon"),
+                RewardLine { milestone: true, ..line("10 police cars destroyed", 5000, "Cops_TakenOut_Icon") },
             ],
             pursuit: Some(PursuitReport { goal: None, page: PursuitPage::Chase, ..PursuitReport::sample() }),
         }

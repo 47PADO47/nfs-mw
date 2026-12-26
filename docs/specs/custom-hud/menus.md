@@ -101,6 +101,7 @@ One movement for every page, and none of it holds up a press: a page listens whi
 | tabs, bars, cards, a car's facts | 0.17 to 0.24 s | the page's own file |
 | a question (dialog) | 0.16 s | `dialog.rs` |
 | results: the amount counts up | 0.55 s, the facts under it from 0.06 s | `report.rs` |
+| what a chase paid is counted out | 1.0 s for one line, 2.9 s at most (section 2.2) | `count_out.rs`, `theme/tally.rs` |
 | a page that leaves | 0.13 s, 20 units to the left, over the next page | `frontend/screens/leaving.rs` |
 | the dark under the page | 0.18 s, from the shape of the page before | `shade.rs` |
 | the HUD, when a menu opens over the game or closes | out 0.13 s, in 0.18 s | `hud/passage.rs` |
@@ -134,6 +135,24 @@ from opening to the first press it takes, "off" from the press to the next page 
 | pause options | 433 | 416 to 450 | | rap sheet | 1850 | |
 | controls | 266 | 50 | | rival's races, milestones, bounty | 500 to 750 | |
 | win photo | 2016 | 433 | | dialog | 250 | 50 |
+
+### 2.2 Counting out [ours]
+
+What an escape paid (`PostRace_MilestoneRewards.fng`) is told in beats, as the original tells it line by line, only quicker:
+
+| Beat | When | Picture | Sound, from the game's own files |
+|---|---|---|---|
+| a line | the first after 0.28 s, then one each 0.34 s; many lines share 1.8 s | it lands with the picture of what it pays for and a short light, and its amount runs into the total within 0.24 s | the one the package plays for a line |
+| a milestone or a record | the next line waits 0.20 s longer | its picture starts larger, and a light runs along the line in the accent | the same, and the one of the picture's move |
+| the total | 0.42 s after the last line | the figure is hit: it falls to its size and the brush draws its stroke under it | both |
+
+- One press finishes the count at once: what is left lands together with the hit on the total. The next press continues.
+- It is told once. Back from the statistics page everything stands, and there is no sound.
+- With motion reduced the lines and the total appear in place, on the same beats.
+
+**The sounds of a page that is run ahead.** The packages play their sounds from scripts. Custom runs a page's scripts ahead
+to where the page listens (section 1), so the ticks of the statistics' rows all came in one frame and were heard as one.
+A sound that a script repeats now keeps its distance from the first one; a page that closes takes its remaining ticks with it.
 
 ## 3. Screens
 

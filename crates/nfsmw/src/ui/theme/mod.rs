@@ -39,6 +39,7 @@ pub mod original;
 mod part_card;
 pub mod remastered;
 mod tabs;
+mod tally;
 #[cfg(test)]
 mod tests;
 
@@ -48,13 +49,14 @@ pub use compose::hud_layer;
 pub use compose::{hud_layer_without, slot_layer};
 pub use part_card::{PartCard, PartMark, PartRow, RivalNeed, RivalSheet, Sheen, Table, TableRow};
 pub use tabs::Tabs;
+pub use tally::{Beat, Tally};
 
 pub use element::ElementId;
 pub use fade::faded;
 pub use lan::{LanCell, LanHud, LanLine, LanLineKind, LanPage, LanSpectator};
 pub use menu_list::{
-    DEFAULT_ASPECT, EntryFlags, Headline, HintPlace, MenuEntry, MenuHint, MenuIcon, MenuList, MenuListCell, MenuNudge,
-    MenuStyle, MenuValue, ResultLine, ResultMark, RivalInfo, RivalStatus,
+    Count, DEFAULT_ASPECT, EntryFlags, Headline, HintPlace, MenuEntry, MenuHint, MenuIcon, MenuList, MenuListCell,
+    MenuNudge, MenuStyle, MenuValue, ResultLine, ResultMark, RivalInfo, RivalStatus,
 };
 
 use bevy_ecs::prelude::*;
