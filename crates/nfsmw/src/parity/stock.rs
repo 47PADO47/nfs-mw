@@ -211,7 +211,16 @@ mod tests {
         let mut pursuit_options = defaults.pursuit_options;
         pursuit_options.bounty_fixes = false;
         let enhanced_weather = EnhancedWeather { lightning: false, ..defaults.enhanced_weather };
-        assert_eq!(forced, Settings { traffic_lights: false, pursuit_options, enhanced_weather, ..defaults });
+        assert_eq!(
+            forced,
+            Settings {
+                traffic_lights: false,
+                scene_depth_of_field: false,
+                pursuit_options,
+                enhanced_weather,
+                ..defaults
+            }
+        );
     }
 
     #[test]
