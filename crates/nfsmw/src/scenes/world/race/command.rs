@@ -1,7 +1,8 @@
 //! The `race` console command: list the races, start one, see the state, stop it.
 
 use super::setup::RaceOptions;
-use crate::scenes::world::WorldScene;
+use crate::scenes::world::entry_zones::race_entry_sphere;
+use crate::scenes::world::{WorldScene, space};
 
 const USAGE: &str = "usage: race list [filter] | race start <race> [laps=N] [opponents=N] [difficulty=N] [traffic=N] [heat=0-3] [split=CAR] | race enter <race> | race status | race stop | race mod [demo]";
 
@@ -88,8 +89,11 @@ fn list(scene: &WorldScene, filter: &str) -> Result<String, String> {
         .filter(|r| super::startable::can_start(r) && r.name.to_ascii_lowercase().contains(&filter))
         .map(|r| {
             let plural = |n: usize| if n == 1 { "" } else { "s" };
+            // Where its marker is, as `tp` takes it.
+            let marker = race_entry_sphere(data, r).map(|(at, _)| space::to_render(at.to_array()));
+            let marker = marker.map(|at| format!(", marker at {:.0} {:.0}", at.x, at.y)).unwrap_or_default();
             format!(
-                "{} ({}, {} lap{}, {} checkpoint{})",
+                "{} ({}, {} lap{}, {} checkpoint{}{marker})",
                 r.name,
                 r.event_icon,
                 r.laps,
