@@ -125,6 +125,21 @@ fn movable_prop_transfers_momentum_and_remains_drawn() {
 }
 
 #[test]
+fn a_prop_whose_number_is_taken_still_stands_in_the_way() {
+    let mut world = PropWorld::default();
+    let mut far = [placement(3, Vec3::new(500.0, 0.6, 0.0), 100.0, false, 0.0)];
+    world.add_tile(1, &mut far);
+    let mut p = [placement(3, Vec3::new(0.0, 0.6, 0.0), 100.0, false, 0.0)];
+    world.add_tile(2, &mut p);
+    assert!(p[0].prop_id != 0 && p[0].prop_id != far[0].prop_id);
+    let mut impact = Impact::default();
+    world.collide_vehicle(&mut car(20.0), None, &mut impact);
+    assert_eq!(impact.smacked, vec![(p[0].prop_id, PROP_COST)]);
+    world.remove_tile(2);
+    assert_eq!(world.len(), 1, "the other one stays");
+}
+
+#[test]
 fn no_car_effect_leaves_car_motion_unchanged_and_launches_prop() {
     let (world, v, impact, id) = hit(true, 0.0, 20.0);
     assert_eq!(v.linear_velocity(), Vec3::Z * 20.0);

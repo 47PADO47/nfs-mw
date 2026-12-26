@@ -153,11 +153,13 @@ impl PropWorld {
         for (index, p) in placed.iter_mut().enumerate() {
             let Some(shape) = p.prop.clone() else { continue };
             self.next_id += 1;
-            // Stable original IDs fix contact order independently of tile completion order. A prop with none gets one
-            // from its tile and its place in it, which does not depend on the order the tiles arrived in.
-            let id = p.spawner.map_or_else(|| ids::unspawned_id(tile, index, self.next_id), |s| s.unique_id + 1);
+            // Stable original IDs fix contact order in whatever order tiles complete. A prop with none is numbered by place.
+            let own = ids::unspawned_id(tile, index, self.next_id);
+            let mut id = p.spawner.map_or(own, |s| s.unique_id + 1);
             if self.colliders.contains_key(&id) {
-                continue;
+                // Left without an id it would be drawn with no body: a car drives through it and a breaker never fires.
+                log::warn!("prop {} of tile {tile} has the number {id} of a prop that stands already", shape.name);
+                id = own;
             }
             let body = match (&p.spawner, &shape.bounds, &shape.dynamics) {
                 (Some(spawn), Some(bounds), Some(spec)) => PropBody::new(spawn, bounds, spec, p.transform),

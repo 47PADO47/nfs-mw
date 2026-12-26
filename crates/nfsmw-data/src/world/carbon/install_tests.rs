@@ -1,6 +1,6 @@
 //! Checks against the installs: set `NFSMW_GAME_DIR` and `NFSC_GAME_DIR`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::{CarbonCity, open_install, walls};
 use crate::world::{DEFAULT_TRACK, WorldIndex, load_section};
@@ -136,4 +136,61 @@ fn every_race_of_the_city_has_its_gates_and_its_walls() {
             assert!(!wall.override_indexes.is_empty() && felt.contains(&wall.number), "{entry}");
         }
     }
+}
+
+/// A prop is known by the number of its placement, so two that stand at once must not share one: the later gets no body.
+#[test]
+#[ignore = "needs both games (set NFSMW_GAME_DIR and NFSC_GAME_DIR)"]
+fn no_two_placements_of_the_two_cities_share_a_number() {
+    let Some(path) = std::env::var_os("NFSMW_GAME_DIR") else { return };
+    let Some(carbon) = open_install(None).unwrap() else { return };
+    let dir = game_install::GameDir::open(path).unwrap();
+    let mut index = WorldIndex::open(&dir, DEFAULT_TRACK).unwrap();
+    let first = index.sections.len();
+    let sections = index.join(CarbonCity::load(&carbon).unwrap()).unwrap();
+    let mut stream = dir.open_file(&index.stream_file).unwrap();
+    let mut owners = HashMap::<u32, usize>::new();
+    let mut clashes = Vec::new();
+    for i in 0..index.sections.len() {
+        let data = match i < first {
+            true => load_section(&mut stream, i, &index.sections[i]).unwrap(),
+            false => sections.load(i).unwrap(),
+        };
+        for spawner in &data.spawners {
+            if let Some(other) = owners.insert(spawner.unique_id, i) {
+                clashes.push((other, i, spawner.unique_id));
+            }
+        }
+    }
+    let total = owners.len();
+    // Which of them stand at once, zone by zone.
+    let numbers: HashMap<i16, usize> = index.sections.iter().enumerate().map(|(i, s)| (s.number, i)).collect();
+    let wanted: Vec<(i16, HashSet<usize>)> = index
+        .visible
+        .drivable
+        .iter()
+        .map(|zone| {
+            let drawn = index.visible.sections_to_draw(zone.section).to_vec();
+            let loaded = index.visible.sections_to_load(zone.section);
+            (zone.section, drawn.iter().chain(&loaded).filter_map(|n| numbers.get(n).copied()).collect())
+        })
+        .collect();
+    let name = |i: usize| index.sections[i].name.as_str();
+    for (zone, tiles) in &wanted {
+        let here: Vec<_> = clashes.iter().filter(|(a, b, _)| tiles.contains(a) && tiles.contains(b)).collect();
+        if let Some(&&(a, b, id)) = here.first() {
+            let zone = blackbox_streaming::Numbering::name(*zone);
+            println!("zone {zone}: {} pairs stand at once, such as {} and {} ({id})", here.len(), name(a), name(b));
+        }
+    }
+    let mut pairs: Vec<_> = clashes.iter().map(|&(a, b, _)| (name(a), name(b))).collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    println!(
+        "{total} numbers, {} shared, {} pairs of sections; with T6: {:?}",
+        clashes.len(),
+        pairs.len(),
+        pairs.iter().filter(|p| p.0 == "T6").collect::<Vec<_>>()
+    );
+    assert!(clashes.is_empty(), "{} placements share a number with another", clashes.len());
 }
