@@ -71,7 +71,7 @@ impl Count {
     }
 }
 
-/// A line the HUD shows for a few seconds (the generic message group, `Hud_GenericMessage`): a checkpoint, a lap, a bonus,
+/// A line the HUD shows for a few seconds (the generic message group, `Hud_GenericMessage`): a lap time, a time bonus,
 /// the race-over message, a cop car taken out. A new `serial` starts the line again.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Message {
@@ -133,6 +133,12 @@ pub enum MessageKind {
     /// The gap at a split point (`hud/split_time.rs`): the group's 3200 ms scripts, one for a player who leads and one for a
     /// player behind, no icon.
     Split { ahead: bool },
+    /// A time (of a lap, a tollbooth's bonus, to the next tollbooth): the group's 2400 ms script and the clock beside it
+    /// **[exe]**. The figures can change while it is up.
+    Timed,
+    /// The time runs out in a tollbooth race: a script that goes on for as long as the line is up, a faster one for the last
+    /// five seconds, no icon **[exe]**. The figures change every frame.
+    Hurry { last: bool },
     /// The player is busted: the group's flashing 3200 ms script, no icon **[exe]**.
     Busted,
     /// A cop car taken out: the group's 2400 ms script, and the takedown icon with its own 2400 ms script **[exe]**.
@@ -146,7 +152,9 @@ impl MessageKind {
             Self::Line | Self::Split { ahead: true } => (MESSAGE_SCRIPT, MESSAGE_SECS),
             Self::Busted => (BUSTED_SCRIPT, MESSAGE_SECS),
             Self::Split { ahead: false } => (BEHIND_SCRIPT, MESSAGE_SECS),
-            Self::DragLoss | Self::Takedown | Self::CameraMiss | Self::SpeedTrap { .. } => {
+            Self::Hurry { last: false } => HURRY,
+            Self::Hurry { last: true } => HURRY_LAST,
+            Self::DragLoss | Self::Takedown | Self::CameraMiss | Self::SpeedTrap { .. } | Self::Timed => {
                 (TAKEDOWN_SCRIPT, TAKEDOWN_SECS)
             }
         }
@@ -155,9 +163,9 @@ impl MessageKind {
     /// The script of the icon beside the line: its rest script when the line has no icon.
     fn icon_script(self) -> u32 {
         match self {
-            Self::Line | Self::DragLoss | Self::Split { .. } | Self::Busted => ICON_REST,
+            Self::Line | Self::DragLoss | Self::Split { .. } | Self::Busted | Self::Hurry { .. } => ICON_REST,
             Self::Takedown => TAKEDOWN_ICON_SCRIPT,
-            Self::CameraMiss | Self::SpeedTrap { .. } => 0x609F_6B15,
+            Self::CameraMiss | Self::SpeedTrap { .. } | Self::Timed => 0x609F_6B15,
         }
     }
 }
@@ -178,6 +186,9 @@ const BUSTED_SCRIPT: u32 = 0x9D73_BC15;
 /// The takedown line's script of the group (2400 ms) **[exe]**.
 const TAKEDOWN_SCRIPT: u32 = 0x8AB8_3EDB;
 const TAKEDOWN_SECS: f32 = 2.4;
+/// The scripts of the last seconds of a tollbooth race, from ten and from five, and their lengths **[exe]**.
+const HURRY: (u32, f32) = (0x821E_6378, 1.2);
+const HURRY_LAST: (u32, f32) = (0x4F79_CBA2, 1.2);
 /// The message's icon beside the group (`Cops_TakenOut_Icon.tga` as authored) and the glow behind it, which the icon's
 /// script cues. The takedown plays the icon's 2400 ms script; any other line puts it at rest **[exe]**.
 const MESSAGE_ICON: u32 = 0x6DD7_54EC;
@@ -250,6 +261,7 @@ pub(super) struct Binding {
     /// The icon beside the line (the takedown's).
     message_icon: Option<ObjectRef>,
     shown_serial: Option<(MessageKind, u32)>,
+    shown_text: String,
     message_left: f32,
 }
 
@@ -270,6 +282,7 @@ impl Binding {
             message_text: named_all(rt, package, MESSAGE_TEXT),
             message_icon: rt.find(package, MESSAGE_ICON),
             shown_serial: None,
+            shown_text: String::new(),
             message_left: 0.0,
         }
     }
@@ -311,15 +324,21 @@ impl Binding {
         if let Some(group) = self.message_group {
             rt.set_alpha(group, 255);
         }
-        if self.shown_serial == Some((message.kind, message.serial)) {
+        let same = self.shown_serial == Some((message.kind, message.serial));
+        if same && self.shown_text == message.text {
+            return;
+        }
+        for text in &self.message_text {
+            rt.set_text(*text, &message.text);
+        }
+        self.shown_text.clone_from(&message.text);
+        // Figures that run on keep the script they started, and start it again when it is through.
+        if same && self.message_left > 0.0 {
             return;
         }
         self.shown_serial = Some((message.kind, message.serial));
         let (script, secs) = message.kind.script();
         self.message_left = secs;
-        for text in &self.message_text {
-            rt.set_text(*text, &message.text);
-        }
         if let Some(player) = self.message_player {
             rt.run_script(player, script);
         }
@@ -329,7 +348,12 @@ impl Binding {
                 MessageKind::CameraMiss | MessageKind::SpeedTrap { .. } => {
                     rt.set_texture(icon, fe_hash_upper("SPEEDTRAP_FLASHER_ICON"))
                 }
-                MessageKind::Line | MessageKind::DragLoss | MessageKind::Split { .. } | MessageKind::Busted => {}
+                MessageKind::Timed => rt.set_texture(icon, fe_hash_upper(CLOCK_ICON)),
+                MessageKind::Line
+                | MessageKind::DragLoss
+                | MessageKind::Split { .. }
+                | MessageKind::Hurry { .. }
+                | MessageKind::Busted => {}
             }
             rt.run_script(icon, message.kind.icon_script());
         }

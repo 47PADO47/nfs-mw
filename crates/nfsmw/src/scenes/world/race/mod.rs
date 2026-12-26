@@ -30,6 +30,7 @@ mod heat;
 mod hold;
 mod hud_info;
 mod intro;
+mod lines;
 mod load;
 pub(super) mod mods;
 mod names;
@@ -179,7 +180,7 @@ pub(super) struct RaceResult {
     pub time: Option<f32>,
 }
 
-/// A line the card flashes for a moment (GO, a checkpoint, a knockout).
+/// A line the card flashes for a moment (GO, a lap time, a knockout).
 #[derive(Debug, Clone, Default)]
 pub(super) struct Banner {
     /// The line in the language it was raised in.
@@ -225,6 +226,8 @@ pub(super) struct RaceSession {
     pub banner: Banner,
     /// The launch notice can play alongside the GO countdown.
     pub launch_banner: Banner,
+    /// The time left to the next tollbooth, said after a time bonus (`lines.rs`).
+    pub next_toll: lines::NextToll,
     /// The race clock at the start of the lap the player is on, for the best lap (`custom_race/records.rs`).
     pub lap_mark: f32,
     pub result: Option<RaceResult>,

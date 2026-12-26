@@ -256,10 +256,21 @@ The race HUD is the package's own (`hud/race.rs`, `HudState::race`) **[exe]** na
   dial, nitrous group and speed breaker, and the same place, clock and countdown objects **[install]**, so the same
   bindings drive them. See the drag-specific scales and scripts below.
 - The generic message group (`Hud_GenericMessage`: group `0xE0BA07EC`, player `0x32A7A521`, two strings named `0xDA768EA6`)
-  carries every line the HUD says outside the countdown: the checkpoint, lap, bonus and speed-trap lines, the race-over
-  message ("You won", "You finished 3rd", "Race lost", "Challenge complete") and the challenge line. It plays the group's
-  3200 ms script `0xA19BB14C`; the game's choice among the group's seven scripts (1200 to 3600 ms) is not read
-  **[unconfirmed]**. Only a solo speed-trap race needs the separate score card.
+  carries every line the HUD says outside the countdown: the lines below, the split time ([split-time.md](split-time.md)),
+  the speed-trap line, the race-over message ("You won", "You finished 3rd", "Race lost", "Challenge complete") and the
+  challenge line. Only a solo speed-trap race needs the separate score card.
+- **What a race says on the way** **[exe]**. Reaching a checkpoint has no line and no sound of its own in any race type:
+  the original only notes the time (for the split time) and moves the goal on.
+
+  | Race | When | Line | Script, icon |
+  |---|---|---|---|
+  | circuit, knockout | a lap but the last is done, and no line is up | `LAP TIME`, the lap's time | `0x8AB83EDB`, the clock |
+  | tollbooth | a tollbooth with a time bonus | `TIME BONUS!`, `+` and the bonus | `0x8AB83EDB`, the clock |
+  | tollbooth | 2 s after that, for 2 s | `NEXT TOLLBOOTH`, the time left, running | the same line goes on |
+  | tollbooth | 10 s left, over any other line | `HURRY!`, the time left, running | `0x821E6378`, from 5 s `0x4F79CBA2`; both repeat every 1.2 s, no icon |
+  | speed trap | a trap passed | the speed | `0x8AB83EDB`, the flasher |
+
+  The times are written as the split time's are. In the rewrite: `scenes/world/race/lines.rs`.
 - The finish line shows red flares from the start of the race: the finish trigger's `ParticleEffect` (`fxgame_flare_red`)
   at a point each side of the line, `FlareSpacing` metres from its centre ([race-finish-effects.md](race-finish-effects.md)
   section 1; `scenes/world/finish_flares.rs`). They stay while the post-race screens are up.

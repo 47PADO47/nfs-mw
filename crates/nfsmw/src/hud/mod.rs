@@ -108,6 +108,7 @@ pub(crate) mod skin;
 mod speedbreaker;
 pub(crate) mod split;
 mod split_time;
+pub(crate) use split_time::time as short_time;
 mod state;
 pub(crate) mod takedown;
 mod total_bounty;

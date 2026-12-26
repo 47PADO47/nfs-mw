@@ -1,7 +1,7 @@
 # Split Time
 
 A race line that tells the gap at fixed points of the race. It uses the generic message group of the HUD, like the
-checkpoint and lap lines. The Player page's Split Time option switches it (`[player_options] split_time`).
+lap time. The Player page's Split Time option switches it (`[player_options] split_time`).
 
 ## Split points
 
