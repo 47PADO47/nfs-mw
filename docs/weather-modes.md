@@ -12,9 +12,12 @@ World > Weather (F5), the home page (F7) or `set weather <mode>`. The choice is 
   only goes to neighbouring kinds: a storm builds up through rain.
 - Except in Original, roads take about half a minute to get wet and some minutes to dry. Light rain leaves them damp
   with few puddles.
-- Fog is a grey of its own in the original's scattering, light by day and dim at sunset and at night. It softens the
-  sun and its shadows. One sees about 240 m in full fog. The
-  enhanced sky fades with it; the original's painted sky does not.
+- Fog lies on the ground: thickest at the coast, where one sees about 220 m, and thinner on the hills, about 330 m. What is
+  near stays clearer than in even fog, so the road ahead can be read at speed. It is grey by day, warm towards a low sun,
+  and at night the colour of the night sky, lighter at the horizon than overhead. Street lamps have a soft halo in it and
+  headlights a short beam. It softens the sun and its shadows, and stays out of tunnels. Only the enhanced sky fades with
+  it; the original's painted sky does not. Police and racers see as far as ever.
+- Continuous brings fog mostly between half past four and half past eight in the morning, and rarely at other hours.
 - Trees dim along with the ground under clouds: the extra light that the enhanced sky and ground light gives leaves goes
   with the sun. In Original and in clear weather they keep it.
 - Career races and story scenes that set rain or an overcast keep their own, and fog makes room for them.

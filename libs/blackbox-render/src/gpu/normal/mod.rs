@@ -86,7 +86,7 @@ impl Normal {
             label: Some("normal scenery shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                     instance_view::instance_source(include_str!("../../shaders/normal.wgsl"), store.then_some(3)),
                     crate::shadow_receiver_source("2"),
                     include_str!("../../shaders/road_reflection.wgsl"),
@@ -94,7 +94,8 @@ impl Normal {
                     include_str!("../../shaders/road_surface.wgsl"),
                     include_str!("../../shaders/road_variation.wgsl"),
                     crate::texture_variation_source(2, crate::LAYER_BINDING),
-                    include_str!("../../shaders/normal_maps.wgsl")
+                    include_str!("../../shaders/normal_maps.wgsl"),
+                    blackbox_gpu_passes::WEATHER_FOG_WGSL
                 )
                 .into(),
             ),

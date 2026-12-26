@@ -39,8 +39,14 @@ fn next(kind: WeatherMode) -> &'static [(WeatherMode, f32)] {
         HeavyRain => &[(Storm, 0.45), (LightRain, 0.55)],
         Storm => &[(HeavyRain, 0.5), (LightRain, 0.5)],
         Fog => &[(Cloudy, 0.6), (Overcast, 0.4)],
-        Original | Changing | Cloudy => &[(Clear, 0.45), (Overcast, 0.45), (LightRain, 0.10)],
+        Original | Changing | Cloudy => &[(Clear, 0.42), (Overcast, 0.40), (LightRain, 0.10), (Fog, 0.08)],
     }
+}
+
+/// How likely fog is at an hour, against its chance over the day: it comes with the morning.
+fn fog_season(hour: f32) -> f32 {
+    let morning = ((hour - 3.5) / 1.5).min((9.5 - hour) / 1.5).clamp(0.0, 1.0);
+    0.15 + 2.85 * morning
 }
 
 /// The weather over the city while the player's mode is not the original's.
@@ -100,7 +106,8 @@ impl Front {
         self.air = air_of(self.kind);
     }
 
-    pub fn step(&mut self, dt: f32) {
+    /// `hour` of the day, 0 to 24.
+    pub fn step(&mut self, dt: f32, hour: f32) {
         if self.mode == WeatherMode::Original || !dt.is_finite() || dt <= 0.0 {
             return;
         }
@@ -108,7 +115,7 @@ impl Front {
         if changing {
             self.wait -= dt;
             if self.wait <= 0.0 {
-                self.kind = self.follow();
+                self.kind = self.follow(hour);
                 self.wait = self.stay();
             }
         }
@@ -131,11 +138,16 @@ impl Front {
         180.0 + 300.0 * self.random()
     }
 
-    fn follow(&mut self) -> WeatherMode {
-        let mut left = self.random();
+    fn follow(&mut self, hour: f32) -> WeatherMode {
         let ways = next(self.kind);
-        for (kind, chance) in ways {
-            left -= chance;
+        let weight = |(kind, chance): &(WeatherMode, f32)| match kind {
+            WeatherMode::Fog => chance * fog_season(hour),
+            _ => *chance,
+        };
+        let mut left = self.random() * ways.iter().map(weight).sum::<f32>();
+        for way in ways {
+            let (kind, _) = way;
+            left -= weight(way);
             if left <= 0.0 {
                 return *kind;
             }
@@ -167,7 +179,7 @@ mod tests {
 
     fn run(front: &mut Front, seconds: f32, mut each: impl FnMut(Air)) {
         for _ in 0..(seconds * 10.0) as usize {
-            front.step(0.1);
+            front.step(0.1, 12.0);
             each(front.air().unwrap());
         }
     }
@@ -175,7 +187,7 @@ mod tests {
     #[test]
     fn the_original_has_no_front() {
         let mut front = Front::new(7);
-        front.step(10.0);
+        front.step(10.0, 12.0);
         assert_eq!(front.air(), None);
     }
 
@@ -212,13 +224,25 @@ mod tests {
         front.choose(WeatherMode::Changing, Air { clouds: 1.0, rain: 1.0, fog: 0.0 });
         assert_eq!(front.kind, WeatherMode::Storm);
         let mut seen = Vec::new();
-        for _ in 0..360_000 {
-            front.step(0.5);
+        for i in 0..360_000 {
+            // Five days, as fog is for the mornings.
+            front.step(0.5, i as f32 / 3000.0 % 24.0);
             if !seen.contains(&front.kind) {
                 seen.push(front.kind);
             }
         }
         assert_eq!(seen.len(), 7, "{seen:?}");
+    }
+
+    #[test]
+    fn fog_is_for_the_early_morning() {
+        let mut foggy = |hour: f32| {
+            let mut front = Front::new(7);
+            front.kind = WeatherMode::Cloudy;
+            (0..4000).filter(|_| front.follow(hour) == WeatherMode::Fog).count()
+        };
+        let [morning, noon, night] = [6.5, 13.0, 23.0].map(&mut foggy);
+        assert!(morning > 600 && noon < 100 && noon > 0 && night < 100, "{morning} {noon} {night}");
     }
 
     #[test]

@@ -99,6 +99,7 @@ fn globals_of(view: &ExtractedView, params: &Params, mip_bias: f32) -> Globals {
         camera_right: [0.0; 4],
         clip_plane: [0.0; 4],
         water: [0.0; 4],
+        air: [0.0; 4],
     }
 }
 

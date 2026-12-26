@@ -4,7 +4,8 @@ use super::SHADER;
 use super::uniforms::{MaterialUniform, RigUniform};
 
 fn module() -> naga::Module {
-    let source = format!("{}\n{}", SHADER, crate::shadow_receiver_source("3"));
+    let source =
+        format!("{}\n{}\n{}", SHADER, crate::shadow_receiver_source("3"), blackbox_gpu_passes::WEATHER_FOG_WGSL);
     let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
     naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
         .validate(&module)

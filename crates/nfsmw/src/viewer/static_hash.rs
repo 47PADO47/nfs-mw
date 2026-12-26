@@ -99,7 +99,8 @@ impl StaticHash {
                 self.floats(&s.rayleigh);
                 self.floats(&s.mie);
                 self.vec3(s.to_sun);
-                self.floats(&[s.g, s.distance_scale, s.in_scatter_scale]);
+                self.floats(&[s.g, s.distance_scale, s.in_scatter_scale, s.fog]);
+                self.floats(&[s.bank.base, s.bank.thinning, s.bank.sight, s.bank.glow]);
             }
             None => self.write_u8(0),
         }

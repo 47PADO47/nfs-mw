@@ -7,6 +7,7 @@ struct Globals {
     fog_color: vec4<f32>, fog_range: vec4<f32>, scatter_rayleigh: vec4<f32>,
     scatter_mie: vec4<f32>, to_sun: vec4<f32>, surface_ambient: vec4<f32>,
     surface_diffuse: vec4<f32>, camera_right: vec4<f32>, clip_plane: vec4<f32>,
+    water: vec4<f32>, air: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var diffuse_texture: texture_2d<f32>;
@@ -55,15 +56,6 @@ fn atmosphere(delta: vec3<f32>) -> Atmosphere {
     out.scatter = clamp((br*rayleigh+bm*mie)*(vec3(1.0)-out.extinction)
         /max(sum,vec3(1e-9))*globals.surface_diffuse.w,vec3(0.0),vec3(1.0));
     return out;
-}
-// Weather fog, as in `world_surface.wgsl`.
-fn fogged(rgb: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
-    let fog = globals.scatter_rayleigh.w-1.0;
-    if fog <= 0.0 { return rgb; }
-    let sum = globals.scatter_rayleigh.rgb+globals.scatter_mie.rgb;
-    let left = exp(-sum*distance(world,globals.camera_pos.xyz)*globals.to_sun.w);
-    let grey = globals.fog_color.rgb*mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
-    return mix(rgb,grey,fog*(vec3(1.0)-left));
 }
 @vertex
 fn vs_main(v: Input, placed: InstanceIn) -> Output {
@@ -190,7 +182,7 @@ fn shade(v: Output) -> vec4<f32> {
         let glow = (0.30*sqrt(luminance) + 1.5*luminance) * tex.a;
         rgb += select(vec3(0.0), fade * glow * lamp * base_weight, seed > 0.42);
     }
-    return extended_output(vec4(fogged(rgb,v.world),tex.a));
+    return extended_output(vec4(weather_fogged(rgb,v.world,1.0,night),tex.a));
 }
 @fragment fn fs_opaque(v: Output) -> @location(0) vec4<f32> { return shade(v); }
 @fragment fn fs_alpha_test(v: Output) -> @location(0) vec4<f32> {

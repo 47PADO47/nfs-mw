@@ -48,6 +48,8 @@ fn entry_points(name: &str) -> Vec<String> {
         }
         _ => source.to_string(),
     };
+    let fogged = ["enhanced sky", "scene", "normal", "window"].contains(&name);
+    let source = if fogged { source + blackbox_gpu_passes::WEATHER_FOG_WGSL } else { source };
     let source = source.as_str();
     let module =
         naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(source)));
@@ -74,7 +76,8 @@ fn every_shader_parses_and_validates() {
 #[test]
 fn the_scene_shader_has_the_switch_the_character_pipeline_sets() {
     let source = format!(
-        "{}\n{}\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}",
+        blackbox_gpu_passes::WEATHER_FOG_WGSL,
         include_str!("shaders/scene.wgsl"),
         include_str!("shaders/world_surface.wgsl"),
         crate::shadow_receiver_source("2"),

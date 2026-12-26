@@ -2,7 +2,7 @@
 use super::{View, WorldScene};
 use crate::settings::CameraMode;
 use crate::viewer::camera::original;
-use blackbox_gfx::{Fog, FrameParams, Instance};
+use blackbox_gfx::{FrameParams, Instance};
 
 impl WorldScene {
     pub(super) fn world_frame(&mut self, aspect: f32) -> (FrameParams, &[Instance]) {
@@ -23,7 +23,7 @@ impl WorldScene {
             camera_position: lens.position,
             light_dir: self.sun.direction(),
             clear_color: self.fog_colour(),
-            fog: Some(Fog { start: fog_end * 0.5, end: fog_end }),
+            fog: Some(self.city_weather.distance_fog(fog_end)),
             scattering: self.scattering(),
             surface_light: self.surface_light(),
             camera_cut,

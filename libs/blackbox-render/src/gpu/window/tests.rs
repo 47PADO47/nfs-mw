@@ -128,6 +128,7 @@ fn capture(renderer: &mut Renderer, f: &Fixture, blend: BlendMode) -> RgbaImage 
             distance_scale: 0.75,
             in_scatter_scale: 1.0,
             fog: 0.0,
+            bank: Default::default(),
         }),
         surface_light: Some(SurfaceLight {
             shadow_strength: 1.0,

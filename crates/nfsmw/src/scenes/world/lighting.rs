@@ -53,8 +53,10 @@ impl WorldScene {
                 distance_scale: inputs.distance_scale,
                 in_scatter_scale: inputs.in_scatter_scale,
                 fog: 0.0,
+                bank: Default::default(),
             },
             self.sun.preset_height(),
+            self.moonlight[0],
         );
         air.in_scatter_scale *= self.storm.haze(self.moonlight[0]);
         Some(air)
@@ -116,6 +118,6 @@ impl WorldScene {
     /// The fog colour for the sun's height and the blend weight `t`.
     pub(super) fn fog_colour(&self) -> [f32; 3] {
         let clear = self.atmosphere_inputs().map_or(CLEAR, |inputs| inputs.lighting.fog_haze);
-        self.city_weather.colour(clear, self.sun.preset_height())
+        self.city_weather.colour(clear, self.sun.preset_height(), self.moonlight[0])
     }
 }

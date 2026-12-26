@@ -88,9 +88,12 @@ impl WorldScene {
         let mut street_glows = Vec::with_capacity(self.street_glows.len() * 18);
         let mut street_lenses = Vec::with_capacity(self.street_glows.len() * 30);
         let glow_strength = options.local_street_glow;
+        // Lamps and beams show further into fog than into rain.
+        let fog = self.city_weather.fog();
+        let haze = weather.max(fog);
         let night_optics = if options.street_optics && options.local_street_lights { night } else { 0.0 };
         // The volume already scales density with weather. Keep the F8 gain independent of lamp glare.
-        let fog_strength = options.local_light_fog;
+        let fog_strength = options.local_light_fog * (1.0 + 1.5 * fog);
         let shelters = match fog_strength > 0.0 && weather > 0.0 {
             true => fog_shelters(
                 &self.camera_environment.regions,
@@ -114,8 +117,9 @@ impl WorldScene {
                 lamp,
                 flare_view,
                 glow_strength,
-                options.street_optics.then_some(weather),
+                options.street_optics.then_some(haze),
             );
+            super::street_lamps::halo(&mut street_glows, lamp, flare_view, glow_strength * fog);
         }
         if let Some(lens) = self.searchlight.lens() {
             super::searchlight::append(&mut street_glows, &mut lamp_flares, lens, flare_view, weather);
@@ -137,7 +141,7 @@ impl WorldScene {
             entry_rings::rings(&icons, &self.residency.shared.marker_shapes, position, self.clock, &mut rings);
         }
         let Some(drive) = self.players.lead_mut() else {
-            let mut layer = EffectLayer { light_fog: [fog_strength, weather], night_optics, ..EffectLayer::default() };
+            let mut layer = EffectLayer { light_fog: [fog_strength, haze], night_optics, ..EffectLayer::default() };
             layer.fog_shelters = shelters;
             layer.flares = lamp_flares;
             layer.marker_rings = rings;
@@ -216,7 +220,7 @@ impl WorldScene {
             let sun = self.sun.visible() * (1.0 - night) * (1.0 - 2.0 * weather).max(0.0);
             self.guide.draw_trail(car, traffic, self.residency.collision(), sun, &mut layer.surfaces);
         }
-        layer.light_fog = [fog_strength, weather];
+        layer.light_fog = [fog_strength, haze];
         layer.night_optics = night_optics;
         layer.fog_shelters = shelters;
         layer.flares = lamp_flares;

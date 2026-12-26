@@ -138,7 +138,8 @@ impl Pipelines {
             label: Some("scene shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}",
+                    blackbox_gpu_passes::WEATHER_FOG_WGSL,
                     instance_view::instance_source(include_str!("../shaders/scene.wgsl"), store.then_some(3)),
                     include_str!("../shaders/world_surface.wgsl"),
                     crate::shadow_receiver_source("2"),
@@ -255,7 +256,13 @@ impl Pipelines {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("glossy shader"),
             source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{}", super::glossy::SHADER, crate::shadow_receiver_source("3")).into(),
+                format!(
+                    "{}\n{}\n{}",
+                    super::glossy::SHADER,
+                    crate::shadow_receiver_source("3"),
+                    blackbox_gpu_passes::WEATHER_FOG_WGSL
+                )
+                .into(),
             ),
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

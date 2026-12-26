@@ -120,6 +120,7 @@ fn original_world_material_fixtures(api: GraphicsApi) {
         distance_scale: 0.75,
         in_scatter_scale: 1.0,
         fog: 0.0,
+        bank: Default::default(),
     });
     for (shading, expected) in [
         (Shading::World, [46, 73, 84]),

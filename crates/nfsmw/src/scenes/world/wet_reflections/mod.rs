@@ -19,7 +19,7 @@ pub(super) use state::WetRoad;
 
 use super::{WorldScene, visibility};
 use crate::settings::RoadReflections;
-use blackbox_gfx::{Fog, FrameParams, ProjectedReflectionScene, RenderBackend};
+use blackbox_gfx::{FrameParams, ProjectedReflectionScene, RenderBackend};
 
 impl WorldScene {
     pub(super) fn update_wet_reflections(&mut self, renderer: &mut dyn RenderBackend, aspect: f32) {
@@ -45,7 +45,7 @@ impl WorldScene {
             camera_position: lens.position,
             light_dir: self.sun.direction(),
             clear_color: self.fog_colour(),
-            fog: Some(Fog { start: self.fog_distance * 0.5, end: self.fog_distance }),
+            fog: Some(self.city_weather.distance_fog(self.fog_distance)),
             scattering: self.scattering(),
             surface_light: self.surface_light(),
             camera_cut: true,

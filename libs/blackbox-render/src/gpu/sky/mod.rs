@@ -111,7 +111,8 @@ impl Sky {
         });
         let sampler = sampler.clone();
         let enhanced = format!(
-            "{}\n{}",
+            "{}\n{}\n{}",
+            blackbox_gpu_passes::WEATHER_FOG_WGSL,
             include_str!("../../shaders/sky_enhanced.wgsl").replace("@group(2)", &format!("@group({cloud_group})")),
             include_str!("../../shaders/sky_clouds.wgsl")
         );

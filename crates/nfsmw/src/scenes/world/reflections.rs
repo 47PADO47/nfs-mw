@@ -8,7 +8,7 @@ use blackbox_gfx::reflection::content::ReflectionContent;
 use blackbox_gfx::reflection::distance::{ReflectionDistance, within};
 use blackbox_gfx::reflection::lod::ReflectionLod;
 use blackbox_gfx::reflection::{PLANAR_MAX, face_frame};
-use blackbox_gfx::{Fog, FrameParams, Instance, ReflectionQuality, ReflectionScene, RenderBackend};
+use blackbox_gfx::{FrameParams, Instance, ReflectionQuality, ReflectionScene, RenderBackend};
 use blackbox_scene::{Aabb, Frustum};
 use glam::Vec3;
 
@@ -118,7 +118,7 @@ impl WorldScene {
             camera_position: origin,
             light_dir: self.sun.direction(),
             clear_color: self.fog_colour(),
-            fog: Some(Fog { start: self.fog_distance * 0.5, end: self.fog_distance }),
+            fog: Some(self.city_weather.distance_fog(self.fog_distance)),
             scattering: self.scattering(),
             surface_light: self.surface_light(),
             camera_cut: true,

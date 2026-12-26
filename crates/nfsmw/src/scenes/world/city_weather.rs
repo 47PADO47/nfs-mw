@@ -1,25 +1,40 @@
 //! One weather for the whole city, over the original's weather by place (`docs/weather-modes.md`).
-use blackbox_gfx::Scattering;
+use blackbox_gfx::{Fog, FogBank, Scattering};
 
 use super::WorldScene;
 use crate::settings::WeatherMode;
 use crate::weather::front::{Air, Front};
 
-/// How far one sees in full fog, metres.
-const SIGHT: f32 = 240.0;
+/// How far one sees in full fog down by the water, metres. It is half as far again on the hills.
+const SIGHT: f32 = 220.0;
+/// The height up to which fog is thickest, and the height above that in which it thins to a third, metres. The coast
+/// roads are at 30 m, the hills at 250.
+const FOG_BASE: f32 = 30.0;
+const FOG_DEPTH: f32 = 150.0;
+/// How many times further one sees in a tunnel, where fog hardly gets in, and the seconds it takes to clear. More would
+/// clear the open air beyond its mouth too.
+const TUNNEL_SIGHT: f32 = 2.5;
+const TUNNEL: f32 = 1.5;
+/// How much darker fog is overhead at night than at the horizon, where the city lights it.
+const NIGHT_OVERHEAD: f32 = 0.62;
 /// Seconds in which fog makes room for a race or a scene with weather of its own.
 const ASIDE: f32 = 4.0;
 /// The share of the extra light in leaves that a full overcast takes away, so that trees dim along with the ground. All
 /// of it would leave crowns without shape.
 const LEAF_SHADE: f32 = 0.75;
 
-/// The fog's own colour: a light grey by day, dimmer and warmer with the sun at the horizon. The renderer darkens it at
-/// night, as it does all air.
-fn grey(sun_height: f32) -> [f32; 3] {
+/// The fog's own colour: a light grey by day, dimmer and warmer with the sun at the horizon, and at night the glow of the
+/// city, which the renderer darkens as it does all air.
+fn grey(sun_height: f32, night: f32) -> [f32; 3] {
     const DAY: [f32; 3] = [0.70, 0.72, 0.74];
     const LOW: [f32; 3] = [0.45, 0.42, 0.42];
+    const NIGHT: [f32; 3] = [0.43, 0.44, 0.49];
     let day = (sun_height / 0.35).clamp(0.0, 1.0);
-    std::array::from_fn(|i| LOW[i] + (DAY[i] - LOW[i]) * day)
+    let night = night.clamp(0.0, 1.0);
+    std::array::from_fn(|i| {
+        let lit = LOW[i] + (DAY[i] - LOW[i]) * day;
+        lit + (NIGHT[i] - lit) * night
+    })
 }
 
 pub(super) struct CityWeather {
@@ -29,12 +44,20 @@ pub(super) struct CityWeather {
     fog: f32,
     /// How much this weather, not the original's by place, decides: 0 to 1.
     share: f32,
+    /// How far the camera is into a tunnel, 0 to 1.
+    tunnel: f32,
 }
 
 impl Default for CityWeather {
     fn default() -> Self {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        Self { front: Front::new(now.map_or(1, |now| now.subsec_nanos())), mode: None, fog: 0.0, share: 0.0 }
+        Self {
+            front: Front::new(now.map_or(1, |now| now.subsec_nanos())),
+            mode: None,
+            fog: 0.0,
+            share: 0.0,
+            tunnel: 0.0,
+        }
     }
 }
 
@@ -44,20 +67,40 @@ impl CityWeather {
         self.fog
     }
 
+    /// Fog stays out of tunnels.
+    pub fn step_tunnel(&mut self, inside: bool, dt: f32) {
+        let step = (dt / TUNNEL).max(0.0);
+        self.tunnel += (f32::from(u8::from(inside)) - self.tunnel).clamp(-step, step);
+    }
+
+    /// How far one sees in the fog from the camera.
+    fn sight(&self) -> f32 {
+        SIGHT * (1.0 + (TUNNEL_SIGHT - 1.0) * self.tunnel)
+    }
+
+    /// Where lights, smoke and the like go out of sight: with the scenery, or sooner in the fog.
+    pub fn distance_fog(&self, end: f32) -> Fog {
+        let share = ((self.fog - 0.2) / 0.4).clamp(0.0, 1.0);
+        let near = |clear: f32, fog: f32| clear + (fog.min(clear) - clear) * share;
+        Fog { start: near(end * 0.5, self.sight() * 0.25), end: near(end, self.sight() * 1.25) }
+    }
+
     /// How much of the extra light in leaves an overcast takes away. The original's weather keeps all of it.
     pub fn leaf_shade(&self, overcast: f32) -> f32 {
         LEAF_SHADE * self.share * overcast.clamp(0.0, 1.0)
     }
 
     /// `clear`, the original's air, with grey fog in it: as bright from every side, and sight ends where it says.
-    pub fn scattering(&self, clear: Scattering, sun_height: f32) -> Scattering {
+    pub fn scattering(&self, clear: Scattering, sun_height: f32, night: f32) -> Scattering {
         let fog = self.fog;
         if fog <= 0.0 {
             return clear;
         }
         // A twentieth of the light is left at the end of sight.
-        let drops = 3.0 * fog * fog / (SIGHT * clear.distance_scale.max(1e-3));
-        let [red, green, blue] = grey(sun_height);
+        let drops = 3.0 * fog * fog / (self.sight() * clear.distance_scale.max(1e-3));
+        let night = night.clamp(0.0, 1.0);
+        let low_sun = 0.55 * (sun_height / 0.06).clamp(0.0, 1.0) * (1.0 - 0.5 * (sun_height / 0.6).clamp(0.0, 1.0));
+        let [red, green, blue] = grey(sun_height, night);
         // The renderer spreads the light over the sphere.
         let full = (red + green + blue) / 3.0 * 4.0 * std::f32::consts::PI;
         Scattering {
@@ -66,13 +109,20 @@ impl CityWeather {
             g: clear.g * (1.0 - fog),
             in_scatter_scale: clear.in_scatter_scale + (full - clear.in_scatter_scale) * fog,
             fog,
+            bank: FogBank {
+                base: FOG_BASE,
+                thinning: 1.0 / FOG_DEPTH,
+                sight: self.sight(),
+                // The low sun shines furthest into it.
+                glow: low_sun * (1.0 - night) - NIGHT_OVERHEAD * night,
+            },
             ..clear
         }
     }
 
     /// The colour of the horizon: `clear`, or the fog in front of it.
-    pub fn colour(&self, clear: [f32; 3], sun_height: f32) -> [f32; 3] {
-        let grey = grey(sun_height);
+    pub fn colour(&self, clear: [f32; 3], sun_height: f32, night: f32) -> [f32; 3] {
+        let grey = grey(sun_height, night);
         std::array::from_fn(|i| clear[i] + (grey[i] - clear[i]) * self.fog)
     }
 }
@@ -95,7 +145,7 @@ impl WorldScene {
                 self.settle_weather();
             }
         }
-        self.city_weather.front.step(dt);
+        self.city_weather.front.step(dt, self.day.hour());
         self.share_city_weather(scripted, dt);
     }
 
@@ -143,20 +193,34 @@ mod tests {
             distance_scale: 1.5,
             in_scatter_scale: 2.0,
             fog: 0.0,
+            bank: FogBank::default(),
         };
         let mut weather = CityWeather::default();
-        assert_eq!(weather.scattering(clear, 0.5), clear);
-        assert_eq!(weather.colour([0.1, 0.2, 0.3], 0.5), [0.1, 0.2, 0.3]);
+        assert_eq!(weather.scattering(clear, 0.5, 0.0), clear);
+        assert_eq!(weather.colour([0.1, 0.2, 0.3], 0.5, 0.0), [0.1, 0.2, 0.3]);
         weather.fog = 1.0;
-        let foggy = weather.scattering(clear, 0.5);
+        let foggy = weather.scattering(clear, 0.5, 0.0);
         let left = (-(foggy.rayleigh[0] + foggy.mie[0]) * 1.5 * SIGHT).exp();
         assert!((0.03..0.06).contains(&left), "{left}");
         // What the surfaces fade to is the colour the sky has there.
         let faded = foggy.in_scatter_scale / (4.0 * std::f32::consts::PI);
-        assert!((faded - weather.colour([0.0; 3], 0.5)[1]).abs() < 0.01, "{faded}");
-        assert!(weather.colour([0.0; 3], 0.0)[1] < 0.5, "dimmer at sunset");
-        let still = weather.scattering(Scattering { distance_scale: 0.0, ..clear }, 0.5);
+        assert!((faded - weather.colour([0.0; 3], 0.5, 0.0)[1]).abs() < 0.01, "{faded}");
+        assert!(weather.colour([0.0; 3], 0.0, 0.0)[1] < 0.5, "dimmer at sunset");
+        let still = weather.scattering(Scattering { distance_scale: 0.0, ..clear }, 0.5, 0.0);
         assert!(still.mie[0].is_finite());
+        // A tunnel keeps it out.
+        weather.step_tunnel(true, TUNNEL);
+        assert!(weather.scattering(clear, 0.5, 0.0).mie[0] < foggy.mie[0] * 0.5);
+    }
+
+    #[test]
+    fn lights_go_out_of_sight_with_the_fog() {
+        let mut weather = CityWeather::default();
+        assert_eq!(weather.distance_fog(1000.0), Fog { start: 500.0, end: 1000.0 });
+        weather.fog = 1.0;
+        let fog = weather.distance_fog(1000.0);
+        assert!(fog.start < SIGHT * 0.5 && (SIGHT..SIGHT * 1.5).contains(&fog.end), "{fog:?}");
+        assert!(weather.distance_fog(100.0).end <= 100.0);
     }
 
     #[test]

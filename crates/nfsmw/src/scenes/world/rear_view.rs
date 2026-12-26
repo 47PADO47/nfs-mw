@@ -2,7 +2,7 @@
 //! left out, as the mirror shows what is behind it.
 
 use blackbox_gfx::reflection::distance::within;
-use blackbox_gfx::{Fog, FrameParams, Instance};
+use blackbox_gfx::{FrameParams, Instance};
 use glam::Vec3;
 
 use super::{WorldScene, visibility};
@@ -67,7 +67,7 @@ impl WorldScene {
             camera_position: lens.position,
             light_dir: self.sun.direction(),
             clear_color: self.fog_colour(),
-            fog: Some(Fog { start: fog_end * 0.5, end: fog_end }),
+            fog: Some(self.city_weather.distance_fog(fog_end)),
             scattering: self.scattering(),
             surface_light: self.surface_light(),
             camera_cut: true,

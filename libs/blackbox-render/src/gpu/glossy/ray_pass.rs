@@ -41,8 +41,9 @@ impl RayPass {
             label: Some("car RT shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}",
+                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}",
                     source,
+                    blackbox_gpu_passes::WEATHER_FOG_WGSL,
                     crate::shadow_receiver_source("3"),
                     include_str!("../../shaders/ray_reflection.wgsl")
                 )

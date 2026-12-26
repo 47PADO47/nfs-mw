@@ -1,6 +1,6 @@
 //! The two views of a split-screen match: each player's half of the screen is a frame of the world from their camera.
 
-use blackbox_gfx::{Fog, FrameParams, Instance};
+use blackbox_gfx::{FrameParams, Instance};
 
 use crate::scenes::world::{WorldScene, visibility};
 use crate::viewer::camera::{Camera, Lens};
@@ -51,7 +51,7 @@ impl WorldScene {
             camera_position: lens.position,
             light_dir: self.sun.direction(),
             clear_color: self.fog_colour(),
-            fog: Some(Fog { start: fog_end * 0.5, end: fog_end }),
+            fog: Some(self.city_weather.distance_fog(fog_end)),
             scattering: self.scattering(),
             surface_light: self.surface_light(),
             camera_cut: cut,

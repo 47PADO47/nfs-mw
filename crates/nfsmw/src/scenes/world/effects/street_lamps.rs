@@ -130,6 +130,25 @@ pub(super) fn append(
     }
 }
 
+/// The soft ball of light that fog makes of a lamp.
+pub(super) fn halo(out: &mut Vec<EffectVertex>, lamp: &StreetGlow, view: FlareView, strength: f32) {
+    let depth = (lamp.at - view.camera).dot(view.forward);
+    let gain = lamp.intensity * strength;
+    if gain <= 0.0 || depth <= 0.7 || !lamp.style.optics() {
+        return;
+    }
+    let tint = match lamp.style {
+        Style::Road => street_tint(lamp.x, lamp.y),
+        _ => lamp.style.tint(),
+    };
+    let hue = (tint / tint.max_element()).extend(1.0).to_array();
+    // One that is right overhead would fill the picture.
+    let near = ((depth - 3.0) / 15.0).clamp(0.0, 1.0);
+    for (radius, energy) in [(6.5, 0.10), (2.6, 0.16)] {
+        glow(out, lamp.at, radius, color(hue, energy * gain * near), view.camera, view.forward);
+    }
+}
+
 // Use the same depth-tested glow pass as the bulb. The screen-space pass adds
 // the vertical streak after testing the source against depth. Angular size falls off more slowly than the lens.
 fn scatter(
@@ -229,6 +248,16 @@ mod tests {
             glows[0].color[3]
         };
         assert!(sample(1.0) > sample(0.0));
+    }
+
+    #[test]
+    fn a_lamp_has_a_wide_halo_in_fog_alone() {
+        let view = FlareView { glare: 0.0, camera: Vec3::ZERO, forward: Vec3::X, fov_degrees: 55.0, height: 1080 };
+        let mut glows = Vec::new();
+        halo(&mut glows, &sample(), view, 0.0);
+        assert!(glows.is_empty());
+        halo(&mut glows, &sample(), view, 1.0);
+        assert!(glows.iter().any(|vertex| Vec3::from_array(vertex.position).distance(sample().at) > 6.0));
     }
 
     #[test]
