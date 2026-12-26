@@ -293,6 +293,15 @@ fn fuller(hue: Rgba) -> Rgba {
     [full(r), full(g), full(b), a as u8]
 }
 
+/// The light of a click. White on red is pink: on hot lights it is a warm one.
+fn click(parts: &Parts<'_>, sight: Sight) -> Rgba {
+    let bright = parts.colour(keys::TEXT, 1.0);
+    match sight.hot() {
+        true => mix(bright, parts.colour(keys::ACCENT, 1.0), 0.6),
+        false => bright,
+    }
+}
+
 /// The detector at the top of the screen. An arc jumps into its place only if it `moves`.
 fn sensor(parts: &mut Parts<'_>, sight: Option<Sight>, hue: Rgba, moves: bool) {
     let place = parts.place(Anchor::TopCentre, (0.0, 0.0), SIZE);
@@ -305,11 +314,7 @@ fn sensor(parts: &mut Parts<'_>, sight: Option<Sight>, hue: Rgba, moves: bool) {
         return;
     };
     let bright = parts.colour(keys::TEXT, 1.0);
-    // White on red is pink: the click on hot lights is a warm light.
-    let click = match sight.hot() {
-        true => mix(bright, parts.colour(keys::ACCENT, 1.0), 0.35),
-        false => bright,
-    };
+    let click = click(parts, sight);
     let resting = match sight.camera || sight.hot() {
         true => hue,
         false => mix(hue, bright, CALM_WHITE),
@@ -406,9 +411,9 @@ fn row(parts: &mut Parts<'_>, frame: &HudBox, sight: Option<Sight>, hue: Rgba, m
     let unit = parts.scale();
     lip(parts, mirror::lip_picture(frame));
     let (edge, off) = (parts.colour(keys::INK, EDGE.1), parts.colour(keys::TEXT, ROW_OFF));
-    let bright = parts.colour(keys::TEXT, 1.0);
+    let click = sight.map_or(off, |sight| click(parts, sight));
     let flash = sight.and_then(|sight| sight.pulse).map_or(0.0, |pulse| 1.0 - pulse);
-    let lit = mix(hue, bright, 0.5 * flash);
+    let lit = mix(hue, click, 0.5 * flash);
     for at in lights() {
         let level = sight.map_or(0.0, |sight| row_light(sight, at));
         let (w, h) = mirror::light_size(level > 0.5 && sight.is_some_and(Sight::hot));
@@ -476,8 +481,7 @@ fn arrow(parts: &mut Parts<'_>, (middle, size): (Vec2, f32), bearing: f32, (hue,
         false => 1.0,
     };
     let dark = parts.colour(keys::INK, 0.7);
-    let bright = mix(hue, parts.colour(keys::TEXT, 1.0), 0.12);
-    let look = ((bright, dark), (LIGHT_Z, &parts.cx()));
+    let look = ((hue, dark), (LIGHT_Z, &parts.cx()));
     for image in map_arrow(middle, way(bearing), size * grown * unit, look.0, look.1) {
         parts.push(image);
     }
