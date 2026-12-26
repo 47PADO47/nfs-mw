@@ -1,5 +1,6 @@
 //! Tests for the row of tabs: where they stand, what a press finds, and the keys at their ends.
 
+use super::super::list::{count_labels, count_right};
 use super::super::tests::{ASPECT, tab_hints};
 use super::*;
 use crate::ui::theme::Tabs;
@@ -31,6 +32,36 @@ fn a_crowded_row_keeps_the_open_tab_and_its_neighbours() {
     };
     let ends: Vec<_> = (0..names.len()).map(last_key).collect();
     assert!(ends.iter().all(|x| (x - ends[0]).abs() < 1e-3), "the key stays under the pointer: {ends:?}");
+}
+
+#[test]
+fn the_count_of_the_list_stands_clear_of_the_tabs() {
+    let long = ["All of the regions", "Downtown Rockport", "Camden Beach and the harbour", "Palmont"];
+    let crowd: Vec<_> = (0..14).map(|i| format!("Tab {i}")).collect();
+    let crowd: Vec<_> = crowd.iter().map(String::as_str).collect();
+    let rows: [&[&str]; 4] = [&["A", "B"], &["Stock", "Street", "Pro"], &long, &crowd];
+    let caps = [Prompt::Icon(crate::ui::input_icons::Glyph::Rt), Prompt::Key("Page Down".into())];
+    for (text_size, names, cap) in every(&rows, &caps) {
+        let page = MenuFrame::new(ASPECT, text_size);
+        let garage = page.compact(120.0, true);
+        for (open, frame) in (0..names.len()).flat_map(|open| [(open, page), (open, garage)]) {
+            let mut hints = hints(names, open, true);
+            hints.last_mut().unwrap().keys = vec![cap.clone()];
+            let row = row(&hints, &frame).unwrap();
+            let [at, total] = count_labels(240, 240);
+            let count = at.width(frame.sizing()) + total.width(frame.sizing());
+            let (end, right) = (row.keys[1].0.rect.max_x(), count_right(&hints, 240, &frame, false));
+            assert!(end + 4.0 <= right - count, "{names:?} {open} {cap:?} at text size {text_size}");
+            assert!(right <= frame.safe().max_x(), "{names:?} {open} {cap:?} at text size {text_size}");
+            assert!(row.keys[1].0.rect.min_x() >= row.tabs[row.tabs.len() - 1].rect.max_x() - 1e-3);
+        }
+    }
+}
+
+/// Every text size the player can set with each of `rows` and each of `caps`.
+fn every<'a>(rows: &'a [&'a [&'a str]], caps: &'a [Prompt]) -> impl Iterator<Item = (f32, &'a [&'a str], &'a Prompt)> {
+    let sizes = [0.8, 1.0, 1.3];
+    sizes.into_iter().flat_map(move |s| rows.iter().flat_map(move |row| caps.iter().map(move |cap| (s, *row, cap))))
 }
 
 #[test]

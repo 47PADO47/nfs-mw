@@ -136,43 +136,61 @@ fn a_camera_has_its_sign_and_the_accent_even_close_by() {
 }
 
 #[test]
-fn it_makes_way_for_a_cameras_card_only_under_the_mirror() {
+fn it_stays_beside_a_cameras_card_with_and_without_the_mirror() {
     let events = vec![crate::hud::HudEvent::SpeedTrap { kmh: 300.0, passed: true }];
-    let shown = |mirror, elapsed_s| {
+    for mirror in [false, true] {
         let cell = CustomFeedCell::new();
         let skin = skin(CustomLook::default(), [255, 178, 30, 255]);
         let mut radar = PoliceRadar::new(cell.clone(), None);
         let quiet = camera(0.0, 100.0);
         let shot = HudState { events: events.clone(), events_frame: 2, ..quiet.clone() };
-        for (now, hud) in [(8.0, &quiet), (10.0, &shot), (elapsed_s, &shot)] {
+        for (now, hud) in [(8.0, &quiet), (10.0, &shot), (11.0, &shot)] {
             cell.set(CustomFeed { elapsed_s: now, mirror, ..feed(hud.clone()) });
             radar.layout(&LayoutCx::new(&skin, now), Rect::SCREEN);
         }
         let mut out = DrawList::new();
         radar.build(&mut out);
-        !out.is_empty()
-    };
-    assert!(shown(false, 11.0), "beside the card without the mirror");
-    assert!(!shown(true, 11.0), "the card has its place");
-    assert!(shown(true, 13.0), "and it is back after it");
+        assert!(out.iter().any(|node| node.z == LIGHT_Z), "mirror {mirror}");
+        let look = CustomFeed { mirror, ..feed(quiet) };
+        let card = super::super::camera_card::HEIGHT;
+        let top = super::super::strike::middle(&look, card) - card / 2.0;
+        assert!(taken(&look) < top, "the card is under it: {} {top}", taken(&look));
+    }
 }
 
 #[test]
-fn it_goes_under_the_mirror_and_the_calls_go_under_it() {
-    let feed = feed(cop(0.0, 200.0));
+fn with_the_mirror_the_lights_are_a_row_in_its_edge_and_the_calls_go_under_it() {
+    let feed = feed(cop(30.0, 200.0));
     let mirrored = CustomFeed { mirror: true, ..feed.clone() };
-    let top = |feed: &CustomFeed| {
-        let lights = built(feed).into_iter().filter(|n| n.z == LIGHT_Z);
-        lights.map(|n| n.world.w_axis.y).fold(f32::INFINITY, f32::min)
+    let lights = |feed: &CustomFeed| -> Vec<_> {
+        built(feed).into_iter().filter(|n| n.z == LIGHT_Z).map(|n| n.world.w_axis.truncate()).collect()
     };
     let safe = feed.frame().safe().min_y();
-    assert!(top(&feed) >= safe - 0.01 && top(&feed) < safe + SIZE.1);
-    assert!(top(&mirrored) > MIRROR_FOOT);
+    assert!(lights(&feed).iter().all(|at| at.y >= safe - 0.01 && at.y < safe + SIZE.1));
+    let foot = mirror::glass(&mirrored.frame()).max_y();
+    assert!(lights(&mirrored).iter().all(|at| at.y > foot && at.y < safe + taken(&mirrored)));
+    let heads =
+        built(&mirrored).into_iter().filter(|n| matches!(n.kind, NodeKind::Image { texture: art::CHEVRON, .. }));
+    assert!(heads.into_iter().all(|n| n.world.w_axis.x > 20.0), "the arrowhead is on the cop's side");
     assert_eq!(taken(&feed), SIZE.1);
-    assert!(taken(&mirrored) > taken(&feed));
+    assert!(taken(&mirrored) > taken(&feed) && taken(&mirrored) < 60.0, "{}", taken(&mirrored));
     let chase = PursuitHud { secs: 3.0, ..PursuitHud::default() };
     let chased = HudState { pursuit: Some(chase), ..HudState::default() };
     let chased = CustomFeed { hud: Arc::new(chased), ..feed };
     assert_eq!(taken(&chased), 0.0, "no room is kept in a chase");
-    assert!(taken(&CustomFeed { mirror: true, ..chased }) > 0.0, "but the mirror stays clear");
+    let with_mirror = CustomFeed { mirror: true, ..chased };
+    assert!(taken(&with_mirror) > 0.0 && taken(&with_mirror) < taken(&mirrored), "but the mirror stays clear");
+}
+
+#[test]
+fn the_mirror_shows_without_a_detector_and_goes_with_the_originals() {
+    let chase = Some(PursuitHud { secs: 3.0, ..PursuitHud::default() });
+    let chased = HudState { visible: true, pursuit: chase, ..HudState::default() };
+    let picture = |nodes: &[UiNode]| {
+        let key = crate::ui::present::blackbox::MIRROR_PICTURE;
+        nodes.iter().any(|n| matches!(n.kind, NodeKind::Image { texture, .. } if texture == key))
+    };
+    assert!(picture(&built(&CustomFeed { mirror: true, ..feed(chased.clone()) })));
+    assert!(!picture(&built(&feed(chased))), "the setting is off");
+    assert_eq!(mirror::opacity(&DrawList::new()), 0.0, "a package without its mirror has none");
 }

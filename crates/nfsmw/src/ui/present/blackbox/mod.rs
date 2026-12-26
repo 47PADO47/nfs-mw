@@ -17,6 +17,7 @@ use blackbox_ui::Clip;
 use glam::{Vec2, Vec3, Vec4};
 
 use self::mirror::{MIRROR_BEZEL, faded_alpha, mirror_picture};
+pub use self::mirror::{MIRROR_PICTURE, mirror_frame_opacity};
 use self::raster_cache::RasterCache;
 use super::{Screen, mask, repeat};
 use crate::gui::{OwnedPatch, UiOutput};
@@ -184,6 +185,7 @@ impl BlackboxPresenter {
                         continue;
                     }
                     let drawn = match mask {
+                        None if *texture == MIRROR_PICTURE => Some((MIRROR_TEXTURE, false)),
                         Some(mask) => self.masked(node, (*texture, *mask), *mask_rotation, *mask_uv, assets, out),
                         None if *texture == 0 => Some(self.solid(out)),
                         None => self.ensure(*texture, assets, out),

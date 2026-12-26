@@ -7,7 +7,7 @@
 
 use glam::Vec2;
 
-use super::radar;
+use super::{mirror, radar};
 use crate::ui::assets::Image;
 
 /// A round light: bright in the middle, gone at the edge.
@@ -36,6 +36,10 @@ pub const SHADE: u32 = 0xE0C0_0017;
 /// The band the police detector's lights stand on, with its shadow (`radar.rs`).
 pub const FAN: u32 = 0xE0C0_001A;
 
+/// The top left quarter of the rear-view mirror's rim with its shadows, and of the light line on it (`mirror.rs`).
+pub const MIRROR_RIM: u32 = 0xE0C0_001B;
+pub const MIRROR_LINE: u32 = 0xE0C0_001C;
+
 /// The ring's thickness as a share of its radius.
 pub const RING_WIDTH: f32 = 0.11;
 /// The share of [`LINE`]'s height that reads as the stroke's width: its edges are half clear there.
@@ -55,6 +59,8 @@ pub fn image(key: u32) -> Option<Image> {
         CHECK_EDGE => Some(paint(64, 64, |u, v| check(u, v, 0.31))),
         SHADE => Some(paint(256, 256, |u, v| shade(radius(u, v)))),
         FAN => Some(paint(672, 264, radar::band_at)),
+        MIRROR_RIM => Some(paint(mirror::ART.0, mirror::ART.1, mirror::rim_at)),
+        MIRROR_LINE => Some(paint(mirror::ART.0, mirror::ART.1, mirror::line_at)),
         _ => None,
     }
 }

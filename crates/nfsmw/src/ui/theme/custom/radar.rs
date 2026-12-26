@@ -9,8 +9,8 @@
 //!   police's blue to the danger colour. Each run starts with the detector's click (`hud/radar.rs`).
 //! - **Nothing seen:** the fan is dark and dimmed, without the arrowhead.
 //!
-//! The slot also has the rear-view mirror's frame, as the original's detector is built into it. With the mirror on, the
-//! fan sits under it.
+//! The slot also has the rear-view mirror ([`super::mirror`]), as the original's detector is built into it. With the mirror
+//! on there is no fan: the same lights are a row along the mirror's lower edge, with the arrowhead under them.
 
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 use glam::Vec2;
@@ -21,6 +21,7 @@ use super::feed::{CustomFeed, CustomFeedCell};
 use super::layout::{Anchor, HudBox};
 use super::map::draw::arrow as map_arrow;
 use super::memory::{Frame, Mark};
+use super::mirror;
 use super::mode::HudMode;
 use super::notify::icon::icon;
 use super::parts::{Drawn, Parts};
@@ -67,9 +68,9 @@ const FAR_END: f32 = 0.6;
 /// The shares of the range between which the blue turns to the danger colour: 125 and 65 metres.
 const FAR: f32 = 0.42;
 const NEAR: f32 = 0.22;
-/// How far down the mirror's frame reaches, canvas units, and the gap under it at scale 1.
-const MIRROR_FOOT: f32 = -122.0;
-const GAP: f32 = 5.0;
+/// In the mirror's edge: the size of the arrowhead, of a camera's and of its sign, and how far those two are apart.
+const ROW_ARROW: f32 = 10.0;
+const ROW_CAMERA: (f32, f32, f32) = (7.0, 10.0, 10.5);
 /// The depths: over the on-screen map, under the calls.
 const BAND_Z: f32 = 54.0;
 const EDGE_Z: f32 = 53.5;
@@ -88,8 +89,7 @@ pub enum Detector {
 
 impl Detector {
     /// What it does for `hud`. A chase silences it until the cops have lost the car, as the original's; a world without a
-    /// police, a drag strip and the countdown have none. It makes way for a card in the upper third, which has its place
-    /// when the mirror is on.
+    /// police, a drag strip and the countdown have none. It leaves the top to the card of a chase's end and of a takedown.
     pub fn of(hud: &HudState) -> Self {
         let chased = hud.pursuit.is_some_and(|pursuit| !pursuit.cooldown_shown());
         let counting = hud.race.is_some_and(|race| race.count.is_some());
@@ -114,15 +114,29 @@ impl Detector {
 /// The Custom `PoliceRadar` component.
 pub struct PoliceRadar {
     feed: CustomFeedCell,
+    /// The original's mirror, which says when the mirror shows and how strongly. `None` without the HUD package.
     mirror: Option<FengSubtree>,
     drawn: Drawn,
 }
 
 impl PoliceRadar {
-    /// The detector for `feed`, with the mirror's frame from the HUD package in `frame`.
+    /// The detector for `feed`, whose mirror shows while the one of the HUD package in `frame` does.
     pub fn new(feed: CustomFeedCell, frame: Option<&FrameCell>) -> Self {
         let mirror = frame.map(|frame| FengSubtree::hud(frame, crate::hud::roots::mirror()));
         Self { feed, mirror, drawn: Drawn::default() }
+    }
+
+    /// How much of the mirror shows, 0 to 1.
+    fn mirror_opacity(&self, feed: &CustomFeed) -> f32 {
+        match (&self.mirror, feed.mirror) {
+            (_, false) => 0.0,
+            (None, true) => 1.0,
+            (Some(original), true) => {
+                let mut nodes = DrawList::new();
+                original.build(&mut nodes);
+                mirror::opacity(&nodes)
+            }
+        }
     }
 }
 
@@ -130,39 +144,27 @@ impl Component for PoliceRadar {
     /// The fan places itself in the HUD's frame, not in `bounds`.
     fn layout(&mut self, cx: &LayoutCx<'_>, _bounds: Rect) {
         let feed = self.feed.get();
-        self.drawn = draw(&feed, &self.feed.memory().frame(&feed), cx);
+        let frame = feed.frame();
+        let mut parts = Parts::new(cx, frame, &feed.settings);
+        let opacity = self.mirror_opacity(&feed);
+        if opacity > 0.0 {
+            mirror::draw(&mut parts, &frame, opacity);
+        }
+        self.drawn = parts.finish().then(draw(&feed, &self.feed.memory().frame(&feed), cx));
     }
 
     fn build(&self, out: &mut DrawList) {
-        if let Some(mirror) = &self.mirror {
-            mirror.build(out);
-        }
         self.drawn.build(out);
     }
 }
 
-/// How far under the safe area's top the fan starts, at scale 1.
-pub fn down(feed: &CustomFeed, frame: &HudBox) -> f32 {
-    match feed.mirror {
-        true => (MIRROR_FOOT - frame.safe().min_y()) / frame.scale() + GAP,
-        false => 0.0,
-    }
-}
-
-/// How much of the top centre is taken at scale 1, for the calls under it.
+/// How much of the top centre is taken at scale 1, for the calls under it: by the mirror, and by the detector while it is
+/// there.
 pub fn taken(feed: &CustomFeed) -> f32 {
-    let mirror = down(feed, &feed.frame());
-    match Detector::of(&feed.hud) {
-        Detector::Off => mirror,
-        Detector::Idle | Detector::Seen => mirror + SIZE.1,
-    }
-}
-
-/// How much of the fan is left beside the card of a speed camera, which has its place when the mirror is on.
-fn beside_card(feed: &CustomFeed, frame: &Frame, motion: &Motion) -> f32 {
-    match (feed.mirror, frame.marks.shot) {
-        (true, Some(shot)) => 1.0 - shot.opacity(frame.now, motion),
-        _ => 1.0,
+    match (Detector::of(&feed.hud), feed.mirror) {
+        (Detector::Off, _) => mirror::down(feed),
+        (Detector::Idle | Detector::Seen, true) => mirror::detector_down(&feed.frame()),
+        (Detector::Idle | Detector::Seen, false) => SIZE.1,
     }
 }
 
@@ -173,21 +175,16 @@ fn strength(mark: Option<Mark<Detector>>, now: f32, motion: &Motion) -> f32 {
     from + (mark.value.opacity() - from) * ramp(now - mark.since, motion.fade_out)
 }
 
-/// The fan of the frame.
+/// The detector of the frame.
 fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let motion = Motion::for_settings(&feed.settings);
-    let strength = strength(frame.marks.radar, frame.now, &motion) * beside_card(feed, frame, &motion);
+    let strength = strength(frame.marks.radar, frame.now, &motion);
     if strength <= 0.0 || frame.mode() == HudMode::Hidden {
         return Drawn::default();
     }
     let hud = feed.frame();
     let mut parts = Parts::new(cx, hud, &feed.settings);
     parts.fade(strength);
-    let place = parts.place(Anchor::TopCentre, (0.0, down(feed, &hud)), SIZE);
-    let unit = parts.scale();
-    // The middle of the circle the lights stand on.
-    let hub = Vec2::new(place.x, place.min_y() + RADIUS * unit);
-    band(&mut parts, hub);
     let sight = feed.hud.radar.filter(|_| Detector::of(&feed.hud) == Detector::Seen);
     let run = sight.map(|radar| Run::of(radar, feed.radar_beat));
     let off = parts.colour(keys::TEXT, OFF);
@@ -195,32 +192,94 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         RadarTarget::Cop => mix(parts.colour(keys::POLICE, 1.0), parts.colour(keys::DANGER, 1.0), run.danger),
         RadarTarget::Camera => parts.colour(keys::ACCENT, 1.0),
     });
-    let edge = parts.colour(keys::INK, EDGE.1);
-    for at in lights() {
-        let lit = run.map_or(0.0, |run| run.light(at));
-        let longer = run.filter(|run| run.starts_at(at)).map_or(0.0, |_| LONGER);
-        parts.shape(light(hub, at, longer, unit, (mix(off, hue, lit), edge)));
-    }
-    if let Some((radar, run)) = sight.zip(run) {
-        let flash = 1.0 - ramp(feed.radar_beat, motion.pulse / 2.0);
-        let look = (hue, flash);
-        let middle = |down: f32| Vec2::new(place.x, place.min_y() + down * unit);
-        match radar.target {
-            RadarTarget::Cop => arrow(&mut parts, (middle(ARROW_DOWN), ARROW), run.bearing, look, motion.pulse_moves),
-            RadarTarget::Camera => {
-                let at = hub + way(run.bearing) * (RADIUS - CAMERA_ARROW.0) * unit;
-                arrow(&mut parts, (at, CAMERA_ARROW.1), run.bearing, look, motion.pulse_moves);
-                sign(&mut parts, middle(CAMERA_SIGN.0), hue);
-            }
-        }
+    let flash = 1.0 - ramp(feed.radar_beat, motion.pulse / 2.0);
+    let seen = Seen { sight: sight.zip(run), hue, off, flash, moves: motion.pulse_moves };
+    match feed.mirror {
+        true => row(&mut parts, &hud, &seen),
+        false => fan(&mut parts, &seen),
     }
     parts.finish()
 }
 
-/// The sign of a camera round `middle`, over a copy of itself in the dark.
-fn sign(parts: &mut Parts<'_>, middle: Vec2, hue: Rgba) {
+/// What the detector shows: the target with the run of the lights for it, the colour of a light that is lit and of one that
+/// is off, and the flash of the click, which goes from 1 to 0, and whether it moves the arrowhead.
+struct Seen {
+    sight: Option<(RadarHud, Run)>,
+    hue: Rgba,
+    off: Rgba,
+    flash: f32,
+    moves: bool,
+}
+
+impl Seen {
+    /// The colour of the light at the bearing `at`, and whether it is the one at the target.
+    fn light(&self, at: f32) -> (Rgba, bool) {
+        let lit = self.sight.map_or(0.0, |(_, run)| run.light(at));
+        (mix(self.off, self.hue, lit), self.sight.is_some_and(|(_, run)| run.starts_at(at)))
+    }
+}
+
+/// The detector as a fan at the top of the screen.
+fn fan(parts: &mut Parts<'_>, seen: &Seen) {
+    let place = parts.place(Anchor::TopCentre, (0.0, 0.0), SIZE);
     let unit = parts.scale();
-    let side = CAMERA_SIGN.1 * unit;
+    // The middle of the circle the lights stand on.
+    let hub = Vec2::new(place.x, place.min_y() + RADIUS * unit);
+    band(parts, hub);
+    let edge = parts.colour(keys::INK, EDGE.1);
+    for at in lights() {
+        let (colour, first) = seen.light(at);
+        let longer = match first {
+            true => LONGER,
+            false => 0.0,
+        };
+        parts.shape(light(hub, at, longer, unit, (colour, edge)));
+    }
+    if let Some((radar, run)) = seen.sight {
+        let look = (seen.hue, seen.flash);
+        let middle = |down: f32| Vec2::new(place.x, place.min_y() + down * unit);
+        match radar.target {
+            RadarTarget::Cop => arrow(parts, (middle(ARROW_DOWN), ARROW), run.bearing, look, seen.moves),
+            RadarTarget::Camera => {
+                let at = hub + way(run.bearing) * (RADIUS - CAMERA_ARROW.0) * unit;
+                arrow(parts, (at, CAMERA_ARROW.1), run.bearing, look, seen.moves);
+                sign(parts, middle(CAMERA_SIGN.0), CAMERA_SIGN.1, seen.hue);
+            }
+        }
+    }
+}
+
+/// The detector as a row of lights along the mirror's lower edge in `frame`.
+fn row(parts: &mut Parts<'_>, frame: &HudBox, seen: &Seen) {
+    let unit = parts.scale();
+    let edge = parts.colour(keys::INK, EDGE.1);
+    for at in lights() {
+        let (colour, first) = seen.light(at);
+        let (w, h) = mirror::light_size(first);
+        let (middle, _) = mirror::light_place(frame, at / OPEN);
+        let tall = |more: f32| Vec2::new(0.0, (h + more) * unit);
+        let lit = Shape::new().at_depth(EDGE_Z).tile(middle, tall(EDGE.0), (w + EDGE.0) * unit, edge);
+        parts.shape(lit.at_depth(LIGHT_Z).tile(middle, tall(0.0), w * unit, colour));
+    }
+    let Some((radar, run)) = seen.sight else { return };
+    let (_, under) = mirror::light_place(frame, run.bearing / OPEN);
+    let look = (seen.hue, seen.flash);
+    match radar.target {
+        RadarTarget::Cop => arrow(parts, (under, ROW_ARROW), run.bearing, look, seen.moves),
+        RadarTarget::Camera => {
+            let (size, side, apart) = ROW_CAMERA;
+            // The arrowhead is on the sign's outer side, where it points.
+            let beside = Vec2::new(apart.copysign(run.bearing) * unit, 0.0);
+            sign(parts, under, side, seen.hue);
+            arrow(parts, (under + beside, size), run.bearing, look, seen.moves);
+        }
+    }
+}
+
+/// The sign of a camera round `middle`, `side` units wide, over a copy of itself in the dark.
+fn sign(parts: &mut Parts<'_>, middle: Vec2, side: f32, hue: Rgba) {
+    let unit = parts.scale();
+    let side = side * unit;
     let at = Rect::new(middle.x, middle.y, side, side);
     let under = Rect { x: at.x + 0.8 * unit, y: at.y + 0.8 * unit, ..at };
     let ink = parts.colour(keys::INK, 0.8);
