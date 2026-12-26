@@ -13,6 +13,7 @@ pub mod options;
 pub mod press_start;
 pub mod records;
 pub mod region;
+pub mod saved_cars;
 pub mod settings;
 pub mod showcase;
 pub mod split;

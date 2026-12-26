@@ -63,6 +63,11 @@ options, so it is added by this rewrite.
 - `FEPlayerCarDB::Default`: which preset rides are bonus cars (`BL2`..`BL15`, `BONUS_*`, `CASTROLGT`, `E3_DEMO_BMW`), `CE_*` the
   collector's; the career-start M3 GTR is the preset list's one car.
 
+- The saved cars in the lists (read in the executable, 2026-12-26): the car select lists the profile's stable records; the shown
+  ride is made from the record's customization and falls back to stock parts only for a record without one, the bars are rated from
+  the record's installed upgrades, and the chosen record's handle is what the race takes. A preset or bonus record carries the
+  upgrade levels of its `presetride` collection.
+
 ## Dead ends
 
 - `GRaceDatabase::IsQuickRaceUnlocked` is an empty file in the decomp; in the exe it is the flag test above, and the flag is set

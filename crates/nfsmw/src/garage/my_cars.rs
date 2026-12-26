@@ -16,6 +16,28 @@ pub(crate) struct Slot {
     pub label: String,
     pub car: String,
     pub vehicle_key: Option<u32>,
+    /// The stored setup, as `presets::encode` wrote it. `None` for an imported car that was never changed here: the profile's
+    /// own record describes it.
+    pub setup: Option<String>,
+}
+
+/// The slot identity of a car the loaded career owns, for the screens and races that take a car by its slot.
+pub(crate) fn career_id(handle: u32) -> String {
+    format!("career-{handle:08x}")
+}
+
+fn handle_of(id: &str, prefix: &str) -> Option<u32> {
+    id.strip_prefix(prefix).and_then(|value| u32::from_str_radix(value, 16).ok())
+}
+
+/// Whether `id` names a career car ([`career_id`]). Its setup belongs to the career: it is never written as a My Cars slot.
+pub(crate) fn is_career(id: &str) -> bool {
+    handle_of(id, "career-").is_some()
+}
+
+/// The handle of an imported slot (`native-`).
+pub(crate) fn native_handle(id: &str) -> Option<u32> {
+    handle_of(id, "native-")
 }
 
 /// The current alias is part of the path, not a user-provided path fragment.
@@ -60,6 +82,7 @@ pub(crate) fn slots() -> Result<Vec<Slot>> {
                         label: name.clone(),
                         car: name,
                         vehicle_key: Some(car.vehicle_key),
+                        setup: None,
                     }
                 })
                 .collect::<Vec<_>>()
@@ -100,22 +123,38 @@ pub(crate) fn folder<'a>(slot: &Slot, model: &'a Model) -> Option<&'a str> {
         .map(|car| car.folder.as_str())
 }
 
+/// The setup the loaded career has for its car with `handle`: what the safe house shows and what the career drives.
+fn load_career(dir: &GameDir, model: &Model, handle: u32, folder: &str) -> Result<Selection> {
+    let (alias, record) = CareerHandle::shared()
+        .with_loaded(|career| (career.alias.clone(), career.stable.customization_for_handle(handle)))
+        .context("No career is loaded")?;
+    let Some(record) = record else { return Ok(Selection { car: folder.to_owned(), ..Selection::default() }) };
+    let profiles = ProfileDir::default_dir();
+    crate::scenes::world::career_preview_selection(dir, model, folder, &alias, handle, &record, profiles.as_ref())
+}
+
+/// A stored setup as a selection. An edited import takes its colour parts from the profile's record.
+pub(crate) fn restore(dir: &GameDir, model: &Model, id: &str, setup: &str, folder: &str) -> Result<Selection> {
+    let mut selection = super::presets::restore(setup, model)?.selection;
+    if let Some(handle) = native_handle(id)
+        && let Ok(Some(native)) = crate::scenes::world::native_my_car_handle(dir, model, folder, handle)
+    {
+        selection.inherit_native_color_parts(&native);
+    }
+    Ok(selection)
+}
+
+/// The setup of the slot `id`: a My Cars slot, or a car of the loaded career ([`career_id`]).
 pub(crate) fn load(dir: &GameDir, model: &Model, id: &str, folder: &str) -> Result<Selection> {
+    if let Some(handle) = handle_of(id, "career-") {
+        return load_career(dir, model, handle, folder);
+    }
     let store = current()?;
     anyhow::ensure!(!store.deleted.contains(id), "Custom car slot was deleted");
     if let Some(record) = store.slots.get(id) {
-        let mut selection = super::presets::restore(&record.selection, model)?.selection;
-        if let Some(handle) = id.strip_prefix("native-").and_then(|value| u32::from_str_radix(value, 16).ok())
-            && let Ok(Some(native)) = crate::scenes::world::native_my_car_handle(dir, model, folder, handle)
-        {
-            selection.inherit_native_color_parts(&native);
-        }
-        return Ok(selection);
+        return restore(dir, model, id, &record.selection, folder);
     }
-    let handle = id
-        .strip_prefix("native-")
-        .and_then(|value| u32::from_str_radix(value, 16).ok())
-        .context("Custom car slot is missing")?;
+    let handle = native_handle(id).context("Custom car slot is missing")?;
     crate::scenes::world::native_my_car_handle(dir, model, folder, handle)?.context("Native custom car slot is missing")
 }
 

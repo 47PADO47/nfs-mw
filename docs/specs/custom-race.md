@@ -155,7 +155,7 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
 - **Lists** (`FE_CAR_FILTER_LIST_*`): Stock, Career, My Cars, Bonus, Preset (and a Debug list, not offered) **[decomp]**. **Stock**
   is every car of the catalogue with a folder and readable physics; **Career** the cars the loaded profile owns (empty with none
   loaded); **My Cars** the quick race garage: the profile's car records with the quick race flag `0x4` ([career-car-lot.md](career-car-lot.md)
-  section 7; empty when none is loaded or none was saved, since this build has no editor that makes them); **Bonus** the rivals'
+  section 7) and the slots this build's own editor saved; **Bonus** the rivals'
   cars `BL2` to `BL15` and `BONUS_C6R`, `BONUS_SL65`, `BONUS_GT2`, `CASTROLGT`; **Preset** the career-start M3 GTR
   (`M3GTRCAREERSTART`). Up and down change the list with wrap-around, in that order; the original's own scroll skips Preset
   **[decomp]**, ours includes it **[ours]**. An empty list shows the package's "No cars in list." panel (messages `0xD9420CD5` and
@@ -177,7 +177,12 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
 - **Keys:** left and right the cars, up and down the lists, Accept, Back (to the options), `3` Showcase (`PAD_BUTTON0`).
 - **Accept** plays the package's leave (message `0x2E76EDFB`); on `EXIT_COMPLETE` the race starts after the transmission question.
   Back sends `0x93E8A57C` and returns to the options.
-- **The backdrop** shows the picked car (`ScreenLogic::look`), with its preset.
+- **A saved car is itself everywhere** (`saved_cars.rs`) **[exe]**: a Career or My Cars car is shown, rated and raced with its own
+  parts, paint, upgrades and tuning, not as the catalogue's car. The original builds the shown car and its bars from the car's own
+  record and hands that record to the race. Two owned cars of one model are two entries, remembered by their slot. A career car's
+  setup is read from the loaded career, with this build's extension of it, and is never written into My Cars.
+- **A Bonus or Preset car** has the upgrades of its own `presetride` record in its bars and in the race **[exe + installed data]**.
+- **The backdrop** and the Showcase show the picked car (`ScreenLogic::look`), with its preset or its saved setup.
 
 ## 6. The Showcase (`Showcase.fng`)
 
@@ -195,7 +200,8 @@ focused, the choice stored as the transmission setting, as the challenge series 
 race asks **[decomp]**: `UIQRCarSelect` starts a drag at once with the stored setting, and skips the question for any race when
 the player option `TransmissionPromptOn` (default on) is off; the exe's own car select could not be read to confirm it
 (provenance, dead ends), but the manual shifting spec records the same rule. The race starts through the
-loading screen (`Command::StartCustomRace`): the car (folder and preset, `CAR:PRESET` to the world's loader), the options above,
+loading screen (`Command::StartCustomRace`): the car (folder and preset, `CAR:PRESET` to the world's loader, or folder and
+saved slot, put on the car once the world stands), the options above,
 no career, and the pause menu's Quit goes to the Quick Race menu.
 
 ## 8. Open

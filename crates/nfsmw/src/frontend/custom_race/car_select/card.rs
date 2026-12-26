@@ -38,7 +38,7 @@ impl CarSelect {
             maker,
             place: self.at + 1,
             count: self.entries.len(),
-            ratings: ratings(pool, &entry.car, Default::default()),
+            ratings: ratings(pool, &entry.car, entry.package),
             facts: owner(entry).into_iter().collect(),
             locked: entry.locked.then(|| unlock_sentence(entry).unwrap_or_default()),
             ..empty

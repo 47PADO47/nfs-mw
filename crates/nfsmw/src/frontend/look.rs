@@ -25,6 +25,15 @@ pub struct CarLook {
     pub preset: Option<String>,
     /// The profile's car record, when the look comes from one that `car` and `preset` do not already name.
     pub record: Option<CarRecordRef>,
+    /// The stored setup, when the look is a car of My Cars.
+    pub my_car: Option<MyCarRef>,
+}
+
+/// A My Cars slot and what it held when the look was made: a changed slot is another look, so no cached car goes stale.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MyCarRef {
+    pub id: String,
+    pub setup: String,
 }
 
 /// What a profile's car record holds: enough to find the car among the install's car types and preset rides.
@@ -101,7 +110,13 @@ impl Look {
 impl CarLook {
     /// A car and preset by name, with no record behind them.
     pub fn named(car: &str, preset: Option<&str>) -> CarLook {
-        CarLook { car: car.to_owned(), preset: preset.map(str::to_owned), record: None }
+        CarLook { car: car.to_owned(), preset: preset.map(str::to_owned), record: None, my_car: None }
+    }
+
+    /// A car of My Cars by its stored setup; `car` is its folder.
+    pub fn my_car(car: &str, id: &str, setup: &str) -> CarLook {
+        let my_car = MyCarRef { id: id.to_owned(), setup: setup.to_owned() };
+        CarLook { my_car: Some(my_car), ..CarLook::named(car, None) }
     }
 
     /// The car of the loaded profile: the last car it drove (the current car of its settings), or [`CarLook::default_car`]
@@ -128,6 +143,7 @@ impl CarLook {
         CarLook {
             car: name.unwrap_or_default(),
             preset: None,
+            my_car: None,
             record: Some(CarRecordRef {
                 handle: record.handle,
                 frontend_key: record.frontend_key,

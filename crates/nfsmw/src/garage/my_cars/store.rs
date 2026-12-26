@@ -76,7 +76,13 @@ impl Store {
                     .get("car")
                     .and_then(toml::Value::as_str)
                     .context("Custom car slot has no vehicle identity")?;
-                Ok(Slot { id: id.clone(), label: record.label.clone(), car: car.to_owned(), vehicle_key: None })
+                Ok(Slot {
+                    id: id.clone(),
+                    label: record.label.clone(),
+                    car: car.to_owned(),
+                    vehicle_key: None,
+                    setup: Some(record.selection.clone()),
+                })
             })
             .collect()
     }

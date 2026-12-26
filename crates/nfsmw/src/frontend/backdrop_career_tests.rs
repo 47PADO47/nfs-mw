@@ -22,6 +22,7 @@ fn career_batch13_backdrop_restores_the_captured_owned_slots_parts() {
         Look::SafeHouse(CarLook {
             car: "COBALTSS".into(),
             preset: None,
+            my_car: None,
             record: Some(CarRecordRef {
                 handle: 27,
                 alias: Some("UI13PREVIEW".into()),

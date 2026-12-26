@@ -57,7 +57,7 @@ impl WorldScene {
             let audio = s.spawn(|| audio_environment(dir, world_id.is_some()));
             let physics = s.spawn(|| PhysicsData::load(dir));
             let globals = s.spawn(|| load_global_textures(dir));
-            let car = s.spawn(move || drive.map(|d| load_pending_car(dir, d)).transpose());
+            let car = s.spawn(move || drive.map(|d| start::PendingCar::load(dir, d)).transpose());
             let gameplay = s.spawn(|| world_id.is_none().then(|| nfsmw_data::gameplay::cached(dir)));
             let atmosphere = s.spawn(|| atmosphere(dir));
             (
@@ -478,20 +478,6 @@ fn audio_environment(dir: &GameDir, second_world: bool) -> Option<crate::audio::
         .and_then(|bytes| crate::audio::environment_context::EnvironmentMap::read(&bytes))
         .map_err(|e| log::warn!("audio environment unavailable: {e:#}"))
         .ok()
-}
-
-/// A car waiting for the renderer to exist.
-pub(super) struct PendingCar {
-    pub(super) name: String,
-    pub(super) model: CarModel,
-    pub(super) script: Option<DriveScript>,
-}
-
-/// The player's car for `--drive`: its model and its driving script.
-fn load_pending_car(dir: &GameDir, d: DriveOptions) -> Result<PendingCar> {
-    let (name, model) = super::car_loader::load_named_car(dir, &d.car)?;
-    let script = d.script.as_deref().map(DriveScript::parse).transpose().map_err(anyhow::Error::msg)?;
-    Ok(PendingCar { name, model, script })
 }
 
 /// The result of a scoped load. A panic on its thread is raised again here, as it would be on this thread.

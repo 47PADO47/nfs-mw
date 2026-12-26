@@ -2,13 +2,84 @@
 
 use anyhow::{Context, Result};
 use blackbox_gfx::RenderBackend;
-use nfsmw_data::car::CarModel;
-use nfsmw_data::car::physics::CarPhysics;
+use game_install::GameDir;
+use nfsmw_data::car::physics::performance::{PerformancePackage, preset};
+use nfsmw_data::car::physics::{CarPhysics, PhysicsData};
+use nfsmw_data::car::{CarModel, PresetRide};
 
 use super::drive::{CarRig, Drive, DriveScript, SpawnRequest};
-use super::{View, WorldScene, keys, sun};
+use super::{DriveOptions, View, WorldScene, keys, sun};
+
+/// What a preset ride's own vehicle record gives its driver. Its body may be another car's.
+pub(super) struct PresetEquipment {
+    vehicle: String,
+    pub(super) package: PerformancePackage,
+    physics: CarPhysics,
+}
+
+impl PresetEquipment {
+    pub(super) fn read(physics: &mut PhysicsData, ride: &PresetRide) -> Result<Self> {
+        let vehicle = preset::vehicle_name(physics.database(), ride).to_owned();
+        let package = preset::read(physics.database(), &vehicle, &ride.preset_name)?.unwrap_or_default();
+        let physics = physics.car_with_performance(&vehicle, package)?;
+        Ok(Self { vehicle, package, physics })
+    }
+
+    pub(super) fn fit(self, drive: &mut Drive) {
+        drive.set_performance(self.physics, self.package);
+        drive.sound_car = Some(self.vehicle);
+    }
+}
+
+/// A car waiting for the renderer to exist.
+pub(super) struct PendingCar {
+    pub(super) name: String,
+    model: CarModel,
+    /// The preset ride the car was built as.
+    preset: Option<String>,
+    script: Option<DriveScript>,
+}
+
+impl PendingCar {
+    /// The player's car for `--drive` (`CAR` or `CAR:PRESET`): its model and its driving script.
+    pub(super) fn load(dir: &GameDir, options: DriveOptions) -> Result<Self> {
+        let (name, model) = super::car_loader::load_named_car(dir, &options.car)?;
+        let script = options.script.as_deref().map(DriveScript::parse).transpose().map_err(anyhow::Error::msg)?;
+        let preset = options.car.split_once(':').map(|(_, preset)| preset.to_owned());
+        Ok(Self { name, model, preset, script })
+    }
+}
 
 impl WorldScene {
+    /// Puts the player in the car the world was opened with.
+    pub(super) fn start_pending(&mut self, renderer: &mut dyn RenderBackend, car: PendingCar) -> Result<()> {
+        self.start_driving(renderer, car.name, car.model, car.script)?;
+        // The career restores the setup of its own car.
+        if self.career.handle.is_active() {
+            return Ok(());
+        }
+        let Some(preset) = car.preset else { return Ok(()) };
+        self.equip_preset(&preset)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lead_performance(&self) -> Option<PerformancePackage> {
+        self.players.lead().map(|drive| drive.performance)
+    }
+
+    /// The driven car's engine, upgrades and sound are those of the preset ride it was built as.
+    fn equip_preset(&mut self, name: &str) -> Result<()> {
+        let tables = nfsmw_data::car::CarTables::load(&self.dir)?;
+        let Some(ride) = tables.preset(name) else { return Ok(()) };
+        let equipment = PresetEquipment::read(&mut self.physics, ride)?;
+        self.garage.applied.performance = equipment.package;
+        self.garage.draft.performance = equipment.package;
+        if let Some(drive) = self.players.lead_mut() {
+            equipment.fit(drive);
+        }
+        Ok(())
+    }
+
     /// The physics of the car `model` was assembled as.
     pub(super) fn physics_of(&mut self, model: &CarModel) -> Result<CarPhysics> {
         let type_name = model.car_type.as_deref().context("this car is not in the car tables, so it has no physics")?;
