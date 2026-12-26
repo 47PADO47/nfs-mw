@@ -8,7 +8,7 @@ use blackbox_render::TexturedEffect;
 
 impl AiCar {
     /// The simulation stands still under an animated vehicle. Use the same frame as the drawn body.
-    fn lamp_frame(&self, alpha: f32) -> glam::Mat4 {
+    pub(super) fn lamp_frame(&self, alpha: f32) -> glam::Mat4 {
         let frame = self.render_pose(alpha).transform();
         if self.nis_pose.is_none() {
             return frame;
