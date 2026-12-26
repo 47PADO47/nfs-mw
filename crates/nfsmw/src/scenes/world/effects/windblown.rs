@@ -6,6 +6,7 @@ use super::super::WorldScene;
 use super::super::local_lights::StreetGlow;
 use super::rain::lamp_light;
 use crate::scenes::world::space;
+use crate::settings::SmokeQuality;
 
 /// It marks a leaf for `windblown.wgsl`, and one more a scrap of paper. Well inside the range the shader takes: a number on its
 /// edge falls out of it at every other pixel, by the rounding between the corners.
@@ -14,6 +15,8 @@ const LEAF_SEED: f32 = 4000.5;
 const WET: f32 = 0.7;
 /// From this wind on there are leaves about, of 0 to 1.
 const FROM: f32 = 0.12;
+/// The share of them at the cheaper level.
+const FEW: f32 = 0.4;
 
 /// The colours of leaves on the road in autumn.
 const LEAVES: [[f32; 3]; 5] =
@@ -45,12 +48,16 @@ impl LeafLight<'_> {
 impl WorldScene {
     pub(in crate::scenes::world) fn step_windblown(&mut self, camera: Vec3, dt: f32) {
         let wind = ((self.city_weather.wind() - FROM) / (1.0 - FROM)).clamp(0.0, 1.0);
-        let amount = wind * (1.0 - WET * self.wet_road.water().dampness);
+        let share = match self.smoke_quality {
+            SmokeQuality::Standard => FEW,
+            SmokeQuality::High => 1.0,
+        };
+        let amount = wind * share * (1.0 - WET * self.wet_road.water().dampness);
         let moving = self.players.lead().map_or(Vec3::ZERO, |drive| {
             drive.render_pose().transform().x_axis.truncate().normalize_or_zero() * drive.speed()
         });
-        // Low over the road there is less of it.
-        let drift = self.rain.wind() * (0.4 * wind);
+        // Low over the road there is less of it. A puff is gone in two seconds: with less than this it hardly gets anywhere.
+        let drift = self.rain.wind() * (0.7 * wind);
         if let Some(drive) = self.players.lead_mut() {
             drive.effects.set_wind(drift);
             drive.vehicle_effects.set_wind(drift);
