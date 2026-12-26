@@ -191,8 +191,8 @@ mod tests {
 
     #[test]
     fn globals_match_the_wgsl_block() {
-        // One matrix and twelve explicitly aligned vectors.
-        assert_eq!(std::mem::size_of::<Globals>(), 256);
+        // One matrix and thirteen explicitly aligned vectors.
+        assert_eq!(std::mem::size_of::<Globals>(), 272);
     }
 
     #[test]
