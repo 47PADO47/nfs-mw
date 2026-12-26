@@ -11,8 +11,9 @@ const SIGHT: f32 = 220.0;
 /// roads are at 30 m, the hills at 250.
 const FOG_BASE: f32 = 30.0;
 const FOG_DEPTH: f32 = 150.0;
-/// How many times further one sees in a tunnel, where fog does not get in, and the seconds it takes to clear.
-const TUNNEL_SIGHT: f32 = 5.0;
+/// How many times further one sees in a tunnel, where fog hardly gets in, and the seconds it takes to clear. More would
+/// clear the open air beyond its mouth too.
+const TUNNEL_SIGHT: f32 = 2.5;
 const TUNNEL: f32 = 1.5;
 /// How much darker fog is overhead at night than at the horizon, where the city lights it.
 const NIGHT_OVERHEAD: f32 = 0.62;
@@ -209,7 +210,7 @@ mod tests {
         assert!(still.mie[0].is_finite());
         // A tunnel keeps it out.
         weather.step_tunnel(true, TUNNEL);
-        assert!(weather.scattering(clear, 0.5, 0.0).mie[0] < foggy.mie[0] * 0.3);
+        assert!(weather.scattering(clear, 0.5, 0.0).mie[0] < foggy.mie[0] * 0.5);
     }
 
     #[test]
