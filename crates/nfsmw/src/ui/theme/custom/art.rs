@@ -20,6 +20,8 @@ pub const GRIT: u32 = 0xE0C0_0012;
 pub const DISC: u32 = 0xE0C0_0013;
 /// A ring with smooth edges, [`RING_WIDTH`] of its radius thick.
 pub const RING: u32 = 0xE0C0_0014;
+/// The thin ring of a light that goes out from a dial, [`WAVE_WIDTH`] of its radius thick.
+pub const WAVE: u32 = 0xE0C0_001E;
 /// A stroke's cross-section: full in the middle, clear at the top and the bottom (`Polyline::with_texture`).
 pub const LINE: u32 = 0xE0C0_0015;
 /// A solid arrowhead pointing up, notched at the back.
@@ -41,6 +43,8 @@ pub const MIRROR_LIP: u32 = 0xE0C0_001D;
 
 /// The ring's thickness as a share of its radius.
 pub const RING_WIDTH: f32 = 0.11;
+/// The same of [`WAVE`].
+pub const WAVE_WIDTH: f32 = 0.06;
 /// The share of [`LINE`]'s height that reads as the stroke's width: its edges are half clear there.
 pub const LINE_BODY: f32 = 0.75;
 
@@ -51,7 +55,8 @@ pub fn image(key: u32) -> Option<Image> {
         BRUSH => Some(paint(1024, 96, brush)),
         GRIT => Some(paint(512, 512, grit)),
         DISC => Some(paint(128, 128, |u, v| edge(1.0 - radius(u, v), 0.03))),
-        RING => Some(paint(256, 256, |u, v| ring(radius(u, v)))),
+        RING => Some(paint(256, 256, |u, v| ring(radius(u, v), RING_WIDTH))),
+        WAVE => Some(paint(512, 512, |u, v| ring(radius(u, v), WAVE_WIDTH))),
         LINE => Some(paint(4, 32, |_, v| smooth(((1.0 - (2.0 * v - 1.0).abs()) * 2.0).min(1.0)))),
         CHEVRON => Some(paint(128, 128, chevron)),
         CHECK => Some(paint(64, 64, |u, v| check(u, v, 0.15))),
@@ -93,9 +98,9 @@ fn shade(r: f32) -> f32 {
     (1.0 - smooth(out)).powf(1.25)
 }
 
-fn ring(r: f32) -> f32 {
+fn ring(r: f32, width: f32) -> f32 {
     let soft = 0.018;
-    edge(1.0 - r, soft) * edge(r - (1.0 - RING_WIDTH), soft)
+    edge(1.0 - r, soft) * edge(r - (1.0 - width), soft)
 }
 
 /// The arrowhead: between two straight edges from the tip to the back corners and the two of the notch.

@@ -94,11 +94,12 @@ pub fn rim(
             parts.push(line);
         }
     };
-    // A ring of light is one picture: the pieces of an arc would show where they meet in a light that fades.
-    let light = |parts: &mut Parts<'_>, at: f32, tint| {
-        let side = 2.0 * at * u / (1.0 - art::RING_WIDTH / 2.0);
+    // A ring of light is one picture: the pieces of an arc would show where they meet in a light that fades. Its inner edge is
+    // `from` the middle, never within the heat's ring, so the icons on the map's edge stay readable.
+    let light = |parts: &mut Parts<'_>, from: f32, tint| {
+        let side = 2.0 * from * u / (1.0 - art::WAVE_WIDTH);
         let place = Rect::new(area.centre.x, area.centre.y, side, side);
-        parts.shape(Shape::new().upright().at_depth(RING_Z).texture(art::RING, place, tint));
+        parts.shape(Shape::new().upright().at_depth(RING_Z).texture(art::WAVE, place, tint));
     };
     let track = parts.colour(keys::TEXT, TRACK);
     match heat {
@@ -115,11 +116,11 @@ pub fn rim(
                     false => 1.0,
                 };
                 let flash = parts.colour(keys::TEXT, left);
-                light(&mut parts, RING_AT, flash);
+                light(&mut parts, RING_AT - RING / 2.0, flash);
                 if moves {
                     let out = 1.0 - (1.0 - t).powi(3);
                     let wave = parts.colour(keys::DANGER, WAVE_SHARE * (1.0 - t));
-                    light(&mut parts, RING_AT + WAVE * out, wave);
+                    light(&mut parts, RING_AT - RING / 2.0 + WAVE * out, wave);
                     grown += LEVEL_GROWTH * left;
                 }
                 let glow = parts.colour(keys::DANGER, 0.7 * left);

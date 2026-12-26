@@ -99,7 +99,8 @@ Line widths are in HUD units, so they are the same apparent thickness at every r
 The minimap lies on a dark disc, because the original's tiles are light added to what is behind them, and on a soft shade
 that fades out past its ring, as the gauge does (`custom/dial.rs`). The ring is the
 heat's: the car's heat fills it with a little weight (0.45 s). At a new level the ring first runs full, lights up whole and
-sends one wave out, and the number lands (0.7 s, once; with motion reduced only the light). While cops are near the disc's
+sends one thin wave out, and the number lands (0.7 s, once; with motion reduced only the light). The light and the wave
+start at the heat's ring and only run outwards, so what stands at the map's edge stays readable. While cops are near the disc's
 edge takes their light, red and blue in turn, as the original's
 minimap does (steady with motion reduction). On the screen the
 map has no ground, apart from a soft light of the theme's `scrim` with high contrast. The countdown and the escape card stand
