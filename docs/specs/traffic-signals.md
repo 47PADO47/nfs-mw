@@ -92,6 +92,14 @@ Not modelled: right turn on red, give-way rules at junctions without lights, ped
 
 The player's car and racers do not signal.
 
+Known gaps:
+
+- The game's own police cars are not in the built-in table and are not searched, so a patrol shows no indicators. A mod's police car does
+  when it states its places.
+- Some of the game's models have no lamp to light at a corner and stay dark there: the front of `TRAF4DSEDC`, the rear of
+  `TRAFAMB`, `TRAFCEMTR`, `TRAFDMPTR` and `TRAFGARB`, all of `SEMI`, `TRAILERB` and `TRAILERCMT`.
+- That an indicator goes out with its broken lamp is covered by a test of the lookup only, not by a crash in the game.
+
 ## 5. Checks
 
 - `turn_ahead` and `signal` tests in `blackbox-roads`: the early choice is the turn the cursor then takes.
