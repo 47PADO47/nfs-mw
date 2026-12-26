@@ -176,7 +176,7 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     if is(screen::QUICK_RACE_BRIEF) {
         return Some(ElementId::CarLot);
     }
-    if is(screen::DIALOG) {
+    if is(screen::DIALOG) || is(screen::IN_GAME_DIALOG) {
         return Some(ElementId::Dialog);
     }
     if is(screen::CONTROLS) || is(screen::PAUSE_CONTROLS) {

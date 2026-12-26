@@ -3,7 +3,7 @@
 use super::super::{GarageUi, Page, Request};
 use crate::frontend::{
     confirm,
-    logic::{Cx, Footer, Pick, ScreenLogic},
+    logic::{Cx, Footer, ListScreen, Pick, ScreenLogic},
 };
 use crate::garage::MenuEvent;
 use crate::ui::{UiAssets, theme::MenuList};
@@ -43,7 +43,7 @@ impl Dialog {
             Page::TuningDiscard => {
                 for hash in [0xe2ee_606b, 0xe2ee_606c] {
                     if let Some(object) = cx.object(hash) {
-                        cx.rt.set_label(object, 0xe9cb_802f);
+                        cx.rt.set_label(object, page::DISCARD_TUNING);
                     }
                 }
             }
@@ -156,7 +156,7 @@ impl ScreenLogic for Dialog {
     }
 
     fn start(&mut self, cx: &mut Cx) {
-        self.listed = self.takes_list(cx.list_look());
+        self.listed = self.takes_list(cx.list_look(), cx.screen_list_look(ListScreen::Garage));
         self.refresh(cx);
     }
 
@@ -234,7 +234,7 @@ impl ScreenLogic for Dialog {
                 self.answer(cx, yes);
             }
         }
-        self.listed = self.takes_list(cx.list_look());
+        self.listed = self.takes_list(cx.list_look(), cx.screen_list_look(ListScreen::Garage));
         self.refresh(cx);
     }
     fn footer(&self) -> Footer {

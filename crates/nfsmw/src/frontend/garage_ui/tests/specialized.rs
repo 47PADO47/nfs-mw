@@ -247,6 +247,35 @@ fn installed_garage_tuning_help_and_discard_use_native_packages_and_do_not_save(
 
 #[test]
 #[ignore = "requires installed original garage packages"]
+fn installed_garage_tuning_questions_are_drawn_by_a_look_that_draws_the_garage() {
+    use crate::settings::UiStyle;
+    for (style, drawn) in [(UiStyle::Custom, true), (UiStyle::Remastered, false), (UiStyle::Original, false)] {
+        let mut model = model();
+        model.draft.performance.levels.fill(1);
+        let mut h = Harness::open_as(Page::Tuning, model, style, false);
+        h.press(pad::RIGHT);
+        h.press(pad::BACK);
+        assert_eq!(h.top(), "InGameDialog.fng", "{style:?}");
+        let shown = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Keyboard);
+        let page = shown.last().unwrap();
+        assert_eq!((page.slot.is_some(), page.list.is_some()), (drawn, drawn), "{style:?}");
+        if !drawn {
+            continue;
+        }
+        let list = page.list.as_ref().unwrap();
+        assert!(!list.message.is_empty());
+        assert_eq!((list.entries.len(), list.selected), (2, 1), "it starts on No");
+        h.press(pad::ACCEPT);
+        assert_eq!(h.top(), "Pause_Performance_Tuning.fng", "No keeps the changes");
+        h.press(pad::BACK);
+        h.press(pad::UP);
+        h.press(pad::ACCEPT);
+        assert!(h.events.iter().any(|event| matches!(event, crate::garage::MenuEvent::Cancel)));
+    }
+}
+
+#[test]
+#[ignore = "requires installed original garage packages"]
 fn installed_garage_footer_shows_rebound_keycaps_and_explicit_cart_shortcut() {
     use crate::input::{Bindings, InputDevice, Source};
     use bevy_input::keyboard::KeyCode;
