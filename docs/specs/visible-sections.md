@@ -105,6 +105,11 @@ the car, so what is drawn does not change. The tiles of the zones ahead (48 at m
 of the current zone, and are kept until the car is 250 m from where it last headed for them. A car put elsewhere has no
 direction until it moves, and a lockstep session does not look ahead. The authored zones and barriers are not read.
 
+### When the car waits (ours)
+
+A car stands still while ground near it is still loading. The collision grid's cells are 64 m wide, so near a border they
+also name sections that the current zone does not load. The car waits only for sections that a tile of the current zone brings.
+
 ## Constants
 
 | Value | Where | Meaning |

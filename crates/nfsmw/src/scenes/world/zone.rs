@@ -93,6 +93,13 @@ impl Zones {
         union_in_order(zones.map(|zone| self.load_tiles(zone)))
     }
 
+    /// The tiles that can bring the collision of section `number`: its own and its far counterpart.
+    pub fn tiles_of(&self, number: u32) -> impl Iterator<Item = usize> + '_ {
+        let number = i16::try_from(number).ok();
+        let far = number.map(|n| self.visible.numbering().far_of(n));
+        [number, far].into_iter().flatten().filter_map(|n| self.tiles.get(&n).copied())
+    }
+
     #[cfg(test)]
     pub fn list_for_test(&mut self, zone: i16, section: i16) {
         let zone = self.visible.drivable.iter_mut().find(|d| d.section == zone).expect("a zone of the fixture");
