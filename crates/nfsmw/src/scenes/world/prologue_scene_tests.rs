@@ -187,6 +187,8 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
     scene.queue_race("16.1.0".into(), RaceOptions { career: true, traffic: Some(0), ..Default::default() });
     let mut released = [false; 2];
     let mut rejoined = [false; 2];
+    let mut previous = None;
+    let mut moving_steps = 0;
     let input = ActionState::default();
     for _ in 0..40_000 {
         scene.update(&mut renderer, &input, STEP);
@@ -216,6 +218,14 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
             }
             if ch.motion == Some("detached_physics") {
                 released[ch.slot] = true;
+                // The rival is already moving in this slow-motion shot. At 60 fps some
+                // frames have no physics step, but the drawn car must still advance.
+                if ch.slot == 1 && (37.86..38.04).contains(&now.scene_time) {
+                    if let Some(last) = previous.replace(at) {
+                        assert!(at.distance(last) > 0.01, "held rival at {}", now.scene_time);
+                        moving_steps += 1;
+                    }
+                }
             } else if released[ch.slot] && ch.motion == Some("attached") {
                 rejoined[ch.slot] = true;
             }
@@ -226,4 +236,5 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
     }
     assert_eq!(released, [true; 2]);
     assert_eq!(rejoined, [true; 2]);
+    assert!(moving_steps >= 10, "sampled only {moving_steps} moving steps");
 }
