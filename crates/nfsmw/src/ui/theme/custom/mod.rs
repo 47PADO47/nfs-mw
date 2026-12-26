@@ -24,7 +24,7 @@
 //! - [`strike`]: the card of a takedown and, in [`camera_card`], of a speed camera.
 //! - [`markers`]: the world-space markers and the police threat indicators (`WorldMarkers`).
 //! - [`speedbreaker`]: the bar the HUD makes way for while the Speedbreaker runs.
-//! - [`radar`]: the police detector at the top centre, with the rear-view mirror's frame (`PoliceRadar`).
+//! - [`radar`]: the police detector at the top centre, with the rear-view mirror of [`mirror`] (`PoliceRadar`).
 //! - [`notify`]: the notification stack and the feedback lane (`Notifications`).
 //! - [`police_camera`]: the arrest as the police filmed it (`BustedOverlay`).
 //! - [`radio_card`], [`radio_placement`]: the radio card and its place; [`radio_feed`] the song it reads, which the
@@ -63,6 +63,7 @@ mod markers;
 mod memory;
 pub mod menu;
 mod message_card;
+mod mirror;
 pub mod mode;
 mod notify;
 pub mod palette;

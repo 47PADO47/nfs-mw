@@ -48,10 +48,10 @@ fn each_camera_is_told_once_and_a_quick_second_one_strikes_the_same_card() {
     assert_eq!(shot(Some(first), &frame(2, None), 10.6), Some(first), "a frame without a camera");
     let second = shot(Some(first), &frame(3, Some((347.0, true))), 11.0).unwrap();
     assert!(second.chained && second.kmh == 347.0);
-    assert!(second.opacity(11.0, &Motion::FULL) > 0.99, "the card does not go away in between");
+    assert!(second.pose(0.0, &Motion::FULL).opacity > 0.99, "the card does not go away in between");
     let later = shot(Some(second), &frame(4, Some((200.0, true))), 20.0).unwrap();
     assert!(!later.chained, "the card had left");
-    assert!(!later.up(20.01 + CARD_S) && later.opacity(30.0, &Motion::FULL) == 0.0);
+    assert!(!later.up(20.01 + CARD_S));
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn it_stays_above_the_road_and_clear_of_the_mirror() {
         }
         let look = CustomFeed { screen: SCREEN, ..look };
         let top = strike::middle(&look, HEIGHT) - HEIGHT / 2.0;
-        let mirror_foot = super::super::radar::down(&look, &look.frame());
+        let mirror_foot = super::super::mirror::down(&look);
         assert!(top >= mirror_foot, "{top} under {mirror_foot}");
     }
 }

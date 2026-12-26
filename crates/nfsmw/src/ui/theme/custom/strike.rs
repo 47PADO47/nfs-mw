@@ -18,9 +18,9 @@ use blackbox_ui::{Component, DEFAULT_Z, Image, LayoutCx, Rect, Skin};
 
 use super::feed::CustomFeed;
 use super::layout::Anchor;
+use super::mirror;
 use super::parts::{Parts, edges, left};
 use super::race::intro::COUNT_DOWN;
-use super::radar;
 use super::shape::{Shape, ease_back, leaned};
 use super::text::Label;
 use super::tokens::{Motion, keys, ramp};
@@ -123,7 +123,7 @@ pub struct Places {
 /// How far under the safe area's top the middle of a card of `height` is at scale 1: where the countdown and the end of a
 /// chase stand, above the road, or right under the rear-view mirror.
 pub fn middle(feed: &CustomFeed, height: f32) -> f32 {
-    COUNT_DOWN.max(radar::down(feed, &feed.frame()) + height / 2.0)
+    COUNT_DOWN.max(mirror::down(feed) + GAP + height / 2.0)
 }
 
 /// Draws `card` round `middle` in its `pose`, with `end` units kept free at its right end. [`flash`] goes over it when the

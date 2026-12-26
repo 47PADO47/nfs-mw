@@ -50,14 +50,6 @@ impl Shot {
     fn pose(&self, age: f32, motion: &Motion) -> Pose {
         strike::pose(age, 1.0, self.chained, motion)
     }
-
-    /// How much of the card shows at `now`, 0 to 1.
-    pub fn opacity(&self, now: f32, motion: &Motion) -> f32 {
-        match self.up(now) {
-            true => self.pose(now - self.since, motion).opacity,
-            false => 0.0,
-        }
-    }
 }
 
 /// The shot after the frame `hud` at `now`: a camera among the frame's new events, else the one before it.

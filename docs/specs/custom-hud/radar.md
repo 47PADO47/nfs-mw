@@ -29,9 +29,9 @@ so the lights keep step with the click. The detector has no sound of its own in 
 | driving in free roam or in a speed trap race, a speed camera nearer than any cop | as above, with the camera's sign |
 | in a chase | gone, as in the original |
 | the countdown, a drag strip, a world without police | gone |
-| the escape or busted card, the card of a takedown | gone while the card is up: with the mirror on, both would have the same place |
-| the card of a speed camera ([feedback.md](feedback.md) section 2) | gone only with the mirror on; without it both have room |
-| the Speedbreaker | fades with the rest of the HUD, the mirror's frame as well, as in the original |
+| the escape or busted card, the card of a takedown | gone while the card is up |
+| the card of a speed camera ([feedback.md](feedback.md) section 2) | it stays, with the mirror and without it: both have room |
+| the Speedbreaker | fades with the rest of the HUD, the mirror as well, as in the original |
 
 It fades over `fade_out`. With motion reduction the arrowhead does not grow at the click. It does not depend on the map's
 mode.
@@ -39,9 +39,26 @@ mode.
 ## 3. Its place
 
 - The race's calls and a mod's stand under it (`radar::taken`); in a chase they move back up.
-- With the rear-view mirror on, the slot draws the mirror's frame from the HUD package, and the fan stands under the frame.
-  Original has the detector in the frame.
+- With the rear-view mirror on there is no fan: the detector is built into the mirror, as the original's is (section 4).
 - The ring round the minimap no longer shows a cop ahead: one place says it, and it is there without the map as well.
+
+## 4. The rear-view mirror
+
+`custom/mirror.rs`. The slot draws the mirror in the look's own frame: a glass of 178 by 45 units at scale 1 with round
+corners, in a rim 2.5 units thick with a fine light line, its shadow, and a shade the rim throws on the glass. It hangs 7
+units under the window's top edge at every scale, in the middle of the content box, so it takes the top eighth of the
+picture and nothing is pushed over the road.
+
+- **The picture** is the one Original shows (`app/mirror.rs`); a theme names it with the texture `MIRROR_PICTURE`, which the
+  presenter maps to it. The capture takes the glass's shape from the drawn quads, so it is not stretched.
+- **When** it shows and how it fades follow the original's mirror in the HUD package (`mirror_frame_opacity`): the same
+  setting, the same 0.6 s fade-in, gone where the package hides it.
+- **Solid:** the HUD's opacity does not apply to it. A mirror one can see through shows two roads at once.
+- **The detector** is a row of the same 23 lights along the lower edge, left to right the same bearings as the fan, with the
+  arrowhead under the light at the target. A camera's sign stands there with a small arrowhead at its outer side. There is
+  no plate under them.
+- **The calls** stand under the row, or right under the mirror in a chase. The countdown, the end of a chase and the cards
+  keep the place they have without the mirror.
 
 What the detector finds is fair to show ([fair-knowledge.md](fair-knowledge.md)): it is a device in the car, which gives a
 direction and a distance, not a place on the map.

@@ -61,6 +61,11 @@ The mirror fades in over 0.6 s from the first frame of the HUD, the length of th
 drives the fade itself: `HudBinding::advance_mirror_fade` (per frame, from the plugin's frame time) and
 `mirror_fade_alpha`. The bezel and radar backing are scaled back to full alpha in the presenter (`faded_alpha`).
 
+## The Custom look
+
+The Custom HUD shows the same picture in a thin frame of its own at the top edge
+([custom-hud/radar.md](custom-hud/radar.md) section 4). Original and Remastered draw the package's frame.
+
 ## Known gaps
 
 - **Cost.** Each frame draws the world twice. The mirror has no setting to turn it off yet.
