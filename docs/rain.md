@@ -51,9 +51,12 @@ renderer adds [wet materials](specs/enhanced-wet-surfaces.md) and optional
 With the enhanced wet surfaces, the falling rain is an own model too (`weather/shower.rs`); without them the original's 350
 drops fall in the seven metres around the camera. The enhanced drops fall in three layers, up to 50 m away.
 
-- A streak is what a drop passes while a shutter is open. Drops fall at 4 to 9 m/s by size, lean with the wind and, as
-  seen from a moving car, with its speed.
-- At its real pace a car at 100 km/h would only meet rain from straight ahead. The rain is met at no more than 16 m/s; above
+- A streak is what a drop passes in the 1/21 to 1/15 of a second that an eye holds it, about half a metre as in the original.
+  Drops fall at 7 to 10.6 m/s by size, lean with the wind and, as seen from a moving car, with its speed.
+- Rain reads as snow when its streaks are short, wide, white or few. A streak is therefore long and as thin as the picture
+  can show, and what a drop does not fill of that width makes it fainter. Its light is that of the air, not white, its line is
+  even, and one that would be a dot, as it points at the camera or is too far away, is not drawn. Few fall close to the camera.
+- At its real pace a car at 100 km/h would only meet rain from straight ahead. The rain is met at no more than 10 m/s; above
   that, it is carried along with the camera. Streaks and their motion agree, tilt gradually and still come from above.
 - A look back or a cut to another camera does not change the streaks: the camera's speed only changes at a car's pace.
 - One wind (`weather/breeze.rs`) turns slowly and has gusts. It grows from a breeze in light rain to about 7 m/s in a storm

@@ -141,7 +141,7 @@ impl WorldScene {
             camera: position,
             night: night_optics * glow_strength.min(1.0),
             enhanced: options.enhanced_wet_surfaces.then_some(&water_light),
-            pixel: 2.0 * (fov.to_radians() * 0.5).tan() / renderer.surface_size()[1].max(1) as f32,
+            pixel: 2.0 * (fov.to_radians() * 0.5).tan() / renderer.render_size()[1].max(1) as f32,
         });
         let rider_visibility = self.bike_rider_visibility();
         let show_route = !self.extra.hide_ui && !self.split_on() && self.drive_camera_shown();

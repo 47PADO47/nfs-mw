@@ -31,7 +31,7 @@ pub(super) struct RainView<'a> {
     pub night: f32,
     /// The enhanced rain and its light, or the original's drops without it.
     pub enhanced: Option<&'a WaterLight<'a>>,
-    /// The width of a pixel one metre away.
+    /// The width of a pixel one metre away, in the picture before it is upscaled.
     pub pixel: f32,
 }
 

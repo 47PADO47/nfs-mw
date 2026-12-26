@@ -8,8 +8,9 @@ use super::rain::lamp_light;
 use crate::audio::environment_context::EnvironmentMap;
 use crate::scenes::world::space;
 
-/// How much brighter than the air a falling drop is, by day and at night: a thin streak would drown in it otherwise.
-const FALLING_GAIN: [f32; 2] = [1.6, 6.0];
+/// How much brighter than the air a falling drop is, by day and at night. A drop shows the sky behind the camera: grey water,
+/// not white. At night it is only plain in a light.
+const FALLING_GAIN: [f32; 2] = [1.0, 2.2];
 
 /// The drops still on a car just after the rain.
 const FRESH_DROPS: f32 = 0.75;

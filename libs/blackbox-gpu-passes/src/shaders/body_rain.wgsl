@@ -38,7 +38,7 @@ fn rain_sheet(uv: vec2<f32>, fallen: f32, own_seed: f32) -> f32 {
 
 // How much of the falling rain shows against the bare sky. A bright one hides it.
 fn rain_before_sky(age: f32, seed: f32) -> f32 {
-    return select(1.0, 0.45, seed >= RAIN_SHEET_SEED || (seed >= FALLING_RAIN_SEED && age < 1.0));
+    return select(1.0, 0.25, seed >= RAIN_SHEET_SEED || (seed >= FALLING_RAIN_SEED && age < 1.0));
 }
 
 fn body_rain(uv: vec2<f32>, age: f32, seed: f32, colour: vec4<f32>) -> vec4<f32> {
@@ -47,9 +47,9 @@ fn body_rain(uv: vec2<f32>, age: f32, seed: f32, colour: vec4<f32>) -> vec4<f32>
     }
     if seed >= FALLING_RAIN_SEED {
         let across = max(0.0, 1.0 - uv.x * uv.x);
-        // A drop trembles as it falls: it glints here and there along its path instead of drawing an even line.
-        let glint = 0.72 + 0.28 * sin(uv.y * (3.0 + 4.0 * fract(age)) + fract(age) * 41.0);
-        return vec4<f32>(colour.rgb, colour.a * across * across * glint * (1.0 - smoothstep(0.2, 1.0, abs(uv.y))));
+        // One even line with long, soft ends. Anything that breaks it up makes dots of it.
+        let along = max(0.0, 1.0 - uv.y * uv.y);
+        return vec4<f32>(colour.rgb, colour.a * across * across * along);
     }
     let pixel = max(fwidth(uv.x), fwidth(uv.y));
     // A crown: a bright foot where the drop broke and a handful of droplets on their own arcs.
