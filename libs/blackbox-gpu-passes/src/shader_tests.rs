@@ -51,7 +51,8 @@ fn the_passes_find_their_entry_points() {
         "effects",
         &["vs_main", "fs_surface", "fs_particle", "fs_streak", "fs_glow", "fs_textured", "fs_textured_alpha"],
     );
-    assert_entries("soft_particles", &["vs_main", "fs_main"]);
+    assert_entries("soft_particles", &["vs_main", "fs_main", "fs_soft_textured", "fs_soft_textured_alpha"]);
+    assert_entries("soft_particles", &["fs_main_srgb", "fs_soft_textured_srgb", "fs_soft_textured_alpha_srgb"]);
     // Gas is gathered in linear light; the blend over the picture is what knows an sRGB target.
     assert_entries("fireball", &["vs_main", "fs_main"]);
     assert_entries("fire blend", &["vs_main", "fs_main", "fs_main_srgb"]);

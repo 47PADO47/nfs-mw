@@ -261,8 +261,10 @@ fn check_drive(car: &str, at: [f32; 2]) {
         }
     }
     let drive = world.players.lead().unwrap();
-    let mut geometry = Vec::new();
-    drive.vehicle_effects.textured(glam::Vec3::X, &world.residency.shared.materials, &mut geometry);
+    let mut layer = blackbox_gfx::EffectLayer::default();
+    let quality = crate::settings::SmokeQuality::Standard;
+    drive.vehicle_effects.textured(glam::Vec3::X, &world.residency.shared.materials, quality, &mut layer);
+    let geometry = layer.textured;
     assert!(geometry.iter().any(|layer| !layer.vertices.is_empty()), "{}", drive.vehicle_effects.status());
     let z = drive.position().z;
     eprintln!(

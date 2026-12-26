@@ -166,7 +166,13 @@ impl WorldScene {
             if let Some(traffic) = &self.traffic {
                 traffic.car_flares(flare_view, &mut layer.textured);
                 traffic.cop_particles(position, forward, &mut layer.textured);
-                traffic.rain_particles(position, forward, &self.residency.shared.materials, &mut layer);
+                traffic.rain_particles(
+                    position,
+                    forward,
+                    &self.residency.shared.materials,
+                    self.smoke_quality,
+                    &mut layer,
+                );
                 traffic.lamp_glows(position, forward, self.residency.props(), &mut layer.glows);
             }
             rain.append(&mut layer);
@@ -278,7 +284,7 @@ impl WorldScene {
             traffic.spike_geometry(&mut layer.streaks);
             traffic.car_flares(flare_view, &mut layer.textured);
             traffic.cop_particles(position, forward, &mut layer.textured);
-            traffic.rain_particles(position, forward, &self.residency.shared.materials, layer);
+            traffic.rain_particles(position, forward, &self.residency.shared.materials, self.smoke_quality, layer);
             traffic.lamp_glows(position, forward, self.residency.props(), &mut layer.glows);
         }
         self.cop_health.emit(
@@ -286,7 +292,7 @@ impl WorldScene {
             self.tuning.cop_health_bars && !self.extra.hide_ui && !self.extra.testing.police_off,
             &mut layer.textured,
         );
-        drive.vehicle_effects.textured(forward, &self.residency.shared.materials, &mut layer.textured);
+        drive.vehicle_effects.textured(forward, &self.residency.shared.materials, self.smoke_quality, layer);
         drive.flames.geometry_in_world(position, forward, self.residency.collision(), layer);
         let mut lit = 0..layer.flames.len();
         if let Some(traffic) = self.traffic.as_mut() {

@@ -81,7 +81,7 @@ impl Renderer {
                 timing.close(encoder, pair::SUN_SHAFTS);
             }
         }
-        self.effects.draw_soft(&self.device, &self.queue, encoder, &soft);
+        self.effects.draw_soft(&self.device, &self.queue, encoder, &soft, |t| self.textures.get(t.raw()));
         self.effects.draw_flames(&self.device, &self.queue, encoder, &soft, |t| self.textures.get(t.raw()));
     }
 }

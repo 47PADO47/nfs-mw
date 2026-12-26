@@ -223,10 +223,11 @@ impl VehicleEffects {
         &self,
         forward: Vec3,
         textures: &std::collections::HashMap<u32, (blackbox_gfx::TextureHandle, blackbox_gfx::BlendMode)>,
-        out: &mut Vec<blackbox_gfx::TexturedEffect>,
+        quality: crate::settings::SmokeQuality,
+        layer: &mut blackbox_gfx::EffectLayer,
     ) {
-        self.pc.geometry(forward, textures, out);
-        self.water.geometry(forward, textures, out);
+        self.pc.geometry(forward, textures, &mut layer.textured);
+        self.water.geometry(forward, textures, quality, layer);
     }
 
     pub fn status(&self) -> String {

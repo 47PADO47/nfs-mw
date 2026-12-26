@@ -26,7 +26,8 @@ pub struct SoftParticles {
     /// Per target format, built the first time the particles are drawn into it.
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     format: wgpu::TextureFormat,
-    layout: wgpu::BindGroupLayout,
+    /// Group 1: the scene depth and the parameters.
+    pub(crate) layout: wgpu::BindGroupLayout,
     parameters: wgpu::Buffer,
     /// The depth the next [`Self::bind`] samples, with its group.
     binding: Option<(wgpu::TextureView, wgpu::BindGroup)>,

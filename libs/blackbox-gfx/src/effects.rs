@@ -158,6 +158,9 @@ pub struct EffectLayer {
     /// World-space luminous lamp lenses that can also appear in reflection captures.
     pub light_lenses: Vec<EffectVertex>,
     pub textured: Vec<TexturedEffect>,
+    /// Textured particles that fade where they meet the scene, over the distance in world units in each vertex's
+    /// `detail[1]`. Drawn after `textured`, against the completed scene depth, whatever `detailed_particles` says.
+    pub soft_textured: Vec<TexturedEffect>,
     /// Enable evolving procedural density and depth-softened intersections for particles.
     pub detailed_particles: bool,
     /// Distance in world units over which an intersecting particle fades.
@@ -181,6 +184,7 @@ impl Default for EffectLayer {
             glows: Vec::new(),
             light_lenses: Vec::new(),
             textured: Vec::new(),
+            soft_textured: Vec::new(),
             detailed_particles: false,
             soft_distance: DEFAULT_SOFT_DISTANCE,
         }
@@ -203,6 +207,7 @@ impl EffectLayer {
         self.glows.clear();
         self.light_lenses.clear();
         self.textured.clear();
+        self.soft_textured.clear();
     }
 
     /// Append a quad, with corners in perimeter order and UVs from (0,0) to (1,1).

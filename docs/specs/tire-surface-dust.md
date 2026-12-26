@@ -62,6 +62,21 @@ track, not a rule here.
 - The per-axle factors scale the input before the ramp, for the player and for traffic by model name. Physics wheels
   0 and 1 are the front axle.
 
+### Soft edges (deliberate addition)
+
+The original draws these particles as flat, depth-tested sprites: where one passes through the road or the car it ends in a
+straight line, which shows most in lamp light at night. Its particle shader has no scene depth to fade with. **Smoke Quality
+`high`** adds that fade; it is an enhancement and not a finding about the original.
+
+- `standard`, the default and part of the Original preset, keeps the ordinary sprites and draws them exactly as before.
+- With `high` the dry particles of every car go into `EffectLayer::soft_textured`. They are drawn after the scene, just before
+  the soft smoke, with the scene depth as a texture. Texture, colour, brightness, blending, haze, number and movement are the
+  same; alpha is multiplied by `smoothstep(0, fade, scene distance - particle distance)`.
+- `fade` is 0.75 of the particle's half size, so 0.2 m for a new puff, up to 1.5 m for the widest cloud and a few centimetres
+  for clods and grass flecks. The distance runs along the view, which is nearly flat over the road: the band above the ground
+  that fades is only about a sixth of that high, and thin dust near the ground stays.
+- The spray of wet tires, tire smoke, sparks, exhaust and nitrous flames do not change.
+
 ## Not covered
 
 - The 80 m camera gate (traffic uses the existing 60 m) and the

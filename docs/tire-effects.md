@@ -35,7 +35,8 @@ and their `on` counterparts read or change the same settings. Changes last for t
 `tire-effects clear` removes current particles and marks while retaining reusable buffers.
 `smoke_quality high` (or `set smoke_quality high`) enables denser, evolving procedural
 puffs and depth-softened car/road/wall intersections immediately. `smoke_quality standard`
-returns to the default. Changing quality clears smoke while retaining marks. The high
+returns to the default. High also fades the dust of loose ground where it meets the road and the car
+([tire-surface-dust.md](specs/tire-surface-dust.md)); Standard keeps the straight cut of the original. Changing quality clears smoke while retaining marks. The high
 mode adds rendering work and does not simulate particle collisions or volumetric lighting.
 Smoke Quality in the main and pause menus' Video options selects Standard or High
 and saves the selection when leaving the settings screen.

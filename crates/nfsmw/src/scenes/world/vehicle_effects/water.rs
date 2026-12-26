@@ -1,8 +1,13 @@
 //! Surface-selected PC tire particles, wet or dry. Spec: `rain-pc.md` and `tire-surface-dust.md`.
 use super::super::drive::CarPose;
 use super::pc_sparks::PcSparks;
+use crate::settings::SmokeQuality;
 use glam::Vec3;
 use nfsmw_data::vehicle_effects::{AxleScale, TireWaterData};
+
+/// How far behind a dust particle the scene must be to leave it whole, as a share of the particle's half size. The view
+/// runs flat over the road, so this is a thin band above the ground, and next to nothing for clods and grass flecks.
+const DUST_FADE: f32 = 0.75;
 
 #[derive(Clone, Copy)]
 pub(in crate::scenes::world) struct WaterContact {
@@ -160,14 +165,21 @@ impl WaterEffects {
             wake.draw(wheel as f32 * 7.31, camera, forward, out);
         }
     }
+    /// The particles of the tires. With High smoke quality the dry ones fade where they meet the road and the car, in
+    /// place of the straight cut of the original; everything else about them is the same.
     pub fn geometry(
         &self,
         forward: Vec3,
         textures: &std::collections::HashMap<u32, (blackbox_gfx::TextureHandle, blackbox_gfx::BlendMode)>,
-        out: &mut Vec<blackbox_gfx::TexturedEffect>,
+        quality: SmokeQuality,
+        layer: &mut blackbox_gfx::EffectLayer,
     ) {
+        let (out, fade) = match quality == SmokeQuality::High && !self.wet {
+            true => (&mut layer.soft_textured, DUST_FADE),
+            false => (&mut layer.textured, 0.0),
+        };
         for group in &self.groups {
-            group.geometry_with_brightness(forward, textures, out, 2.0);
+            group.geometry_with(forward, textures, out, [2.0, fade]);
         }
     }
 }
@@ -183,6 +195,49 @@ fn footprint(sample: impl Fn(f32) -> f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dry_dust_fades_into_the_scene_only_with_high_smoke_quality() {
+        let profile = super::super::pc_tests::profile();
+        let mut water = WaterEffects::new(TireWaterData::default());
+        let mut emitters = [None; 8];
+        emitters[0] = Some(profile);
+        water.groups[0].surface_group(emitters, Vec3::ZERO, glam::Quat::IDENTITY, Vec3::ZERO, 1.0);
+        water.groups[0].update(0.1);
+        assert!(water.groups[0].len() > 0);
+        let texture = (blackbox_gfx::TextureHandle::from_raw(7), blackbox_gfx::BlendMode::AlphaBlend);
+        let textures = std::collections::HashMap::from([(profile.texture, texture)]);
+        let draw = |water: &WaterEffects, quality| {
+            let mut layer = blackbox_gfx::EffectLayer::default();
+            water.geometry(Vec3::Y, &textures, quality, &mut layer);
+            (layer.textured, layer.soft_textured)
+        };
+
+        let (hard, none) = draw(&water, SmokeQuality::Standard);
+        assert!(hard.len() == 1 && none.is_empty(), "Standard and the stock look keep the ordinary sprites");
+        assert!(hard[0].vertices.iter().all(|v| v.detail == [2.0, 0.0]));
+        let (none, soft) = draw(&water, SmokeQuality::High);
+        assert!(none.is_empty() && soft.len() == 1);
+        assert_eq!((soft[0].texture, soft[0].blend), texture);
+        assert_eq!(soft[0].vertices.len(), hard[0].vertices.len());
+        for (soft, hard) in soft[0].vertices.iter().zip(&hard[0].vertices) {
+            assert_eq!(
+                (soft.position, soft.color, soft.uv),
+                (hard.position, hard.color, hard.uv),
+                "only the fade is new"
+            );
+            assert_eq!(soft.detail[0], 2.0);
+            assert!(soft.detail[1] > 0.0);
+        }
+        for square in soft[0].vertices.as_chunks::<6>().0 {
+            let side = Vec3::from(square[0].position).distance(Vec3::from(square[1].position));
+            assert!((square[0].detail[1] - DUST_FADE * side * 0.5).abs() < 1e-4, "small particles fade over less");
+        }
+
+        water.wet = true;
+        let (spray, none) = draw(&water, SmokeQuality::High);
+        assert!(!spray.is_empty() && none.is_empty(), "the spray of wet tires stays as it is");
+    }
 
     #[test]
     fn a_clipped_puddle_wets_one_shoulder_and_shifts_the_source() {
