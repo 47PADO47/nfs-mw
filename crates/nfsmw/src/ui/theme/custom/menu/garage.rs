@@ -51,8 +51,10 @@ const PRICE: f32 = 16.0;
 const PRICE_DROP: f32 = 14.0;
 const PRICE_GAP: f32 = 16.0;
 const BARS_WIDTH: f32 = 128.0;
-/// The shade behind the bars: its alpha, how far left of them it starts, and how far below them it ends.
-const BARS_SHADE: (f32, f32, f32) = (0.62, 84.0, 46.0);
+/// The shade behind the bars and the words: its alpha, how far left of them it starts, how far below them it ends, and how
+/// far behind them it lies.
+const CORNER_SHADE: (f32, f32, f32) = (0.62, 84.0, 46.0);
+const BEHIND: f32 = 0.5;
 /// How long new words in the corner take to come in.
 const COME: f32 = 0.16;
 
@@ -271,26 +273,33 @@ impl Parts<'_, '_> {
                 y += height + gap;
             }
         }
+        let (right, width) = (frame.safe().max_x(), BARS_WIDTH * frame.scale());
+        let last = y + sizing.units(bars::SMALL.name_up + bars::SMALL.pitch * (BARS.len() - 1) as f32 + 4.0);
+        let words = card.refusal.is_some() || !card.lines.is_empty();
+        match (words, card.ratings.is_some()) {
+            (true, true) => self.behind_corner(right - WIDTH * frame.scale(), last),
+            (true, false) => self.behind_corner(right - WIDTH * frame.scale(), y - gap),
+            (false, true) => self.behind_corner(right - width, last),
+            (false, false) => {}
+        }
         if card.ratings.is_some() {
-            let width = BARS_WIDTH * frame.scale();
-            let last = y + sizing.units(bars::SMALL.name_up + bars::SMALL.pitch * (BARS.len() - 1) as f32 + 4.0);
-            self.bars_shade(frame.safe().max_x() - width, last);
-            self.car_bars((frame.safe().max_x() - width, last, width), bars, card.installed, bars::SMALL);
+            self.car_bars((right - width, last, width), bars, card.installed, bars::SMALL);
         }
     }
 
-    /// The soft shade behind the bars from `left` on, the last of them at `last`: the sky over a garage can be as bright
-    /// as they are. It has no edge of its own.
-    fn bars_shade(&mut self, left: f32, last: f32) {
+    /// The soft shade behind what stands in the corner from `left` on, the last of it at `last`: the sky over a garage and
+    /// its floor can be as bright as the words. It has no edge of its own.
+    fn behind_corner(&mut self, left: f32, last: f32) {
         let frame = self.frame();
         let (s, window) = (frame.scale(), frame.window());
-        let ink = self.colour(keys::INK, BARS_SHADE.0);
+        let ink = self.colour(keys::INK, CORNER_SHADE.0);
         let none = clear(ink);
-        let (open, top, far) = (left - BARS_SHADE.1 * s, window.min_y(), window.max_x());
-        let bottom = last + BARS_SHADE.2 * s;
+        let (open, top, far) = (left - CORNER_SHADE.1 * s, window.min_y(), window.max_x());
+        let bottom = last + CORNER_SHADE.2 * s;
         // The corners of a blend: top left, top right, bottom right, bottom left.
         let shade = Shape::new()
             .upright()
+            .at_depth(DEFAULT_Z + BEHIND)
             .across(edges(open, top, left, last), none, ink)
             .across(edges(left, top, far, last), ink, ink)
             .blend(edges(open, last, left, bottom), [none, ink, none, none])
