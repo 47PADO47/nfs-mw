@@ -233,7 +233,7 @@ impl TrafficWorld {
         parallel::integrate(&mut self.cars, &self.starts, collision, surfaces, threads);
         for (car, start) in self.cars.iter_mut().zip(&self.starts) {
             if let Some(start) = start {
-                car.finish_step(start, &self.network, collision, props, surfaces, self.world_moment);
+                car.finish_step(start, (&self.network, &self.index), collision, props, surfaces, self.world_moment);
             }
             car_after_step(car, &mut self.police);
         }

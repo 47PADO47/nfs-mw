@@ -89,8 +89,9 @@ career base skill, `SkillLevel / 100`, through up/down tables; at zero it does n
 
 A race may set `CatchUpOverride` to use its own text skill/spread tables and
 integral/derivative coefficients. Every installed race leaves it off, so its
-authored `CatchUpSkill`/`CatchUpSpread` texts are unused **[verified]**. A boss
-race also reports a normalized output of one to callers other than the skill.
+authored `CatchUpSkill`/`CatchUpSpread` texts are unused **[verified]**. A physically simulated boss
+reports a normalized output of one while catch-up is active. Emulated bosses use the Hard table's
+normalized output like other emulated racers.
 
 ## 5. Current limits
 

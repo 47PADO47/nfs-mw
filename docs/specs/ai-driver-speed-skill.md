@@ -51,8 +51,8 @@ For each subsequent race update, normalize the cursor's 3D tangent and take its 
 Advance by the larger positive root with the usual look-ahead spacing. Skip the advance if both roots
 are nonpositive, the discriminant is negative or `2 dot(d,d) <= 0.00001`. A road above the car
 therefore uses the same horizontal circle as a level road. Refresh occlusion even when stopped.
-Off-path reacquisition instead advances by the entire look-ahead at current speed using ordinary
-trail spacing. [decomp]
+Off-path reacquisition advances by the entire look-ahead using the magnitude of the current
+velocity, including sideways and reverse motion, and ordinary trail spacing. [exe]
 
 **Off the path [decomp].** Every fourth tick, a racer more than 2 m outside the corridor of its road looks for the
 nearest road within 32 m. In a race only the race's own roads count: the route and every way through its forks, never a
