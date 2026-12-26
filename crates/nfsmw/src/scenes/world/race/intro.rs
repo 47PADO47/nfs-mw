@@ -208,6 +208,15 @@ pub(super) fn intro_queue(session: &RaceSession) -> VecDeque<IntroStep> {
     intro_plan(&session.origin.race.story, session.options.career)
 }
 
+/// The finale enters through a challenge, so it has no grid-loading step to queue
+/// its story. Its movie belongs to the event, independent of the career completion flag.
+pub(super) fn challenge_stage(story: &RaceStory, career: bool, finale: bool) -> Stage {
+    if !career || !finale {
+        return Stage::Running;
+    }
+    Stage::Intro { steps: intro_plan(story, true), current: Playing::Idle }
+}
+
 /// The intro steps of a race with the story fields `race`, played in the career when `career` is set. Every step comes
 /// from the race's own fields: a message card only where the race sets `IntroMessageID` (`story-flow-2.md` F-04).
 pub(super) fn intro_plan(race: &RaceStory, career: bool) -> VecDeque<IntroStep> {
@@ -277,6 +286,11 @@ impl WorldScene {
         let Stage::Intro { steps, current } = &mut session.stage else { return true };
         let progress = drive(self, current, dt, &mut || next_intro_cue(steps, &env));
         if progress == Progress::Running {
+            return true;
+        }
+        // The pursuit has no grid engine. The next running frame starts the chase.
+        if session.challenge.is_some() {
+            session.stage = Stage::Running;
             return true;
         }
         self.after_intro(session, env.nis_shell);

@@ -125,6 +125,10 @@ impl WorldScene {
                     career.settings.set_nodes(&nodes);
                 });
             }
+            if self.replaying_final_leg(&session.event) {
+                session.cash_value = 0.0;
+                return;
+            }
             self.career_race_finished(&session.event, credited, session.cash_value);
             // The opening BMW win advances even on the fallback path where Mia's call never starts.
             if me.finished && place == 1 && session.event == super::scripted_chase::OPENING_EVENT {

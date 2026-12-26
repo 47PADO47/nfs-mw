@@ -13,6 +13,7 @@ use crate::viewer::Scene;
 
 struct WorldProbe {
     race: bool,
+    finale: bool,
     pursuit: bool,
     prepared: Arc<AtomicUsize>,
 }
@@ -26,6 +27,9 @@ impl Scene for WorldProbe {
     fn update(&mut self, _: &mut dyn blackbox_gfx::RenderBackend, _: &crate::input::ActionState, _: f32) {}
     fn frame(&mut self, _: f32) -> (blackbox_gfx::FrameParams, &[blackbox_gfx::Instance]) {
         unreachable!()
+    }
+    fn final_pursuit_active(&self) -> bool {
+        self.finale
     }
     fn race_active(&self) -> bool {
         self.race
@@ -81,14 +85,14 @@ fn batch12_pause_safe_house_rechecks_context_then_enters_the_room() {
         rig.with(|fe, host, env| {
             assert!(fe.replace_scene(
                 host,
-                Box::new(WorldProbe { race: true, pursuit, prepared: prepared.clone() }),
+                Box::new(WorldProbe { finale: false, race: true, pursuit, prepared: prepared.clone() }),
                 false
             ));
             fe.stage = Stage::Paused;
             assert_eq!(fe.pause_safe_house(host), Some(true), "a career race can be given up for the safe house");
             assert!(fe.replace_scene(
                 host,
-                Box::new(WorldProbe { race: false, pursuit, prepared: prepared.clone() }),
+                Box::new(WorldProbe { finale: false, race: false, pursuit, prepared: prepared.clone() }),
                 false
             ));
             if pursuit {
@@ -152,7 +156,11 @@ fn installed_pause_follows_the_career_and_a_bust_opens_the_restart_menu() {
     let mut rig = rig();
     let prepared = Arc::new(AtomicUsize::new(0));
     rig.with(|fe, host, env| {
-        assert!(fe.replace_scene(host, Box::new(WorldProbe { race: true, pursuit: false, prepared }), false));
+        assert!(fe.replace_scene(
+            host,
+            Box::new(WorldProbe { finale: false, race: true, pursuit: false, prepared }),
+            false
+        ));
         let race = fe.pause_context(host);
         assert!(race.free_roam && race.safe_house == Some(true) && !race.busted);
         stage(fe, 16);
@@ -188,4 +196,23 @@ fn installed_pause_follows_the_career_and_a_bust_opens_the_restart_menu() {
         assert_eq!(fe.stage, Stage::Playing, "free roam goes on");
     });
     CareerHandle::shared().clear();
+}
+
+#[test]
+#[ignore = "requires installed menu/career tables; set NFSMW_GAME_DIR"]
+fn installed_replayed_final_pursuit_has_no_roam_or_safe_house_exit() {
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rig = rig();
+    rig.with(|fe, host, _| {
+        let prepared = Arc::new(AtomicUsize::new(0));
+        fe.career.with(|career| career.settings.flags.insert(nfsmw_career::settings::Flags::CAREER_COMPLETE));
+        assert!(fe.replace_scene(
+            host,
+            Box::new(WorldProbe { race: true, finale: true, pursuit: false, prepared }),
+            false
+        ));
+        let ctx = fe.pause_context(host);
+        assert!(ctx.race && !ctx.free_roam && ctx.safe_house.is_none());
+        assert_eq!(ctx.quit, QuitTo::Career);
+    });
 }

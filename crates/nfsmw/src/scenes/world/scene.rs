@@ -364,11 +364,9 @@ impl Scene for WorldScene {
             View::Fly => format!("free camera, the car waits (F to return)\n{lines}"),
         })
     }
-
     fn commands(&self) -> &'static [(&'static str, &'static str)] {
         commands::LIST
     }
-
     fn command(
         &mut self,
         renderer: &mut dyn RenderBackend,
@@ -456,6 +454,9 @@ impl Scene for WorldScene {
     }
     fn race_active(&self) -> bool {
         self.race_in_progress()
+    }
+    fn final_pursuit_active(&self) -> bool {
+        self.race.as_ref().is_some_and(|r| r.event == nfsmw_career::blacklist::FINAL_RACE_EVENT)
     }
     fn prepare_safe_house(&mut self) -> bool {
         self.prepare_safe_house_jump()
