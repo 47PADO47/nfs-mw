@@ -84,7 +84,7 @@ impl Drive {
     pub fn begin_physics_step_with_delta(
         &mut self,
         dt: f32,
-        collision: &CollisionWorld,
+        _collision: &CollisionWorld,
         props: &mut PropWorld,
         _surfaces: &SurfaceTable,
     ) -> Option<DrivePhysicsStep> {
@@ -126,7 +126,7 @@ impl Drive {
             sim.throw_rider(kind);
         }
         let start = sim.begin_step_with_delta(dt, &input, true, Some(props));
-        sim.begin_body(&start, Some(collision));
+        sim.begin_body(&start);
         Some(DrivePhysicsStep { input, lane_steering, start, delta: dt })
     }
 

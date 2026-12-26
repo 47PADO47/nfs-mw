@@ -1,11 +1,11 @@
 use blackbox_vehicle::air_control::AirAxes;
 
-use super::terrain::{BodyGround, TerrainQuery};
+use super::terrain::{BodyGround, refresh_ground_reference};
 use super::*;
 
 mod air;
 
-/// What the start of a step leaves for the rest of it: the library's input and the terrain query.
+/// What the start of a step leaves for the rest of it: the library's input and what the car can meet.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::scenes::world) struct StepStart {
     pub(super) input: InputState,
@@ -15,8 +15,8 @@ pub(in crate::scenes::world) struct StepStart {
     /// the player's.
     pub(super) air: Option<AirAxes>,
     pub(super) delta: f32,
-    /// `None` without a collision world: the car then only meets the road.
-    pub(super) terrain: Option<TerrainQuery>,
+    /// Whether there is a collision world; without it the car only meets the road.
+    pub(super) has_world: bool,
 }
 
 impl StepStart {
@@ -27,7 +27,7 @@ impl StepStart {
 
     /// Whether the step has a collision world, so the body's terrain caches prepare the wheels' ground.
     pub(super) fn prepared(&self) -> bool {
-        self.terrain.is_some()
+        self.has_world
     }
 }
 
@@ -63,13 +63,13 @@ impl CarSim {
         let collision = world.as_ref().map(|(collision, _)| *collision);
         let start =
             self.begin_step_with_delta(dt, input, collision.is_some(), world.as_mut().map(|(_, props)| &mut **props));
-        self.begin_body(&start, collision);
+        self.begin_body(&start);
         self.finish_body(&start, ground, world.as_mut().map(|(collision, props)| (*collision, &mut **props)));
         self.integration().run(&start, ground, collision);
         self.end_step(&start, ground, world)
     }
 
-    /// The start of a step, up to the integration: the input, the terrain query and the explosions that push the body.
+    /// The start of a step, up to the integration: the input and the explosions that push the body.
     /// `props` is `None` without a collision world.
     pub(in crate::scenes::world) fn begin_step_with_delta(
         &mut self,
@@ -79,15 +79,19 @@ impl CarSim {
         props: Option<&mut PropWorld>,
     ) -> StepStart {
         if !dt.is_finite() || dt <= 0.0 {
-            return StepStart { input: input.to_vehicle(), weight: input.weight, air: None, delta: dt, terrain: None };
+            return StepStart {
+                input: input.to_vehicle(),
+                weight: input.weight,
+                air: None,
+                delta: dt,
+                has_world: false,
+            };
         }
         self.step_delta = dt;
         self.pull_bike();
         self.pending_body_impact = Impact::default();
         self.memo.drag_crash = false;
         self.reset_collision.advance(dt);
-        // Taken before explosions: they can wake a sleeping body. Body begin refreshes this captured query.
-        let terrain = has_world.then(|| self.terrain_query());
         self.before_velocity = self.vehicle.body().linear_velocity;
         let weight = input.weight;
         let air = crate::scenes::world::bike_assist::air_control(self.collision_role.player, input.air);
@@ -102,7 +106,7 @@ impl CarSim {
                 self.vehicle.tire_damage.puncture(wheel);
             }
         }
-        StepStart { input, weight, air, delta: dt, terrain }
+        StepStart { input, weight, air, delta: dt, has_world }
     }
 
     /// Resolves world contacts and body drag after the shared pair pass, before driving response.
@@ -131,6 +135,8 @@ impl CarSim {
                     self.collision_role.player,
                     || self.reset_collision.admit(),
                 );
+                let terrain = self.terrain_query();
+                refresh_ground_reference(&mut self.vehicle, &mut self.ground_reference, collision, terrain);
                 let wall_exclusion = self.terrain_exclusion();
                 // A car meets the barriers with its own shapes; the outline probes are for bikes and bodies without shapes.
                 let volumes = frame.filter(|_| self.ride.is_none()).map(|frame| walls::BodyVolumes {
@@ -167,7 +173,10 @@ impl CarSim {
                 impact.effects.extend(objects.effects);
                 impact
             }
-            None => Impact::default(),
+            None => {
+                self.vehicle.ground_reference = None;
+                Impact::default()
+            }
         };
         match self.ride.as_deref_mut() {
             Some(ride) => ride.finish_body(&mut self.vehicle, start.delta, ground),

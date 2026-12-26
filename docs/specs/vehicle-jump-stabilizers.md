@@ -20,7 +20,9 @@ Then update the owner's world-position cache at the body position, permitting
 cached-face reuse and preserving its prior valid face if a fresh search misses.
 Sleeping bodies also update their world-position cache, without the body
 collider list. Enabling a previously disabled body forces a fresh search.
-The next chassis update consumes this saved reference.
+The rigid bodies' begin and end of frame both run before the chassis tasks of
+the same tick, so that tick's chassis update consumes this saved reference.
+Walls and body-ground contacts are resolved after the refresh.
 
 For the body-collider triangle-list path:
 
@@ -120,9 +122,11 @@ not additional tuning or changes to the physical force model.
 The game selects the reference tire integrator and supplied racer jump tuning.
 The consumer adds the verified airborne acceleration and passive damping.
 The game supplies the [cached body terrain reference](vehicle-ground-reference.md)
-to landing acceleration and active pitch/roll alignment. It refreshes before
-the next chassis step at the preceding tick's final body position, including
-the previous world and vehicle contact corrections. Placement clears the cache;
+to landing acceleration and active pitch/roll alignment. It refreshes at the
+body position of the running tick, after integration and vehicle pairs and
+before walls, body-ground contact and the chassis step. A recorded jump over a
+ledge shows the levelling torque change in the tick in which the body crosses
+it; a refresh at the preceding position changes it one tick late. Placement clears the cache;
 hardware changes preserve it. No wheel-average plane or new center ray is used.
 The current free-roam adapter disables nonzero scenery groups and uses the
 original per-driver collision masks: zero for player/racer, 0x80 for cops and

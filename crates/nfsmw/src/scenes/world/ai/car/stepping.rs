@@ -93,7 +93,7 @@ impl AiCar {
         // read this tick's speed after the body advances (ai-driver-control-pid.md).
         let advanced = ((self.is_racer() || self.is_live_police()) && human.is_none()).then(|| {
             let start = self.sim.begin_step_with_delta(self.step_delta, &DriveInput::default(), true, Some(props));
-            self.sim.begin_body(&start, Some(collision));
+            self.sim.begin_body(&start);
             start
         });
         let mut view = self.sim.driver_view();
@@ -172,14 +172,14 @@ impl AiCar {
             }
             None => {
                 let start = self.sim.begin_step_with_delta(self.step_delta, &input, true, Some(props));
-                self.sim.begin_body(&start, Some(collision));
+                self.sim.begin_body(&start);
                 start
             }
         };
         let brakes = Brakes { brake: self.controls.brake, handbrake: self.controls.handbrake > 0.5 };
         let trailer = self.trailer.as_mut().map(|trailer| {
             trailer.set_parked(parked);
-            trailer.begin_step(self.step_delta, brakes, collision, props)
+            trailer.begin_step(self.step_delta, brakes, props)
         });
         Some(AiStep { car, trailer })
     }

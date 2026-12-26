@@ -162,9 +162,10 @@ changes; the copied valid face may still be retained under the specified policy.
 Without a grid, loaded instances are visited deterministically by section/index;
 that fallback has no original-grid ordering claim.
 
-The game adapter supplies the original settings and refreshes at the start of
-the next vehicle tick from the prior tick's final body position, including its
-body/world and car-pair contacts. That chassis tick consumes the saved plane.
+The game adapter supplies the original settings and refreshes once per tick,
+after the body has moved and met other bodies and before walls, body-ground
+contact and the chassis response. That same tick's chassis consumes the saved
+plane, and its body corners and wheels consume the face list prepared with it.
 Sleeping bodies use the separately implemented global instance query above.
 Runtime comparisons still need original world streaming,
 animated article transforms and scenery-group transitions.
@@ -174,5 +175,4 @@ roles and admits only group-zero geometry. It has no runtime group activation
 state. Original initial/unload state enables only group zero; the group routines
 can enable or disable named groups for scenarios. Those scenario/event-driven
 transitions still require a game-side producer and live comparison.
-The query consumes the prior end-of-tick body position at the start of the next
-vehicle tick. Placement clears the cache; hardware changes retain it.
+The query consumes the body position of the running tick. Placement clears the cache; hardware changes retain it.

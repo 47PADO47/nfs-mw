@@ -138,7 +138,7 @@ fn a_shared_pair_impulse_changes_nitrous_admission_in_the_same_tick() {
 
     let starts = cars.each_mut().map(|car| {
         let start = car.begin_step_with_delta(FIXED_STEP, &input, false, None);
-        car.begin_body(&start, None);
+        car.begin_body(&start);
         start
     });
     let (first, second) = cars.split_at_mut(1);
@@ -163,7 +163,7 @@ fn invalid_deltas_do_not_advance_any_explicit_phase() {
     let before = state(&car.vehicle);
     for dt in [0.0, -0.1, f32::NAN, f32::INFINITY] {
         let start = car.begin_step_with_delta(dt, &DriveInput { throttle: 1.0, ..Default::default() }, false, None);
-        car.begin_body(&start, None);
+        car.begin_body(&start);
         car.finish_body(&start, &ground, None);
         car.integration().run(&start, &ground, None);
         car.end_step(&start, &ground, None);
