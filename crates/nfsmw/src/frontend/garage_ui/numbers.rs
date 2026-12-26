@@ -129,7 +129,7 @@ impl ScreenLogic for Numbers {
     }
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
-            PAD_LEFT | PAD_RIGHT | PAD_LTRIGGER | PAD_RTRIGGER => self.active = 1 - self.active,
+            PAD_LEFT | PAD_RIGHT => self.active = 1 - self.active,
             PAD_UP => self.step(1),
             PAD_DOWN => self.step(-1),
             PAD_ACCEPT | BUTTON_PRESSED => {
@@ -146,8 +146,13 @@ impl ScreenLogic for Numbers {
         }
         self.refresh(cx);
     }
-    fn pad_pressed(&mut self, _cx: &mut Cx, bits: u32) {
+    fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
         use blackbox_feng::runtime::pad;
+        // The tabs name the triggers. The package has no use for them, so no message comes of them.
+        if self.listed && bits & (pad::LTRIGGER | pad::RTRIGGER) != 0 {
+            self.active = 1 - self.active;
+            self.refresh(cx);
+        }
         if bits & (pad::BUTTON0 << 4) != 0 {
             self.digits = [None; 2];
             self.preview();
