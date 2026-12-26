@@ -85,10 +85,11 @@ impl TrafficWorld {
         camera: Vec3,
         forward: Vec3,
         textures: &std::collections::HashMap<u32, (blackbox_gfx::TextureHandle, blackbox_gfx::BlendMode)>,
+        quality: crate::settings::SmokeQuality,
         layer: &mut blackbox_gfx::EffectLayer,
     ) {
         for actor in self.water.actors.values() {
-            actor.geometry(forward, textures, &mut layer.textured);
+            actor.geometry(forward, textures, quality, layer);
             actor.spray_geometry(camera, forward, &mut layer.particles);
         }
     }

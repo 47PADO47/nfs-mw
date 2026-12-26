@@ -34,6 +34,8 @@ mod shader_tests;
 #[cfg(test)]
 mod soft_particle_tests;
 mod soft_particles;
+#[cfg(test)]
+mod soft_textured_tests;
 mod sun_shafts;
 mod textured_effects;
 mod ui;
@@ -61,7 +63,8 @@ pub(crate) const SOFT_PARTICLES_WGSL: &str = concat!(
     include_str!("shaders/liquid_wake.wgsl"),
     include_str!("shaders/body_rain.wgsl"),
     include_str!("shaders/windblown.wgsl"),
-    include_str!("shaders/soft_particles.wgsl")
+    include_str!("shaders/soft_particles.wgsl"),
+    include_str!("shaders/soft_textured.wgsl")
 );
 
 /// The hook that leaves the streaks and glows unshadowed, and the one that makes the vertices that ask for it take the

@@ -75,6 +75,7 @@ pub struct Effects {
     detailed: bool,
     soft_distance: f32,
     textured: TexturedEffects,
+    soft_textured: TexturedEffects,
     /// Used by the pipelines built per format.
     cache: Option<wgpu::PipelineCache>,
 }
@@ -112,6 +113,7 @@ impl Effects {
             bind_group_layouts: &groups[..1 + usize::from(shadows.is_some())],
             immediate_size: 0,
         });
+        let soft = SoftParticles::new(device, format, bindings, cache);
         let mut effects = Self {
             flames: crate::flames::Flames::new(device, bindings, cache),
             haze: crate::haze::Haze::new(device, bindings, cache),
@@ -125,7 +127,8 @@ impl Effects {
             pipelines: HashMap::new(),
             shadowed: shadows.is_some(),
             format,
-            soft: SoftParticles::new(device, format, bindings, cache),
+            soft_textured: TexturedEffects::soft(device, format, bindings, &soft, cache),
+            soft,
             detailed: false,
             soft_distance: DEFAULT_SOFT_DISTANCE,
             textured: TexturedEffects::new(device, format, bindings, cache),
@@ -145,6 +148,7 @@ impl Effects {
         self.sun_shafts.use_format(format);
         self.soft.use_format(device, format);
         self.textured.use_format(device, format);
+        self.soft_textured.use_format(device, format);
         if !self.pipelines.contains_key(&format) {
             let pipelines = self.build(device, format);
             self.pipelines.insert(format, pipelines);
@@ -221,6 +225,7 @@ impl Effects {
         self.detailed = layer.detailed_particles;
         self.soft_distance = layer.soft_distance;
         self.textured.upload(device, queue, &layer.textured);
+        self.soft_textured.upload(device, queue, &layer.soft_textured);
         self.light_lenses.upload(device, queue, &layer.light_lenses);
         for (batch, vertices) in
             self.batches.iter_mut().zip([&layer.surfaces, &layer.particles, &layer.streaks, &layer.glows])
@@ -322,17 +327,19 @@ impl Effects {
         self.textured.draw(pass, texture);
     }
 
-    /// Draw the detailed particles over the finished colour image, fading them where they meet the finished
-    /// depth. Records its own render pass; does nothing when the layer has no detailed particles. Call it
-    /// after the pass of [`Self::draw`] has ended.
-    pub fn draw_soft(
+    /// Draw the soft textured effects and then the detailed particles over the finished colour image, fading them where
+    /// they meet the finished depth. Records its own render pass; does nothing when the layer has neither. Call it
+    /// after the pass of [`Self::draw`] has ended. `texture` resolves handles as in [`Self::draw_textured`].
+    pub fn draw_soft<'t>(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         draw: &SoftDraw<'_>,
+        texture: impl Fn(TextureHandle) -> Option<&'t wgpu::BindGroup>,
     ) {
-        if !self.detailed || self.batches[1].count() == 0 {
+        let particles = self.detailed && self.batches[1].count() > 0;
+        if !particles && self.soft_textured.is_empty() {
             return;
         }
         self.soft.prepare(device, queue, draw.depth, draw.inverse_view_proj, self.soft_distance);
@@ -349,6 +356,11 @@ impl Effects {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        self.soft.bind(&mut pass, draw.globals);
+        self.soft_textured.draw(&mut pass, texture);
+        if !particles {
+            return;
+        }
         self.soft.bind(&mut pass, draw.globals);
         let batch = &self.batches[1];
         pass.set_vertex_buffer(0, batch.buffer().slice(..));
