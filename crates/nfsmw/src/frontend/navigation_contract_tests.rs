@@ -42,7 +42,7 @@ fn pass_b_jukebox_save_and_back_return_to_visible_audio_category_twice() {
 #[test]
 #[ignore = "requires installed option widgets"]
 fn pass_b_overflow_scrollbar_tracks_real_selection_then_resets_after_wrap_and_reopen() {
-    for category in [Category::Video, Category::Hud] {
+    for category in [Category::Video, Category::Player] {
         for _ in 0..2 {
             let mut h = Harness::open(screen::OPTIONS, Args { category, ..Default::default() }).unwrap();
             h.wait(1.0);

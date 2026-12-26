@@ -111,8 +111,8 @@ impl HudNotifications {
     }
 
     /// The pad rumbles the notices asked for since the last call.
-    pub fn take_haptics(&mut self) -> Vec<Haptic> {
-        self.signals.take_haptics()
+    pub fn take_haptics(&mut self, style: crate::settings::UiStyle) -> Vec<Haptic> {
+        self.signals.take_haptics(style)
     }
 
     /// Raise the sound and rumble of each visible notice that was not visible (with the same `started`) after the

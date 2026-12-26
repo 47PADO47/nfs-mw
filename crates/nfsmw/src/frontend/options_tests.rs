@@ -83,9 +83,9 @@ fn toggles_flip_and_cycle_and_record_the_change() {
 fn every_category_has_rows() {
     assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 8);
     assert!(rows(Category::Video, &crate::settings::test_caps::native()).len() < 40);
-    assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 30);
-    assert_eq!(rows(Category::Player, &crate::settings::test_caps::native()).len(), 7);
-    assert_eq!(rows(Category::Controls, &crate::settings::test_caps::native()).len(), 8);
+    assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 25);
+    assert_eq!(rows(Category::Player, &crate::settings::test_caps::native()).len(), 12);
+    assert_eq!(rows(Category::Controls, &crate::settings::test_caps::native()).len(), 9);
     assert_eq!(rows(Category::Discord, &crate::settings::test_caps::native()).len(), 3);
 }
 #[test]
@@ -211,9 +211,9 @@ fn discord_toggles_record_their_changes_and_time_played_is_dimmed_while_discord_
 }
 
 #[test]
-fn batch18_gameplay_map_rows_edit_contexts_independently() {
+fn batch18_player_map_rows_edit_contexts_independently() {
     use crate::settings::MinimapContext::{FreeRoam, Race};
-    let offered = rows(Category::Gameplay, &crate::settings::test_caps::native());
+    let offered = rows(Category::Player, &crate::settings::test_caps::native());
     assert!(offered.iter().any(|row| row.setting == Setting::ContextMinimap(FreeRoam)));
     assert!(offered.iter().any(|row| row.setting == Setting::ContextMinimap(Race)));
     let (mut s, mut changes) = (defaults(), Partial::default());

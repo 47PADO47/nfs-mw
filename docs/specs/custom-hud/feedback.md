@@ -62,6 +62,8 @@ Cues are brief and distinct from the game's own pursuit music and speech, which 
 - **API:** `GamepadRumbleRequest` from `bevy_gilrs` 0.20 (already a dependency of `crates/nfsmw`).
 - **When:** only with `[custom_hud] haptics = true` (default **false**: the brief asks for rumble only when the player turns it
   on) and only on a pad that reports force-feedback support. A pad without it is skipped silently.
+  Original suppresses pulses attached to Custom text notices. Direct event pulses such as nitrous and
+  heat changes still play, independently of the Custom message filter.
 - **Patterns** (PR 10), weak and strong motor intensities and a duration:
 
 | Pattern | Use |

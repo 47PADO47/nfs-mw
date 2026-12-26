@@ -56,3 +56,30 @@ fn batch18_drag_telemetry_selects_race_mode_without_an_event_map() {
     assert!(state.minimap.is_none());
     assert!(state.map_car.is_some());
 }
+
+#[test]
+fn custom_map_off_hides_only_the_chosen_context_and_keeps_gps() {
+    use crate::hud::custom_feed::display_options;
+    use crate::settings::UiStyle;
+    use crate::settings::hud::MapMode;
+    let mut settings = Settings::from(Partial {
+        ui_style: Some(UiStyle::Custom),
+        free_roam_map_mode: Some(MinimapMode::Off),
+        race_map_mode: Some(MinimapMode::Rotating),
+        ..Default::default()
+    });
+    let at = MapPosition { position: [10.0, 20.0], heading: [1.0, 0.0], orientation: Orientation::North };
+    for mode in [MapMode::Compact, MapMode::Centered, MapMode::Expanded] {
+        settings.hud_options.map_mode = mode;
+        let mut state = HudState { minimap: Some(at), ..Default::default() };
+        apply_map_mode(&mut state, &settings);
+        assert_eq!(display_options(&state, &settings).map_mode, MapMode::Off);
+        assert_eq!(state.map_car, Some(at));
+        state.map_source = MapSource::Event("race".into());
+        state.minimap = Some(at);
+        apply_map_mode(&mut state, &settings);
+        assert_eq!(display_options(&state, &settings).map_mode, mode);
+        assert_eq!(state.minimap.unwrap().orientation, Orientation::Heading);
+        assert_eq!(settings.hud_options.map_mode, mode);
+    }
+}

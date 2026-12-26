@@ -45,17 +45,17 @@ it; the way back is then `centered` ([settings.md](settings.md)). Its road opaci
 
 ## 3. Orientation
 
-The orientation **reuses the existing `minimap` setting** (`MinimapMode`, `settings/minimap.rs`), so there is one
-orientation switch for every HUD look:
+The free roam and race rows each override `minimap` for their own context. All three values
+use `MinimapMode` in `settings/minimap.rs`.
 
 | `minimap` | Custom map |
 |---|---|
 | `fixed` (default) | north-up; the player arrow turns |
 | `rotating` | heading-up; the map turns under a fixed arrow |
-| `off` | north-up (the map's visibility is `map_mode` alone) |
+| `off` | both placements hidden for this context, GPS directions still available |
 
-The `MapOrientation` action flips `minimap` between `fixed` and `rotating`; from `off` it sets `rotating`. The change
-is the same setting Original and Remastered read, saved through the existing write path. **[ours]**
+The `MapOrientation` action flips `minimap` between `fixed` and `rotating`; from `off` it sets `rotating`. It changes
+both contexts for the session. The options menu saves their values separately. **[ours]**
 
 ## 4. Layers
 

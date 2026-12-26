@@ -3,18 +3,18 @@ use super::options::{Control, Data, Setting, Title, rows};
 use crate::settings::{HudLayout, Partial, Settings};
 
 #[test]
-fn hud_layout_starts_gameplay_options_and_keeps_the_hud_enabled() {
+fn hud_layout_follows_show_hud_and_keeps_the_hud_enabled() {
     let rows = rows(Category::Gameplay, &crate::settings::test_caps::native());
-    let index = 0;
+    let index = 2;
     assert_eq!(rows[index].setting, Setting::HudLayout);
     assert_eq!(rows[index].title, Title::Key("options-hud-layout"));
     let (mut settings, mut changes) = (Settings::from(Partial::default()), Partial::default());
     assert_eq!(Setting::HudLayout.control(&settings), Control::Toggle);
-    assert_eq!(Setting::HudLayout.data(&settings), Data::Text("PC".into()));
+    assert_eq!(Setting::HudLayout.data(&settings), Data::Text("Wide".into()));
     for forward in [true, false] {
         let expected = match forward {
-            true => [(HudLayout::Classic, "Centered"), (HudLayout::Xbox360, "Xbox 360"), (HudLayout::Pc, "PC")],
-            false => [(HudLayout::Xbox360, "Xbox 360"), (HudLayout::Classic, "Centered"), (HudLayout::Pc, "PC")],
+            true => [(HudLayout::Classic, "Centered"), (HudLayout::Xbox360, "Xbox 360"), (HudLayout::Pc, "Wide")],
+            false => [(HudLayout::Xbox360, "Xbox 360"), (HudLayout::Classic, "Centered"), (HudLayout::Pc, "Wide")],
         };
         for (layout, title) in expected {
             assert!(Setting::HudLayout.step(&mut settings, &mut changes, forward));
@@ -61,11 +61,15 @@ fn hud_layout_main_and_pause_rows_show_cycle_and_request_saving() {
         };
         screens.open(name, Args { pause, category: Category::Gameplay, ..Args::default() }, true, &mut env);
         run(&mut screens, &mut env, 0, 60);
+        for _ in 0..2 {
+            run(&mut screens, &mut env, pad::DOWN, 3);
+            run(&mut screens, &mut env, 0, 3);
+        }
         run(&mut screens, &mut env, pad::RIGHT, 3);
         run(&mut screens, &mut env, 0, 3);
         assert_eq!(env.settings.hud_layout, HudLayout::Classic);
         let tree = screens.trees().pop().unwrap();
-        for (object, text) in [("OPTION_NAME_1", "HUD Layout"), ("OPTION_DATA_1", "Centered")] {
+        for (object, text) in [("OPTION_NAME_3", "HUD placement"), ("OPTION_DATA_3", "Centered")] {
             let node = tree.nodes.iter().find(|node| node.name_hash == fe_hash_upper(object) && node.visible).unwrap();
             assert_eq!(node.text.as_deref(), Some(text), "{name}");
         }

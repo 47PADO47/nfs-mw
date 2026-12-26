@@ -25,7 +25,7 @@ use crate::ui::theme::ElementId;
 
 /// The logic for the package called `name` (its file name, any case). A package without logic of its own runs
 /// as it is.
-pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
+pub fn make(name: &str, args: Args, mod_rows: bool, style: crate::settings::UiStyle) -> Box<dyn ScreenLogic> {
     let name = name.to_ascii_lowercase();
     let is = |file: &str| name == file.to_ascii_lowercase();
     if is(screen::SPLASH) || is("WS_MW_LS_Splash.fng") {
@@ -68,14 +68,18 @@ pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
         return Box::new(IconMenu::new(Kind::CustomRace, args));
     }
     if is(screen::MAIN_MENU_SUB) {
-        return Box::new(IconMenu::new(Kind::Categories { pause: false, mods: mod_rows }, args));
+        let kind = Kind::Categories { pause: false, mods: mod_rows };
+        return Box::new(IconMenu::with_icons(kind, args, super::icon_items::icons_for(kind, style)));
     }
     if is(screen::MC_PROFILE_MANAGER) {
         return Box::new(IconMenu::new(Kind::AliasManager, args));
     }
     if is(screen::PAUSE_MENU) {
-        let kind = if args.options { Kind::Categories { pause: true, mods: mod_rows } } else { Kind::Pause };
-        return Box::new(IconMenu::new(kind, args));
+        if args.options {
+            let kind = Kind::Categories { pause: true, mods: mod_rows };
+            return Box::new(IconMenu::with_icons(kind, args, super::icon_items::icons_for(kind, style)));
+        }
+        return Box::new(IconMenu::new(Kind::Pause, args));
     }
     if is(screen::OPTIONS) || is(screen::PAUSE_OPTIONS) {
         return Box::new(WidgetMenu::new(args));

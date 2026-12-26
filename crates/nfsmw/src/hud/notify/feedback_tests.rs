@@ -70,13 +70,13 @@ fn a_notice_plays_its_cue_and_rumble_once_and_not_on_a_refresh() {
     let mut notifications = HudNotifications::default();
     step(&mut notifications, 1, vec![HudEvent::TirePunctured]);
     assert_eq!(notifications.take_cues(), [AudioCue::CriticalDamage]);
-    assert_eq!(notifications.take_haptics(), [Haptic::Strong]);
+    assert_eq!(notifications.take_haptics(UiStyle::Custom), [Haptic::Strong]);
     let mut n = 1;
     idle(&mut notifications, &mut n, 1.0);
     n += 1;
     step(&mut notifications, n, vec![HudEvent::TirePunctured]);
     assert!(notifications.take_cues().is_empty(), "a refresh plays nothing");
-    assert!(notifications.take_haptics().is_empty());
+    assert!(notifications.take_haptics(UiStyle::Custom).is_empty());
     idle(&mut notifications, &mut n, 2.0);
     assert!(notifications.take_cues().is_empty(), "a held notice plays nothing more");
 }
@@ -87,7 +87,7 @@ fn a_waiting_notice_plays_when_it_shows_and_a_cue_does_not_stutter() {
     let damage = vec![HudEvent::TirePunctured, HudEvent::HeavyDamage, HudEvent::VehicleCritical];
     step(&mut notifications, 1, damage);
     assert_eq!(notifications.take_cues(), [AudioCue::CriticalDamage], "three at once play the cue once");
-    assert_eq!(notifications.take_haptics(), [Haptic::Strong, Haptic::Strong, Haptic::Strong]);
+    assert_eq!(notifications.take_haptics(UiStyle::Custom), [Haptic::Strong, Haptic::Strong, Haptic::Strong]);
     step(&mut notifications, 2, vec![HudEvent::Lap { lap: 2, laps: 4 }]);
     assert!(notifications.take_cues().is_empty(), "the lap waits for room, and so does its cue");
     let mut n = 2;
@@ -222,4 +222,18 @@ fn a_camera_miss_uses_one_custom_chip() {
     assert!(view.notices.is_empty());
     let chip = view.chip.unwrap();
     assert_eq!((chip.kind, chip.count, chip.text.as_str()), (ChipKind::SpeedTrap, 1, "Speed trap: too slow"));
+}
+
+#[test]
+fn original_keeps_event_feedback_but_skips_rumbles_for_custom_notices() {
+    for style in UiStyle::ALL {
+        let mut notifications = HudNotifications::default();
+        step(&mut notifications, 1, vec![HudEvent::NitrousOn, HudEvent::RoadblockReported]);
+        let pulses = notifications.take_haptics(style);
+        match style {
+            UiStyle::Original => assert_eq!(pulses, [Haptic::Light]),
+            _ => assert_eq!(pulses, [Haptic::Light, Haptic::Strong]),
+        }
+        assert!(notifications.take_haptics(UiStyle::Custom).is_empty());
+    }
 }

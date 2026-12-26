@@ -19,7 +19,8 @@ pub const CUE_GAP: f32 = 0.5;
 #[derive(Debug, Clone, Default)]
 pub struct Signals {
     cues: Vec<AudioCue>,
-    haptics: Vec<Haptic>,
+    // Whether the pulse belongs to a text notice, which the Original interface never draws.
+    haptics: Vec<(Haptic, bool)>,
     /// The clock at which each cue last played.
     last: Vec<(AudioCue, f32)>,
 }
@@ -28,7 +29,7 @@ impl Signals {
     /// Raise the cue and the rumble `entry` asks for, at `clock` seconds (a monotonic clock).
     pub fn raise(&mut self, entry: &NoticeSpec, clock: f32) {
         if let Some(haptic) = entry.haptic {
-            self.haptics.push(haptic);
+            self.haptics.push((haptic, entry.text.is_some()));
         }
         let Some(cue) = entry.audio else { return };
         if self.last.iter().any(|&(played, at)| played == cue && clock - at < CUE_GAP) {
@@ -45,7 +46,11 @@ impl Signals {
     }
 
     /// The rumbles raised since the last call, in order.
-    pub fn take_haptics(&mut self) -> Vec<Haptic> {
-        std::mem::take(&mut self.haptics)
+    pub fn take_haptics(&mut self, style: crate::settings::UiStyle) -> Vec<Haptic> {
+        self.haptics
+            .drain(..)
+            .filter(|&(_, notice)| !notice || style != crate::settings::UiStyle::Original)
+            .map(|(pulse, _)| pulse)
+            .collect()
     }
 }

@@ -145,7 +145,7 @@ impl Screens {
         let mod_rows = env.mods.is_some_and(crate::modding::Mods::has_mods_page);
         let slot = factory::slot_for(name, &args);
         let (look, pose) = (factory::look_for(name, &args), factory::pose_for(name, &args));
-        let logic = factory::make(name, args, mod_rows);
+        let logic = factory::make(name, args, mod_rows, env.settings.ui_style);
         self.open_as(name, logic, slot, (look, pose), replace, env)
     }
 

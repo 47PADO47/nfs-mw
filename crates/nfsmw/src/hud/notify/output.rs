@@ -91,7 +91,7 @@ pub fn output(
     mut notifications: ResMut<HudNotifications>,
 ) {
     let cues = notifications.take_cues();
-    let haptics = notifications.take_haptics();
+    let haptics = notifications.take_haptics(settings.ui_style);
     if plays_cues(&settings, &state) {
         for cue in cues {
             crate::audio::menu::request_hud(trigger(cue));
