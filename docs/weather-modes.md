@@ -21,8 +21,8 @@ World > Weather (F5), the home page (F7) or `set weather <mode>`. The choice is 
   and a low, thin haze lies over wet asphalt in the sun, none in shade or at night. No rain falls. In Continuous it only follows
   light rain, and the last of the water goes in about three minutes once the weather moves on.
 - In windy weather, leaves and now and then a scrap of paper blow over the road. They lie still until a gust comes over,
-  which also bends the trees and bushes that sway in the original, one after the other. Clouds go over faster, and tyre
-  smoke and dust drift along; the smoke of a mod's variant keeps its own way. A storm has most of this wind and heavy rain
+  which also bends the trees and bushes that sway in the original, one after the other. Tyre smoke and dust
+  drift along; the smoke of a mod's variant keeps its own way. A storm has most of this wind and heavy rain
   some, but wet leaves stick to the road. Wind has no effect on how a car drives.
 - Continuous brings fog mostly between half past four and half past eight in the morning, and rarely at other hours.
 - Trees dim along with the ground under clouds: the extra light that the enhanced sky and ground light gives leaves goes

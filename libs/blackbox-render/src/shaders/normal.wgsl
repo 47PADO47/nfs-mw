@@ -274,10 +274,11 @@ fn road_drying()->f32 { return max(-light.water.w,0.0); }
 // of it the flatter one looks, so it is only there in the distance. `lit` is the sun's light on this spot.
 fn road_haze(p:vec2<f32>,rise:f32,lit:f32)->f32 {
     let amount = road_drying()*lit*(1.0-shadow_data.local_options.w);
-    if amount <= 0.0 { return 0.0; }
-    let drift = light.water.z*vec2(0.21,0.13);
-    let banks = 0.35+0.65*wet_noise(p*0.045+drift*0.05)*(0.6+0.8*wet_noise(p*0.17+drift*0.17));
-    return amount*0.22*(1.0-exp(-0.055*banks/max(rise,0.02)));
+    // Close by there is next to nothing of it.
+    let far = 1.0-smoothstep(0.18,0.30,rise);
+    if amount*far <= 0.0 { return 0.0; }
+    let banks = 0.35+0.6*wet_noise(p*0.06+light.water.z*vec2(0.018,0.011));
+    return amount*far*0.22*(1.0-exp(-0.055*banks/max(rise,0.02)));
 }
 // Position stays in world space. Only the cross-section comes from mesh UVs, so
 // the low spots bend with a lane without repeating along its 40 metre texture.

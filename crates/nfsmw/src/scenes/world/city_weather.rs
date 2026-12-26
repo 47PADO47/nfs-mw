@@ -28,8 +28,6 @@ const LEAF_SHADE: f32 = 0.75;
 /// How much wider and faster trees sway in the strongest wind than without it, on top of the original's own.
 const SWAY_WIDER: f32 = 1.2;
 const SWAY_FASTER: f32 = 1.3;
-/// How much faster clouds go over then.
-const CLOUDS_FASTER: f32 = 2.5;
 
 /// The fog's own colour: a light grey by day, dimmer and warmer with the sun at the horizon, and at night the glow of the
 /// city, which the renderer darkens as it does all air.
@@ -62,8 +60,6 @@ pub(super) struct CityWeather {
     blown: glam::Vec2,
     /// How far the wind has put the sway of the trees ahead of the original's clock, degrees.
     sway_ahead: f32,
-    /// How far it has put the clouds ahead of their clock, seconds.
-    clouds_ahead: f32,
     pub windblown: Windblown,
 }
 
@@ -81,7 +77,6 @@ impl Default for CityWeather {
             heading: glam::Vec2::X,
             blown: glam::Vec2::ZERO,
             sway_ahead: 0.0,
-            clouds_ahead: 0.0,
             windblown: Windblown::default(),
         }
     }
@@ -96,10 +91,6 @@ impl CityWeather {
     /// How windy it is, from 0 to 1.
     pub fn wind(&self) -> f32 {
         self.wind
-    }
-
-    pub fn clouds_ahead(&self) -> f32 {
-        self.clouds_ahead
     }
 
     /// How flagged scenery sways: `axis` is the original's, whose clock is at `seconds`. Wind makes it faster and wider.
@@ -236,7 +227,6 @@ impl WorldScene {
         self.city_weather.blown += velocity * dt;
         let faster = MOST_WANTED.sway.rate * SWAY_FASTER * self.city_weather.wind;
         self.city_weather.sway_ahead = (self.city_weather.sway_ahead + faster * dt) % 360.0;
-        self.city_weather.clouds_ahead += CLOUDS_FASTER * self.city_weather.wind * dt;
         let share = if air.is_some() && !scripted { 1.0 } else { 0.0 };
         self.city_weather.share += (share - self.city_weather.share).clamp(-step, step);
     }

@@ -16,8 +16,9 @@ thread_local! {
     /// The enhanced rain of the frame being built.
     static SHOWER: RefCell<Vec<EffectVertex>> = const { RefCell::new(Vec::new()) };
 }
-/// These mark a falling streak and a sheet of rain for `body_rain.wgsl`.
-const FALLING_SEED: f32 = 2000.0;
+/// These mark a falling streak and a sheet of rain for `body_rain.wgsl`. Each is inside the range the shader takes: a number on
+/// its edge falls out of it at every other pixel, by the rounding between the corners.
+const FALLING_SEED: f32 = 2000.5;
 const SHEET_SEED: f32 = 3000.0;
 /// What a sheet covers where its drops are, by day and at night, when there is little behind it to hide it.
 const SHEET_COVER: [f32; 2] = [0.8, 0.6];

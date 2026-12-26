@@ -31,7 +31,7 @@ impl WorldScene {
             sky.night_amount = c.night;
         }
         if sky.enhanced {
-            sky.scroll += (self.day.cloud_seek_seconds() + self.city_weather.clouds_ahead()) * 0.02;
+            sky.scroll += self.day.cloud_seek_seconds() * 0.02;
         }
         // A sky variant's panorama replaces the procedural clouds, so it needs the procedural sky.
         self.panorama.set_profile(self.panorama_profile.clone(), renderer);

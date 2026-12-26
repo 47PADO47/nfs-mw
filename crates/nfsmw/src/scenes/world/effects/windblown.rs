@@ -7,8 +7,9 @@ use super::super::local_lights::StreetGlow;
 use super::rain::lamp_light;
 use crate::scenes::world::space;
 
-/// It marks a leaf for `windblown.wgsl`, and one more a scrap of paper.
-const LEAF_SEED: f32 = 4000.0;
+/// It marks a leaf for `windblown.wgsl`, and one more a scrap of paper. Well inside the range the shader takes: a number on its
+/// edge falls out of it at every other pixel, by the rounding between the corners.
+const LEAF_SEED: f32 = 4000.5;
 /// A wet leaf sticks to the road: the share of them that a soaked one keeps.
 const WET: f32 = 0.7;
 /// From this wind on there are leaves about, of 0 to 1.
