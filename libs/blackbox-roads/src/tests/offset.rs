@@ -229,3 +229,17 @@ fn road_position_bounds_keep_the_packed_horizontal_scale_in_both_directions() {
     let [left, right] = ordinary.corridor_edges(&net);
     assert!((left.distance(right) - full).abs() < 1e-4);
 }
+
+#[test]
+fn road_position_projects_from_the_inclined_line_in_both_directions() {
+    let mut net = straight_road();
+    net.nodes[1].position = Vec3::new(0.0, 75.0, 100.0);
+    net.segments[0].length = 125.0;
+    let index = crate::SegmentIndex::build(&net);
+    let at = Vec3::new(3.0, 37.5, 50.0);
+    for heading in [Vec3::Z, Vec3::NEG_Z] {
+        let nav = RoadNav::from_road_position(&net, &index, at, heading).unwrap();
+        assert!((nav.continuous_offset().unwrap() - heading.z * 2.4).abs() < 1e-4);
+        assert!((nav.position.x - 2.4).abs() < 1e-4);
+    }
+}

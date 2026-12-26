@@ -46,9 +46,14 @@ impl RoadNav {
             crate::locate::locate_with(net, index, position, heading, 0.0, |_| true, crate::locate::car_projection)?;
         let mut nav = Self::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default());
         nav.init_at_segment(net, found.segment, found.t, position, heading, false);
-        nav.preserve_offset_at(net, position);
+        // The zero-offset line can already bend away from the centre to clear a road edge.
+        nav.lane_offset = Some(0.0);
         nav.offset_mode = OffsetMode::Join;
         nav.enable_trail(net);
+        // Keep the slope of the sampled unit tangent in the lateral projection.
+        let right = Vec3::new(nav.forward.z, 0.0, -nav.forward.x);
+        nav.set_lateral_offset(net, (position - nav.position).dot(right));
+        nav.reset_trail(net);
         Some(nav)
     }
 
