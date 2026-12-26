@@ -35,7 +35,7 @@ const WHITE: [f32; 3] = [0.66, 0.66, 0.63];
 const MARK: [f32; 3] = [0.80, 0.48, 0.15];
 /// How much darker the wall is under the writing.
 const DARKER: f32 = 0.38;
-/// The longest the room, or the camera on its way to the board, waits for a board that was not drawn ahead.
+/// The longest the camera waits to set out for a board that was not drawn ahead.
 const WAIT: Duration = Duration::from_millis(800);
 
 /// The board drawn for a list, on its way to the renderer: every level of its picture, largest first.
@@ -59,7 +59,7 @@ impl Blackboard {
         Self { dir, stock, drawn: None, shown: None, missing: None }
     }
 
-    /// Whether the wall is about to change, so that it is better not looked at yet. Never for longer than [`WAIT`].
+    /// Whether the wall is about to change, so that the camera had better not turn to it yet. Never for longer than [`WAIT`].
     pub fn unfinished(&self) -> bool {
         self.missing.is_some_and(|since| since.elapsed() < WAIT)
     }

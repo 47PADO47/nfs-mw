@@ -26,9 +26,9 @@ looks keep the game's wall and camera.
   chalk catches; a thin haze of dust lies round it.
 - **When.** Ahead of the visit (`shelf.rs`): on a worker thread as soon as a career is loaded under this look, and again
   within a second of a change of the standing, on the road as well as in the menus. The finished picture (32 MiB) waits in
-  memory until the safe house takes it. The player must never see the wall change: a room whose board is not finished waits
-  for it before it shows, and the camera before it sets out, both for at most 0.8 s. After that, and without a career, the
-  wall has the game's picture. The drawn picture takes the place of the game's through `redirect_texture`, so the room's
+  memory until the safe house takes it. The player must never see the wall change. The room shows at once, with the wall
+  out of the picture, and the camera waits for an unfinished board before it sets out, for at most 0.8 s. After that, and
+  without a career, the wall has the game's picture. The drawn picture takes the place of the game's through `redirect_texture`, so the room's
   light, its reflection and its shadows treat it as the wall it is.
 
 ## 3. The camera (`frontend/camera_board.rs`)

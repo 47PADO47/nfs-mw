@@ -225,10 +225,6 @@ impl MenuScene {
         match std::mem::take(&mut self.build) {
             Build::Idle => self.advance_nearby(renderer),
             Build::Reading => self.advance_wanted(renderer),
-            // The room shows with its car: it waits for a board that is still being chalked.
-            Build::Car(model, options) if self.board.as_ref().is_some_and(Blackboard::unfinished) => {
-                self.build = Build::Car(model, options);
-            }
             Build::Car(model, options) => self.upload_car(renderer, *model, options),
         }
     }
