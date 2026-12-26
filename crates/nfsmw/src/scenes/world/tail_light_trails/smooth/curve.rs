@@ -2,7 +2,9 @@
 use glam::Vec3;
 
 pub(super) fn resample(points: &[Vec3]) -> Vec<Vec3> {
-    if points.len() < 3 {
+    // The second burn frame can already span a metre. Give the aperture, convergence and
+    // colour falloff intermediate samples before a third pose arrives.
+    if points.len() < 2 {
         return points.to_vec();
     }
     let mut dense = vec![points[0]];
@@ -29,12 +31,17 @@ pub(super) fn resample(points: &[Vec3]) -> Vec<Vec3> {
     let step = (length / 48.0).max(0.08);
     let mut out = vec![points[0]];
     let mut travelled = 0.0;
-    let mut next = step;
+    // The lens-to-core transition has the steepest taper. Spend up to sixteen of the
+    // extra samples there and keep the long part uniformly spaced.
+    let mut next = 0.04;
     for pair in dense.windows(2) {
         let segment = pair[0].distance(pair[1]);
         while next <= travelled + segment && out.len() < 64 {
             out.push(pair[0].lerp(pair[1], (next - travelled) / segment.max(1e-6)));
-            next += step;
+            next += match out.len() <= 16 {
+                true => 0.04,
+                false => step,
+            };
         }
         travelled += segment;
     }

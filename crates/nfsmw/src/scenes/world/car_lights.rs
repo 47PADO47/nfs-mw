@@ -117,7 +117,7 @@ impl LampState {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CarLights {
     lamps: Vec<Lamp>,
-    apertures: Vec<(Vec3, Vec3)>,
+    apertures: Vec<aperture::Aperture>,
     dedicated_daytime: bool,
     truck_flares: Option<Vec<Lamp>>,
     indicators: Vec<Indicator>,
