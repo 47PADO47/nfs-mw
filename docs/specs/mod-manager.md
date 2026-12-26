@@ -73,9 +73,8 @@ The shared props and the tiles that use its models are read again, which takes a
 
 F3, or Mods in the developer tools ([devtools.md](../devtools.md)):
 
-- **Mods**: every mod with its switch, the ones that are on but not running first, with the reason. Left and right, or the arrows
-  beside On and Off, switch a mod without opening it; it keeps its place in the list.
-- **One mod**: its switch, its settings, what it needs, and what it changes: models, textures, files of the game it replaces, files it adds,
+- **Mods**: every mod with its switch, the ones that are on but not running first, with the reason. Left turns a mod off and right turns it on. You can also click the switch without opening the mod.
+- **Details**: its switch, its settings, what it needs, and what it changes: models, textures, files of the game it replaces, files it adds,
   and files shared with other mods. Back (Escape, B, or the Back row) returns to where the mod was opened, at
   the same row and with the same search; back on any other page closes the panel.
 - **Overlaps**: every file more than one mod ships, and whose the game uses; and the same for models and textures.
@@ -96,7 +95,7 @@ The launcher ([launcher.md](../launcher.md)) shows the winning mod first in Load
 - Without the table every mod keeps its own priority, and nothing differs from a game without this feature.
 - With it, replaced models and textures, worlds and translations are merged in the same order as files.
 - An id no mod has does nothing. A value that is not a whole number is logged and left out. Neither keeps the game from starting.
-- The One mod page of the Mods panel (section 5) shows the number in use and whether it is the player's or the mod's own.
+- The Details page of the Mods panel (section 5) shows the number in use and whether it is the player's or the mod's own.
 - Dependencies still load before the mods that need them; the order says only who wins.
 
 ## 7. The launcher's Mods page

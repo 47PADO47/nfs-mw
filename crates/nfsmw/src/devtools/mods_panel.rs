@@ -12,7 +12,7 @@ use crate::modding::changes::{Changes, FileChange};
 use crate::modding::manager::{Need, Row};
 use crate::modding::other_games::{OtherGame, Place, Source};
 
-const PAGES: [&str; 4] = ["Mods", "One mod", "Overlaps", "Other games"];
+const PAGES: [&str; 4] = ["Mods", "Details", "Overlaps", "Other games"];
 const LIST: usize = 0;
 const ONE: usize = 1;
 const OVERLAPS: usize = 2;
@@ -133,22 +133,19 @@ fn one(ui: &mut egui::Ui, state: &mut State, view: &View, asks: &mut Vec<Ask>) {
         return;
     }
     kit::heading(ui, &row.title);
+    browser::summary(ui, row, &mut state.preview);
     let help = match row.live {
         true => "Takes effect at once.",
         false => "Takes effect when the game starts again.",
     };
     let mut on = row.enabled;
-    if kit::toggle(ui, "On", &mut on, None, help) {
+    if kit::toggle(ui, "Enabled", &mut on, None, help) {
         asks.push(Ask::Switch(at));
     }
     let (_, words) = standing(row);
     if !words.is_empty() {
         kit::warn(ui, &words);
     }
-    if !row.about.is_empty() {
-        kit::note(ui, &row.about);
-    }
-    browser::summary(ui, row, &mut state.preview);
     settings(ui, view, row, asks);
     needs(ui, view, asks);
     if state.changes.as_ref().is_some_and(|c| c.shadowed(&row.id))
@@ -161,14 +158,22 @@ fn one(ui: &mut egui::Ui, state: &mut State, view: &View, asks: &mut Vec<Ask>) {
     {
         asks.push(Ask::Prefer(row.id.clone()));
     }
-    browser::contents(ui, row);
-
     changes(ui, state.changes.as_ref(), view, row);
-    kit::heading(ui, "About");
-    kit::stat(ui, "Id", &row.id);
+    browser::contents(ui, row);
     browser::credits(ui, row);
-    let whose = if row.ordered { "yours" } else { "its own" };
-    kit::stat(ui, "Priority", &format!("{} ({whose})", row.priority));
+    kit::group(ui, "Technical", |ui| {
+        kit::stat(ui, "ID", &row.id);
+        let whose = match row.ordered {
+            true => "yours",
+            false => "its own",
+        };
+        kit::stat(ui, "Priority", &format!("{} ({whose})", row.priority));
+        if let Some(sets) = row.details.inventory().groups.get("Replacement sets") {
+            for set in sets.iter().take(LISTED) {
+                kit::note(ui, set);
+            }
+        }
+    });
 }
 
 fn settings(ui: &mut egui::Ui, view: &View, row: &Row, asks: &mut Vec<Ask>) {
@@ -226,14 +231,21 @@ fn needs(ui: &mut egui::Ui, view: &View, asks: &mut Vec<Ask>) {
 }
 
 fn changes(ui: &mut egui::Ui, changes: Option<&Changes>, view: &View, row: &Row) {
-    kit::heading(ui, "What it changes");
     let (models, textures) = view.replaced;
-    for (label, count) in [("Models of the game", models), ("Textures of the game", textures)] {
+    let files = changes.map(|changes| changes.of(&row.id)).unwrap_or_default();
+    if files.is_empty() && models + textures == 0 {
+        return;
+    }
+    kit::heading(ui, "What it changes");
+    for (label, count) in [("scenery model", models), ("texture", textures)] {
         if count > 0 {
-            kit::stat(ui, label, &count.to_string());
+            let end = match count {
+                1 => "",
+                _ => "s",
+            };
+            kit::note(ui, &format!("Replaces {count} {label}{end}."));
         }
     }
-    let files = changes.map(|changes| changes.of(&row.id)).unwrap_or_default();
     let of = |pick: &dyn Fn(&FileChange) -> bool| files.iter().filter(|file| pick(file)).collect::<Vec<_>>();
     let shared = of(&|file| !file.shared_with.is_empty());
     let replaced = of(&|file| file.stock && file.shared_with.is_empty());
@@ -247,18 +259,19 @@ fn changes(ui: &mut egui::Ui, changes: Option<&Changes>, view: &View, row: &Row)
         0..=3 => list(ui),
         n => kit::group(ui, &format!("Shared files ({n})"), list),
     }
-    group(ui, "Original files replaced", &replaced);
-    group(ui, "Files added", &added);
-    if files.is_empty() && models + textures == 0 {
-        kit::note(ui, "No files or models of the game.");
-    }
+    group(ui, "Replaces", &replaced);
+    group(ui, "Adds", &added);
 }
 
 fn group(ui: &mut egui::Ui, title: &str, files: &[&FileChange]) {
     if files.is_empty() {
         return;
     }
-    kit::group(ui, &format!("{title}: {}", files.len()), |ui| {
+    let noun = match files.len() {
+        1 => "file",
+        _ => "files",
+    };
+    kit::group(ui, &format!("{title} {} {noun}", files.len()), |ui| {
         for file in files.iter().take(LISTED) {
             kit::note(ui, &file.path.to_ascii_uppercase());
         }
@@ -334,6 +347,10 @@ impl State {
 
     /// Go to the page called `name`, or to the page of the mod that has it in its id or title.
     pub(super) fn go_to(&mut self, name: &str, rows: &[Row]) -> Option<()> {
+        let name = match name.eq_ignore_ascii_case("One mod") {
+            true => "Details",
+            false => name,
+        };
         if let Some(page) = PAGES.iter().position(|page| page.eq_ignore_ascii_case(name)) {
             self.page = page;
             return Some(());
