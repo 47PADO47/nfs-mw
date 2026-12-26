@@ -112,6 +112,11 @@ orientation: forward = dir, right = unit(cross(up_axis, forward)), up from the g
 linear velocity = dir * v;  angular velocity = 0
 ```
 
+The nav cookie is the trail interpolated beside the car ([ai-road-nav-trail.md](ai-road-nav-trail.md) section 4),
+not the drive target **[exe]**. The straight line to a target 30 to 100 m ahead runs under a crest, and a car
+placed on the ground from there lands on whatever road passes below. **[ours]** `Trail::beside` gives the height
+at every tick instead of at every think.
+
 The drive target and drive speed are the ones the race action computed for a normal car (the road navigator
 keeps working because the road graph is always loaded). The speed governor and glue logic run as usual; in
 the race action the grade term is dropped (it is added only in `SIMULATED` mode) and the catch-up glue skill is
