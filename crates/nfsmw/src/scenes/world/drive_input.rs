@@ -60,7 +60,12 @@ const RESET_SNAP_RISE: f32 = 3.5;
 
 /// Whether the road spot `spot` may stand in for the trail place `crumb` (both on the ground, render space z up).
 pub(super) fn reset_snap_holds(spot: Vec3, crumb: Vec3) -> bool {
-    (spot.x - crumb.x).hypot(spot.y - crumb.y) <= RESET_SNAP_REACH && (spot.z - crumb.z).abs() < RESET_SNAP_RISE
+    (spot.x - crumb.x).hypot(spot.y - crumb.y) <= RESET_SNAP_REACH && reset_level_holds(spot, crumb)
+}
+
+/// Whether `spot` is on the level of the trail place `crumb`, however far away: enough for a road of the race.
+pub(super) fn reset_level_holds(spot: Vec3, crumb: Vec3) -> bool {
+    (spot.z - crumb.z).abs() < RESET_SNAP_RISE
 }
 
 /// Try a nearby surface at the right level, then the actual recorded place.
@@ -303,5 +308,7 @@ mod reset_snap_tests {
         assert!(reset_snap_holds(Vec3::new(14.0, 20.0, 5.2), crumb));
         assert!(!reset_snap_holds(Vec3::new(10.0, 20.0, 12.0), crumb), "a bridge over the place");
         assert!(!reset_snap_holds(Vec3::new(60.0, 20.0, 5.0), crumb), "a road far away");
+        assert!(reset_level_holds(Vec3::new(60.0, 20.0, 5.2), crumb), "the race's own road far away");
+        assert!(!reset_level_holds(Vec3::new(10.0, 20.0, 12.0), crumb));
     }
 }

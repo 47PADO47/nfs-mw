@@ -35,6 +35,17 @@ impl LaneType {
         }
     }
 
+    /// Whether a lane on the other side of the road is as good as one that runs the way the car travels. The others take
+    /// the other side only when their own has no lane.
+    pub(super) fn uses_both_sides(self) -> bool {
+        !matches!(self, LaneType::Traffic | LaneType::Reset | LaneType::Any)
+    }
+
+    /// Whether the car keeps its place across the chosen lane; the others go to the middle of it.
+    pub(super) fn keeps_place_in_lane(self) -> bool {
+        matches!(self, LaneType::Racing | LaneType::Cop | LaneType::CopReckless)
+    }
+
     /// Zone types the car may choose as the lane to aim for.
     pub fn selectable_mask(self) -> u16 {
         let plain = bit(zone::TRAFFIC) | bit(zone::ROAD);

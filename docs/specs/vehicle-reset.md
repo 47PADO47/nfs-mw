@@ -79,9 +79,11 @@ course. The rider exception still applies. Ordinary loss of speed and airborne t
 
 A successful reset puts an opponent at rest on its oldest valid spot, grants collision grace, clears its reverse request
 and asks for a fresh path towards the same gate. Preserve progress, equipment and race identity. In a
-race, search the race roads and branches, excluding junction connectors, then use a reset lane and race
-direction. Reject a road deck more than 6 m above or below the recorded point before testing the ground.
-Keep the ground within 25 m horizontally and strictly less than 3.5 m vertically. When that fails, use the
+race, search the race roads and branches, excluding junction connectors, then use the race direction and the
+middle of the nearest lane that runs that way ([lane snapping](ai-road-network.md)), an oncoming lane only when
+there is no other. Reject a road deck more than 6 m above or below the recorded point before testing the ground.
+Keep the ground strictly less than 3.5 m above or below the point, however far away the race road is **[PC live]**
+(the original's own search moved recorded race positions up to 85 m). When that fails, use the
 recorded point and heading. Only a car without a race route uses the unrestricted surface search.
 Reject a move from the recorded point to the lane across any enabled track barrier, including drive-through
 lines. Test in map space before querying the ground. A nonparallel intersection at either endpoint counts.
