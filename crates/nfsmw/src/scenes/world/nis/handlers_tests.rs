@@ -148,3 +148,25 @@ fn photo_pulses_only_in_duels_and_restarts_on_each_exposure() {
     screen.end();
     assert!(screen.photo_age().is_none());
 }
+
+#[test]
+fn the_scene_panel_uses_its_script_times_and_never_holds_a_pulse() {
+    let ticks = blackbox_feng::runtime::TICKS_PER_SECOND;
+    let mut screen = NisScreen::default();
+    for message in ["FLASH", "WHITE_FLASH"] {
+        screen.show_overlay(BLACK_FADE_PACKAGE.into(), message.into());
+        assert!(!screen.is_showing());
+        screen.advance(60.0 / ticks);
+        assert_eq!(screen.pulse.as_ref().unwrap().alpha(), 0.5);
+        assert_eq!(screen.pulse.as_ref().unwrap().white, message == "WHITE_FLASH");
+        screen.advance(90.0 / ticks);
+        assert_eq!(screen.pulse.as_ref().unwrap().alpha(), 1.0);
+        screen.end();
+        assert!(!screen.take_held_black());
+    }
+    screen.show_overlay(BLACK_FADE_PACKAGE.into(), "FADE_FROM_WHITE_3SEC".into());
+    screen.advance(1800.0 / ticks);
+    assert_eq!(screen.pulse.as_ref().unwrap().alpha(), 0.5);
+    screen.advance(1800.0 / ticks);
+    assert!(!screen.is_showing());
+}

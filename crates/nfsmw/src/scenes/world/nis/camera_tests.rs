@@ -23,6 +23,7 @@ fn line_track() -> Track {
         look: [[0.0, 3.0, 0.0]; 2],
         dutch: [0.0; 2],
         lens: [24.0; 2],
+        effects: Default::default(),
         near_clip: [0.5; 2],
         aperture: [37; 2],
         letterbox: [0; 2],

@@ -14,6 +14,7 @@
 mod auto_exposure;
 mod bloom;
 mod colour_cube;
+mod depth_of_field;
 pub(in crate::gpu) mod display;
 #[cfg(test)]
 mod display_tests;
@@ -395,6 +396,9 @@ impl PostChain {
             chain.push(pass.as_mut());
         }
         for pass in passes.iter_mut().filter(|p| p.active()) {
+            if ctx.secondary_view && pass.name() == depth_of_field::NAME {
+                continue;
+            }
             if (ctx.secondary_view || *warming) && pass.name() == "auto-exposure" {
                 continue;
             }

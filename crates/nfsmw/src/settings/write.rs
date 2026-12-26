@@ -2,8 +2,7 @@
 //!
 //! The file is shared with `game_dir` (read by `game-install`) and may hold keys this version does not know, so
 //! a write reads the file, replaces the keys the layer sets and preserves unknown keys. Retired extension keys
-//! are removed explicitly. Comments and
-//! formatting are not kept: the file is written back by the TOML serializer.
+//! are removed explicitly. Comments and formatting are not kept: the file is written back by the TOML serializer.
 
 use std::path::Path;
 
@@ -174,6 +173,7 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     changes.enhanced_lamps.into_iter().for_each(|v| put("enhanced_lamps", Value::Boolean(v)));
     changes.enhanced_exhaust.into_iter().for_each(|v| put("enhanced_exhaust", Value::Boolean(v)));
     changes.enhanced_event_rings.into_iter().for_each(|v| put("enhanced_event_rings", Value::Boolean(v)));
+    changes.scene_depth_of_field.into_iter().for_each(|v| put("scene_depth_of_field", Value::Boolean(v)));
     changes.exhaust_flames.into_iter().for_each(|v| put("exhaust_flames", Value::Boolean(v)));
     changes.turn_signals.into_iter().for_each(|v| put("turn_signals", Value::Boolean(v)));
     changes.boot_to_menu.into_iter().for_each(|v| put("boot_to_menu", Value::Boolean(v)));

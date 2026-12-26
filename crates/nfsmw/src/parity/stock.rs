@@ -42,6 +42,7 @@ pub const MODS: ModsMode = ModsMode::Off;
 pub fn force_settings(settings: &mut Settings) {
     // The original has no traffic lights.
     settings.traffic_lights = false;
+    settings.scene_depth_of_field = false;
     // Nor does its traffic signal; a driver that does chooses its exits early.
     settings.turn_signals = false;
     // It pays the Underground 2 bonus only to a player who has a save of that game.
@@ -117,6 +118,7 @@ mod tests {
         speedbreaker.physics.car_mass_scale = 9.0;
         Settings {
             traffic_lights: true,
+            scene_depth_of_field: true,
             traffic: 55,
             traffic_policy: TrafficPolicy { custom: true, density_percent: 40, ..TrafficPolicy::extended() },
             pursuit_options: PursuitOptions {
@@ -151,6 +153,7 @@ mod tests {
         let mut forced = modded();
         force_settings(&mut forced);
         assert!(!forced.traffic_lights, "the original has no traffic lights");
+        assert!(!forced.scene_depth_of_field);
         assert_eq!(forced.traffic, 20);
         let policy = forced.traffic_policy;
         assert!(!policy.custom && !policy.keep_on_minimap && !policy.common_fill);
@@ -182,6 +185,7 @@ mod tests {
         assert!(!forced.game_moments.camera, "the main switch is the player's, as in the original");
         let listed = Settings {
             traffic_lights: forced.traffic_lights,
+            scene_depth_of_field: forced.scene_depth_of_field,
             traffic: forced.traffic,
             traffic_policy: forced.traffic_policy,
             pursuit_options: forced.pursuit_options,

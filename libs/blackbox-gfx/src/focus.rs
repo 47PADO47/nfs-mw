@@ -43,6 +43,15 @@ impl ScreenGrade {
     }
 }
 
+/// Axial distances in world units. The sharp interval is [near, far].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DepthOfField {
+    pub near: f32,
+    pub far: f32,
+    /// The near plane used to draw the reverse-Z depth buffer.
+    pub clip: f32,
+}
+
 /// The screen effects a scene asks for. The default asks for none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FocusFilter {
@@ -55,11 +64,18 @@ pub struct FocusFilter {
     pub radial_centre: [f32; 2],
     /// The scene's colour grade and darkening vignette; the neutral default draws nothing.
     pub grade: ScreenGrade,
+    pub depth_of_field: Option<DepthOfField>,
 }
 
 impl Default for FocusFilter {
     fn default() -> Self {
-        Self { vignette: 0.0, radial_blur: 0.0, radial_centre: [0.5, 0.5], grade: ScreenGrade::default() }
+        Self {
+            vignette: 0.0,
+            radial_blur: 0.0,
+            radial_centre: [0.5, 0.5],
+            grade: ScreenGrade::default(),
+            depth_of_field: None,
+        }
     }
 }
 
@@ -75,6 +91,9 @@ impl FocusFilter {
             radial_blur: pick(self.radial_blur, 0.0, 1.0),
             radial_centre: [centre(self.radial_centre[0]), centre(self.radial_centre[1])],
             grade: self.grade.sanitized(),
+            depth_of_field: self
+                .depth_of_field
+                .filter(|d| d.near >= 0.0 && d.far.is_finite() && d.far > d.near && d.clip.is_finite() && d.clip > 0.0),
         }
     }
 }
@@ -82,6 +101,14 @@ impl FocusFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_focus_planes_disable_the_effect() {
+        for (near, far, clip) in [(1.0, 0.0, 1.0), (1.0, 1.0, 0.5), (0.0, f32::NAN, 1.0), (1.0, 5.0, 0.0)] {
+            let filter = FocusFilter { depth_of_field: Some(DepthOfField { near, far, clip }), ..Default::default() };
+            assert_eq!(filter.sanitized(), FocusFilter::default());
+        }
+    }
 
     #[test]
     fn the_default_asks_for_nothing_and_centres_the_blur() {

@@ -22,6 +22,8 @@ pub struct WorldTuning {
     pub enhanced_exhaust: bool,
     /// Glowing activity marker rings; only on the blackbox renderer, which draws them.
     pub enhanced_event_rings: bool,
+    /// Use the authored camera focus range during in-engine scenes.
+    pub scene_depth_of_field: bool,
     pub exhaust_style: ExhaustStyle,
     pub weather: EnhancedWeather,
     pub backfire_style: BackfireStyle,
@@ -60,6 +62,7 @@ impl Default for WorldTuning {
             cop_health_bars: DEFAULT_COP_HEALTH_BARS,
             enhanced_exhaust: false,
             enhanced_event_rings: false,
+            scene_depth_of_field: super::DEFAULT_SCENE_DEPTH_OF_FIELD,
             exhaust_style: ExhaustStyle::default(),
             weather: EnhancedWeather::default(),
             backfire_style: BackfireStyle::default(),
@@ -94,6 +97,7 @@ impl From<&Settings> for WorldTuning {
             cop_health_bars: s.cop_health_bars,
             enhanced_exhaust: s.enhanced_exhaust,
             enhanced_event_rings: s.enhanced_event_rings && s.renderer == RendererKind::Blackbox,
+            scene_depth_of_field: s.scene_depth_of_field && s.renderer == RendererKind::Blackbox,
             exhaust_style: s.exhaust_style,
             weather: s.enhanced_weather,
             backfire_style: s.backfire_style,

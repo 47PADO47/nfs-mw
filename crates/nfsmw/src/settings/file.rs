@@ -137,6 +137,7 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         exhaust_flames: field(&table, origin, "exhaust_flames", boolean),
         enhanced_exhaust: field(&table, origin, "enhanced_exhaust", boolean),
         enhanced_event_rings: field(&table, origin, "enhanced_event_rings", boolean),
+        scene_depth_of_field: field(&table, origin, "scene_depth_of_field", boolean),
         enhanced_lamps: field(&table, origin, "enhanced_lamps", boolean),
         exhaust_style: super::exhaust_style::parse(&table),
         enhanced_weather: super::enhanced_weather::parse(&table),

@@ -23,4 +23,4 @@ pub use camera::{
 };
 pub use error::{IceError, IceResult};
 pub use shake::{SHAKE_ELEMENT_LEN, SHAKE_RECORD_HEADER_LEN, ShakeRecord, ShakeTracks, parse_shake_tracks};
-pub use track::{CameraSample, Key, SENSOR_HALF_WIDTH, Space, Track, fov_of_lens};
+pub use track::{CameraSample, Effects, Key, SENSOR_HALF_WIDTH, SampleEffects, Space, Track, fov_of_lens};

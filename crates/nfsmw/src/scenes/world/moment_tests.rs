@@ -22,6 +22,7 @@ fn key(eye: [[f32; 3]; 2], look: [[f32; 3]; 2], sim_speed: u8) -> Key {
         look,
         dutch: [0.0; 2],
         lens: [24.0; 2],
+        effects: Default::default(),
         near_clip: [0.5; 2],
         aperture: [37; 2],
         letterbox: [0; 2],

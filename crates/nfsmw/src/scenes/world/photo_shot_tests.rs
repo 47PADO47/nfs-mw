@@ -18,6 +18,7 @@ fn key(time: f32, eye: [[f32; 3]; 2], look: [[f32; 3]; 2], space: Space) -> Key 
         look,
         dutch: [0.0, 0.0],
         lens: [24.0, 24.0],
+        effects: Default::default(),
         near_clip: [-1.0, -1.0],
         aperture: [0, 0],
         letterbox: [0, 0],

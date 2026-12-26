@@ -113,3 +113,21 @@ fn shake_rejects_other_ids_and_truncation() {
     let data = chunk_bytes(ICE_SHAKE_TRACKS, &1u32.to_le_bytes());
     assert!(matches!(parse_shake_tracks(&first_chunk(&data)), Err(IceError::Truncated(_))));
 }
+
+#[test]
+fn continuous_camera_keys_share_velocity_but_cuts_do_not() {
+    let mut first = Key::parse(&[0; CAMERA_ELEMENT_LEN]).unwrap();
+    first.kind = 1;
+    first.cubic_eye = true;
+    first.tangent_length = [1.0; 2];
+    first.eye[1][0] = 2.0;
+    let mut second = first.clone();
+    second.time = 0.25;
+    second.eye[0][0] = 2.0;
+    second.eye[1][0] = 20.0;
+    let mut track = Track { name: String::new(), start: 0.0, length: 4.0, keys: vec![first, second] };
+    // Velocities 2 and 6 m/s give 3 at the join and a 3 m tangent on the first key.
+    assert!((track.sample(0.125).unwrap().eye[0] - 0.875).abs() < 1e-5);
+    track.keys[1].eye[0][0] = 200.0;
+    assert!((track.sample(0.125).unwrap().eye[0] - 1.0).abs() < 1e-5);
+}

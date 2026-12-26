@@ -63,7 +63,7 @@ pub use effects::{
     MarkerRing, TexturedEffect,
 };
 pub use error::RenderError;
-pub use focus::{FocusFilter, ScreenGrade};
+pub use focus::{DepthOfField, FocusFilter, ScreenGrade};
 pub use frame::{
     Fog, FrameParams, FrameStatus, Instance, InstanceKey, Projection, Scattering, SceneReuse, ShadowFlags, SurfaceLight,
 };

@@ -70,10 +70,22 @@ pub struct Key {
     pub lens: [f32; 2],
     /// 0x5C.
     pub near_clip: [f32; 2],
+    /// Shake and subject distance, see docs/specs/nis-optics.md.
+    pub effects: Effects,
     /// 0x7C, 0x7E, 0x80: depth-of-field aperture, letterbox percent and simulation speed percent.
     pub aperture: [u8; 2],
     pub letterbox: [u8; 2],
     pub sim_speed: [u8; 2],
+}
+
+/// Additional camera curves of a key. The optional clip is shared by the keys that name it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Effects {
+    pub shake_hash: u32,
+    pub shake_clip: Option<std::sync::Arc<[[f32; 6]]>>,
+    pub amplitude: [f32; 2],
+    pub frequency: [f32; 2],
+    pub distance: [f32; 2],
 }
 
 /// How far two neighbouring keys' values may be apart and still be one shot.
@@ -116,6 +128,13 @@ impl Key {
             dutch: pair(0x4C)?,
             lens: pair(0x54)?,
             near_clip: pair(0x5C)?,
+            effects: Effects {
+                shake_hash: super::bytes::u32_at(bytes, 0x0C)?,
+                shake_clip: None,
+                amplitude: pair(0x64)?,
+                frequency: pair(0x6C)?,
+                distance: pair(0x74)?,
+            },
             aperture: [bytes[0x7C], bytes[0x7D]],
             letterbox: [bytes[0x7E], bytes[0x7F]],
             sim_speed: [bytes[0x80], bytes[0x81]],
@@ -168,6 +187,16 @@ struct Hermite {
 }
 
 impl Hermite {
+    /// FOV is interpolated in angle units, using the local change for a small lens step.
+    fn field_of_view(self) -> Self {
+        let angle = |mm| f32::from(fov_of_lens(mm));
+        let p0 = angle(self.p0);
+        let p1 = angle(self.p1);
+        let m0 = (angle(self.p0 + 0.01 * self.m0) - p0) * 100.0;
+        let m1 = (angle(self.p1 + 0.01 * self.m1) - p1) * 100.0;
+        Self { p0, p1, m0, m1 }
+    }
+
     /// `a u^3 + b u^2 + c u + d`, with the coefficients the engine builds.
     fn cubic(self, u: f32) -> f32 {
         let chord = self.p1 - self.p0;
@@ -203,6 +232,8 @@ pub struct CameraSample {
     pub fov: u16,
     /// Near plane, metres, when the key sets one.
     pub near_clip: Option<f32>,
+    /// Focus and shake at this instant.
+    pub effects: SampleEffects,
     /// World speed factor, 0.01 to 1.
     pub sim_speed: f32,
     /// Letterbox bar height as a fraction of the screen (the percent times 0.00125).
@@ -215,14 +246,31 @@ pub struct CameraSample {
     pub keeps_orientation: bool,
 }
 
+/// Interpolated lens and shake parameters. The shake clip belongs to the source key.
+#[derive(Debug, Copy, Clone, PartialEq, Default)]
+pub struct SampleEffects {
+    pub key: usize,
+    pub distance: f32,
+    pub aperture: f32,
+    pub amplitude: f32,
+    pub frequency: f32,
+}
+
 /// Half the sensor width of the lens model, in millimetres (`fov = 2 atan(SENSOR / lens)`).
 pub const SENSOR_HALF_WIDTH: f32 = 15.96;
 const TURN: f32 = 65536.0;
 
 /// The whole field of view of `lens` millimetres as a 16-bit angle.
 pub fn fov_of_lens(lens: f32) -> u16 {
-    let half = (SENSOR_HALF_WIDTH / lens.max(1e-3)).atan() / std::f32::consts::TAU * TURN;
-    (((half as i32) & 0x7FFF) << 1) as u16
+    let length = lens.max(1e-3);
+    let ratio = length.min(SENSOR_HALF_WIDTH) / length.max(SENSOR_HALF_WIDTH);
+    let fixed = (ratio * TURN) as u32;
+    let (cell, part) = (fixed >> 8, fixed & 255);
+    let angle = |n: u32| ((n as f64 / 256.0).atan() / std::f64::consts::TAU * f64::from(TURN)).round() as u32;
+    let low = angle(cell);
+    let measured = low + (((angle(cell + 1) - low) * part) >> 8);
+    let half = if length >= SENSOR_HALF_WIDTH { measured } else { 16384 - measured };
+    (half * 2) as u16
 }
 
 impl Track {
@@ -245,9 +293,7 @@ impl Track {
 
     /// The camera at `t` (0 to 1 along the track). `None` outside the track.
     ///
-    /// Tangents: a key's tangent at each end is its chord times the key's tangent length, the whole story for a
-    /// track whose key has no continuing neighbour (all the breaker moments are one key). A key of kind 0 has none.
-    /// Smoothing across neighbouring keys is not applied.
+    /// Joined keys share a duration-weighted velocity (docs/specs/nis-optics.md).
     pub fn sample(&self, t: f32) -> Option<CameraSample> {
         let (index, start, end) = self.interval(t)?;
         let key = &self.keys[index];
@@ -256,28 +302,50 @@ impl Track {
             true => (t - start) / span,
             false => 0.0,
         };
-        let slope = |k: usize| match key.kind {
-            0 => 0.0,
-            _ => key.tangent_length[k],
+        let before = index.checked_sub(1).map(|i| &self.keys[i]).filter(|previous| previous.runs_into(key));
+        let after = self.keys.get(index + 1).filter(|next| key.runs_into(next));
+        let next_end = self.keys.get(index + 2).map_or(1.0, |next| next.time);
+        let curve = |read: &dyn Fn(&Key) -> [f32; 2]| {
+            let [p0, p1] = read(key);
+            let slope = |side: usize, neighbour: Option<&Key>, width: f32| {
+                if key.kind == 0 {
+                    return 0.0;
+                }
+                let scale = key.tangent_length[side];
+                let Some(other) = neighbour.filter(|_| width > 1e-6 && span > 1e-6) else {
+                    return scale * (p1 - p0);
+                };
+                let [q0, q1] = read(other);
+                let share = span / (span + width);
+                scale * ((1.0 - share) * (p1 - p0) + share * (span / width) * (q1 - q0))
+            };
+            let m0 = slope(0, before, before.map_or(0.0, |k| start - k.time));
+            let m1 = slope(1, after, next_end - end);
+            Hermite { p0, p1, m0, m1 }
         };
-        let curve = |p0: f32, p1: f32, cubic: bool| {
-            Hermite { p0, p1, m0: (p1 - p0) * slope(0), m1: (p1 - p0) * slope(1) }.at(u, cubic)
-        };
-        let axes = |a: &[[f32; 3]; 2], cubic: bool| std::array::from_fn(|i| curve(a[0][i], a[1][i], cubic));
         let flat = |p0: f32, p1: f32| Hermite { p0, p1, m0: 0.0, m1: 0.0 }.at(u, true);
-        let lens = curve(key.lens[0], key.lens[1], key.cubic_eye);
+        let lens_curve = curve(&|k| k.lens);
+        let lens = lens_curve.at(u, key.cubic_eye);
+        let fov = lens_curve.field_of_view().at(u, key.cubic_eye) as u16;
         let sim = flat(f32::from(key.sim_speed[0]), f32::from(key.sim_speed[1]));
         let letterbox = flat(f32::from(key.letterbox[0]), f32::from(key.letterbox[1]));
         let near = flat(key.near_clip[0], key.near_clip[1]);
         Some(CameraSample {
-            eye: axes(&key.eye, key.cubic_eye),
-            look: axes(&key.look, key.cubic_look),
+            eye: std::array::from_fn(|i| curve(&|k| [k.eye[0][i], k.eye[1][i]]).at(u, key.cubic_eye)),
+            look: std::array::from_fn(|i| curve(&|k| [k.look[0][i], k.look[1][i]]).at(u, key.cubic_look)),
             eye_space: key.space_eye,
             look_space: key.space_look,
-            roll: ((curve(key.dutch[0], key.dutch[1], key.cubic_eye) * 65536.0) as i32) as u16,
+            roll: ((curve(&|k| k.dutch).at(u, key.cubic_eye) * 65536.0) as i32) as u16,
             lens,
-            fov: fov_of_lens(lens),
+            fov,
             near_clip: (near >= 0.0).then_some(near),
+            effects: SampleEffects {
+                key: index,
+                distance: flat(key.effects.distance[0], key.effects.distance[1]),
+                aperture: flat(f32::from(key.aperture[0]), f32::from(key.aperture[1])),
+                amplitude: flat(key.effects.amplitude[0], key.effects.amplitude[1]),
+                frequency: flat(key.effects.frequency[0], key.effects.frequency[1]),
+            },
             sim_speed: (sim.clamp(0.0, 100.0) * 0.01).max(0.01),
             letterbox: letterbox.max(0.0) * 0.00125,
             overlay: key.overlay,

@@ -114,3 +114,16 @@ fn a_set_can_be_added_by_hand() {
     assert_eq!(cameras.track("Hand", 0).map(|t| t.length), Some(1.0));
     assert_eq!(cameras.nis_count(), 1);
 }
+
+#[test]
+fn shake_clip_names_resolve_to_six_float_samples() {
+    let mut payload = vec![0u8; 36];
+    payload[0] = 1;
+    payload[16] = 1;
+    payload[19..23].copy_from_slice(b"Test");
+    let sample = [0.0f32, 0.1, -0.5, 1.0, 0.0, -0.75];
+    payload.extend(sample.into_iter().flat_map(f32::to_le_bytes));
+    let bytes = chunk_bytes(blackbox_chunk::ids::ICE_SHAKE_TRACKS, &payload);
+    let clips = super::shake_clips(&bytes);
+    assert_eq!(clips[&blackbox_hash::bstring_hash("Test")].as_ref(), &[sample]);
+}

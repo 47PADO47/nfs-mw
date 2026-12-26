@@ -72,6 +72,10 @@ impl PostChain {
     /// grade while it is not neutral, and every pass takes the settings.
     pub(in crate::gpu) fn set_focus_filter(&mut self, device: &wgpu::Device, settings: FocusFilter) {
         let clean = settings.sanitized();
+        if clean.depth_of_field.is_some() && !self.has(super::depth_of_field::NAME) {
+            let pass = super::depth_of_field::Pass::new(device, self.cache.as_ref());
+            self.insert(self.passes.len(), Box::new(pass));
+        }
         self.set_radial_blur(device, clean.radial_blur > 0.0);
         self.set_grade(device, !clean.grade.is_neutral());
         for pass in &mut self.passes {
