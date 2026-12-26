@@ -21,6 +21,9 @@ appears even with the performance overlay off. Capture data stays in a bounded
 message. Normal shutdown saves an active capture; forced termination cannot.
 File export runs on a worker after recording stops. Only shutdown waits for it.
 
+A start is over before there is a console to ask for a trace: set `NFSMW_TRACE_START=<seconds>` (1 to 400) to record from
+the first moment of the process. Each `Pipeline` note then names a pipeline that was built and what it cost.
+
 Files go in the active profile's log directory, under `traces/trace-*.json`.
 F8 Diagnostics and the console show the full saved path. Open that JSON file in
 [Perfetto](https://ui.perfetto.dev); opening the viewer does not upload the file.

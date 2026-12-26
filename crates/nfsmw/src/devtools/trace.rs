@@ -27,11 +27,27 @@ pub(super) struct Recorder {
     completed: Option<Instant>,
 }
 
+/// Seconds a trace that starts with the process may record: a first start builds its shaders for a minute or more.
+const LONGEST_START: u32 = 400;
+/// The trace [`start_with_process`] started, until the recorder takes it over.
+static FROM_START: std::sync::OnceLock<(Instant, u32)> = std::sync::OnceLock::new();
+
+/// `NFSMW_TRACE_START=<seconds>` records from the first moment of the process, before there is a window or a console to
+/// ask for a trace (docs/profiling.md).
+pub(crate) fn start_with_process() {
+    let asked = std::env::var("NFSMW_TRACE_START").ok().and_then(|text| text.parse::<u32>().ok());
+    let Some(seconds) = asked.filter(|seconds| (1..=LONGEST_START).contains(seconds)) else { return };
+    if blackbox_trace::global().start(blackbox_trace::MAX_EVENTS) {
+        let _ = FROM_START.set((Instant::now(), seconds));
+    }
+}
+
 impl Default for Recorder {
     fn default() -> Self {
+        let from_start = FROM_START.get().copied();
         Self {
-            seconds: 15,
-            started: None,
+            seconds: from_start.map_or(15, |(_, seconds)| seconds),
+            started: from_start.map(|(started, _)| started),
             writer: None,
             message: "Ready — F9 record / F10 bookmark".into(),
             last_path: None,
