@@ -51,9 +51,9 @@ const APART: f32 = 3.9;
 const HOT_WIDTH: f32 = 3.3;
 /// How bright a light is: at the end of its arc, and in the middle of it until it is hot.
 const LAST: f32 = 0.85;
-const CALM: f32 = 0.92;
+const CALM: f32 = 0.95;
 /// How much white a cop's lights have until they are hot, and how much of the click's own colour they take as it passes.
-const CALM_WHITE: f32 = 0.18;
+const CALM_WHITE: f32 = 0.08;
 const CLICK: f32 = 0.55;
 /// How much of the grey in the danger colour goes when it is hot: small lights need a fuller red than a plate.
 const GREY: f32 = 0.6;
