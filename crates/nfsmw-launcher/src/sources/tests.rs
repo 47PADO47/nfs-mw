@@ -41,7 +41,7 @@ fn request(root: PathBuf, bytes: &[u8]) -> Install {
         "name":"Pack","version":"1.0.0","id":"pack","authors":["Team"],"category":"world","license":"CC0",
         "description":"Trees","package":"packages/pack.zip","size":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes))
     })).unwrap();
-    Install { snapshot: snapshot(), entry, root, previous: None }
+    Install { snapshot: snapshot(), entry, root, alternative: None, previous: None }
 }
 
 #[test]
@@ -171,7 +171,13 @@ fn run_example(folder: &Path) {
     let n = listing.mods.len();
     assert!(n > 0);
     for entry in listing.mods {
-        let req = Install { snapshot: listing.snapshot.clone(), entry, root: place.mods(), previous: None };
+        let req = Install {
+            snapshot: listing.snapshot.clone(),
+            entry,
+            root: place.mods(),
+            alternative: None,
+            previous: None,
+        };
         let path = req.run(&source, &Progress::default()).unwrap();
         assert_eq!(origin(&path).as_deref(), Some("test/content"));
     }
@@ -204,4 +210,44 @@ fn same_repository_release_and_version_checks() {
     req.run(&source, &Progress::default()).unwrap();
     req.entry.release = Some(Release { tag: "../outside".into(), asset: "x.zip".into() });
     assert!(req.entry.check().is_err());
+}
+
+#[test]
+fn replacing_a_differently_named_folder_keeps_the_old_files_and_switches_once() {
+    for mode in ["all", "allowlist"] {
+        let place = Place::new(&format!("source-alternative-{mode}"));
+        let old = place.mods().join("old");
+        write_mod(&old, "old", "");
+        let path = old.join("mod.toml");
+        let text = std::fs::read_to_string(&path).unwrap().replace("The old", "Pack");
+        std::fs::write(&path, &text).unwrap();
+        let config = format!("[mods]\nmode='{mode}'\nallowlist=['old']\n[mods.old]\nmine=42");
+        std::fs::write(place.config(), &config).unwrap();
+        let current = place.read();
+        let bytes = zip("pack", "[conflicts]\nold='*'\n", "pack/files/data", b"data");
+        let mut req = request(place.mods(), &bytes);
+        assert!(req.entry.alternative(&current).is_none(), "a title alone cannot replace another mod");
+        req.entry.conflicts.insert("old".into(), "*".into());
+        let old_copy = req.entry.alternative(&current).unwrap();
+        req.alternative = Some(Alternative::new(place.config(), old_copy));
+        let p = Progress::default();
+        let mut wrong = request(place.mods(), &package());
+        wrong.alternative = req.alternative.clone();
+        assert!(wrong.run(&Fake(package()), &p).is_err(), "the ZIP itself must declare the conflict");
+        assert!(!place.mods().join("pack").exists());
+        let source = Fake(bytes);
+        std::fs::write(place.config(), "broken = [").unwrap();
+        assert!(req.run(&source, &p).is_err(), "a failed switch undoes publication");
+        assert!(!place.mods().join("pack").exists());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        std::fs::write(place.config(), config).unwrap();
+        req.run(&source, &p).unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), text);
+        let library = place.read();
+        assert_eq!(library.items.len(), 2);
+        for item in library.items {
+            assert_eq!(item.row.enabled, item.row.id == "pack");
+        }
+        assert_eq!(crate::config::read(&place.config()).unwrap()["mods"]["old"]["mine"].as_integer(), Some(42));
+    }
 }

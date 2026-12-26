@@ -7,7 +7,12 @@ no requests for mod sources.
 
 The listing identifies what is installed, updates, requirements and conflicts. The switch next to a
 conflict lets you turn off an older copy without removing it. An install requires confirmation, including
-the source and version of any copy it would replace. The installed folder records its repository in
+the source and version of any copy it would replace. When a different ID has the same title and
+explicitly conflicts with one installed copy, Replace keeps the old folder and its settings, switches
+it off and gives the new copy the same on/off choice. The package must confirm the title and
+conflict before the launcher changes either switch. Other conflicts must be resolved separately.
+
+The installed folder records its repository in
 `.nfsmw-source`. That marker is informational. A local package can supply its own files, so only
 install mods from people you trust.
 
