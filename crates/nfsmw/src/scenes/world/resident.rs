@@ -303,6 +303,7 @@ impl SectionResources {
             if let Some((_, glass_group)) = &split {
                 normal_materials[*glass_group] = Some(Shading::WorldEmissive);
             }
+            super::gps::arrow_material(&name, &mut normal_materials);
             let sky = solid.name.starts_with("SKY");
             let materials = super::materials::Lookup(&lookup, sky, normal_materials, &sides);
             let shading = shading_for(&solid.name);

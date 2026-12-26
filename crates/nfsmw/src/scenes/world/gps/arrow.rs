@@ -48,8 +48,13 @@ pub enum Picture {
 
 /// Where the arrow lies: straight ahead of the camera, a quarter of the way from the middle of the picture up its field of
 /// view, at the distance that keeps its size on screen about the same whatever the field of view.
-pub fn place(lens: &Lens, picture: Picture) -> Vec3 {
-    let whole = ((lens.fov_y_degrees.to_radians() * 0.5).tan() * ORIGINAL_ASPECT).atan();
+pub fn place(lens: &Lens, picture: Picture, native_angle: Option<f32>) -> Vec3 {
+    // The original uses the camera's unsigned full-turn angle. Widescreen scaling
+    // changes the optical vertical field of view independently of that angle.
+    let whole = match native_angle {
+        Some(units) => f32::from((units as u16) >> 1) * (TAU / 65536.0),
+        None => ((lens.fov_y_degrees.to_radians() * 0.5).tan() * ORIGINAL_ASPECT).atan(),
+    };
     let half = match picture {
         Picture::Split => whole * 0.5,
         Picture::Whole | Picture::WithMirror => whole,
@@ -70,9 +75,18 @@ pub struct Motion {
     pub yaw: Option<f32>,
     /// How far through a pulse it is, 0 to 1.
     pulse: f32,
+    eye: Option<Vec3>,
 }
 
 impl Motion {
+    /// Camera metres per second. Repeated draws of a frozen frame do not advance the sample.
+    pub fn camera_speed(&mut self, eye: Vec3, dt: f32, initial: f32) -> f32 {
+        if dt <= 0.0 && self.eye.is_some() {
+            return initial;
+        }
+        self.eye.replace(eye).map_or(initial, |previous| previous.distance(eye) / dt)
+    }
+
     /// Moves on by `dt` seconds with the arrow wanted along `towards` on the ground.
     pub fn advance(&mut self, towards: Vec2, state: GpsState, deviation: f32, dt: f32) {
         self.pulse = match state {
@@ -146,7 +160,7 @@ mod tests {
     fn the_arrow_lies_above_the_middle_of_the_picture_and_follows_the_camera() {
         let lens = lens(Vec3::Z);
         let half = ((47.0_f32.to_radians() * 0.5).tan() * 4.0 / 3.0).atan();
-        let seen = |picture| lens.view.transform_point3(place(&lens, picture));
+        let seen = |picture| lens.view.transform_point3(place(&lens, picture, None));
         let whole = seen(Picture::Whole);
         assert!(whole.x.abs() < 1e-4, "in the middle from side to side: {whole}");
         assert!((whole.y.atan2(-whole.z) - half * 0.5).abs() < 1e-4, "half of the half field of view up: {whole}");
@@ -155,6 +169,26 @@ mod tests {
         assert!((mirror.y - whole.y).abs() < 1e-4 && (mirror.z - whole.z * 1.5).abs() < 1e-4, "{mirror} {whole}");
         let split = seen(Picture::Split);
         assert!((split.y.atan2(-split.z) - half * 0.25).abs() < 1e-4, "{split}");
+    }
+
+    #[test]
+    fn original_views_take_the_angle_before_widescreen_correction() {
+        let mut lens = lens(Vec3::Z);
+        lens.fov_y_degrees = 67.27;
+        let origin = place(&lens, Picture::Whole, Some(14196.0));
+        let p = lens.view.transform_point3(origin);
+        assert!((p.y.atan2(-p.z).to_degrees() - 19.495).abs() < 0.01);
+        assert!((p.length() - 1.555).abs() < 0.002);
+    }
+
+    #[test]
+    fn the_camera_can_be_still_while_the_car_moves() {
+        let mut motion = Motion::default();
+        assert_eq!(motion.camera_speed(Vec3::ZERO, 0.0, 7.0), 7.0);
+        assert_eq!(motion.camera_speed(Vec3::ZERO, 0.1, 7.0), 0.0);
+        assert_eq!(motion.camera_speed(Vec3::X, 0.25, 7.0), 4.0);
+        motion.camera_speed(Vec3::Y, 0.0, 7.0);
+        assert_eq!(motion.camera_speed(Vec3::X, 0.25, 7.0), 0.0);
     }
 
     #[test]

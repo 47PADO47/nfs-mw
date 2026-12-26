@@ -8,7 +8,7 @@ mod arrow;
 mod hud;
 mod trace;
 
-use blackbox_gfx::Instance;
+use blackbox_gfx::{Instance, Shading, ShadowFlags};
 use blackbox_hash::bstring_hash;
 use blackbox_roads::{Gps, GpsEnd};
 use glam::Vec3;
@@ -21,6 +21,14 @@ use crate::viewer::camera::Lens;
 
 /// The original's arrow model: `MARKER_DIRECTION_AID` in `GLOBAL/InGameA.bun`, loaded with the shared models.
 const ARROW_MODEL: &str = "MARKER_DIRECTION_AID";
+
+/// The marker has its own baked face, bevel and edge colours. The vertex-lit
+/// pass multiplies them by the texture once, without scenery or car lights.
+pub(super) fn arrow_material(name: &str, groups: &mut [Option<Shading>]) {
+    if name == ARROW_MODEL {
+        groups.fill(Some(Shading::Character));
+    }
+}
 
 /// The route being followed and the arrow's animation. The lead's guide also holds one guide per co-op guest, each routed
 /// from its own car to the same target; a guest's guide keeps no guests of its own.
@@ -118,15 +126,24 @@ impl WorldScene {
             (false, true) => arrow::Picture::WithMirror,
             (false, false) => arrow::Picture::Whole,
         };
-        let origin = arrow::place(lens, picture);
-        let velocity = self.players.get(id)?.player_view().velocity;
+        let native = id == LEAD
+            && crate::viewer::camera::original::index_of(self.camera_mode).is_some()
+            && self.bike_shot().is_none();
         let guide = self.guide.of_mut(id)?;
         let route = guide.route.as_ref()?;
-        // The camera moves with the car, so the car's speed stands for the camera's.
-        let at = aim(route, velocity.length());
+        let drive = self.players.get(id)?;
+        let native_angle = if native {
+            drive.original_body(true).and_then(|body| self.original_camera.sample(body, true)).map(|s| s.fov_bangle)
+        } else {
+            None
+        };
+        let origin = arrow::place(lens, picture, native_angle);
         let dt = std::mem::take(&mut guide.undrawn);
+        let speed = guide.motion.camera_speed(lens.position, dt, drive.player_view().velocity.length());
+        let at = aim(route, speed);
         guide.motion.advance((at - origin).truncate(), route.state(), route.deviation(), dt);
-        Some(Instance::new(mesh, guide.motion.transform(origin)))
+        let shadows = ShadowFlags { cast: false, receive: false };
+        Some(Instance::new(mesh, guide.motion.transform(origin)).with_shadow(shadows))
     }
 
     /// Whether the picture is one of the driving cameras on the car: the arrow shows in those only.
@@ -214,6 +231,15 @@ fn aim(route: &Gps, metres: f32) -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_camera_marker_uses_its_baked_colours() {
+        let mut groups = [None, Some(Shading::World)];
+        arrow_material("CHECKPOINT", &mut groups);
+        assert!(groups[0].is_none() && matches!(groups[1], Some(Shading::World)));
+        arrow_material(ARROW_MODEL, &mut groups);
+        assert!(groups.iter().all(|m| matches!(m, Some(Shading::Character))));
+    }
 
     #[test]
     fn pausing_without_a_route_keeps_animation_and_needs_no_effect_refresh() {
