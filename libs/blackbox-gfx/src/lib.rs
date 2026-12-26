@@ -66,7 +66,7 @@ pub use effects::{
 };
 pub use error::RenderError;
 pub use film::{FilmEffects, LensBend};
-pub use focus::{DepthOfField, FocusFilter, ScreenGrade};
+pub use focus::{DepthOfField, FocusFilter, MotionBlur, ScreenGrade, SharpCar};
 pub use frame::{
     Fog, FogBank, FrameParams, FrameStatus, Instance, InstanceKey, Projection, Scattering, SceneReuse, ShadowFlags,
     SurfaceLight,

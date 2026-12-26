@@ -9,7 +9,9 @@
 //!
 //! A temporal upscaler (FSR 3) is the exception: it runs first, on the scene as drawn, so bloom and tone
 //! mapping see the upscaled image and everything after it writes the output size. It is kept apart from the
-//! other passes ([`PostChain::set_temporal`]) and skipped for a frame that has no temporal data.
+//! other passes ([`PostChain::set_temporal`]) and skipped for a frame that has no temporal data. The velocity motion
+//! blur (`motion_blur.rs`) comes right after it, or first without one, and is likewise left out of a frame without
+//! motion vectors.
 
 mod auto_exposure;
 mod bloom;
@@ -36,6 +38,7 @@ mod fsr3;
 mod fusion;
 mod fxaa;
 mod grade;
+mod motion_blur;
 mod picture;
 mod plan;
 mod radial_blur;
@@ -79,6 +82,8 @@ pub(super) struct PassContext<'a> {
     pub output_size: (u32, u32),
     /// The jitter and matrices of the frame when a temporal upscaler works on it, else `None`.
     pub temporal: Option<&'a TemporalFrame>,
+    /// The matrices behind the scene's motion vectors when it has them, with a temporal upscaler or without.
+    pub motion: Option<&'a TemporalFrame>,
     /// The surfaces of the frame when DLSS Ray Reconstruction denoises it, else `None`.
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
     pub guides: Option<&'a super::surface::targets::Targets>,
@@ -204,6 +209,8 @@ pub(super) struct PostChain {
     resolve: resolve::Resolve,
     /// The temporal upscaler, which runs before `passes` when the frame has temporal data.
     temporal: Option<Box<dyn PostPass>>,
+    /// The velocity motion blur, while the scene asks for it (see [`PostChain::set_motion_blur`]).
+    motion_blur: Option<Box<motion_blur::Pass>>,
     /// The ping-pong images, kept for two sizes so a frame at each view size reuses its own.
     scratch: [SizedPair<ScratchKey, Scratch>; 2],
     /// How many encodes in a row each ping-pong slot went unused (see [`plan::slot_expired`]).
@@ -241,6 +248,7 @@ impl PostChain {
             resolve: resolve::Resolve::new(device, cache),
             display: None,
             temporal: None,
+            motion_blur: None,
             scratch: [SizedPair::new(), SizedPair::new()],
             scratch_idle: [0; 2],
             signature: 0,
@@ -314,7 +322,7 @@ impl PostChain {
     /// Whether any pass runs (post effects, upscalers; an inactive pass does not count). When none does, the
     /// scene can be drawn straight into the output.
     pub(super) fn has_passes(&self) -> bool {
-        self.temporal.is_some() || self.passes.iter().any(|p| p.active())
+        self.temporal.is_some() || self.motion_blur.is_some() || self.passes.iter().any(|p| p.active())
     }
 
     /// Put the temporal upscaler first in the chain, or take it out with `None`.
@@ -345,7 +353,8 @@ impl PostChain {
     /// [`PostChain::encode`]).
     pub(super) fn names(&self) -> Vec<&'static str> {
         let active = self.passes.iter().filter(|p| p.active());
-        self.temporal.iter().chain(active).map(|p| p.name()).collect()
+        let blur = self.motion_blur.iter().map(|_| motion_blur::NAME);
+        self.temporal.iter().map(|p| p.name()).chain(blur).chain(active.map(|p| p.name())).collect()
     }
 
     /// Surface diagnostics bypass grading/effects without changing saved or requested settings.
@@ -390,8 +399,8 @@ impl PostChain {
         output: (&wgpu::TextureView, wgpu::TextureFormat),
         timer: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize, &'static str, bool),
     ) {
-        let Self { passes, resolve, temporal, scratch, scratch_idle, signature, extents, steps, fuse, warming, .. } =
-            self;
+        let Self { passes, resolve, temporal, motion_blur, scratch, scratch_idle, .. } = self;
+        let Self { signature, extents, steps, fuse, warming, .. } = self;
         let scene = ctx.scene;
         // A different set of passes (settings changed) frees the images; the same set with fewer passes running
         // on some frames (the mirror capture has no temporal upscaler) keeps them, see `slot_expired` below.
@@ -410,6 +419,7 @@ impl PostChain {
         if let Some(pass) = upscaler {
             chain.push(pass.as_mut());
         }
+        chain.extend(motion_blur.as_deref_mut().and_then(|blur| blur.joins(ctx)));
         for pass in passes.iter_mut().filter(|p| p.active()) {
             if ctx.secondary_view && [depth_of_field::NAME, film::NAME].contains(&pass.name()) {
                 continue;

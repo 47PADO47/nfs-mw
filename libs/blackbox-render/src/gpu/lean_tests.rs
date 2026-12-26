@@ -59,6 +59,7 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, chain: &mut PostChain, size: 
         output_size: size,
         temporal: None,
         guides: None,
+        motion: None,
         frame_generation: false,
         secondary_view: false,
         flash: Default::default(),

@@ -360,6 +360,7 @@ impl Renderer {
                 || self.experiments.enhanced_wet_surfaces,
             hdr: self.post.effect_settings().needs_hdr() || self.post.display.is_some(),
             temporal,
+            motion_blur: self.post.has_motion_blur() && onscreen,
             surface_format: format,
             hdr_format: self.hdr_format,
         })
@@ -403,5 +404,14 @@ impl Renderer {
     /// Live meshes and textures (for stats overlays and leak checks).
     pub fn resource_counts(&self) -> (usize, usize) {
         (self.meshes.len(), self.textures.len())
+    }
+
+    fn resource_stats(&self) -> blackbox_gfx::RenderStats {
+        blackbox_gfx::RenderStats {
+            meshes: self.meshes.len(),
+            textures: self.textures.len(),
+            effect_capacities: self.effect_capacities(),
+            streak_capacity: self.streak_capacity(),
+        }
     }
 }

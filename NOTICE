@@ -541,6 +541,9 @@ https://seblagarde.wordpress.com/2013/01/03/water-drop-2b-dynamic-rain-and-its-e
 Independent implementation; no article code or assets incorporated.
 Sun shaft volume design reference: Bart Wronski, Volumetric Fog (SIGGRAPH 2014). Original implementation.
 
+Motion blur design reference: McGuire et al., A Reconstruction Filter for Plausible Motion Blur (2012), and
+Guertin et al., A Fast and Stable Feature-Aware Motion Blur Filter (2014). Independent implementation.
+
 Vehicle rain motion design reference: Tatarchuk and Isidoro, Artist-Directable Real-Time Rain Rendering.
 https://advances.realtimerendering.com/s2006/Tatarchuk-Rain.pdf
 Independent implementation.

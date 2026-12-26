@@ -31,6 +31,8 @@ pub(super) struct SceneInputs {
     pub hdr: bool,
     /// Whether a temporal upscaler runs on this scene: it needs HDR colour and a motion-vector image.
     pub temporal: bool,
+    /// Whether the motion blur wants the motion-vector image too.
+    pub motion_blur: bool,
     pub surface_format: wgpu::TextureFormat,
     /// [`HDR_FORMAT`], or the surface format when the adapter cannot render HDR.
     pub hdr_format: wgpu::TextureFormat,
@@ -62,7 +64,7 @@ pub(super) fn plan_scene(i: &SceneInputs) -> ScenePlan {
     }
     let hdr = i.hdr || i.temporal || i.surface_format.is_srgb();
     let format = if hdr { i.hdr_format } else { i.surface_format };
-    ScenePlan { direct, format, size: i.render, motion: i.temporal }
+    ScenePlan { direct, format, size: i.render, motion: i.temporal || i.motion_blur }
 }
 
 /// The scene's colour image and depth buffer. Post-process passes read both.
@@ -72,7 +74,7 @@ pub(super) struct FrameTargets {
     pub color_format: wgpu::TextureFormat,
     /// Reverse-Z depth (1 near, 0 far). Also bindable as a sampled depth texture.
     pub depth_view: wgpu::TextureView,
-    /// The motion vectors of the temporal upscaler, when one runs on this scene.
+    /// The motion vectors, when a temporal upscaler or the motion blur runs on this scene.
     pub motion: Option<Motion>,
     pub size: (u32, u32),
 }
@@ -215,6 +217,7 @@ mod tests {
             passes: false,
             hdr: false,
             temporal: false,
+            motion_blur: false,
             surface_format: BGRA,
             hdr_format: HDR_FORMAT,
         }

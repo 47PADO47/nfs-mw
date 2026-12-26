@@ -128,6 +128,11 @@ impl RenderBackend for Renderer {
         self.touch_scene();
         self.post.set_focus_filter(&self.device, filter);
     }
+    fn set_motion_blur(&mut self, blur: Option<blackbox_gfx::MotionBlur>) {
+        if self.post.set_motion_blur(&self.device, blur.and_then(blackbox_gfx::MotionBlur::sanitized)) {
+            self.refresh_targets();
+        }
+    }
     fn set_colour_treatment(&mut self, profile: Option<&blackbox_gfx::ColourTreatment>, gain: Option<&RgbaImage>) {
         self.touch_scene();
         self.set_scene_treatment(profile, gain);
@@ -484,13 +489,7 @@ impl RenderBackend for Renderer {
     }
 
     fn stats(&self) -> RenderStats {
-        let (meshes, textures) = self.resource_counts();
-        RenderStats {
-            meshes,
-            textures,
-            effect_capacities: self.effect_capacities(),
-            streak_capacity: self.streak_capacity(),
-        }
+        self.resource_stats()
     }
 
     fn memory_reporter(&self) -> Option<blackbox_gfx::GpuMemoryReporter> {
