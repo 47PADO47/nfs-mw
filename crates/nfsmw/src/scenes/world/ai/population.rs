@@ -20,6 +20,7 @@ mod guests;
 pub(super) use guests::view_distance;
 mod visibility;
 use visibility::Viewing;
+pub(super) use visibility::sphere_seen;
 
 // The rewrite's own removal rules (spec §8 says the original has none of them). They apply only while the car is
 // unseen, so a visible car is never removed by them.

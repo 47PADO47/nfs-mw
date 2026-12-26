@@ -24,7 +24,7 @@ pub(super) const BLEND_ORDER: [BlendMode; 6] = [
     BlendMode::Subtractive,
     BlendMode::Additive,
 ];
-pub(super) const SHADINGS: [Shading; 13] = [
+pub(super) const SHADINGS: [Shading; 14] = [
     Shading::Lit,
     Shading::Prelit,
     Shading::Sky,
@@ -36,6 +36,7 @@ pub(super) const SHADINGS: [Shading; 13] = [
     Shading::Tree,
     Shading::WorldNoFog,
     Shading::WorldPrelit,
+    Shading::WorldMarker,
     Shading::Character,
     // Last: the glossy screen draw finds its bucket at the end.
     Shading::Glossy(GlossyMaterialHandle::ANY),
@@ -315,7 +316,11 @@ impl Pipelines {
         };
         let prelit = !matches!(shading, Shading::Lit | Shading::Character | Shading::Glossy(_));
         let world_kind = match shading {
-            Shading::World | Shading::WorldFoliage | Shading::WorldDistant | Shading::WorldEmissive => 1.0,
+            Shading::World
+            | Shading::WorldMarker
+            | Shading::WorldFoliage
+            | Shading::WorldDistant
+            | Shading::WorldEmissive => 1.0,
             Shading::Tree => 2.0,
             Shading::WorldPrelit => 3.0,
             Shading::WorldNoFog => 4.0,
@@ -332,6 +337,7 @@ impl Pipelines {
             ("CHARACTER", f64::from(u8::from(shading == Shading::Character))),
             ("FOG", f64::from(u8::from(shading != Shading::Sky))),
             ("WORLD_KIND", world_kind),
+            ("WORLD_MARKER", f64::from(u8::from(shading == Shading::WorldMarker))),
             ("LEAVES", f64::from(u8::from(matches!(shading, Shading::Tree | Shading::WorldFoliage)))),
             ("DISTANT_SCENERY", f64::from(u8::from(matches!(shading, Shading::WorldDistant | Shading::PrelitDistant)))),
             ("NIGHT_OPAQUE", f64::from(u8::from(blend_mode == BlendMode::Opaque))),

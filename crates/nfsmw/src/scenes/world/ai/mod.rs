@@ -92,6 +92,7 @@ mod traffic;
 mod traffic_events;
 mod trailer;
 mod trims;
+mod tyre_marks;
 mod water;
 
 use std::{collections::HashSet, rc::Rc};

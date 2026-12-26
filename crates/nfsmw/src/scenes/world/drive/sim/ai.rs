@@ -16,6 +16,11 @@ mod acceleration_tests;
 mod racer_launch_tests;
 
 impl CarSim {
+    /// Avoid projecting four patches on cars with no sliding tyres.
+    pub(in crate::scenes::world) fn leaves_marks(&self) -> bool {
+        (0..4).any(|wheel| self.vehicle.wheel(wheel).skid > 0.0)
+    }
+
     /// Physical and smoothed revs must be compared with the same phase of the engine update.
     #[cfg(test)]
     pub(in crate::scenes::world) fn player_power_sample(&self) -> [f32; 4] {

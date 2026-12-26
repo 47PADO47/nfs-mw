@@ -312,3 +312,32 @@ fn a_standing_burnout_goes_back_low_and_thin_before_it_rises() {
     let densest = |quads: &[EffectVertex]| quads.iter().map(|v| v.color[3]).max().unwrap();
     assert!(densest(&standing) < densest(&run(Vec3::X * 20.0)), "a standing car stays readable");
 }
+
+#[test]
+fn actor_strips_follow_identity_without_joining_other_cars_or_the_players_tyres() {
+    let mut effects = TireEffects::default();
+    effects.set_enabled(false, true);
+    let at = |x| [Some(contact(x)), None, None, None];
+    effects.step(at(0.0), Vec3::X, 0.1);
+    effects.actor_marks([(20, at(1.0)), (21, at(2.0))].into_iter());
+    effects.step(at(0.3), Vec3::X, 0.1);
+    effects.actor_marks([(21, at(2.3)), (20, at(1.3))].into_iter());
+    let strips: Vec<_> = effects.marks.iter().map(|mark| mark.along()[1]).collect();
+    assert_eq!(strips.len(), 6);
+    assert!(strips[3..].iter().all(|length| (*length - 0.3).abs() < 0.001));
+    assert_eq!(effects.marks.oldest(), 0.1);
+    effects.actor_marks(std::iter::empty());
+    assert_eq!(effects.marks.len(), 6, "a car leaving the view keeps its old marks");
+    effects.actor_marks([(20, at(1.9))].into_iter());
+    assert!(effects.marks.iter().last().unwrap().along()[1] < 0.2, "reappearance starts a fresh stamp");
+    effects.clear();
+    assert_eq!(effects.marks.len(), 0);
+    effects.actor_marks([(20, at(2.5))].into_iter());
+    assert!(effects.marks.iter().next().unwrap().along()[1] < 0.2, "restart forgets strip endpoints");
+    effects.retain_sections(|_| false);
+    effects.actor_marks([(20, at(3.0))].into_iter());
+    assert!(effects.marks.iter().next().unwrap().along()[1] < 0.2);
+    effects.set_enabled(true, false);
+    effects.actor_marks([(20, at(3.5))].into_iter());
+    assert_eq!(effects.marks.len(), 0);
+}

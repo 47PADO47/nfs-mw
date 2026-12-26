@@ -24,3 +24,15 @@ the preferred modded executable is
 Their embedded shader resources match even though the complete executables differ.
 The original shader descriptor table and constructor establish indices rather
 than relying on an assumed order of resource names.
+
+## Camera direction marker
+
+The PC direction marker's installed solid has a single effect-0 group and three
+authored vertex brightnesses. Read the PC GPS draw, view submission, per-object
+transform and world colour setup against the same executable as above. The view
+submits an ordinary model with no light rig. The World setup transforms the
+time-of-day sun into local coordinates and normalizes it. Ambient and diffuse
+come from the world's lighting block. The marker uses the World arithmetic
+above. The remake omits additional scenery light sources for this camera object.
+The effect dispatch and lighting inputs are static evidence. Equivalent final
+colour grading between the two renderers has not been established.

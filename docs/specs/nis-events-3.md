@@ -185,6 +185,13 @@ Read in the PC camera mover. **[pc]**
 In IntroNisDD, the scene-spawned traffic and patrol vehicles become physical actors on Detach. Carry the
 motion from their last animated poses into suspension, ground and car contacts. Reattach restores channel
 placement, including across a shot cut. The race grid and the player's handoff keep their own ownership.
+**[ours]** The opening and the later junction scene draw a released body between the last two
+physics poses, using the fraction left on the scene's fixed clock. Blend position, orientation
+and suspension together before fitting the tyres to the road. Use the release pose until the
+first step, and discard this history when animation takes the car back. Like the driving view,
+this presents the car one simulation step behind the clock. It does not advance contacts or
+change the underlying race car.
+
 During an in-game scene, advance placed particle emitters and requested object effects with the scene clock.
 A paused scene or a frame held for capture contributes no particle time.
 
