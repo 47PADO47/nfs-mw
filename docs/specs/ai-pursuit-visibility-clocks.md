@@ -24,7 +24,9 @@ zero. The final pursuit also supplies zero. This preserves the chase's initial
 negative-five-second observation age until a fresher observation replaces it.
 Do not repeatedly reset the shared timer to -0.25 from a held boolean.
 
-Patrol detection retains its existing global check schedule. Roadblock proximity,
+In offline races with active opponents, a patrol checks the player and then
+eligible rivals on its own AI task (see rival-pursuits.md). Player-only patrol
+detection elsewhere retains its global check schedule. Roadblock proximity,
 per-unit hidden-zone latches, and the cooldown display's reacquisition gate remain
 independent rules. The helicopter uses its own geometry, hiding latch and
 last-position grace on each due test. Its signed age contributes to pursuit

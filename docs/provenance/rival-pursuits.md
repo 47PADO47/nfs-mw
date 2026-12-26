@@ -37,3 +37,9 @@ and 0.22 m/s, followed half a second later by 8.49 and 5.80 m/s. The
 first racer pursuit began between 16.15 and 16.28 seconds after green.
 The observations establish a standing start, not a required chase time
 or a guaranteed target. The recordings do not establish per-racer heat.
+
+PC 0x432046 calls the idle patrol search on the car's update. At
+0x42F570 the patrol checks players before eligible racers. The shared
+check at 0x429EF0 tests sight and the reasons for pursuit. The separate
+quarter-second clock of a cop already in pursuit does not gate the
+idle search. The host resolves pending observations after vehicle contacts.

@@ -17,9 +17,23 @@ fn field(heat: f32) -> TrafficWorld {
 }
 
 #[test]
+fn only_the_patrol_whose_task_ran_can_request_the_rival() {
+    let mut world = field(4.0);
+    let at = world.cars[1].physics_position();
+    patrol(&mut world, &mut renderer(), at - Vec3::Z * 15.0);
+    world.update_sight(0.25, &|_, _| panic!("the shared clock cannot spot an opponent"));
+    assert!(world.rival.target().is_none());
+    world.cars[4].queue_sight_task();
+    world.update_sight(1.0 / 60.0, &|_, _| None);
+    assert!(world.cars[3].is_patrol());
+    assert!(world.cars[4].rival_unit);
+}
+
+#[test]
 fn one_visible_opponent_can_be_busted_without_a_player_pursuit() {
     let mut world = field(4.0);
-    world.update_sight(0.25, &|_, _| None);
+    world.step(focus(), &floor(), &mut Default::default(), &SurfaceTable::default());
+    world.update_sight(1.0 / 60.0, &|_, _| None);
     assert!(world.cars[3].rival_unit);
     assert!(!world.is_pursuing());
     assert!(world.nearest_matched_cop_position(world.cars[1].physics_position()).is_none());
@@ -36,14 +50,17 @@ fn one_visible_opponent_can_be_busted_without_a_player_pursuit() {
 #[test]
 fn slow_rival_needs_a_trigger_and_a_seen_speeding_player_has_priority() {
     let mut world = field(1.0);
+    world.cars[3].queue_sight_task();
     world.update_sight(0.25, &|_, _| None);
     assert!(world.cars[3].is_patrol());
     world.rival.traffic_hit(1);
     world.player_position = Some(world.cars[1].physics_position());
     world.player_speed = 40.0;
+    world.cars[3].queue_sight_task();
     world.update_sight(0.25, &|_, _| None);
     assert!(world.cars[3].is_patrol());
     world.player_speed = 0.0;
+    world.cars[3].queue_sight_task();
     world.update_sight(0.25, &|_, _| None);
     assert!(world.cars[3].rival_unit);
 }
@@ -52,6 +69,7 @@ fn slow_rival_needs_a_trigger_and_a_seen_speeding_player_has_priority() {
 fn rival_cops_do_not_fill_the_player_wave_or_pay_the_player() {
     let mut world = field(5.0);
     world.start_pursuit(1, vec![wave()], player());
+    world.cars[3].queue_sight_task();
     world.update_sight(0.25, &|_, _| None);
     assert!(world.cars[3].rival_unit);
     assert_eq!(world.cars.iter().filter(|c| c.is_cop()).count(), 0);
@@ -63,6 +81,7 @@ fn rival_cops_do_not_fill_the_player_wave_or_pay_the_player() {
 #[test]
 fn finishing_releases_the_unit_in_place() {
     let mut world = field(4.0);
+    world.cars[3].queue_sight_task();
     world.update_sight(0.25, &|_, _| None);
     assert!(world.cars[3].rival_unit);
     let at = world.cars[3].physics_position();

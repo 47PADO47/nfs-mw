@@ -80,7 +80,7 @@ impl AiCar {
         }
         if human.is_none() && !self.is_wrecked() && !parked && (self.steps + self.stagger).is_multiple_of(think_steps) {
             self.think(ctx, collision);
-            if matches!(self.role, Role::Cop(_)) && !self.rival_unit {
+            if (self.is_patrol() || matches!(self.role, Role::Cop(_))) && !self.rival_unit {
                 self.queue_sight_task();
             }
         }
