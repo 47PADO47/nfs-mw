@@ -36,7 +36,8 @@ upscaler and before exposure, bloom and tone mapping, so the interface is never 
 3. Up to 20 samples along that movement, weighted by distance and by whether each sample's own movement reaches the pixel.
 4. The result over the full-size picture; pixels that stand still keep the full-size picture.
 
-Transparent things have no vectors of their own. They move with what is behind them.
+Transparent things have no vectors of their own. They move with what is behind them. The falling rain is drawn after the
+blur, because its streaks already hold the camera's movement (`rain_after` in `gpu/post/mod.rs`).
 
 The tiles and the weights follow McGuire et al., *A Reconstruction Filter for Plausible Motion Blur* (2012), and Guertin et al.,
 *A Fast and Stable Feature-Aware Motion Blur Filter* (2014).
