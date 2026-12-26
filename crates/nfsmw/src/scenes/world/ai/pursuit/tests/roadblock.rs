@@ -254,10 +254,12 @@ fn chase_with_far_patrols(unseen: f32) -> TrafficWorld {
     let mut renderer = NullBackend::new(Capabilities::baseline("null", GraphicsApi::Vulkan));
     super::free_roam::patrol(&mut world, &mut renderer, Vec3::new(2.0, 0.0, 180.0));
     super::free_roam::patrol(&mut world, &mut renderer, Vec3::new(2.0, 0.0, 160.0));
-    for _ in 0..(unseen * 60.0) as usize {
-        for car in &mut world.cars {
+    // The patrol fixture pushes unnumbered cars. The manager identifies transfers by their world entity id.
+    for mut car in std::mem::take(&mut world.cars) {
+        for _ in 0..(unseen * 60.0) as usize {
             car.note_views(1.0 / 60.0, |_, _| false);
         }
+        world.admit(car);
     }
     world
 }
@@ -315,9 +317,12 @@ fn the_first_loading_model_holds_the_request_until_it_arrives() {
 fn a_lottery_roadblock_takes_a_cop_that_has_been_out_of_view_and_far_away() {
     let mut world = chase_with_far_patrols(6.0);
     let patrol_key = world.cars[0].key();
+    let nearer = world.cars[1].key();
+    assert_ne!(patrol_key, nearer);
     let before = world.cars.len();
     let placed = retry_lottery(&mut world);
     assert!(!world.cars.iter().any(|car| car.key() == patrol_key), "the patrol was taken for the roadblock");
+    assert!(world.cars.iter().any(|car| car.key() == nearer && car.is_patrol()), "the nearer patrol stays");
     assert_eq!(world.cars.len(), before - 1 + placed, "one of the roadblock's cars is the stolen one");
 }
 
