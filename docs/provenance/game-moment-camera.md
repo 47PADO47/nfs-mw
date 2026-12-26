@@ -55,3 +55,14 @@ A 4K run with a scripted player and traffic on a drag strip showed the empty fre
 the tracking shot. The original captured taxi impacts have no driving instruments in this interval.
 The director requested hiding correctly, but the world returned no state and the viewer supplied
 idle instruments. Explicit hidden telemetry is an integration rule for the remake.
+
+## Screen and sound follow-up
+
+- **Date:** 2026-12-26. PC 1.3 executable, read for behaviour: the moment gate (0x471BF0), the pursuit moment (0x469EC0),
+  its camera (0x479DE0), the return from a shot (0x484D02), the vignette target (0x74C000) and the picture brightness
+  (0x74BC20). Written into the spec before the change.
+- **Measured** in two hidden runs of the original with per-frame logs of the camera mode, the slow motion flag, the
+  vignette and the brightness: one with a roadblock, a police and a jump shot, one with a chase that began by itself in a
+  race. The slow motion flag held for 2 s after every return, the vignette rose in 1.1 to 1.4 s, the flash began 0.24 to
+  0.25 s after the return and lasted 0.2 s. In the chase the pulse, the slow motion and the shot's clock began on one frame.
+- The original asks for a radial blur with the pursuit look, but none of its shaders draw it. The rewrite dropped its own.

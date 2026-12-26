@@ -181,3 +181,37 @@ fn the_lead_in_owns_its_sound_and_a_lost_target_does_not_flash_the_hud() {
     assert!(!cams.wants_camera());
     assert_eq!(run(&mut cams, 3.0, &seen), 0.0);
 }
+
+#[test]
+fn the_slow_parts_around_a_pursuit_shot_show_the_vignette_and_a_flash_follows_the_return() {
+    let cops = [Vec3::new(40.0, 5.0, 0.0)];
+    let facts = facts(&cops);
+    let mut cams = MomentCams::default();
+    assert!(cams.start(Start::Pursuit, &facts));
+    assert!(!cams.start(Start::Jump(2.0), &facts), "one shot at a time");
+    cams.update(STEP, &facts);
+    assert!(cams.slow_look(), "from the first slow frame");
+    run(&mut cams, 1.0, &facts);
+    assert!(cams.hides_hud() && cams.slow_look(), "the shot keeps it");
+    assert_eq!(cams.flash_age(), None);
+    while cams.playing() {
+        cams.update(STEP, &facts);
+    }
+    assert_eq!(cams.flash_age(), None, "not on the return itself");
+    run(&mut cams, 0.27, &facts);
+    assert!(cams.flash_age().is_some_and(|age| age < 0.05), "{:?}", cams.flash_age());
+    assert!(cams.slow_look());
+    run(&mut cams, 2.0, &facts);
+    assert!(!cams.slow_look(), "over when the world is at full speed");
+}
+
+#[test]
+fn a_jump_shot_has_no_vignette_until_the_return() {
+    let facts = facts(&[]);
+    let mut cams = MomentCams::default();
+    cams.start(Start::Jump(2.0), &facts);
+    run(&mut cams, 1.0, &facts);
+    assert!(cams.playing() && !cams.slow_look());
+    run(&mut cams, 1.1, &facts);
+    assert!(!cams.playing() && cams.slow_look());
+}

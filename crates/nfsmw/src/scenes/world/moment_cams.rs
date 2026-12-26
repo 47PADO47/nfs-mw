@@ -40,6 +40,9 @@ pub enum Start {
     Totalled,
 }
 
+/// From the return to the driving camera to the flash of a photo that follows it (s).
+const FLASH_AFTER: f32 = 0.25;
+
 /// The moment sounds (keys of the moment streams) a shot posts when it starts.
 const SOUND_PURSUIT: &str = "spot_cop_camera";
 const SOUND_JUMP: &str = "jump_cam";
@@ -100,6 +103,10 @@ pub struct MomentCams {
     slowdown: Slowdown,
     /// Effective world speed, including the stop while tracking a cop.
     speed: f32,
+    /// The driving camera's slow motion shows the Speedbreaker's vignette. A shot keeps what it was.
+    slow_look: bool,
+    /// Seconds since the driving camera came back from a shot.
+    returned: Option<f32>,
     /// The last car shot's eye: the next one stands apart from it.
     last_eye: Option<Vec3>,
     /// The current car shot is a roadblock crash.
@@ -119,6 +126,8 @@ impl Default for MomentCams {
             shot: Shot::Gameplay,
             slowdown: Slowdown::default(),
             speed: 1.0,
+            slow_look: false,
+            returned: None,
             last_eye: None,
             roadblock: false,
             cut: false,
@@ -142,9 +151,10 @@ pub struct Facts<'a> {
 
 impl MomentCams {
     /// Optional shots may only start from driving, outside the police lead-in. The drag result has priority.
-    pub fn start(&mut self, start: Start, facts: &Facts<'_>) {
+    /// Whether this one did.
+    pub fn start(&mut self, start: Start, facts: &Facts<'_>) -> bool {
         if self.totalled || (!matches!(start, Start::Totalled) && (self.playing() || self.lead_in > 0.0)) {
-            return;
+            return false;
         }
         match start {
             Start::Totalled => {
@@ -177,10 +187,14 @@ impl MomentCams {
                 self.start_car(facts);
             }
         }
+        true
     }
 
     /// One step of `dt` seconds of real time: the clocks, the choice of shot and the shot itself.
     pub fn update(&mut self, dt: f32, facts: &Facts<'_>) {
+        if let Some(returned) = self.returned.as_mut() {
+            *returned += dt;
+        }
         if matches!(self.shot, Shot::Car(_)) {
             self.car_clock -= dt;
             if self.car_clock <= 0.0 {
@@ -204,6 +218,7 @@ impl MomentCams {
                 }
                 self.slowdown.advance(dt);
                 self.speed = self.slowdown.sim_speed();
+                self.slow_look = self.slowdown.blend > 0.001;
             }
             Shot::Car(shot) => {
                 self.speed = track_car::SIM_SPEED;
@@ -246,6 +261,7 @@ impl MomentCams {
         self.cut |= self.playing();
         self.shot = Shot::Gameplay;
         self.slowdown = Slowdown::returning();
+        self.returned = Some(0.0);
         self.lead_in = 0.0;
         self.car_clock = 0.0;
         self.cop_clock = 0.0;
@@ -323,6 +339,16 @@ impl MomentCams {
         self.speed
     }
 
+    /// Whether the slow motion shows the Speedbreaker's vignette.
+    pub fn slow_look(&self) -> bool {
+        self.slow_look
+    }
+
+    /// The age of the flash that follows a shot, once it is due (s).
+    pub fn flash_age(&self) -> Option<f32> {
+        self.returned.map(|returned| returned - FLASH_AFTER).filter(|age| *age >= 0.0)
+    }
+
     /// The camera of the shot, if one plays: eye, point looked at and lens (16-bit angle units).
     pub fn view(&self, car: &Car) -> Option<(Vec3, Vec3, f32)> {
         match &self.shot {
@@ -358,7 +384,7 @@ impl MomentCams {
 }
 
 /// The cop nearest the player within the cop shot's range.
-pub(super) fn nearest(player: Vec3, cops: &[Vec3]) -> Option<Vec3> {
+fn nearest(player: Vec3, cops: &[Vec3]) -> Option<Vec3> {
     cops.iter()
         .copied()
         .filter(|cop| cop.distance(player) < track_cop::COP_RANGE)

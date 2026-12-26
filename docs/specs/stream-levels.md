@@ -75,6 +75,10 @@ through the shot, then releases. Event 9 lowers game and pursuit music by about 
 mixers share the same controller's events, including 16. The police zoom retains the driving mix.
 The breaker track uses ICE camera 4 and its recording retains its separate reduction **[verified]**.
 
+A pursuit's shot pulses main object 4 input 1 once, which runs three events that quiet the driving sounds: 3 (-21.55 dB)
+and 30 (-16.66 dB) lower, 4 (+4.66 dB) raises. They rise in a few ticks, hold for about 2.8 s and release within a second
+**[install]**. The vehicle mixers share them, so the engine is nearly silent while the world stands still.
+
 ### Driving music
 
 The active song sets music object 1 input 6 to 32767. Pursuit music uses input 7.
@@ -92,8 +96,7 @@ mixers alongside the existing state 0 events. The map controls the fade. **[inst
 In the PC drive with music, wind and asphalt were about 4.8 times quieter.
 The siren has a separate volume output from the police engine. **[install + live]**
 
-Still open are menu and game ambience, some state fades and the visual pulse's
-reductions of the music, the panning and distance of
+Still open are menu and game ambience, some state fades, the panning and distance of
 speech, and the low-pass of a line. A positioned six-channel recording would be folded before it is panned; the game pans
 each channel. A PC energy meter confirmed audible menu cues and quiet gameplay pauses. Individual sources have not been compared by ear.
 
