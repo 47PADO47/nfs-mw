@@ -38,7 +38,7 @@ Which of these settings a career keeps for itself is in [career-player-options](
 | Gauges | `gauges` | No speedometer, tachometer, gear, nitrous, turbo and speedbreaker meter; in a drag race no shift lights, engine heat and shift calls either, but the speedometer stays **[exe]**. |
 | Race Information | `race_information` | No place, clock and lap or progress, and in a drag race no speedometer **[exe]**. |
 | Split Time | `split_time`: `on`, `lap_record`, `best_lap`, `last_lap`, `off` | No [split line](split-time.md). |
-| Score | `score` | No total bounty and no cost to state, in the Original HUD **[exe]**; no points in the race strip of the Custom HUD. |
+| Score | `score` | No total bounty and no cost to state, in the Original HUD **[exe]** and in the Custom one, which leaves the points out of its race strip as well. |
 | Leaderboard | `leaderboard` | No leaderboard. |
 | Car Damage (Gameplay page, before Rearview Mirror) | `car_damage` | No car shows dents, broken glass or broken lamps, and hits add none. Sparks, sounds, crash physics and the cars' health stay. Turned on again, the damage a car had shows again. |
 

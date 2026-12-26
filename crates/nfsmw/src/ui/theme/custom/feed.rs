@@ -96,6 +96,8 @@ pub struct CustomFeed {
     /// The live binding of the Interact action on the device the player uses (`ui/prompts.rs`), for the entry card;
     /// `None` before the input is set up.
     pub interact: Option<Prompt>,
+    /// The same of the action that opens the phone's messages.
+    pub inbox: Option<Prompt>,
     /// Seconds the race's message card ("Six days later") has been up; it covers the whole window (`message_card.rs`).
     pub card_age: Option<f32>,
     /// Seconds since the police detector's last click, or since it saw the cop (`hud/radar.rs`).
@@ -133,6 +135,7 @@ impl Default for CustomFeed {
             screen: CANVAS,
             notifications: None,
             interact: None,
+            inbox: None,
             card_age: None,
             radar_beat: 0.0,
             map_face: None,

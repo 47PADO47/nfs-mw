@@ -95,7 +95,7 @@ impl PanelModel {
             bounty: hud.context.chase_bounty,
             last_seen,
             swing: chase.filter(|chase| !chase.cooldown_shown()).map(|chase| chase.busted.clamp(-1.0, 1.0)),
-            cost_to_state: all.then_some(hud.police_intel.cost_to_state),
+            cost_to_state: (all && !hud.score_hidden).then_some(hud.police_intel.cost_to_state),
             cops: chase.map(|chase| Cops {
                 engaged: hud.cops_engaged,
                 damaged: hud.cops_damaged,

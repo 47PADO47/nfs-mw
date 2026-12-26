@@ -62,6 +62,8 @@ hud-cluster-lateral-g = { $g } g
 
 # An infraction new to the chase, in the game's own words
 hud-notify-infraction = { $name }
+# Under the newest one: how many different ones the chase has so far
+hud-notify-infraction-count = Infractions: { $count }
 hud-notify-roadblock = Roadblock reported
 hud-notify-roadblock-detail = Dispatch has a roadblock up
 hud-notify-helicopter = Helicopter tracking you
@@ -96,6 +98,9 @@ hud-mode-free-roam = Free roam
 # What Interact does on the entry card, after the key that does it.
 hud-entry-action-go-in = Go in
 hud-entry-action-leave = Leave
+# A message has just arrived on the phone, over the key that opens the inbox and what it does.
+hud-letter = New message
+hud-letter-read = Read
 # The heading of a discovery chip for a place that is not a race.
 hud-discovery-nearby = Nearby
 # The free-roam extras line: $cash and $bounty are whole numbers with digit grouping, $distance a distance with its unit.

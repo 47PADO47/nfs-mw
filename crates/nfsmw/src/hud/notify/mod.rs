@@ -60,6 +60,8 @@ pub struct HudNotifications {
     shown: Vec<(NoticeId, f32)>,
     /// The `HudState::events_frame` of the events last taken.
     taken: Option<u64>,
+    /// The infractions of the running chase, which the newest one's notice tells.
+    offences: u32,
 }
 
 impl HudNotifications {
@@ -72,6 +74,7 @@ impl HudNotifications {
             return;
         }
         self.taken = Some(state.events_frame);
+        self.offences = state.pursuit.map_or(self.offences, |chase| chase.infractions.count());
         for event in &state.events {
             if let HudEvent::PhaseChanged { from, .. } = *event {
                 self.end_phase(from);
