@@ -9,7 +9,7 @@ use glam::Vec3;
 
 use super::next::{Step, leaving_from};
 use super::{NavKind, RandomSource, RoadNav, SplitMix};
-use crate::{Bezier, MIN_CHORD, NodeInd, RoadNetwork, centre_line, right_of};
+use crate::{Bezier, MIN_CHORD, NodeInd, RoadNetwork, centre_line, flags, right_of};
 
 /// Plain segments looked through for the next junction.
 const MAX_HOPS: usize = 8;
@@ -78,10 +78,12 @@ fn angle(from: Vec3, to: Vec3) -> f32 {
     to.dot(right_of(from)).atan2(to.dot(from))
 }
 
-/// The side to signal for a way that bends by `angle` when the other ways out bend by `others`.
+/// The side to signal for a way that bends by `angle` when the other ways out bend by `others`. With no other way it is a
+/// bend of the road, however sharp.
 fn side_of(angle: f32, others: impl Iterator<Item = f32>) -> Option<TurnSide> {
     let straightest = others.map(f32::abs).fold(f32::INFINITY, f32::min);
-    let turns = angle.abs() > SHARP || (angle.abs() > SLIGHT && straightest < angle.abs() - STRAIGHTER);
+    let turns = straightest.is_finite()
+        && (angle.abs() > SHARP || (angle.abs() > SLIGHT && straightest < angle.abs() - STRAIGHTER));
     turns.then_some(match angle > 0.0 {
         true => TurnSide::Right,
         false => TurnSide::Left,
@@ -182,10 +184,15 @@ fn turn_through(net: &RoadNetwork, before: &RoadNav, connector: u16, node_ind: N
     probe.place(net, exit, node_ind, lane, 0.0);
     let length = chord(probe.lane_line());
     path.extend(EXIT_SAMPLES.iter().filter(|&&m| m < length).map(|m| probe.lane_line().position(m / length)));
-    let others = before
-        .traffic_exits(net, node)
-        .filter(|&(other, _, _)| other != connector && net.segment(other).is_decision())
-        .map(|(_, far, exit)| angle(heading_in, leaves(far, exit)));
+    // Every road at the junction counts, one that traffic may not enter too: the driver still turns there.
+    let others = net.node(node).segments.iter().filter_map(|&other| {
+        let road = net.segment(other);
+        if other == connector || !road.is_decision() || road.has(flags::SHORTCUT) {
+            return None;
+        }
+        let far = road.other_node(node)?;
+        Some(angle(heading_in, leaves(far, net.plain_segment_at(far, other)?)))
+    });
     let side = side_of(angle(heading_in, heading_out), others);
     Some(Turn { segment: before.segment, node, connector, heading_in, heading_out, side, path, exit_from })
 }
