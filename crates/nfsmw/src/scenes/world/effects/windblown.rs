@@ -56,8 +56,8 @@ impl WorldScene {
         let moving = self.players.lead().map_or(Vec3::ZERO, |drive| {
             drive.render_pose().transform().x_axis.truncate().normalize_or_zero() * drive.speed()
         });
-        // Low over the road there is less of it.
-        let drift = self.rain.wind() * (0.4 * wind);
+        // Low over the road there is less of it. A puff is gone in two seconds: with less than this it hardly gets anywhere.
+        let drift = self.rain.wind() * (0.7 * wind);
         if let Some(drive) = self.players.lead_mut() {
             drive.effects.set_wind(drift);
             drive.vehicle_effects.set_wind(drift);
