@@ -18,7 +18,7 @@ use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 use glam::Vec2;
 
 use super::art;
-use super::dial::way;
+use super::dial::{arc as band, way};
 use super::feed::{CustomFeed, CustomFeedCell};
 use super::layout::{Anchor, HudBox};
 use super::map::draw::arrow as map_arrow;
@@ -50,14 +50,17 @@ const APART: f32 = 3.9;
 /// The same width when it is hot: hardly a gap is left.
 const HOT_WIDTH: f32 = 3.3;
 /// How bright a light is: at the end of its arc, and in the middle of it until it is hot.
-const LAST: f32 = 0.6;
+const LAST: f32 = 0.85;
 const CALM: f32 = 0.92;
-/// How much white a cop's lights have, calm and hot: the police's blue by itself is lost on a blue sky.
-const CALM_WHITE: f32 = 0.42;
-const HOT_WHITE: f32 = 0.12;
-/// The soft shade behind the lights, which moves with them, and how far it goes past them.
-const SHADE: (f32, f32) = (0.45, 9.0);
-/// The dark edge round a light, which keeps it readable on a bright sky, and how dark it is.
+/// How much white a cop's lights have until they are hot, and how much of the click's own colour they take as it passes.
+const CALM_WHITE: f32 = 0.18;
+const CLICK: f32 = 0.55;
+/// How much of the grey in the danger colour goes when it is hot: small lights need a fuller red than a plate.
+const GREY: f32 = 0.6;
+/// The dark band the lights of an arc stand on, which keeps them readable on a bright sky: how far it goes past them, and how
+/// dark it is.
+const BAND: (f32, f32) = (0.7, 0.65);
+/// The same round the lights in the mirror's edge.
 const EDGE: (f32, f32) = (1.5, 0.55);
 /// The outer arc where nothing is lit, and the car's mark with nothing in sight.
 const FAINT: f32 = 0.16;
@@ -261,6 +264,10 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let sight = feed.hud.radar.filter(|_| Detector::of(&feed.hud) == Detector::Seen);
     let sight = sight.map(|radar| Sight::of(radar, feed.radar_beat, frame.marks.radar_arcs, frame.now));
     let hue = parts.colour(sight.map_or(keys::TEXT, hue), 1.0);
+    let hue = match sight.is_some_and(Sight::hot) {
+        true => fuller(hue),
+        false => hue,
+    };
     match feed.mirror {
         true => row(&mut parts, &feed.frame(), sight, hue, motion.pulse_moves),
         false => sensor(&mut parts, sight, hue, motion.pulse_moves),
@@ -276,18 +283,37 @@ fn hue(sight: Sight) -> &'static str {
     }
 }
 
+/// `hue` with [`GREY`] of its grey taken out, as bright as before. A colour without any, like the danger colour of the palettes
+/// for colour vision, stays what it is.
+fn fuller(hue: Rgba) -> Rgba {
+    let [r, g, b, a] = hue.map(f32::from);
+    let most = r.max(g).max(b);
+    let grey = GREY * r.min(g).min(b);
+    let full = |v: f32| ((v - grey) * most / (most - grey).max(1.0)).round() as u8;
+    [full(r), full(g), full(b), a as u8]
+}
+
 /// The detector at the top of the screen. An arc jumps into its place only if it `moves`.
 fn sensor(parts: &mut Parts<'_>, sight: Option<Sight>, hue: Rgba, moves: bool) {
     let place = parts.place(Anchor::TopCentre, (0.0, 0.0), SIZE);
     let unit = parts.scale();
     let hub = Vec2::new(place.x, place.min_y() + HUB * unit);
-    backdrop(parts, (hub, unit), sight);
+    backdrop(parts, (hub, unit));
     let Some(sight) = sight else {
         let pale = parts.colour(keys::TEXT, FAINT_MARK);
         car(parts, hub, pale, FAINT_MARK);
         return;
     };
     let bright = parts.colour(keys::TEXT, 1.0);
+    // White on red is pink: the click on hot lights is a warm light.
+    let click = match sight.hot() {
+        true => mix(bright, parts.colour(keys::ACCENT, 1.0), 0.35),
+        false => bright,
+    };
+    let resting = match sight.camera || sight.hot() {
+        true => hue,
+        false => mix(hue, bright, CALM_WHITE),
+    };
     for (i, (radius, count)) in ARCS.into_iter().enumerate() {
         let (there, landed) = sight.arc(i);
         if there <= 0.0 {
@@ -297,8 +323,7 @@ fn sensor(parts: &mut Parts<'_>, sight: Option<Sight>, hue: Rgba, moves: bool) {
             true => JUMP * (1.0 - landed),
             false => 0.0,
         };
-        let white = white(sight);
-        let lit = mix(hue, bright, white + (0.8 - white) * sight.flash(i));
+        let lit = mix(resting, click, CLICK * sight.flash(i));
         let shine = match sight.hot() {
             true => 1.0,
             false => CALM + (1.0 - CALM) * sight.flash(i),
@@ -315,19 +340,9 @@ fn sensor(parts: &mut Parts<'_>, sight: Option<Sight>, hue: Rgba, moves: bool) {
     }
 }
 
-/// What the lights stand on: their shade, and always the faint outer arc, from one end of what the detector sees to the
-/// other.
-fn backdrop(parts: &mut Parts<'_>, at: (Vec2, f32), sight: Option<Sight>) {
-    let (hub, unit) = at;
+/// What is always there: the faint outer arc, from one end of what the detector sees to the other.
+fn backdrop(parts: &mut Parts<'_>, at: (Vec2, f32)) {
     let (radius, _) = ARCS[0];
-    if let Some(sight) = sight {
-        let ink = parts.colour(keys::INK, SHADE.0);
-        let deep = (1..ARCS.len()).map(|i| sight.arc(i).0 * (ARCS[i - 1].0 - ARCS[i].0)).sum::<f32>() / 2.0;
-        let middle = hub + way(sight.bearing) * (radius - deep) * unit;
-        let wide = (f32::from(ARCS[0].1) * APART / 2.0).max(deep) + SHADE.1;
-        let shade = Shape::new().at_depth(EDGE_Z + 0.2);
-        parts.shape(shade.light((middle.x, middle.y), (wide * unit, wide * unit), ink));
-    }
     let faint = parts.colour(keys::TEXT, FAINT);
     let step = (APART / radius).to_degrees();
     let count = (OPEN / step) as i32;
@@ -335,27 +350,24 @@ fn backdrop(parts: &mut Parts<'_>, at: (Vec2, f32), sight: Option<Sight>) {
     parts.shape((-count..=count).fold(arc, |arc, i| slash(arc, at, (i as f32 * step, radius), LIGHT, faint)));
 }
 
-/// How much white the lights of `sight` have.
-fn white(sight: Sight) -> f32 {
-    match (sight.camera, sight.hot()) {
-        (true, _) => 0.0,
-        (false, true) => HOT_WHITE,
-        (false, false) => CALM_WHITE,
-    }
-}
-
-/// The `count` lights of one arc round `bearing`, `radius` from the hub, over their dark edges. They get fainter to its ends.
+/// The `count` lights of one arc round `bearing`, `radius` from the hub, on their dark band. They get fainter to its ends.
 fn arc(
     parts: &mut Parts<'_>,
-    at: (Vec2, f32),
+    (hub, unit): (Vec2, f32),
     (bearing, radius, count): (f32, f32, u8),
     width: f32,
     (hue, shine): (Rgba, f32),
 ) {
     let step = (APART / radius).to_degrees();
     let middle = f32::from(count - 1) / 2.0;
-    let edge = parts.colour(keys::INK, EDGE.1 * shine);
-    let mut dark = Shape::new().at_depth(EDGE_Z);
+    let past = ((width / 2.0 + BAND.0) / radius).to_degrees();
+    let half = middle * step + past;
+    let dark = (parts.colour(keys::INK, BAND.1 * shine), EDGE_Z);
+    if let Some(band) =
+        band(hub, radius * unit, (bearing - half, bearing + half), (LIGHT.1 + 2.0 * BAND.0) * unit, dark)
+    {
+        parts.push(band);
+    }
     let mut light = Shape::new().at_depth(LIGHT_Z);
     for i in 0..count {
         let from = f32::from(i) - middle;
@@ -363,10 +375,8 @@ fn arc(
         let mut colour = hue;
         colour[3] = (f32::from(hue[3]) * shine * faded).round() as u8;
         let place = (bearing + from * step, radius);
-        dark = slash(dark, at, place, (width + EDGE.0, LIGHT.1 + EDGE.0), edge);
-        light = slash(light, at, place, (width, LIGHT.1), colour);
+        light = slash(light, (hub, unit), place, (width, LIGHT.1), colour);
     }
-    parts.shape(dark);
     parts.shape(light);
 }
 

@@ -50,12 +50,12 @@ fn arrowheads(nodes: &[UiNode]) -> usize {
 /// The lights of the arcs or of the row that shine in the colour of `key`, where each stands.
 fn lit(nodes: &[UiNode], key: &str) -> Vec<Vec2> {
     let skin = skin(CustomLook::default(), [255, 178, 30, 255]);
-    let white = match key {
-        keys::POLICE => CALM_WHITE,
-        keys::DANGER => HOT_WHITE,
-        _ => 0.0,
+    let hue = skin.colour(key).unwrap();
+    let hue = match key {
+        keys::POLICE => mix(hue, skin.colour(keys::TEXT).unwrap(), CALM_WHITE),
+        keys::DANGER => fuller(hue),
+        _ => hue,
     };
-    let hue = mix(skin.colour(key).unwrap(), skin.colour(keys::TEXT).unwrap(), white);
     let light = |n: &&UiNode| n.z == LIGHT_Z && n.colour[..3] == hue[..3] && n.colour[3] > 0;
     nodes.iter().filter(light).map(|n| n.world.w_axis.truncate().truncate()).collect()
 }
@@ -101,6 +101,14 @@ fn hot_is_more_than_a_colour() {
     let (far, near) = (area(290.0, keys::POLICE), area(40.0, keys::DANGER));
     assert!(near.0 > 2 * far.0, "more lights: {far:?} {near:?}");
     assert!(built(&feed(cop(0.0, 40.0))).len() > built(&feed(cop(0.0, 100.0))).len());
+}
+
+#[test]
+fn the_hot_red_loses_its_grey_and_a_pure_hue_stays_as_it_is() {
+    let [r, g, b, a] = fuller([240, 68, 82, 255]);
+    assert!(r == 240 && g < 40 && b < 60 && a == 255, "{:?}", [r, g, b, a]);
+    let vermilion = [0xD5, 0x5E, 0x00, 255];
+    assert_eq!(fuller(vermilion), vermilion);
 }
 
 #[test]
