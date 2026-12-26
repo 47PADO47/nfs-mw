@@ -130,7 +130,9 @@ impl WorldScene {
         }
         let mut water_light =
             WaterLight::new(self.fog_colour(), night, &self.street_glows[..self.street_glows.len().min(12)]);
-        water_light.ambient += self.storm.ambient() * 0.7;
+        let flash = self.storm.ambient() * 0.7;
+        water_light.ambient += flash;
+        water_light.haze += flash;
         let leaf_light = LeafLight {
             to_sun: self.sun.visible(),
             sun: (1.0 - self.visible_overcast()).max(0.0) * (self.sun.preset_height() / 0.12).clamp(0.0, 1.0),

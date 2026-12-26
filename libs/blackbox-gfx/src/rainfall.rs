@@ -21,6 +21,8 @@ pub struct Rainfall {
     pub seconds: f64,
     /// The light in the air, as the scene's colours.
     pub light: Vec3,
+    /// The colour of the air at the horizon, which distant rain takes on by day.
+    pub haze: Vec3,
     /// 0 by day, 1 at night.
     pub night: f32,
     /// The height of the road around the player.

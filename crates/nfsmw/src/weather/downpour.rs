@@ -49,7 +49,7 @@ impl Downpour {
     }
 
     /// The rain of this frame, in `light`.
-    pub fn rainfall(&self, amount: f32, light: Vec3, night: f32, ground: f32) -> Rainfall {
+    pub fn rainfall(&self, amount: f32, [light, haze]: [Vec3; 2], night: f32, ground: f32) -> Rainfall {
         Rainfall {
             amount,
             velocities: self.velocities,
@@ -58,6 +58,7 @@ impl Downpour {
             gusts: self.gusts,
             seconds: self.seconds,
             light,
+            haze,
             night,
             ground,
         }

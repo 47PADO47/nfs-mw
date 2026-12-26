@@ -69,6 +69,7 @@ struct Block {
     light: Vec4,
     splash: Vec4,
     air: Vec4,
+    haze: Vec4,
     speed: [Vec4; RAIN_GROUPS],
     layers: [Vec4; LAYERS.len()],
     origin: [Vec4; RAIN_GROUPS * LAYERS.len()],
@@ -98,6 +99,13 @@ fn counts(amount: f32) -> [u32; LAYERS.len()] {
     LAYERS.each_ref().map(|layer| (layer.drops as f32 * amount.clamp(0.0, 1.0).powf(layer.fill)) as u32)
 }
 
+/// How even distant rain is, 0 to 1. By day and up to town speeds single patches would stand out before dark walls.
+fn evenness(night: f32, speed: f32) -> f32 {
+    let day = ((0.95 - night) / 0.35).clamp(0.0, 1.0);
+    let slow = ((48.0 - speed) / 22.0).clamp(0.0, 1.0);
+    day * slow
+}
+
 fn block(rain: &Rainfall, view: &RainView, lights: &[LocalLight], roofs: &[FogShelter]) -> Block {
     let camera = view.camera.as_dvec3();
     let clip = view.view_proj * Mat4::from_translation(view.camera);
@@ -114,6 +122,7 @@ fn block(rain: &Rainfall, view: &RainView, lights: &[LocalLight], roofs: &[FogSh
     out.splash = part(-camera / SPLASH_SIDE).truncate().extend(0.0).extend(0.0);
     let air = part((camera - rain.gusts) / GUST_PERIOD) * GUST_PERIOD as f32;
     out.air = air.truncate().extend(rain.camera_velocity.length()).extend(0.0);
+    out.haze = rain.haze.extend(evenness(rain.night, rain.camera_velocity.length()));
     for (speed, velocity) in out.speed.iter_mut().zip(rain.velocities) {
         *speed = (velocity - rain.camera_velocity).extend(-velocity.z);
     }
@@ -355,5 +364,16 @@ impl RainPass {
             pass.set_pipeline(pipeline);
             pass.draw(0..4, 0..*count);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::evenness;
+
+    #[test]
+    fn distant_rain_is_even_by_day_in_town_and_as_before_at_night_and_at_speed() {
+        assert_eq!([evenness(0.0, 0.0), evenness(0.5, 17.0)], [1.0; 2]);
+        assert_eq!([evenness(1.0, 0.0), evenness(0.0, 48.0)], [0.0; 2]);
     }
 }

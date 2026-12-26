@@ -62,7 +62,7 @@ impl WorldScene {
         }
         let rainfall = view.enhanced.filter(|_| style == RainStyle::New).map(|light| {
             let ground = self.players.lead().map_or(camera.z - 1.5, |drive| drive.position().z);
-            self.rain.rainfall(light.air(), light.night, ground)
+            self.rain.rainfall([light.air(), light.haze], light.night, ground)
         });
         let textures = &self.residency.shared.materials;
         // Use the nearest powered bulbs, even when their surface shadow slots are occupied.
