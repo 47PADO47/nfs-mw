@@ -12,7 +12,7 @@ pub(in crate::scenes::world) fn race_command(scene: &mut WorldScene, args: &[&st
         ["list", filter] => list(scene, filter),
         ["status"] => Ok(scene.race_status()),
         ["mod", rest @ ..] => scene.try_mod_race(rest.contains(&"demo")),
-        // As Interact at the race's marker does.
+        // Enter the marker directly, without the interactive event preview.
         ["enter", query] => {
             let data = scene.gameplay.clone().ok_or("the race data could not be read from the install")?;
             let name = super::start::resolve(&data, query)?.name.clone();

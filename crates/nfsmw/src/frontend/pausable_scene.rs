@@ -366,6 +366,9 @@ impl Scene for Pausable {
     fn jump_player(&mut self, point: crate::career::JumpPoint) -> bool {
         self.inner.jump_player(point)
     }
+    fn accept_race_marker(&mut self, zone: &str) {
+        self.inner.accept_race_marker(zone);
+    }
     fn start_career_event(&mut self, event: &str) -> bool {
         self.inner.start_career_event(event)
     }

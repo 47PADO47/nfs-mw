@@ -10,6 +10,7 @@
 
 mod bounty;
 mod common;
+pub(crate) mod engage;
 mod icons;
 #[cfg(test)]
 mod install_tests;

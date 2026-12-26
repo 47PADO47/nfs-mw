@@ -46,6 +46,10 @@ impl Frontend {
             Command::JumpToSafeHouse => self.jump_to_safe_house(host, env),
             Command::QuitRaceToFreeRoam => self.quit_race_to_free_roam(host, env),
             Command::ChallengeRival { bin } => self.challenge_rival(bin, host, env),
+            Command::AcceptRaceMarker { zone } => {
+                host.scene.accept_race_marker(&zone);
+                self.resume();
+            }
             Command::LaunchEvent { event } => self.launch_event(event, host, env),
             Command::JumpTo(point) => self.jump_to(point, host, env),
             Command::JumpFromMilestones(point) => self.jump_from_milestones(point, host, env),

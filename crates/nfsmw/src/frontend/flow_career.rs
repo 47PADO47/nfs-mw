@@ -171,6 +171,11 @@ impl Frontend {
             }
             // The message screen is opened with its own logic, which closes back to the game (`flow_sms.rs`).
             CareerRequest::Sms { id } => return self.open_sms(id, host, env),
+            CareerRequest::EngageEvent { bin, event, zone } => {
+                use crate::frontend::career_screens::rep_sheets::engage;
+                let Some(dialog) = engage::Dialog::read(bin, &event, zone) else { return };
+                return self.open_over_game(engage::PACKAGE, Box::new(dialog), host, env);
+            }
             CareerRequest::RivalRaces { bin } => return self.show_rival_races(bin, Place::StartPoint, host, env),
             CareerRequest::RaceBusted => return self.open_restart_menu(host, env),
             // The final race is won: the end-game chain runs over the game (`flow_endgame.rs`).
