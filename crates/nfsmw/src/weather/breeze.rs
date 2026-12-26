@@ -1,13 +1,16 @@
-//! The wind that carries the enhanced rain: one slowly turning direction with gusts, stronger the harder it rains.
+//! The wind over the city: one slowly turning direction with gusts, stronger the harder it rains, and in windy weather.
 use glam::Vec3;
 
 /// Metres a second in the lightest rain, and what the hardest adds.
 const STRENGTH: [f32; 2] = [0.8, 6.0];
+/// Metres a second in windy weather.
+const WINDY: f32 = 9.0;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Breeze {
     seconds: f64,
     amount: f32,
+    windy: f32,
 }
 
 impl Breeze {
@@ -16,13 +19,24 @@ impl Breeze {
         self.amount = amount.clamp(0.0, 1.0);
     }
 
+    /// How windy the weather is of its own, 0 to 1.
+    pub fn set_windy(&mut self, windy: f32) {
+        self.windy = windy.clamp(0.0, 1.0);
+    }
+
+    /// Where the gusts are, from -1 to 1.
+    pub fn gust(&self) -> f32 {
+        let wave = |rate: f64, start: f64| (self.seconds * rate + start).sin() as f32;
+        0.6 * wave(0.31, 0.4) + 0.4 * wave(0.83, 2.1)
+    }
+
     /// Metres a second, level.
     pub fn velocity(&self) -> Vec3 {
         let wave = |rate: f64, start: f64| (self.seconds * rate + start).sin() as f32;
         let heading = 0.9 + 0.5 * wave(0.021, 0.0) + 0.25 * wave(0.057, 1.3);
-        let gust = 0.6 * wave(0.31, 0.4) + 0.4 * wave(0.83, 2.1);
-        let strength = STRENGTH[0] + STRENGTH[1] * self.amount.powf(1.5);
-        Vec3::new(heading.cos(), heading.sin(), 0.0) * strength * (1.0 + (0.15 + 0.25 * self.amount) * gust)
+        let strength = (STRENGTH[0] + STRENGTH[1] * self.amount.powf(1.5)).max(WINDY * self.windy);
+        let uneven = 0.15 + 0.25 * self.amount.max(self.windy);
+        Vec3::new(heading.cos(), heading.sin(), 0.0) * strength * (1.0 + uneven * self.gust())
     }
 }
 

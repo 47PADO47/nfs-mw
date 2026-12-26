@@ -211,7 +211,13 @@ mod tests {
         let (mut statics, mut out) = (Statics::default(), Vec::new());
         statics.build([&fixed, &tree].into_iter(), Eligibility::default(), &mut out);
         assert_eq!(statics.fixed_len, 1);
-        let a = blackbox_scenery::sway::SwayFrame { phase: 0.0, axis: [1.0, 0.0, 0.0] };
+        let a = blackbox_scenery::sway::SwayFrame {
+            phase: 0.0,
+            axis: [1.0, 0.0, 0.0],
+            strength: 1.0,
+            wind: [0.0; 2],
+            blown: [0.0; 2],
+        };
         let b = blackbox_scenery::sway::SwayFrame { phase: 90.0, ..a };
         statics.push_swaying(&a, &mut out);
         let first = out[1];

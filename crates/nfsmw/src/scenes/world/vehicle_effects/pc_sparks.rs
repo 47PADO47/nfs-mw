@@ -12,12 +12,14 @@ pub(in crate::scenes::world) struct PcSparks {
     hits: Vec<PcSource>,
     scrape: Vec<PcSource>,
     pub emitted: u64,
+    /// The wind they drift along with, metres a second.
+    pub wind: Vec3,
     limit: usize,
 }
 
 impl Default for PcSparks {
     fn default() -> Self {
-        Self { particles: Vec::new(), hits: Vec::new(), scrape: Vec::new(), emitted: 0, limit: 1024 }
+        Self { particles: Vec::new(), hits: Vec::new(), scrape: Vec::new(), emitted: 0, wind: Vec3::ZERO, limit: 1024 }
     }
 }
 
@@ -111,7 +113,10 @@ impl PcSparks {
         self.scrape.clear();
     }
     pub fn age(&mut self, dt: f32) {
-        self.particles.iter_mut().for_each(|p| p.step(dt));
+        for particle in &mut self.particles {
+            particle.step(dt);
+            particle.point += self.wind * dt;
+        }
         self.particles.retain(PcParticle::alive);
     }
 

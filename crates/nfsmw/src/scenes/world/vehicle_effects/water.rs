@@ -69,6 +69,9 @@ impl WaterEffects {
             group.clear();
         }
     }
+    pub fn set_wind(&mut self, wind: Vec3) {
+        self.groups.iter_mut().for_each(|group| group.wind = wind);
+    }
     pub fn disconnect(&mut self) {
         self.contact_pool = [0.0; 4];
         self.spray.iter_mut().for_each(|wake| wake.stop());

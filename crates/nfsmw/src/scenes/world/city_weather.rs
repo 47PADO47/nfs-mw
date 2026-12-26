@@ -1,9 +1,12 @@
 //! One weather for the whole city, over the original's weather by place (`docs/weather-modes.md`).
 use blackbox_gfx::{Fog, FogBank, Scattering};
+use blackbox_scenery::layout::MOST_WANTED;
+use blackbox_scenery::sway::SwayFrame;
 
 use super::WorldScene;
 use crate::settings::WeatherMode;
 use crate::weather::front::{Air, Front};
+use crate::weather::windblown::Windblown;
 
 /// How far one sees in full fog down by the water, metres. It is half as far again on the hills.
 const SIGHT: f32 = 220.0;
@@ -22,6 +25,11 @@ const ASIDE: f32 = 4.0;
 /// The share of the extra light in leaves that a full overcast takes away, so that trees dim along with the ground. All
 /// of it would leave crowns without shape.
 const LEAF_SHADE: f32 = 0.75;
+/// How much wider and faster trees sway in the strongest wind than without it, on top of the original's own.
+const SWAY_WIDER: f32 = 1.2;
+const SWAY_FASTER: f32 = 1.3;
+/// How much faster clouds go over then.
+const CLOUDS_FASTER: f32 = 2.5;
 
 /// The fog's own colour: a light grey by day, dimmer and warmer with the sun at the horizon, and at night the glow of the
 /// city, which the renderer darkens as it does all air.
@@ -46,6 +54,17 @@ pub(super) struct CityWeather {
     share: f32,
     /// How far the camera is into a tunnel, 0 to 1.
     tunnel: f32,
+    wind: f32,
+    /// Where its gusts are, from -1 to 1.
+    gust: f32,
+    /// Where it goes, and how far it has come, metres.
+    heading: glam::Vec2,
+    blown: glam::Vec2,
+    /// How far the wind has put the sway of the trees ahead of the original's clock, degrees.
+    sway_ahead: f32,
+    /// How far it has put the clouds ahead of their clock, seconds.
+    clouds_ahead: f32,
+    pub windblown: Windblown,
 }
 
 impl Default for CityWeather {
@@ -57,6 +76,13 @@ impl Default for CityWeather {
             fog: 0.0,
             share: 0.0,
             tunnel: 0.0,
+            wind: 0.0,
+            gust: 0.0,
+            heading: glam::Vec2::X,
+            blown: glam::Vec2::ZERO,
+            sway_ahead: 0.0,
+            clouds_ahead: 0.0,
+            windblown: Windblown::default(),
         }
     }
 }
@@ -65,6 +91,27 @@ impl CityWeather {
     /// From 0 to 1.
     pub fn fog(&self) -> f32 {
         self.fog
+    }
+
+    /// How windy it is, from 0 to 1.
+    pub fn wind(&self) -> f32 {
+        self.wind
+    }
+
+    pub fn clouds_ahead(&self) -> f32 {
+        self.clouds_ahead
+    }
+
+    /// How flagged scenery sways: `axis` is the original's, whose clock is at `seconds`. Wind makes it faster and wider.
+    pub fn sway(&self, seconds: f32, axis: glam::Vec3) -> SwayFrame {
+        let phase = (MOST_WANTED.sway.phase(seconds) + self.sway_ahead) % 360.0;
+        SwayFrame {
+            phase,
+            axis: axis.to_array(),
+            strength: 1.0 + SWAY_WIDER * self.wind * (1.0 + 0.4 * self.gust),
+            wind: (self.heading * self.wind).to_array(),
+            blown: self.blown.to_array(),
+        }
     }
 
     /// Fog stays out of tunnels.
@@ -180,6 +227,16 @@ impl WorldScene {
         let fog = air.filter(|_| !scripted).map_or(0.0, |air| air.fog);
         let step = (dt / ASIDE).max(0.0);
         self.city_weather.fog += (fog - self.city_weather.fog).clamp(-step, step);
+        let wind = air.filter(|_| !scripted).map_or(0.0, |air| air.wind);
+        self.city_weather.wind += (wind - self.city_weather.wind).clamp(-step, step);
+        self.rain.breeze().set_windy(self.city_weather.wind);
+        self.city_weather.gust = self.rain.breeze().gust();
+        let velocity = self.rain.wind().truncate();
+        self.city_weather.heading = velocity.normalize_or(glam::Vec2::X);
+        self.city_weather.blown += velocity * dt;
+        let faster = MOST_WANTED.sway.rate * SWAY_FASTER * self.city_weather.wind;
+        self.city_weather.sway_ahead = (self.city_weather.sway_ahead + faster * dt) % 360.0;
+        self.city_weather.clouds_ahead += CLOUDS_FASTER * self.city_weather.wind * dt;
         let share = if air.is_some() && !scripted { 1.0 } else { 0.0 };
         self.city_weather.share += (share - self.city_weather.share).clamp(-step, step);
     }
@@ -217,6 +274,16 @@ mod tests {
         // A tunnel keeps it out.
         weather.step_tunnel(true, TUNNEL);
         assert!(weather.scattering(clear, 0.5, 0.0).mie[0] < foggy.mie[0] * 0.5);
+    }
+
+    #[test]
+    fn trees_keep_the_originals_sway_until_a_wind_comes() {
+        let mut weather = CityWeather::default();
+        let calm = weather.sway(3.0, glam::Vec3::X);
+        assert_eq!((calm.phase, calm.strength, calm.wind), (MOST_WANTED.sway.phase(3.0), 1.0, [0.0; 2]));
+        weather.wind = 1.0;
+        let windy = weather.sway(3.0, glam::Vec3::X);
+        assert!(windy.strength > 1.5 && windy.wind != [0.0; 2], "{windy:?}");
     }
 
     #[test]

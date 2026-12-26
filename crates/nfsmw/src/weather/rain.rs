@@ -184,9 +184,12 @@ impl Rain {
         self.lens_water.set_aspect(aspect);
         self.spray = spray;
     }
-    /// The wind in the enhanced rain, metres a second.
+    /// The wind over the city, which the enhanced rain comes down with, metres a second.
     pub fn wind(&self) -> Vec3 {
         self.breeze.velocity()
+    }
+    pub fn breeze(&mut self) -> &mut Breeze {
+        &mut self.breeze
     }
     #[cfg(test)]
     pub fn update(&mut self, dt: f32, camera: Vec3) {

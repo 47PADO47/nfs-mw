@@ -52,6 +52,7 @@ pub use colour_cube::{COLOUR_CUBE_WGSL, ColourCubeIo, ColourCubePass};
 pub const EFFECTS_BASE_WGSL: &str = concat!(
     include_str!("shaders/liquid_wake.wgsl"),
     include_str!("shaders/body_rain.wgsl"),
+    include_str!("shaders/windblown.wgsl"),
     include_str!("shaders/effects.wgsl")
 );
 /// Fog on the ground: `fog_path`, `fog_glow` and `weather_fogged`, for shaders that declare the whole [`Globals`].
@@ -59,6 +60,7 @@ pub const WEATHER_FOG_WGSL: &str = include_str!("shaders/weather_fog.wgsl");
 pub(crate) const SOFT_PARTICLES_WGSL: &str = concat!(
     include_str!("shaders/liquid_wake.wgsl"),
     include_str!("shaders/body_rain.wgsl"),
+    include_str!("shaders/windblown.wgsl"),
     include_str!("shaders/soft_particles.wgsl")
 );
 
@@ -73,6 +75,7 @@ pub const EFFECTS_SHADOWED_WGSL: &str = include_str!("shaders/effects_shadowed.w
 pub const EFFECTS_WGSL: &str = concat!(
     include_str!("shaders/liquid_wake.wgsl"),
     include_str!("shaders/body_rain.wgsl"),
+    include_str!("shaders/windblown.wgsl"),
     include_str!("shaders/effects.wgsl"),
     include_str!("shaders/effects_unshadowed.wgsl")
 );

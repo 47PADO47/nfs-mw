@@ -57,6 +57,21 @@ fn stationary_burnout_reuses_one_stamp_per_wheel_and_smoke_expires() {
 }
 
 #[test]
+fn smoke_drifts_with_the_wind_and_stays_without_it() {
+    let middle = |wind: Vec3| {
+        let mut effects = TireEffects::default();
+        effects.set_wind(wind);
+        for _ in 0..120 {
+            effects.step([Some(contact(0.0)); 4], Vec3::ZERO, FIXED_STEP);
+        }
+        let (_, particles) = vertices(&mut effects);
+        particles.iter().map(|v| v.position[1]).sum::<f32>() / particles.len() as f32
+    };
+    let (still, windy) = (middle(Vec3::ZERO), middle(Vec3::Y * 4.0));
+    assert!(windy > still + 0.5, "{still} {windy}");
+}
+
+#[test]
 fn moving_skids_follow_each_contact_normal_and_fade() {
     let mut effects = TireEffects::default();
     let normal = Vec3::new(-0.2, 0.0, 1.0).normalize();

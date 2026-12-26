@@ -19,6 +19,7 @@ mod street_lamps;
 #[cfg(test)]
 mod tests;
 pub mod tint;
+mod windblown;
 mod world;
 
 use blackbox_gfx::EffectLayer;
@@ -71,6 +72,10 @@ impl TireEffects {
             self.variant.clear();
         }
         self.wet = wet;
+    }
+    /// The game's own smoke drifts along with the `wind`, metres a second. A variant's keeps its own way.
+    pub fn set_wind(&mut self, wind: glam::Vec3) {
+        self.smoke.wind = wind;
     }
     pub fn set_quality(&mut self, quality: crate::settings::SmokeQuality) {
         self.smoke.set_quality(quality);

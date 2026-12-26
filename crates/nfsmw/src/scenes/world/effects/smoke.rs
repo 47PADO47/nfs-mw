@@ -56,6 +56,8 @@ pub(super) struct Smoke {
     emission: [f32; 4],
     cast: Vec<[f32; 4]>,
     pub emitted: u64,
+    /// The wind at the height of the tyres, metres a second.
+    pub wind: Vec3,
     order: Vec<usize>,
     /// The cars near the smoke, in the order the scene gives them.
     bodies: Vec<SmokeBody>,
@@ -71,6 +73,7 @@ impl Default for Smoke {
             emission: [0.0; 4],
             cast: Vec::new(),
             emitted: 0,
+            wind: Vec3::ZERO,
             order: Vec::with_capacity(MAX_PARTICLES),
             bodies: Vec::new(),
         }
@@ -129,8 +132,8 @@ impl Smoke {
         for p in &mut self.particles {
             p.age += dt;
             let drift = (-DRAG * dt).exp();
-            p.velocity.x *= drift;
-            p.velocity.y *= drift;
+            p.velocity.x = self.wind.x + (p.velocity.x - self.wind.x) * drift;
+            p.velocity.y = self.wind.y + (p.velocity.y - self.wind.y) * drift;
             p.velocity.z += (p.rise - p.velocity.z) * (1.0 - (-LIFT * dt).exp());
             p.position += p.velocity * dt;
             let (radius, lean) = (p.radius(), p.seed.sin());

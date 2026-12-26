@@ -261,7 +261,13 @@ fn flagged_lods_sway_only_in_a_swaying_view() {
     let props = PropWorld::default();
     let rules = &blackbox_scenery::layout::MOST_WANTED.lod;
     let camera = &cameras()[0];
-    let frame = blackbox_scenery::sway::SwayFrame { phase: 90.0, axis: [0.0, 0.0, 0.0] };
+    let frame = blackbox_scenery::sway::SwayFrame {
+        phase: 90.0,
+        axis: [0.0, 0.0, 0.0],
+        strength: 1.0,
+        wind: [0.0; 2],
+        blown: [0.0; 2],
+    };
     let draw = |sway_lods: u8, sway: Option<blackbox_scenery::sway::SwayFrame>| {
         let mut tree = object(InstanceKey::new(1, 1), Vec3::new(10.0, 0.0, 2.0), 2.0);
         tree.sway_lods = sway_lods;
@@ -368,7 +374,13 @@ fn the_reflection_rays_find_what_the_player_sees_by_turning_round() {
 fn off_screen_scenery_reflects_at_rest() {
     let props = PropWorld::default();
     let rules = &blackbox_scenery::layout::MOST_WANTED.lod;
-    let sway = blackbox_scenery::sway::SwayFrame { phase: 90.0, axis: [0.0, 0.0, 0.0] };
+    let sway = blackbox_scenery::sway::SwayFrame {
+        phase: 90.0,
+        axis: [0.0, 0.0, 0.0],
+        strength: 1.0,
+        wind: [0.0; 2],
+        blown: [0.0; 2],
+    };
     let look = camera(Vec3::ZERO, Vec3::Y * 100.0);
     let swayed_at = |y: f32| {
         let mut tree = object(InstanceKey::new(1, 1), Vec3::new(0.0, y, 0.0), 2.0);

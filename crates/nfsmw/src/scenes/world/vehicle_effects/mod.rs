@@ -74,6 +74,10 @@ impl VehicleEffects {
     pub fn set_surface_water(&mut self, water: Option<(blackbox_gfx::SurfaceWater, blackbox_gfx::RenderExperiments)>) {
         self.water.surface_water = water;
     }
+    /// Dust, grass and leaves from the tires drift along with the `wind`, metres a second.
+    pub fn set_wind(&mut self, wind: Vec3) {
+        self.water.set_wind(wind);
+    }
     pub fn set_rain(&mut self, wet: bool) {
         self.water.wet = wet;
     }

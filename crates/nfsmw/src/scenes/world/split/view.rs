@@ -88,10 +88,7 @@ impl WorldScene {
             Viewer::First => 0,
             Viewer::Second => 1,
         };
-        let sway = blackbox_scenery::sway::SwayFrame {
-            phase: blackbox_scenery::layout::MOST_WANTED.sway.phase(self.clock),
-            axis: self.wind.axis(view, lens.position, lens.forward).to_array(),
-        };
+        let sway = self.city_weather.sway(self.clock, self.wind.axis(view, lens.position, lens.forward));
         visibility::collect_main(
             self.residency.cull_tiles(),
             original,

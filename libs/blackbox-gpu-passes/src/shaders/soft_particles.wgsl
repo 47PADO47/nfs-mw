@@ -76,7 +76,15 @@ fn hazed(rgb: vec3<f32>, alpha: f32, fog: f32) -> vec4<f32> {
     let weather = clamp(globals.scatter_rayleigh.w - 1.0, 0.0, 1.0);
     return vec4<f32>(mix(rgb, globals.fog_color.rgb, fog * (1.0 - weather)), alpha * (1.0 - fog * weather));
 }
+fn far_fog(in: VsOut) -> f32 {
+    let distance = length(in.world - globals.camera_pos.xyz);
+    return clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
+}
 fn particle_color(in: VsOut) -> vec4<f32> {
+    if in.detail.y <= -LEAF_SEED {
+        let leaf = windblown(in.uv, in.detail.x, -in.detail.y, in.color);
+        return hazed(leaf.rgb, leaf.a * intersection_over(in, 0.02), far_fog(in));
+    }
     if in.detail.y <= -BODY_RAIN_SEED {
         // These live within centimetres of the body: the usual fade would hide them.
         let water = body_rain(in.uv, in.detail.x, -in.detail.y, in.color);
@@ -93,8 +101,7 @@ fn particle_color(in: VsOut) -> vec4<f32> {
     }
     let p = in.uv * 2.0 - 1.0;
     let mask = density(p, in.detail.x, in.detail.y);
-    let distance = length(in.world - globals.camera_pos.xyz);
-    let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
+    let fog = far_fog(in);
     // Old, wide puffs meet the scene over a longer distance, so no hard line shows there.
     let fade = parameters.fade.x * mix(1.0, 2.33, smoothstep(0.0, 0.8, in.detail.x));
     let shade = 0.88 + 0.12 * noise(p * 3.0 + vec2<f32>(in.detail.y));
