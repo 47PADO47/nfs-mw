@@ -82,7 +82,7 @@ impl Default for Prefs {
             metrics_corner: Corner::TopLeft,
             shot: false,
             shot_when_hidden: true,
-            shot_corner: Corner::BottomLeft,
+            shot_corner: Corner::TopLeft,
             shot_fields: ShotFields::default(),
             scale: 1.0,
             panel_width: None,

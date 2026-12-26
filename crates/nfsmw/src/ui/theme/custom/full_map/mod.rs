@@ -37,7 +37,7 @@ use glam::Vec2;
 
 use super::map::draw::{Stage, colour};
 use super::map::modes::ease;
-use super::map::route::{RouteLook, route_lines};
+use super::map::route::{RouteLook, race_route_lines, route_lines};
 use super::map::{DOT_EDGE_SHARE, DRIVEN_SHARE, ROUTE_Z};
 use super::menu::layout::MenuFrame;
 use super::menu::look::MenuLook;
@@ -210,8 +210,8 @@ fn compose(snapshot: &FullMapSnapshot, memory: &mut FullMapMemory, cx: &LayoutCx
     layers.front.extend(footer_parts(&snapshot.hints, frame, cx));
 }
 
-/// The GPS route's strokes on the picture, in the guide colour, the stretch behind the car dimmer. Nothing without the
-/// route or the city's calibration, which places it.
+/// The GPS route's strokes on the picture, in the guide colour, the stretch behind the car dimmer, and the lap of a race
+/// whose picture does not have it, in white. Nothing without a route or the city's calibration, which places it.
 fn route(
     map: &WorldMapFrame,
     frame: &MenuFrame,
@@ -219,20 +219,25 @@ fn route(
     cx: &LayoutCx<'_>,
     (lines, front): (&mut Polylines, &mut Vec<Box<dyn Component>>),
 ) {
-    let (Some(route), Some(calibration)) = (&map.route, map.calibration) else { return };
+    let Some(calibration) = map.calibration else { return };
     let view = fit::view(calibration, map.session.camera);
     let window = frame.window();
     let clip = Clip::Rect(window);
     let reach = Vec2::new(window.w, window.h).length();
     let scale = frame.scale() * MARK_SCALE;
     let stage = Stage { view: &view, clip, lines: clip, band: 0.0, route_band: 0.0, inner: clip, reach, scale };
+    let edge = fade(colour(cx, token_keys::OVERLAY), DOT_EDGE_SHARE * open);
+    if let Some(race) = &map.race_route {
+        let white = fade([255; 4], open);
+        race_route_lines(race.route(), None, &stage, RouteLook { ahead: white, behind: white, edge }, ROUTE_Z, lines);
+    }
+    let Some(route) = &map.route else { return };
     let ahead = fade(colour(cx, token_keys::GUIDE), open);
     // Without the player's place the whole route is ahead: it is split at its start.
     let car = match map.player_mark {
         Some(_) => map.player,
         None => route.path.first().copied().unwrap_or(route.target),
     };
-    let edge = fade(colour(cx, token_keys::OVERLAY), DOT_EDGE_SHARE * open);
     let look = RouteLook { ahead, behind: fade(ahead, DRIVEN_SHARE), edge };
     front.push(Box::new(route_lines(route, car, &stage, look, ROUTE_Z, lines)));
 }

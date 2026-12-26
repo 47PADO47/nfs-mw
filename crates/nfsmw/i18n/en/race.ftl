@@ -2,10 +2,6 @@
 
 ## The banners over a race (scenes/world/race/flow.rs)
 
-race-banner-checkpoint = Checkpoint { $number }/{ $total }
-race-banner-lap = Lap { $lap }/{ $laps }
-# A time bonus, whole seconds.
-race-banner-bonus = +{ $seconds } s
 # A speed trap passed: $speed in whole km/h, $unit the game's word for it (KM/H).
 race-banner-speed-trap = +{ $speed } { $unit }
 

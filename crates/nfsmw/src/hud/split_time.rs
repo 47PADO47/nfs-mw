@@ -82,8 +82,8 @@ impl Split {
     }
 }
 
-/// A gap as the original writes it: `0.42`, ` 1.42`, ` 1:02.34`.
-fn time(seconds: f32) -> String {
+/// A short time as the original writes it in a line: `0.42`, ` 1.42`, ` 1:02.34`.
+pub fn time(seconds: f32) -> String {
     let hundredths = (seconds.max(0.0) * 100.0) as u64;
     let (whole, rest) = (hundredths / 100, hundredths % 100);
     match whole {

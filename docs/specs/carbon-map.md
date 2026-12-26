@@ -73,6 +73,9 @@ All (Z) goes back to the first view.
 A click on the picture away from every blip asks "Activate GPS?" for that place, since the other city has no blips. It
 does nothing in Rockport alone.
 
+A race of Palmont has no picture of its own either, so the map shows both cities during it. The Custom look draws the race's
+lap on it in white; no place can be picked while a race runs.
+
 ## GPS **[built]**
 
 The route is found over the joined network, so a place in the other city or across the bridge is reached as any other.

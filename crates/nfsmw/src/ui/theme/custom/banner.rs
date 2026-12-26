@@ -5,7 +5,7 @@
 //! - **Bottom centre**: the entry prompt of the place the car stands in.
 //! - **Upper third, top-centre**: the countdown (`race/intro.rs`), the escape and busted cards (`pursuit/end_card.rs`), or
 //!   the card of a cop car wrecked (`pursuit/takedown.rs`) or of a speed camera (`camera_card.rs`).
-//! - **Top centre**: the calls: the race's banner line (a checkpoint, a lap, the race-over line), the career's total bounty
+//! - **Top centre**: the calls: the race's line (a lap time, a time bonus, the race-over line), the career's total bounty
 //!   after a chase and a mod's line (`bb.hud`), the lines the HUD package's message group and the world's egui card showed.
 //!
 //! A race's message card (`message_card.rs`) takes the whole window and stands alone.

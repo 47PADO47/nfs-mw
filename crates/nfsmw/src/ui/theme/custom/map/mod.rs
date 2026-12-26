@@ -204,8 +204,12 @@ pub fn compose(
     let drawn = game.is_some_and(|(face, _)| game::has_route(&face.picture, hud));
     if let Some(race) = hud.race_route.as_ref().filter(|_| !drawn) {
         let left = hud.race_info.as_ref().and_then(|info| info.remaining_m);
-        let along = left.and_then(|left| race.route().along(left));
-        parts.push(Box::new(race_route_lines(race.route(), along, &stage, look, ROUTE_Z, lines)));
+        // On the game's own map it is as the game draws it: the whole lap in white.
+        let (along, look) = match game {
+            Some(_) => (None, RouteLook { ahead: fade(WHITE, alpha), ..look }),
+            None => (left.and_then(|left| race.route().along(left)), look),
+        };
+        race_route_lines(race.route(), along, &stage, look, ROUTE_Z, lines);
     }
     if let Some(route) = &hud.route {
         let look = RouteLook { behind: fade(look.behind, overlay.detail), ..look };

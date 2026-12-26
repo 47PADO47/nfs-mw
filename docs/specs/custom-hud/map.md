@@ -66,7 +66,8 @@ On the screen, back to front, all fading out at the map's edge:
 2. **The map picture** (section 4a), at `map_opacity`. Until it is ready, and in an install without one, the road network is
    drawn as lines: main roads 1.5 units wide, side roads 0.9, paths 0.7 (Expanded only), each with a dark under-stroke.
 3. **Routes:** the GPS route and the race route in the theme's `guide`, thicker than the roads and brighter, over a dark
-   under-stroke; the stretch already driven at half alpha.
+   under-stroke; the stretch already driven at half alpha. The GPS route has a dot at every bend. The race's has none: there it
+   would read as a checkpoint.
 4. **Places:** checkpoints (the next one emphasised), discovered events, safe houses and shops from the existing blip
    data (`HudState::blips`, `hud/blip_style.rs`), drawn as the game's own icons (section 4a).
 5. **Pursuit intel** under the fair-knowledge rules ([fair-knowledge.md](fair-knowledge.md)): sighted cops and the
@@ -139,7 +140,7 @@ The face shows what the original's minimap shows, by the original's rules ([../h
 the place are the Custom look's.
 
 - **The picture** is the tiles of the map file in use, a race's own file with its white route included, in their own colours.
-  A race without a file of its own gets its route drawn in `guide`.
+  A race without a file of its own (those of Palmont) gets the whole lap drawn in white, as it is on those files.
 - **The icons and the player's arrow** are the HUD package's own objects where the original's rules put them: their shape,
   size beside the map, turn, tint, flicker, and the edge they stay on when what they mark is out of range. What the original
   does not mark has no mark here: no last-known place, no reported roadblock.

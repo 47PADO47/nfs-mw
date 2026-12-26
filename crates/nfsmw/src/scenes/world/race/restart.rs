@@ -178,6 +178,7 @@ mod tests {
             log_clock: 0.0,
             banner: Banner::default(),
             launch_banner: Banner::default(),
+            next_toll: Default::default(),
             lap_mark: 0.0,
             result: None,
             report: None,

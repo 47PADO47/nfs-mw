@@ -49,6 +49,12 @@ and All Regions. Both depend on the city being switched on when the list opens. 
 has its races after a restart, because the list of tracks is read once. The names are the rewrite's own. There is no picture of
 the route. A network session does not offer the races, as the other players may not have the files.
 
+## On the road
+
+A race here shows what a race of the same kind shows in Rockport: flares at the finish, nothing at a checkpoint. The game has no
+minimap file and no map picture with its route, so the Custom look draws the lap as a white line
+([map](custom-hud/map.md)); the other looks show the city's map without it.
+
 ## Not done
 
 Speed trap and tollbooth races, Carbon's canyon and drift events, shortcuts. What a win counts for is in

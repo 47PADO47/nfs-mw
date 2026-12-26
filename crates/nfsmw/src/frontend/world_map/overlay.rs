@@ -6,7 +6,7 @@ use blackbox_minimap::{Calibration, bearing_degrees};
 
 use super::{Chrome, Filter, LiveBlip, PlacedBlip, PlayerMark, WorldMap, WorldMapFrame};
 use crate::frontend::challenge_series::maps::Maps;
-use crate::hud::{CHECKPOINT, COP, HELICOPTER, MapBlip, MapPosition, MapRoadsHandle, NavRoute, RACER};
+use crate::hud::{CHECKPOINT, COP, HELICOPTER, MapBlip, MapPosition, MapRoadsHandle, NavRoute, RACER, RaceRouteHandle};
 use crate::ui::UiAssets;
 
 #[derive(Resource, Default)]
@@ -29,6 +29,8 @@ pub struct WorldMapOverlay {
     /// the blips are.
     pub roads: Option<MapRoadsHandle>,
     pub route: Option<NavRoute>,
+    /// The running race's lap, for a race that the game has no picture of.
+    pub race_route: Option<RaceRouteHandle>,
     /// The picture of the career stage's map (`MapVariant::world_map_texture`); empty until the map opens.
     pub texture: &'static str,
     /// The running race's own picture, `TRACK_MAP_<event id>`: its name hash, and the read of it.
@@ -59,6 +61,7 @@ impl WorldMapOverlay {
         self.live.clear();
         self.roads = None;
         self.route = None;
+        self.race_route = None;
         self.event_picture = None;
         self.joined_picture = None;
         self.clock = 0.0;
@@ -82,6 +85,7 @@ impl WorldMapOverlay {
         self.live.clear();
         self.roads = None;
         self.route = None;
+        self.race_route = None;
         self.event_picture = None;
         self.joined_picture = None;
         self.pictures.release(assets);
@@ -133,6 +137,7 @@ impl WorldMapOverlay {
             calibration: self.calibration,
             roads: self.roads.clone(),
             route: self.route.clone(),
+            race_route: self.race_route.clone(),
         }
     }
 }

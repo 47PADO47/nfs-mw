@@ -156,7 +156,7 @@ pub(crate) fn bounty_row() -> Roots {
     shared(&ROOTS, || Roots::new(BOUNTY_ROW, []))
 }
 
-/// The lines over the road: the generic message group (`Hud_GenericMessage`, a checkpoint, a lap, the race-over line,
+/// The lines over the road: the generic message group (`Hud_GenericMessage`, a lap time, a time bonus, the race-over line,
 /// a takedown) with the icon and glow beside it, the 3-2-1-GO group and the flashes of the chase's cost and of the
 /// career's total bounty. They sit in the radar's group in the package, which no slot takes.
 pub(crate) fn banner() -> Roots {

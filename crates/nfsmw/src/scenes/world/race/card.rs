@@ -25,14 +25,14 @@ impl WorldScene {
         matches!(session.stage, Stage::Running).then_some(RaceCard { points: Some(points) })
     }
 
-    /// The line the HUD's generic message group shows: the banner (a checkpoint, a lap, a bonus), or the race-over message
+    /// The line the HUD's generic message group shows: the banner (a lap time, a time bonus), or the race-over message
     /// while it runs. The countdown numbers are the countdown group's.
     pub(in crate::scenes::world) fn race_message(&self) -> Option<Message> {
         self.race_message_for(0)
     }
 
-    /// The same for racer `racer`'s HUD (split screen): their own result, and the GO they share; the checkpoint and lap
-    /// flashes are the first player's.
+    /// The same for racer `racer`'s HUD (split screen): their own result, and the GO they share; the other
+    /// lines are the first player's.
     pub(in crate::scenes::world) fn race_message_for(&self, racer: usize) -> Option<Message> {
         let session = self.race.as_ref()?;
         if racer > 0 {
@@ -61,7 +61,8 @@ impl WorldScene {
         if matches!(session.stage, Stage::Results { .. } | Stage::PostRace { .. }) {
             return None;
         }
-        banner_message(&session.banner, &session.launch_banner)
+        let clock = session.engine.as_ref().and_then(|engine| super::lines::clock(session, engine));
+        clock.or_else(|| banner_message(&session.banner, &session.launch_banner))
     }
 
     /// What the HUD package shows of the race: the place, lap, clock, progress and the countdown step.
@@ -207,9 +208,9 @@ mod launch_tests {
         assert_eq!(banner_message(&banner, &launch), Some(Message::new(5, "launch")));
         assert_eq!(banner.count, Some(Count::Go));
         banner.count = None;
-        banner.text = "checkpoint".into();
+        banner.text = "lap time".into();
         banner.serial = 6;
-        assert_eq!(banner_message(&banner, &launch), Some(Message::new(6, "checkpoint")));
+        assert_eq!(banner_message(&banner, &launch), Some(Message::new(6, "lap time")));
         banner.left = 0.0;
         assert_eq!(banner_message(&banner, &launch), None, "an expired newer notice must not revive the launch");
         launch.left = 0.0;

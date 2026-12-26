@@ -250,7 +250,13 @@ pub fn open(fe: &mut Frontend, overlay: &mut WorldMapOverlay, host: &mut Host, e
     overlay.open(calibration);
     // The career stage picks the map; outside career mode (no career handle) it is the full map.
     let variant = fe.career.with(|c| MapVariant::of_stage(c.stage())).unwrap_or(MapVariant::Full);
-    super::joined::open(overlay, variant, event.is_some(), player.map(|at| at.position));
+    // A race of Palmont is on none of the game's pictures: it is on the map of both cities, with its route drawn.
+    let racing = event.is_some();
+    let event = event.filter(|event| !crate::palmont::is_ours(event));
+    if event.is_none() {
+        super::joined::open(overlay, variant, racing, player.map(|at| at.position));
+        overlay.race_route = hud.as_ref().and_then(|hud| hud.race_route.clone());
+    }
     // A theme that draws the map itself (Custom) draws the roads and the GPS route too: the scene's handle to the roads
     // (a reference count, not a copy) and the route, taken with the blips before the world freezes.
     overlay.roads = hud.as_ref().and_then(|hud| hud.map_roads.clone());

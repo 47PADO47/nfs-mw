@@ -60,7 +60,9 @@ World → Overlays (and Home for the first two). Where each stands, what it says
 - **Performance**: Small is the frame rate; Detailed adds the frame-time graph with the slowest frames, the CPU and GPU times and the memory. Beside an
   open panel it moves down, clear of the pursuit bar.
 - **Shot info**: one line that holds the picture, below.
-- **Car readout**: the car and its place, or also its speed, gear and what the driving model does. The place is left out while Shot info says it.
+- **Car readout**: the car and its place, or also its speed, gear and what the driving model does. The place is left out while Shot info says it. It stands clear of the HUD: at the top left under the performance card in the
+  Custom look, whose own column moves down for it, and at the left edge between the infractions and the minimap in the other two. Short notices
+  (testing options are on, the trace recorder, a testing heat) stand in the same place and fade after a few seconds; a recording's stays.
 
 The panels and overlays grow with the height of the picture, so they read as well at 3840x2160 as at 1920x1080. *Panel size* multiplies that.
 
