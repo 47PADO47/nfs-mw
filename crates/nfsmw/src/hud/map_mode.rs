@@ -24,7 +24,7 @@ pub(crate) fn orientation(mode: MinimapMode, style: UiStyle) -> Option<Orientati
 #[path = "context_map_tests.rs"]
 mod context_map_tests;
 
-fn map_context(state: &HudState) -> crate::settings::MinimapContext {
+pub(super) fn map_context(state: &HudState) -> crate::settings::MinimapContext {
     if state.drag
         || state.race.is_some()
         || state.context.race_stage.is_some()

@@ -4,6 +4,7 @@
 //!
 //! Which rows are in a named section is decided here, by their setting:
 //!
+//! - **Map**, **Driving** and **Accessibility** on the Custom HUD page.
 //! - **Experimental**, on the Gameplay page: the rewrite's own additions that are off by default and have no counterpart in
 //!   the original (Turn Signals, Cop Health Bars).
 //! - **Picture**, **Effects**, **Display** and **Extras**, on the Advanced page of Video (`video_rows.rs`), after its quality
@@ -20,9 +21,11 @@ use blackbox_gfx::Capabilities;
 use blackbox_ui::menu::SectionSet;
 
 use super::category_rows::rows as own_rows;
+use super::hud_options::HudSetting;
 use super::{Row, Setting, Title, row};
 use crate::frontend::logic::Category;
 use crate::frontend::mod_options::SectionedRow;
+use crate::settings::UiStyle;
 
 impl Setting {
     /// Whether the row is a section title.
@@ -44,6 +47,9 @@ impl Row {
 /// A named section of a page the game itself fills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Group {
+    Map,
+    Driving,
+    Accessibility,
     Experimental,
     Ride6,
     Upscaling,
@@ -59,6 +65,9 @@ impl Group {
     /// The title the section shows.
     fn title(self) -> Title {
         Title::Key(match self {
+            Group::Map => "options-section-map",
+            Group::Driving => "options-section-driving",
+            Group::Accessibility => "options-section-accessibility",
             Group::Experimental => "options-section-experimental",
             Group::Ride6 => "options-section-ride6",
             Group::Upscaling => "options-section-upscaling",
@@ -72,8 +81,9 @@ impl Group {
     }
 
     /// The sections of a page, in the order they are listed after the default one.
-    fn of_page(category: Category) -> &'static [Group] {
+    fn of_page(category: Category, style: UiStyle) -> &'static [Group] {
         match category {
+            Category::Hud if style == UiStyle::Custom => &[Group::Map, Group::Driving, Group::Accessibility],
             Category::Gameplay => &[Group::Experimental, Group::Ride6],
             Category::Video => &[Group::Upscaling, Group::RayTracing, Group::Picture, Group::More],
             Category::VideoAdvanced => &[Group::Picture, Group::Effects, Group::Display, Group::Extras],
@@ -84,7 +94,19 @@ impl Group {
 
 /// The named section a row of the page is in, `None` for the default one.
 pub(super) fn group_of(category: Category, setting: Setting) -> Option<Group> {
+    use HudSetting::*;
     match (category, setting) {
+        (Category::Hud, Setting::CustomHud(MapMode | MapOpacity | MapZoom) | Setting::ContextMinimap(_)) => {
+            Some(Group::Map)
+        }
+        (Category::Hud, Setting::CustomHud(Palette | HighContrast | MotionReduction)) => Some(Group::Accessibility),
+        (
+            Category::Hud,
+            Setting::Player(_)
+            | Setting::CustomHud(
+                RaceInfo | PursuitInfo | FreeRoamExtras | WorldMarkers | AdvancedTelemetry | Notifications,
+            ),
+        ) => Some(Group::Driving),
         (
             Category::Gameplay,
             Setting::TrafficLights | Setting::TurnSignals | Setting::CopHealthBars | Setting::AirControl,
@@ -98,7 +120,7 @@ pub(super) fn group_of(category: Category, setting: Setting) -> Option<Group> {
 
 /// The rows of a category in the order the page lists them (the rows in their sections), section titles left out and the
 /// rows of mods not included: what the selection can stop on, one press of Down at a time.
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub fn rows(category: Category, caps: &Capabilities) -> Vec<Row> {
     let mut rows = page(category, caps, Vec::new());
     rows.retain(|row| !row.setting.is_heading());
@@ -117,9 +139,14 @@ fn heading(title: Title) -> Row {
 
 /// The rows of a page as the menu lists them: its own rows in their sections, then the rows `mods` declared (by section),
 /// every section's title before its rows. Pages with no sections are their rows, as they were.
+#[cfg(test)]
 pub fn page(category: Category, caps: &Capabilities, mods: Vec<SectionedRow>) -> Vec<Row> {
-    let own = own_rows(category, caps);
-    let groups = Group::of_page(category);
+    page_for(category, caps, mods, UiStyle::Original)
+}
+
+pub fn page_for(category: Category, caps: &Capabilities, mods: Vec<SectionedRow>, style: UiStyle) -> Vec<Row> {
+    let own = own_rows(category, caps, style);
+    let groups = Group::of_page(category, style);
     if groups.is_empty() && mods.is_empty() {
         return own;
     }

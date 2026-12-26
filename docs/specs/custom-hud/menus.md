@@ -114,41 +114,33 @@ retired.
 
 ## 4. The HUD options page
 
-A new **HUD** category in the options (PR 11a), with one row per `[custom_hud]` key ([settings.md](settings.md)) and the reused
-settings, in this order:
+The main menu and pause menu use the same category list. Gameplay opens with **Interface style** and
+**Show HUD** in Original and Custom. Changing style rebuilds the current page with focus on the same setting.
+When leaving the page, the category list follows the new style.
 
-| Row | Setting |
+| Page | Original | Custom |
+|---|---|---|
+| Gameplay | HUD placement and Gauge pack | Placement is part of split-screen setup only |
+| Player | Camera, Camera shake, Wider view at speed, Speed units, Gauges, race switches and both maps | Same camera, unit and gauge controls. Race readout, Leaderboard and both maps move to HUD |
+| Control Options | Controller vibration | Controller vibration |
+| Audio | Standard audio controls | Also Alert sounds and Alert volume |
+| HUD | No category | The groups below |
+
+The Remastered interface keeps its existing pages and controls. The config keys, limits, steps and save
+format stay the same in all three styles. [HUD settings](../../hud-settings.md) lists the keys.
+
+| Custom HUD group | Rows in display order |
 |---|---|
-| Preset | `preset`; picking one applies its six options at once (`HudSettings::apply_preset`) |
-| HUD scale | `scale` |
-| HUD opacity | `opacity` |
-| Text size | `text_size` |
-| Map mode | `map_mode` (`off`, `compact`, `centered`) |
-| Map opacity | `map_opacity` |
-| Map zoom | `map_zoom` |
-| Map orientation | `minimap` (`fixed` shown as North up, `rotating` as Heading up) |
-| Speed units | `speed_units` |
-| Advanced telemetry | `advanced_telemetry` |
-| World markers | `world_markers` |
-| Race information | `race_info` |
-| Pursuit information | `pursuit_info` |
-| Free-roam extras | `free_roam_extras` |
-| Notifications | `notifications` |
-| High contrast | `high_contrast` |
-| Colour palette | `palette` |
-| Reduce motion | `motion_reduction` |
-| Camera shake | `camera_shake` |
-| Speed FOV intensity | `fov_intensity` |
-| Controller vibration | `haptics` |
-| HUD volume | `hud_volume` |
+| First rows | HUD detail, HUD size, HUD opacity, Text size, Accent colour |
+| Map | Map position, Free roam map, Race map, Map zoom, Road visibility |
+| Driving | Race panels, Race readout, Leaderboard, Pursuit details, Free roam details, Markers on the road, Car readings, Driving alerts |
+| Accessibility | Colour blind mode, High contrast, Reduce motion |
 
-- Every row applies live through the existing options path (`frontend/options.rs`, `options_rows.rs`).
-- A **preview line** at the bottom summarises the result in words, for example "Minimap, information like the original,
-  high contrast". It updates as rows change.
-- The page shows in every style, because the camera, haptics and volume rows apply to every look; the Custom-only rows
-  say so in their description when another style is active.
-- The speech volume row elsewhere is relabelled `Police dispatch volume` ([feedback.md](feedback.md) section 3.1).
-- `view-screen … --options --category hud` renders the page offscreen for checks.
+Basic and Detailed apply the existing six preset options at once. The row reads Custom when those options
+differ from the selected preset. Race panels gates both switches below it without changing their saved values.
+The two map rows change only their own context. The shared orientation shortcut still sets both for the session.
+The help card explains the selected row. To inspect the page use
+`view-screen Options.fng --options --category hud --ui-style custom`.
 
 ## 5. Tests (PR 11a, PR 11b)
 

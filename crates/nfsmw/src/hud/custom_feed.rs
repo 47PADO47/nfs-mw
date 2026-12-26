@@ -13,7 +13,8 @@ use super::notify::HudNotifications;
 use super::state::HudState;
 use super::viewport::parameters;
 use crate::input::{Action, Bindings, InputPresentation};
-use crate::settings::Settings;
+use crate::settings::hud::{HudSettings, MapMode};
+use crate::settings::{MinimapMode, Settings, UiStyle};
 use crate::ui::present::Screen;
 use crate::ui::prompts::{self, Prompt};
 use crate::ui::theme::custom::CustomFeed;
@@ -49,9 +50,21 @@ fn prompt(from: &Sources<'_>, action: Action) -> Option<Prompt> {
     Some(prompts::for_action(from.bindings?, action, device))
 }
 
+/// Honour the map switch for the active context without losing the car position used by GPS directions.
+/// Only the frame copy changes, so switching contexts restores the chosen placement and zoom.
+pub(super) fn display_options(state: &HudState, settings: &Settings) -> HudSettings {
+    let mut options = settings.hud_options;
+    if settings.ui_style == UiStyle::Custom
+        && settings.minimap_mode(super::map_mode::map_context(state)) == MinimapMode::Off
+    {
+        options.map_mode = MapMode::Off;
+    }
+    options
+}
+
 /// Stores this frame's feed for `themes`' components: the state is cloned once here and shared after.
 pub(super) fn fill(themes: &UiThemes, from: &Sources<'_>) {
-    let options = from.settings.hud_options;
+    let options = display_options(from.state, from.settings);
     themes.custom().set(CustomFeed {
         hud: Arc::new(from.state.clone()),
         settings: options,

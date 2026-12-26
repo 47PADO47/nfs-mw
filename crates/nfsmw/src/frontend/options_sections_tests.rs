@@ -41,7 +41,7 @@ fn the_default_section_has_no_title_and_is_first_on_every_page() {
 #[test]
 fn a_page_without_sections_is_its_rows_as_they_were() {
     for category in [Category::Audio, Category::Player, Category::Controls, Category::Discord, Category::Hud] {
-        assert_eq!(page(category, &caps(), Vec::new()), own_rows(category, &caps()));
+        assert_eq!(page(category, &caps(), Vec::new()), own_rows(category, &caps(), UiStyle::Original));
     }
 }
 
@@ -60,7 +60,7 @@ fn gameplay_groups_the_experimental_rows_and_the_rider_rows_and_keeps_the_rest_u
     assert!(ride6.iter().filter(|setting| matches!(setting, Setting::Rider(_))).count() == 5);
     let first_heading = page.iter().position(|row| row.setting.is_heading()).unwrap();
     let default: Vec<Setting> = page[..first_heading].iter().map(|row| row.setting).collect();
-    for ordinary in [Setting::HudLayout, Setting::UiStyle, Setting::Camera, Setting::Language, Setting::Autosave] {
+    for ordinary in [Setting::HudLayout, Setting::UiStyle, Setting::Hud, Setting::Language, Setting::Autosave] {
         assert!(default.contains(&ordinary), "{ordinary:?} stays in the default section");
     }
     assert!(!default.contains(&Setting::TurnSignals) && !default.contains(&Setting::RiderGear));
@@ -69,7 +69,7 @@ fn gameplay_groups_the_experimental_rows_and_the_rider_rows_and_keeps_the_rest_u
 #[test]
 fn every_row_of_a_page_is_in_exactly_one_section() {
     for category in [Category::Gameplay, Category::Video, Category::VideoAdvanced] {
-        let flat = own_rows(category, &caps());
+        let flat = own_rows(category, &caps(), UiStyle::Original);
         let mut sectioned: Vec<Row> = page(category, &caps(), Vec::new());
         sectioned.retain(|row| !row.setting.is_heading());
         assert_eq!(sectioned.len(), flat.len(), "{category:?}: nothing lost or doubled");

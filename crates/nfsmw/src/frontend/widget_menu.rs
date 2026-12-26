@@ -319,19 +319,7 @@ impl ScreenLogic for WidgetMenu {
     }
 
     fn start(&mut self, cx: &mut Cx) {
-        self.rows = match self.args.category {
-            super::logic::Category::Mods => mod_options::rows(cx.mods),
-            super::logic::Category::Gameplay => {
-                options::page(super::logic::Category::Gameplay, &cx.caps, mod_options::gameplay_rows(cx.mods))
-            }
-            super::logic::Category::VideoAdvanced => {
-                let mut mods = mod_options::video_page_rows(cx);
-                mods.iter_mut().for_each(|row| row.section = options::sections::picture_title());
-                options::page(super::logic::Category::VideoAdvanced, &cx.caps, mods)
-            }
-            category => options::page(category, &cx.caps, Vec::new()),
-        };
-        self.flags = self.rows.iter().map(Row::flags).collect();
+        self.load_rows(cx);
         // A page that opens on a section title starts on the first row under it.
         self.selected = self.first_selection();
         self.back_from_advanced(cx);

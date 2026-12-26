@@ -134,8 +134,8 @@ fn controls_icon_opens_the_key_list_and_control_options_the_sensitivity_rows() {
                 tree.nodes.iter().any(|n| n.name_hash == super::ids::ICON_TITLE && n.text.as_deref() == Some(text))
             })
         };
-        for _ in 0..5 {
-            // Audio, Video, Gameplay, Player, HUD, then Controls in both category strips.
+        for _ in 0..4 {
+            // Audio, Video, Gameplay, Player, then Controls in Original.
             h.press(pad::RIGHT);
         }
         h.wait(0.5);
@@ -315,13 +315,13 @@ fn the_video_rows_change_vsync_and_the_gauges_row_the_gauges() {
     let args = Args { category: Category::Player, ..Args::default() };
     let mut h = Harness::open(screen::OPTIONS, args).unwrap();
     h.wait(1.0);
-    // Player starts with Transmission, then Camera and Gauges.
+    // The gauge switch is below the driving camera settings.
     assert_eq!(h.settings.transmission, crate::settings::Transmission::Automatic);
     h.press(pad::RIGHT);
     assert_eq!(h.settings.transmission, crate::settings::Transmission::Manual);
     assert_eq!(h.changed.transmission, Some(crate::settings::Transmission::Manual));
-    h.press(pad::DOWN);
-    h.press(pad::DOWN);
+    use super::options::PlayerRow;
+    down_from_to(&mut h, Category::Player, Setting::Transmission, Setting::Player(PlayerRow::Gauges));
     assert!(h.settings.player_rows.gauges);
     h.press(pad::LEFT);
     assert!(!h.settings.player_rows.gauges);
