@@ -22,6 +22,8 @@ const FALLING_SEED: f32 = 2000.5;
 const SHEET_SEED: f32 = 3000.0;
 /// What a sheet covers where its drops are, by day and at night, when there is little behind it to hide it.
 const SHEET_COVER: [f32; 2] = [0.8, 0.6];
+/// What a single drop's streak covers: whole streaks show more than the number of them would suggest.
+const DROP_COVER: f32 = 0.7;
 
 /// What the falling rain is drawn for.
 pub(super) struct RainView<'a> {
@@ -110,7 +112,9 @@ impl WorldScene {
                 let (cover, detail) = match streak.kind {
                     // Rain is hardly seen against a bright sky, but it is against a night's: the shader takes the
                     // whole number for that. One drop after another changes over at dusk.
-                    Kind::Drop(own) => (gain, [own + f32::from(u8::from(own < light.night)), -FALLING_SEED]),
+                    Kind::Drop(own) => {
+                        (gain * DROP_COVER, [own + f32::from(u8::from(own < light.night)), -FALLING_SEED])
+                    }
                     // The whole number is the sheet's own, the rest how far its lines have run together.
                     Kind::Sheet { fallen, seed, blur } => {
                         (gain * sheet_cover, [fallen, -SHEET_SEED - seed - 0.25 - 0.5 * blur])

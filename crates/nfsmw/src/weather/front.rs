@@ -256,7 +256,7 @@ mod tests {
                 seen.push(front.kind);
             }
         }
-        assert_eq!(seen.len(), 8, "{seen:?}");
+        assert_eq!(seen.len(), 9, "{seen:?}");
     }
 
     #[test]

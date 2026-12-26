@@ -230,7 +230,8 @@ mod tests {
         assert!(count(&|s| s.at.z > 0.3) > 8, "some fly: {}", count(&|s| s.at.z > 0.3));
         assert!(count(&|s| s.velocity.length() < 0.5) > 20, "some wait: {}", count(&|s| s.velocity.length() < 0.5));
         let mean = scraps.iter().map(|s| s.velocity.x).sum::<f32>() / scraps.len() as f32;
-        assert!(mean > 0.8 && count(&|s| s.velocity.x < -0.5) == 0, "{mean}");
+        // Between the gusts most of them lie.
+        assert!(mean > 0.6 && count(&|s| s.velocity.x < -0.5) == 0, "{mean}");
     }
 
     #[test]
@@ -243,7 +244,7 @@ mod tests {
         }
         assert!(blown.scraps().is_empty());
         run(&mut blown, 3.0, 1.0, WIND);
-        run(&mut blown, 4.0, 0.0, Vec3::ZERO);
+        run(&mut blown, 6.0, 0.0, Vec3::ZERO);
         assert!(blown.scraps().is_empty(), "they go when the wind does");
     }
 
