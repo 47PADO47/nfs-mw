@@ -4,7 +4,7 @@
 //! draw it with a picture: which kind of road and weather it was made on, whether the tyre slid sideways or spun, how far along
 //! its strip it starts and ends, and how long it stays.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use blackbox_gfx::{EffectLayer, EffectVertex};
 use blackbox_modding::content::{MarkSurface, SkidMarksProfile};
@@ -81,15 +81,22 @@ struct Anchor {
     along: f32,
 }
 
+#[derive(Default)]
+struct ActorTrack {
+    wheels: [Option<Anchor>; 4],
+    seen: bool,
+}
+
 pub(super) struct Marks {
     marks: VecDeque<Mark>,
     anchors: [Option<Anchor>; 4],
+    actors: BTreeMap<u32, ActorTrack>,
     pub created: u64,
 }
 
 impl Default for Marks {
     fn default() -> Self {
-        Self { marks: VecDeque::with_capacity(MAX_MARKS), anchors: [None; 4], created: 0 }
+        Self { marks: VecDeque::with_capacity(MAX_MARKS), anchors: [None; 4], actors: BTreeMap::new(), created: 0 }
     }
 }
 
@@ -139,6 +146,7 @@ impl Marks {
 
     pub fn disconnect(&mut self) {
         self.anchors = [None; 4];
+        self.actors.clear();
     }
 
     pub fn age(&mut self, dt: f32) {
@@ -150,7 +158,7 @@ impl Marks {
 
     pub fn retain_sections(&mut self, loaded: impl Fn(u32) -> bool) {
         self.marks.retain(|m| loaded(m.section));
-        for anchor in &mut self.anchors {
+        for anchor in self.anchors.iter_mut().chain(self.actors.values_mut().flat_map(|track| &mut track.wheels)) {
             if anchor.is_some_and(|a| !loaded(a.contact.section)) {
                 *anchor = None;
             }
@@ -194,20 +202,44 @@ impl Marks {
     /// One physics step of a wheel. `wet` is whether the road is wet, `look` the skid mark variant in effect (it sets the width
     /// of the tread and how long a mark stays; where marks begin and end is the physics' own).
     pub fn sample(&mut self, wheel: usize, contact: Option<Contact>, wet: bool, look: Option<&SkidMarksProfile>) {
-        let Some(c) = contact.filter(|c| c.skid > 0.0 && c.point.is_finite()) else {
-            self.anchors[wheel] = None;
-            return;
-        };
+        self.anchors[wheel] = self.extend(self.anchors[wheel], contact, wet, look);
+    }
+
+    /// Keep a separate strip per actor and wheel. Losing an actor ends only its strips.
+    pub fn sample_actors(
+        &mut self,
+        cars: impl Iterator<Item = (u32, [Option<Contact>; 4])>,
+        wet: bool,
+        look: Option<&SkidMarksProfile>,
+    ) {
+        let mut actors = std::mem::take(&mut self.actors);
+        for (id, contacts) in cars {
+            let track = actors.entry(id).or_default();
+            track.seen = true;
+            for (wheel, contact) in track.wheels.iter_mut().zip(contacts) {
+                *wheel = self.extend(*wheel, contact, wet, look);
+            }
+        }
+        actors.retain(|_, track| std::mem::take(&mut track.seen) && track.wheels.iter().any(Option::is_some));
+        self.actors = actors;
+    }
+
+    fn extend(
+        &mut self,
+        previous: Option<Anchor>,
+        contact: Option<Contact>,
+        wet: bool,
+        look: Option<&SkidMarksProfile>,
+    ) -> Option<Anchor> {
+        let c = contact.filter(|c| c.skid > 0.0 && c.point.is_finite())?;
         let (c, life) = styled(look, wet, c);
-        let previous = self.anchors[wheel];
         let Some(a) = previous.filter(|a| {
             a.contact.section == c.section
                 && a.contact.normal.dot(c.normal) >= 0.8
                 && a.contact.point.distance(c.point) <= MAX_DISTANCE
         }) else {
             let stamp = self.stamp(c, life, wet);
-            self.anchors[wheel] = Some(Anchor { contact: c, stamp, along: 0.0 });
-            return;
+            return Some(Anchor { contact: c, stamp, along: 0.0 });
         };
         let distance = a.contact.point.distance(c.point);
         if distance < MIN_DISTANCE {
@@ -217,18 +249,17 @@ impl Marks {
                 }
                 stamp.opacity = stamp.opacity.max(c.skid * STRONGEST);
                 stamp.age = 0.0;
-                return;
+                return Some(a);
             }
             let stamp = self.stamp(c, life, wet);
-            self.anchors[wheel] = Some(Anchor { contact: c, stamp, along: 0.0 });
-            return;
+            return Some(Anchor { contact: c, stamp, along: 0.0 });
         }
         let [al, ar] = edge(a.contact);
         let [bl, br] = edge(c);
         let along = [a.along, a.along + distance];
         let piece = Piece { corners: [al, ar, br, bl], contact: c, along, stationary: false, life, wet };
         let stamp = self.push(piece);
-        self.anchors[wheel] = Some(Anchor { contact: c, stamp, along: along[1] });
+        Some(Anchor { contact: c, stamp, along: along[1] })
     }
 
     /// The game's own dark strips for the marks `covered` leaves out (a skid mark variant draws the others with pictures).
