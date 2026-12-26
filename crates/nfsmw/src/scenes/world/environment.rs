@@ -151,6 +151,22 @@ mod tests {
         state.cloud_override = Some(f32::NAN);
         world.set_environment(state);
         assert_eq!(world.environment().unwrap(), sunny, "invalid selections hold the last complete state");
+
+        let snapshot = |s: &WorldScene| (s.surface_light(), s.scattering(), s.fog_colour(), s.car_specular_scale());
+        let treated = snapshot(&world);
+        let mut graphics = *renderer.graphics();
+        for strength in [0.0, 0.34, 1.0] {
+            graphics.post.colour_treatment = strength;
+            renderer.apply_graphics(&graphics);
+            world.prepare_frame(&mut renderer, 16.0 / 9.0);
+            let actual = snapshot(&world);
+            if strength == 0.0 {
+                assert_ne!(actual.0.unwrap().ambient, treated.0.unwrap().ambient);
+                assert_ne!(actual.1.unwrap().rayleigh, treated.1.unwrap().rayleigh);
+                continue;
+            }
+            assert_eq!(actual, treated);
+        }
     }
 }
 

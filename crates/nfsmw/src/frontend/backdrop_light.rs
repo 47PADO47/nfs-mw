@@ -23,13 +23,15 @@ pub struct BackdropLight {
     pub surface: SurfaceLight,
 }
 
+pub type BackdropLights = nfsmw_data::time_of_day::LightingBanks<Option<BackdropLight>>;
+
 impl BackdropLight {
     /// The light, or `None` when the install's time-of-day presets are unusable: the scenery then keeps the
     /// renderer's fixed terms rather than invented colours.
-    pub fn read(dir: &GameDir) -> Option<Self> {
+    pub fn read(dir: &GameDir) -> Option<BackdropLights> {
         let db = nfsmw_data::shared::attributes(dir).ok()?;
         let presets = nfsmw_data::time_of_day::load(&db)?;
-        Self::from_presets(&presets)
+        Some(presets.into_banks()?.map(Self::from_presets))
     }
 
     fn from_presets(presets: &nfsmw_data::time_of_day::Presets) -> Option<Self> {
@@ -67,7 +69,8 @@ mod tests {
     #[ignore = "requires installed attributes; set NFSMW_GAME_DIR"]
     fn r3_installed_presets_give_a_lit_front_end() {
         let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
-        let light = BackdropLight::read(&dir).expect("usable presets");
+        let banks = BackdropLight::read(&dir).expect("installed presets");
+        let light = banks.active().expect("usable presets");
         assert!(light.surface.diffuse.iter().any(|c| *c > 0.1), "{light:?}");
         assert_eq!(light.surface.ambient_alpha, 4.0);
         assert!(light.light_dir.z < 0.0, "light travels down");

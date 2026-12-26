@@ -68,7 +68,7 @@ pub struct CarScene {
     shading: CarShading,
     wanted_shading: CarShading,
     /// Authored presets sampled at this viewer's fixed sun and clear-cloud preview context.
-    preview_lighting: Option<nfsmw_data::time_of_day::Presets>,
+    preview_lighting: Option<nfsmw_data::time_of_day::LightingBanks>,
     /// The installed shop backroom mirrors the front end's light angles (`car-lighting.md`).
     frontend_backroom: bool,
     /// Which upload is on the floor, for its instance keys (`next_car`).
@@ -180,19 +180,22 @@ impl CarScene {
     pub fn with_source(mut self, dir: GameDir, options: LoadOptions) -> Self {
         // The session's parsed attributes (read once, see `nfsmw_data::shared`), not a read of the file per backdrop.
         self.preview_lighting =
-            nfsmw_data::shared::attributes(&dir).ok().and_then(|db| nfsmw_data::time_of_day::load(&db));
+            nfsmw_data::shared::attributes(&dir).ok().and_then(|db| nfsmw_data::time_of_day::load(&db)?.into_banks());
         self.source = Some(Source { dir, options });
         self
     }
 
-    fn update_original_lighting(&self, renderer: &mut dyn RenderBackend) {
+    fn update_original_lighting(&mut self, renderer: &mut dyn RenderBackend) {
         if !self.shading.is_original() {
             return;
         }
         let scale = self
             .preview_lighting
-            .as_ref()
-            .and_then(|presets| nfsmw_data::time_of_day::car_specular_scale(presets, 0.0, (-LIGHT_DIR).normalize().z))
+            .as_mut()
+            .and_then(|banks| {
+                banks.select(renderer.graphics().post.colour_treatment);
+                nfsmw_data::time_of_day::car_specular_scale(banks.active(), 0.0, (-LIGHT_DIR).normalize().z)
+            })
             .unwrap_or(1.0);
         let rig = match self.frontend_backroom {
             true => original_lighting::backroom(scale),

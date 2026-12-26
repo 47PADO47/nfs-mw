@@ -9,7 +9,16 @@ use super::{MenuScene, flat_frame};
 use crate::settings::CarShading;
 
 impl MenuScene {
+    pub(super) fn select_lighting(&mut self, renderer: &dyn RenderBackend) -> bool {
+        if !self.room.as_mut().is_some_and(|room| room.select_lighting(renderer)) {
+            return false;
+        }
+        self.reflection = None;
+        true
+    }
+
     pub(super) fn update_reflections(&mut self, renderer: &mut dyn RenderBackend) {
+        self.select_lighting(renderer);
         let quality = renderer.graphics().reflections;
         let Some(room) = self
             .room

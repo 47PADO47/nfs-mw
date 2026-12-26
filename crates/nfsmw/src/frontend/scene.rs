@@ -203,6 +203,9 @@ impl Scene for MenuScene {
     }
 
     fn refresh_effects(&mut self, renderer: &mut dyn RenderBackend) {
+        if self.select_lighting(renderer) {
+            self.update_reflections(renderer);
+        }
         if let Some(car) = &mut self.car {
             car.refresh_effects(renderer);
         }
