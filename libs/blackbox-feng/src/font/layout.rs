@@ -91,7 +91,6 @@ impl Layouter<'_> {
         let wrap = self.style.justification & WRAP != 0;
         let max = self.max_width;
         let (mut width, mut last_space) = (0.0, 0.0);
-        let mut k = 0;
         let mut i = start;
         while self.at(i) != 0 && i < self.text.len() {
             let c = self.at(i);
@@ -101,15 +100,14 @@ impl Layouter<'_> {
             if c == b' ' as u16 {
                 last_space = width;
             }
-            let prev = if k == 0 { 0 } else { self.at(i - 1) };
-            width += self.width_of(c, prev);
+            // The PC aligns the line by nominal advances. The pen and word fit still use kerning.
+            width += self.width_of(c, 0);
             if self.limited && max < width && wrap {
                 if last_space > 0.0 {
                     width = last_space;
                 }
                 break;
             }
-            k += 1;
             i += 1;
         }
         width

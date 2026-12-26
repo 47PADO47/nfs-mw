@@ -71,6 +71,9 @@ A small script (scratchpad) walked the bChunk headers of `FRONTEND/FrontB.lzc`, 
 An isolated PC 1.3 layout run with the installed body font and the Blacklist overview text measured six lines.
 The third line fit one more word than in the previous host layout. At 0x59AECC the next line is measured from
 after the separator. The wrap branch continues at 0x59B063 without drawing or advancing the separator.
+The PC width scan (0x58619C) supplies an address instead of the previous character to the pair lookup.
+With the installed font this produced nominal advances for the measured line origins. The word check and
+draw pass use the preceding character. Use nominal advances for alignment, independent of memory addresses.
 The quad at 0x585E76 contains a one-texel margin on all four sides. The textured polygon path through
 0x582C70 and 0x6BE700 then moves each side inward by half a texel (0x6D14ED onward, mode zero).
 The effective margin is half a texel. Host-generated faces use different packing and do not take this adjustment.

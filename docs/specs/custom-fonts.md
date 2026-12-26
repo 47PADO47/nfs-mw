@@ -108,6 +108,8 @@ The stock width routine walks the glyphs, accumulates the unscaled advance and, 
 the last space once the accumulated width exceeds the caller's maximum width. Both the accumulated width and the
 maximum are in unscaled font pixels. The separator that causes a wrap is consumed. The next line begins
 at its own justified origin with the following word. Spaces that fit remain part of the text.
+The PC measures the origin of a centred or right-aligned line with nominal advances.
+Word fitting and pen movement still apply the font's kerning pairs.
 
 ## 2. Font files and folder
 

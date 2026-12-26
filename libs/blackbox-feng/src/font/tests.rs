@@ -106,6 +106,17 @@ fn lays_out_left_aligned_text_with_kerning() {
 }
 
 #[test]
+fn justification_uses_nominal_advances_but_the_pen_applies_kerning() {
+    let f = sample();
+    for (justification, origin) in [(1, -11.0), (2, -22.0)] {
+        let line = f.layout("AB", TextStyle { justification, ..Default::default() }, (256, 128));
+        assert_eq!(line.quads[0].x0, origin + 1.0);
+        assert_eq!(line.quads[1].x0, origin + 10.0);
+        assert_eq!(line.width, 20.0);
+    }
+}
+
+#[test]
 fn justification_moves_the_origin() {
     let f = sample();
     let centred = f.layout("AA", TextStyle { justification: 1, ..Default::default() }, (256, 128));
