@@ -317,8 +317,9 @@ Wall reaction (static barrier, world velocity 0): static friction `WALL_FRICTION
 
 #### Vehicle tweaks to wall and world-object reactions (`RBVehicle`, not the ground path) [decomp]
 
-- `cg.y` of the reaction is forced to 0 (the impact is taken at the body's height of the origin, not the
-  true COG), for every car.
+- `cg.y` of the reaction is forced to 0, for every car. `cg` is in body axes: the centre the hit turns the body about
+  is `position + rotation * (cg.x, 0, cg.z)`. It lies at the origin's height for an upright car and tilts with a
+  tilted one (checked against recorded wall hits of cars rolling in the air).
 - **Player head-on damping:** with `nose = -dot(n, forward)` and `nose >= -1` (always true), compute
   `closing = ramp(-dot(n, linearVel), 0, 5)` (0 at <=0 m/s, 1 at >=5 m/s) and `damp = ramp(nose, -1, 1)`.
   Elasticity is set to 0 and the **yaw inertia** (`Iy`) is multiplied by `1 + closing*damp*8`, so a car

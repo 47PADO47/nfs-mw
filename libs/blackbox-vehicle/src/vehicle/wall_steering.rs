@@ -79,12 +79,11 @@ impl Vehicle {
     }
 
     /// The vehicle tweaks to a static wall reaction (`vehicle-rigid-body.md` §4.3, `RBVehicle`): the
-    /// impact is taken at the body's height of the origin rather than the centre of gravity, and it is
-    /// flattened to the origin. Caller-admitted head-on damping also removes restitution and adds yaw inertia.
+    /// impact turns the body about its centre of gravity moved to the origin's height along the body's own
+    /// up axis, so the centre tilts with the car. Caller-admitted head-on damping also removes restitution and adds yaw inertia.
     /// `normal` faces the body. Returns the lever-arm centre and the adjusted parameters.
     pub fn wall_reaction(&self, normal: Vec3, params: ContactParams, head_on_damping: bool) -> (Vec3, ContactParams) {
-        let cog = self.body.world_cog();
-        let centre = Vec3::new(cog.x, self.body.position.y, cog.z);
+        let centre = self.body.position + self.body.rotation() * self.body.cog().with_y(0.0);
         if !head_on_damping {
             return (centre, params);
         }
