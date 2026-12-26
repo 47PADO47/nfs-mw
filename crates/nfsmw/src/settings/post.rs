@@ -62,11 +62,13 @@ pub fn post_effects(settings: &Settings) -> PostSettings {
     PostSettings {
         auto_exposure: settings.appearance.auto_exposure.then_some(blackbox_gfx::settings::post::AutoExposure {
             compensation_ev: 0.0,
-            min_ev: -0.4,
+            min_ev: -0.125,
             max_ev: 0.45,
             brighten_rate: 1.1,
             darken_rate: 3.0,
-            neutral_log_luminance: [-1.45, -1.05],
+            // In the ungraded image a lit street can be as low as -2.9 and a sunny road
+            // in partial shade around -1.9. Only lift deep shadow and gently shade open sky.
+            neutral_log_luminance: [-3.1, -1.8],
         }),
         sun_glare: settings.appearance.optics.sun_glare * enhanced,
         physical_bloom: settings.appearance.optics.physical_bloom * enhanced,
@@ -141,3 +143,20 @@ names!(
     "off, fxaa, smaa or taa",
     [(Self::Off, "off"), (Self::Fxaa, "fxaa"), (Self::Smaa, "smaa"), (Self::Taa, "taa")]
 );
+
+#[test]
+fn auto_exposure_reserves_lift_for_dark_roads() {
+    let mut settings = Settings::from(super::Partial::default());
+    settings.appearance.auto_exposure = false;
+    let authored = post_effects(&settings);
+    assert!(authored.auto_exposure.is_none());
+    settings.appearance.auto_exposure = true;
+    let adapted = post_effects(&settings);
+    assert_eq!(PostSettings { auto_exposure: None, ..adapted }, authored);
+    let meter = adapted.auto_exposure.unwrap();
+    let [low, high] = meter.neutral_log_luminance;
+    assert!((-3.5..=-2.9).contains(&low), "lift dark roads but leave a lit street alone");
+    assert!((-1.9..-1.3).contains(&high), "keep ordinary daylight neutral and shade low sun");
+    assert!((-0.2..0.0).contains(&meter.min_ev));
+    assert!(meter.max_ev > 0.0 && meter.max_ev < 0.5);
+}
