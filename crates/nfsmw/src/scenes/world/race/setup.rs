@@ -7,7 +7,7 @@ use nfsmw_data::gameplay::{BoxTrigger, Character, GameplayData, Placement, Race,
 
 use super::names;
 use crate::palmont::drivers::Drivers;
-use crate::palmont::story::Duel;
+use crate::palmont::street::Duel;
 use crate::settings::{DayTime, WeatherMode};
 
 /// The length of the countdown board, seconds **[unconfirmed]**.
@@ -43,8 +43,8 @@ pub struct RaceOptions {
     /// How well the opponents drive, with the catch-up of a career race, instead of by `difficulty` (a race of Palmont
     /// started on the street).
     pub drivers: Option<Drivers>,
-    /// The one driver to race, with the chapter of Palmont's story it belongs to.
-    pub duel: Option<(&'static str, &'static Duel)>,
+    /// The duel of Palmont this is.
+    pub duel: Option<&'static Duel>,
 }
 
 /// The gate of a stored box trigger (physics space, y up): its first extent lies along its heading, the second across.
@@ -168,7 +168,7 @@ pub fn opponents_of(
             };
             let listed =
                 character.preset_ride.as_deref().and_then(resolve_preset).or_else(|| character.car_type.clone());
-            let car = options.duel.map(|(_, duel)| duel.car.clone()).or(listed);
+            let car = options.duel.map(|duel| duel.car.clone()).or(listed);
             Some(Opponent {
                 name: character.name.clone(),
                 name_label: names::fixed_label(options.career, boss_bin, character.racer_name.as_deref()),

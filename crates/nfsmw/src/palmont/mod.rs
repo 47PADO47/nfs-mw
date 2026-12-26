@@ -13,7 +13,7 @@ use crate::i18n::{self, Args};
 pub mod drivers;
 pub mod mail;
 pub mod progress;
-pub mod story;
+pub mod street;
 
 /// Whether the next world that loads is meant to have the city in it.
 pub fn wanted() -> bool {

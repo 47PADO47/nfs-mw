@@ -50,7 +50,7 @@
 !/crates/*/Cargo.toml
 !/crates/*/src/**/*.rs
 !/crates/*/src/**/*.wgsl
-!/crates/nfsmw/src/palmont/story.toml
+!/crates/nfsmw/src/palmont/street.toml
 # The look of a new profile, and what the game knows of its quality choices (settings/look.rs, settings/known.rs).
 !/crates/nfsmw-config/src/settings/standard_look.toml
 !/crates/nfsmw-config/src/settings/known.toml

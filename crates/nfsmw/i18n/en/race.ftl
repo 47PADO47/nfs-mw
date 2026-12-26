@@ -55,3 +55,9 @@ race-region-palmont = Palmont
 race-track-palmont-2-1-1 = Boardwalk Loop
 race-track-palmont-3-3-1 = Downtown Loop
 race-track-palmont-4-2-2 = Hillside Dash
+
+## The one text message of Palmont, on the first drive into the city
+
+palmont-text-sender = Mike
+palmont-text-subject = Races
+palmont-text-body = Yo dude, heard you're back in town. There's some races going on around here, check your map.
