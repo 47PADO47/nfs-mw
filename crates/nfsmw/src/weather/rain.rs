@@ -1,8 +1,16 @@
 //! Stock PC precipitation in the renderer's Z-up world. Spec: `rain-pc.md`.
-use super::{breeze::Breeze, drops::DropPool, lens::LensRain};
+use super::{
+    breeze::Breeze,
+    drops::DropPool,
+    lens::LensRain,
+    lens_water::{LensAir, LensWater},
+};
 use blackbox_hash::bstring_hash;
 use blackbox_paramap::Layer;
 use glam::Vec3;
+
+/// Metres in one step that only a cut to another place makes. A look back moves the camera less.
+const CUT: f32 = 30.0;
 
 #[derive(Debug, Clone, Copy)]
 enum RainOverride {
@@ -32,6 +40,11 @@ pub struct Rain {
     shower: super::shower::Shower,
     breeze: Breeze,
     lens: LensRain,
+    lens_water: LensWater,
+    /// The lens is to be as wet as this rain makes it, at once.
+    soak: bool,
+    /// Water that a car ahead throws at the lens, 0 to 1.
+    spray: f32,
     always: bool,
     amount: f32,
     story_override: RainOverride,
@@ -57,6 +70,9 @@ impl Rain {
             shower: Default::default(),
             breeze: Breeze::default(),
             lens: LensRain::default(),
+            lens_water: LensWater::default(),
+            soak: true,
+            spray: 0.0,
             always: false,
             amount: 1.0,
             story_override: RainOverride::Regional,
@@ -142,6 +158,7 @@ impl Rain {
     /// Rain as hard as it will, without easing there.
     pub fn settle(&mut self) {
         self.intensity = self.target();
+        self.soak = true;
     }
     pub fn target(&self) -> f32 {
         self.target_at(self.previous.unwrap_or(Vec3::ZERO))
@@ -155,6 +172,15 @@ impl Rain {
     }
     pub fn lens(&self) -> &[super::lens::Droplet] {
         self.lens.visible(self.exposed && self.intensity > 0.0 && self.amount > 0.0)
+    }
+    /// The enhanced water in place of [`Self::lens`]. Under a roof it stays until it has dried.
+    pub fn lens_water(&self) -> &LensWater {
+        &self.lens_water
+    }
+    /// The shape of the picture, and how much water a car ahead throws at the lens, 0 to 1.
+    pub fn set_lens(&mut self, aspect: f32, spray: f32) {
+        self.lens_water.set_aspect(aspect);
+        self.spray = spray;
     }
     /// The wind in the enhanced rain, metres a second.
     pub fn wind(&self) -> Vec3 {
@@ -180,7 +206,9 @@ impl Rain {
         self.pool.update(dt, camera, forward, self.intensity * self.amount, exposed);
         let falling = self.intensity * self.amount;
         self.breeze.step(dt, falling);
+        let before = self.shower.camera_velocity();
         self.shower.update(dt, displacement, falling, self.breeze.velocity());
+        self.step_lens_water(dt, before, forward, displacement.length() > CUT);
         let zone = self.zones.as_ref().and_then(|zones| {
             zones.zones.iter().find(|zone| {
                 matches!(zone.kind, 3 | 4 | 5 | 7) && zone.contains(camera.truncate()) && zone.elevation > camera.z
@@ -188,6 +216,25 @@ impl Rain {
         });
         self.curtain.update(dt, camera, forward, zone.filter(|_| !exposed), self.intensity * self.amount);
         self.lens.update(dt, (displacement / dt).length(), exposed && self.intensity > 0.0 && self.amount > 0.0);
+    }
+    /// `before` is the camera's velocity before this step.
+    fn step_lens_water(&mut self, dt: f32, before: Vec3, forward: Vec3, cut: bool) {
+        let velocity = self.shower.camera_velocity();
+        let right = forward.cross(Vec3::Z).normalize_or_zero();
+        // Water stays behind when the camera is pushed aside.
+        let turn = ((velocity - before) / dt).dot(right).clamp(-12.0, 12.0);
+        let open = if self.exposed { 1.0 } else { 0.0 };
+        let air = LensAir {
+            rain: self.intensity * self.amount * open,
+            spray: self.spray * open,
+            speed: velocity.length(),
+            aside: self.breeze.velocity().dot(right) * open - turn,
+        };
+        // Another camera has been in the rain as long as this one.
+        if cut || std::mem::take(&mut self.soak) {
+            self.lens_water.soak(air);
+        }
+        self.lens_water.step(dt, air);
     }
     pub fn falling(&self) -> usize {
         self.pool.falling()
@@ -307,6 +354,25 @@ mod tests {
         rain.update_view(1.0 / 60.0, Vec3::ZERO, Vec3::X, true);
         assert!(!rain.lens().is_empty());
         assert!(rain.falling() > 300);
+    }
+    #[test]
+    fn a_wet_lens_dries_under_a_roof_and_a_cut_finds_it_as_wet_as_the_rain() {
+        let mut rain = Rain::new();
+        rain.configure(true, 1.0);
+        rain.settle();
+        let mut to = |at: f32, forward: Vec3, exposed: bool, steps: usize| {
+            for _ in 0..steps {
+                rain.update_view(1.0 / 60.0, Vec3::X * at, forward, exposed);
+            }
+            rain.lens_water().drops().len()
+        };
+        let wet = to(0.0, Vec3::X, true, 1);
+        assert!(wet > 25, "{wet}");
+        assert!(to(-11.0, Vec3::NEG_X, true, 1).abs_diff(wet) < 4, "a look back keeps the drops");
+        assert!(to(500.0, Vec3::X, true, 1) > 25, "a cut");
+        assert!(to(500.0, Vec3::X, false, 1) > 0, "it does not vanish at once");
+        assert_eq!(to(500.0, Vec3::X, false, 60 * 5), 0);
+        assert_eq!(to(900.0, Vec3::X, false, 1), 0, "a cut to a dry place is dry");
     }
     #[test]
     fn pausing_holds_weather_and_droplets() {

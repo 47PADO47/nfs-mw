@@ -63,6 +63,22 @@ drops fall in the seven metres around the camera. The enhanced drops fall in thr
 - By day, rain hardly shows against the sky. At night the street lamps and the player's headlights light it.
 - None fall under an authored tunnel, overpass or garage, but those beyond its mouth stay visible.
 
+### Water on the lens
+
+With the enhanced wet surfaces, the lens has an own model as well (`weather/lens_water.rs`); without them the original's twenty
+`RAINDROPPC` drops stay, and so does a mod's picture of them, which the enhanced drops do not use.
+
+- A drop shows the scene upside down and small, clear in its middle and darker at the rim, with a glint as bright as what is
+  around it. Against a bright sky it is therefore seen by its dark side instead of as a white spot.
+- Small drops sit still and dry in a few seconds. Those that touch grow together, and large ones run down in fits and starts and
+  leave beads behind. Speed blows them outwards; turns and the wind push them aside.
+- Few land in the middle of the picture, where the road and the car are. Those are smaller and dry sooner.
+- The amount of rain gives their number and size. A car close ahead adds some with its spray.
+- Under a roof or after the rain, the lens is dry within about four seconds. A cut to another place shows a lens that
+  has been in the rain for a while; a look back keeps its drops.
+
+Lens droplet size (below) sets their size too; zero hides them.
+
 ### Rain on cars
 
 With the enhanced wet surfaces, rain also lands on cars. This is an addition: the original has none of it. Turn it off

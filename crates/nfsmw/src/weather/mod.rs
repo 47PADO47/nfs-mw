@@ -8,6 +8,7 @@ mod curtain;
 pub mod drops;
 pub mod front;
 pub mod lens;
+pub mod lens_water;
 pub mod lightning;
 pub mod rain;
 pub mod shower;

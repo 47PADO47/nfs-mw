@@ -44,6 +44,7 @@ fn check(backend: wgpu::Backends) {
         sample_transform: [0.0, 0.0, 1.0, 1.0],
         opacity: 1.0,
         brightness: 1.2,
+        water: None,
     };
     chain.set_distortion(&gpu.device, Some(&view), &[region]);
     chain.set_effects(&gpu.device, PostSettings { antialiasing: Antialiasing::Fxaa, ..Default::default() });
@@ -51,6 +52,20 @@ fn check(backend: wgpu::Backends) {
     let pixels = gpu.run(&mut chain, (64, 64), wgpu::Color { r: 0.5, g: 0.25, b: 0.1, a: 1.0 }, (64, 64));
     assert!(near(pixels[0], [128, 64, 26, 255]), "outside droplet {:?}", pixels[0]);
     assert!(near(pixels[32 * 64 + 32], [153, 77, 31, 255]), "stock 1.2 multiplier {:?}", pixels[32 * 64 + 32]);
+    let water = blackbox_gfx::WaterDrop { shape: 0.3, stretch: 1.0, angle: 0.0 };
+    let drop = DistortionRegion {
+        uv_rect: [-1.0, -1.0, 2.0, 2.0],
+        sample_transform: [0.5, 0.5, 0.25, 0.25],
+        brightness: 1.0,
+        water: Some(water),
+        ..region
+    };
+    chain.set_distortion(&gpu.device, Some(&view), &[drop]);
+    let pixels = gpu.run(&mut chain, (64, 64), wgpu::Color { r: 0.5, g: 0.25, b: 0.1, a: 1.0 }, (64, 64));
+    let green = |x: usize, y: usize| pixels[y * 64 + x][1];
+    assert_eq!(green(17, 17), 64, "a drop is round");
+    assert!((60..=72).contains(&green(32, 32)), "clear in the middle {}", green(32, 32));
+    assert!(green(45, 32) < 55, "darker at the rim {}", green(45, 32));
     chain.set_distortion(&gpu.device, None, &[]);
     assert_eq!(chain.names(), ["fxaa"]);
     assert!(chain.has(NAME), "the pass is parked, not dropped");

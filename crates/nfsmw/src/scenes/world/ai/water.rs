@@ -70,6 +70,16 @@ impl TrafficWorld {
         keys.sort_unstable();
         self.water.actors.retain(|id, _| keys.binary_search(id).is_ok());
     }
+    /// How much water the nearest car ahead throws at a camera, 0 to 1. It only counts while it rains.
+    pub(in crate::scenes::world) fn lens_spray(&self, camera: Vec3, forward: Vec3) -> f32 {
+        let from = |car: &super::AiCar| {
+            let to = car.position() - camera;
+            let distance = to.length();
+            let ahead = ((to.dot(forward) / distance.max(0.1) - 0.85) / 0.1).clamp(0.0, 1.0);
+            ahead * ((car.speed() - 10.0) / 25.0).clamp(0.0, 1.0) * ((18.0 - distance) / 8.0).clamp(0.0, 1.0)
+        };
+        self.cars.iter().map(from).fold(0.0, f32::max)
+    }
     pub(in crate::scenes::world) fn rain_particles(
         &self,
         camera: Vec3,
