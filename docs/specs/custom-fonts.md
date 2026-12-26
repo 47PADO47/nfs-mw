@@ -98,13 +98,18 @@ The glyph draw reads the texture object at object+8 for its size (+0x44, +0x46).
 - UV start = `(u - 1) / texture width`, `(v - 1) / texture height`;
 - UV end = `(u + width + 1) / texture width`, `(v + height + 1) / texture height`.
 
-Note that the UV start is one texel before the glyph. The port uses `u / width` (section 9.1).
+The textured polygon pass insets all four sides by half a texel. The final sampling rectangle in atlas pixels
+therefore runs from `(u - 0.5, v - 0.5)` to `(u + width + 0.5, v + height + 0.5)`. The host combines both
+steps for file fonts. Its generated faces have their own cell convention (width plus one by height).
 
 ### 1.4 Line-breaking **[decomp]**
 
 The stock width routine walks the glyphs, accumulates the unscaled advance and, when wrapping is enabled, breaks at
 the last space once the accumulated width exceeds the caller's maximum width. Both the accumulated width and the
-maximum are in unscaled font pixels.
+maximum are in unscaled font pixels. The separator that causes a wrap is consumed. The next line begins
+at its own justified origin with the following word. Spaces that fit remain part of the text.
+The PC measures the origin of a centred or right-aligned line with nominal advances.
+Word fitting and pen movement still apply the font's kerning pairs.
 
 ## 2. Font files and folder
 
@@ -279,8 +284,7 @@ mid_min_height = 960
 
 Port differences from the stock draw, found in this pass **[decomp]**:
 
-1. The UV start is one texel before the glyph in the original (`u - 1`). `libs/blackbox-feng/src/font/layout.rs` uses
-   `u`. Decision: match the original, so pixel output is the same. Verify on a render.
+1. Use the final sampling rectangle after the polygon pass for glyphs from a font chunk (section 1.3).
 2. Quad corners are integer pixels in the original. The port keeps floats. Decision: truncate in font pixels before
    scaling (6.2).
 
@@ -346,7 +350,6 @@ menu), at 1080 and 1440 height, and a long string in a wrapped box at scale 1.25
   `GLOBAL/`).
 - Locate the code that reads the render height (the device or viewport read sites near 0x00982BDC are many; the
   reader that sets the 480-unit scale is not pinned).
-- Confirm the glyph UV `u - 1` by a pixel comparison of one glyph in a render.
 - Check the stock behaviour at a tier boundary with the game's own resolution setting, if the game has one.
 
 ## Port status

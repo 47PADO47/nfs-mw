@@ -49,6 +49,8 @@ pub struct Font {
     pub flags: i32,
     pub ascent: u8,
     pub descent: u8,
+    /// Font chunks include a border on every side. Host-built cells include only an extra column.
+    bordered: bool,
     glyphs: Vec<Glyph>,
     kerns: Vec<Kern>,
 }
@@ -124,6 +126,7 @@ impl Font {
             flags,
             ascent,
             descent,
+            bordered: true,
             glyphs,
             kerns,
         })
@@ -141,6 +144,7 @@ impl Font {
             flags: 0,
             ascent,
             descent,
+            bordered: false,
             glyphs,
             kerns: Vec::new(),
         }
