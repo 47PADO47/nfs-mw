@@ -2,8 +2,10 @@
 //! See docs/specs/controller-unplugged.md.
 use blackbox_feng::{ids::PAD_START_RELEASED, runtime::pad};
 
-use super::logic::{Command, Cx, ScreenLogic};
-use crate::ui::Text;
+use super::confirm::Look;
+use super::logic::{Command, Cx, Footer, ListScreen, ScreenLogic};
+use crate::ui::theme::{DEFAULT_ASPECT, MenuList, MenuStyle};
+use crate::ui::{Text, UiAssets};
 
 pub(super) const PACKAGE: &str = "ControllerUnplugged.fng";
 const PROMPT: u32 = 0xB244_CF71;
@@ -12,11 +14,19 @@ const REMOVED: u32 = 0x54EE_FEC2;
 pub(super) struct Unplugged {
     seat: usize,
     closing: bool,
+    /// Whether the look draws the notice itself, as a dialog over the pause menu.
+    listed: bool,
 }
 
 impl Unplugged {
     pub(super) fn new(seat: usize) -> Self {
-        Self { seat, closing: false }
+        Self { seat, closing: false, listed: false }
+    }
+
+    /// The game's words for the lost pad.
+    fn notice(&self) -> Option<String> {
+        let words = Text::Game(REMOVED).resolve()?;
+        Some(words.replace("%d", &(self.seat + 1).to_string()))
     }
 
     fn dismiss(&mut self, cx: &mut Cx) {
@@ -28,13 +38,37 @@ impl Unplugged {
 
 impl ScreenLogic for Unplugged {
     fn start(&mut self, cx: &mut Cx) {
-        if let Some(message) = Text::Game(REMOVED).resolve() {
-            cx.text_object(PROMPT, &message.replace("%d", &(self.seat + 1).to_string()));
+        self.listed = cx.screen_list_look(ListScreen::Unplugged);
+        if let Some(message) = self.notice() {
+            cx.text_object(PROMPT, &message);
         }
     }
 
     fn covers_screens(&self) -> bool {
-        true
+        !self.listed
+    }
+
+    fn footer(&self) -> Footer {
+        match self.listed {
+            true => Footer::Unplugged,
+            false => Footer::Standard,
+        }
+    }
+
+    /// The notice alone: it has no answer, as Start closes it.
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| MenuList {
+            title: Text::Game(Look::Attention.parts().0).resolve().unwrap_or_default(),
+            message: self.notice().unwrap_or_default(),
+            entries: Vec::new(),
+            selected: 0,
+            first: 0,
+            hints: Vec::new(),
+            style: MenuStyle::Dialog,
+            nudge: None,
+            scroll: 0.0,
+            aspect: DEFAULT_ASPECT,
+        })
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
@@ -60,6 +94,16 @@ mod tests {
     use crate::settings::{Partial, Settings, test_caps};
     use crate::ui::{Catalog, SCREEN_FILES, UiAssets};
     use std::sync::Arc;
+
+    #[test]
+    fn a_look_that_draws_it_has_a_dialog_without_an_answer_over_the_pause_menu() {
+        let mut notice = Unplugged::new(1);
+        assert!(notice.covers_screens() && notice.list(&UiAssets::empty()).is_none(), "the package draws it");
+        notice.listed = true;
+        let list = notice.list(&UiAssets::empty()).expect("a dialog");
+        assert_eq!((list.style, list.entries.len()), (MenuStyle::Dialog, 0));
+        assert!(!notice.covers_screens());
+    }
 
     #[test]
     #[ignore = "requires installed controller notice and language table"]

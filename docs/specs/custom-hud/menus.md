@@ -140,7 +140,7 @@ from opening to the first press it takes, "off" from the press to the next page 
 | `PauseMenu` (22) | `PauseMenu` | 11a |
 | `SafeHouseMenu` (25) | `SafeHouseMenu` | 11a |
 | `OptionTable` (23) | `OptionTable`: rows with values | 11a |
-| `Dialog` (27) | `Dialog`: a centred plate with the message and its buttons | 11a |
+| `Dialog` (27) | `Dialog`: a centred plate with the message and its buttons; the notice of a lost controller (`ControllerUnplugged.fng`), without a button, in Custom alone | 11a |
 | `ControlsList` (28) | `ControlsList`: actions and their live bindings | 11b |
 | `Jukebox` (29) | `Jukebox` | 11b |
 | `Credits` (30) | `Credits` | 11b |

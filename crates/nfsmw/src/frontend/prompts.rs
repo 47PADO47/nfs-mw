@@ -159,6 +159,7 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         }
         Footer::BackOnly | Footer::CarSelectLocked => return vec![back],
         Footer::BackAccept => return vec![back, accept],
+        Footer::Unplugged => return vec![button(Action::MenuStart, L::Continue), back],
         Footer::Tutorial => return vec![back, accept, button(Action::MenuButton2, L::ViewTutorial)],
         Footer::Defaults => return vec![back, accept, button(Action::MenuButton1, L::Defaults)],
         Footer::CarSelect => return vec![back, accept, button(Action::MenuButton3, L::Showcase)],

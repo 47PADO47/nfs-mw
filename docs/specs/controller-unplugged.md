@@ -9,4 +9,8 @@ The host leaves its pause stack under the notice so a missing package or
 an unavailable controller cannot lock the player out. Back can return to
 the pause menu. The missing controller's seat does not change.
 
+The Custom look draws the notice as its dialog over the pause menu, with the same words
+under its attention header and no answer: Start and Back stay the two ways out, and the
+footer names both.
+
 See [PC observations](../provenance/controller-unplugged.md).
