@@ -237,6 +237,12 @@ impl WorldScene {
         self.step_body_rain(options.enhanced_wet_surfaces, sim_dt);
         self.step_windblown(lens.position, sim_dt);
         if let Some(traffic) = &mut self.traffic {
+            if sim_dt > 0.0
+                && systems.world_simulation
+                && let Some(player) = self.players.lead_mut()
+            {
+                traffic.step_tyre_marks(&lens, self.residency.collision(), &mut player.effects);
+            }
             traffic.step_rain(
                 self.physics.database(),
                 self.residency.collision(),

@@ -181,6 +181,13 @@ impl TireEffects {
         }
     }
 
+    /// The player step already aged the shared marks. Other wheels only add geometry.
+    pub(in crate::scenes::world) fn actor_marks(&mut self, cars: impl Iterator<Item = (u32, [Option<Contact>; 4])>) {
+        if self.enabled[1] {
+            self.marks.sample_actors(cars, self.wet, self.mark_variant.profile());
+        }
+    }
+
     pub(in crate::scenes::world) fn can_emit_smoke(&self) -> bool {
         self.enabled[0] && !self.wet
     }
