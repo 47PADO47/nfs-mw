@@ -95,7 +95,10 @@ impl WorldScene {
         let night_optics = if options.street_optics && options.local_street_lights { night } else { 0.0 };
         // The volume already scales density with weather. Keep the F8 gain independent of lamp glare.
         let fog_strength = options.local_light_fog * (1.0 + 1.5 * fog);
-        let shelters = match fog_strength > 0.0 && weather > 0.0 {
+        let drops = rain > 0.0
+            && options.enhanced_wet_surfaces
+            && self.tuning.weather.rain_style == crate::settings::RainStyle::New;
+        let shelters = match (fog_strength > 0.0 && weather > 0.0) || drops {
             true => fog_shelters(
                 &self.camera_environment.regions,
                 position,

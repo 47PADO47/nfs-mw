@@ -12,6 +12,9 @@ struct CarWater {
     coarse: f32,
 };
 
+// The largest drop that a panel holds: half of what a centimetre-wide one measures.
+const LARGEST_BEAD: f32 = 0.005;
+
 fn water_hash(cell: vec2<i32>, turn: u32) -> vec4<f32> {
     let c = bitcast<vec2<u32>>(cell);
     return flake_samples(vec4<u32>(c.x * FLAKE_AXIS.x + c.y * FLAKE_AXIS.y + turn * FLAKE_AXIS.z) + FLAKE_FACE);
@@ -28,7 +31,7 @@ fn beads(p: vec2<f32>, size: f32, amount: f32, stretch: f32, footprint: f32, tur
     if grown <= 0.0 { return vec4<f32>(0.0); }
     // Many small ones and a few large.
     let big = 0.5 * own.z + 0.5;
-    let radius = (0.13 + 0.31 * big * big) * grown;
+    let radius = min(0.13 + 0.31 * big * big, LARGEST_BEAD / size) * grown;
     var d = (fract(grid) - 0.5 - (0.48 - radius) * own.xy) / radius;
     // Drops are not round: each leans its own way, and the wind draws them out.
     d += 0.17 * sin(d.yx * 2.3 + own.zw * 9.0);
@@ -91,7 +94,7 @@ fn tracks(s: f32, t_in: f32, run: f32, lane_width: f32, spacing: f32, girth: f32
 
 // Rings of the drops that land: every cell is hit a few times a second, each time somewhere else.
 fn landing(p: vec2<f32>, footprint: f32, rain: f32) -> vec3<f32> {
-    let cells = 17.0;
+    let cells = 28.0;
     let cell = vec2<i32>(floor(p * cells));
     let own = water_hash(cell, 0u);
     let clock = globals.water.y * (3.4 + 1.3 * own.x) + 7.0 * own.y;
@@ -141,10 +144,10 @@ fn car_water(n: vec3<f32>, place: vec3<f32>, local: vec3<f32>, wet: f32, force: 
     let held = wet * select(1.0, 0.72, glass) + 0.14 * patches * wet - 0.34 * gale;
     let stretch = mix(1.0, 0.62, driven);
     // Wind takes the large drops off first and leaves the fine ones.
-    let small = beads(p, 0.0085, held * 0.92, stretch, footprint, 11u);
+    let small = beads(p, 0.0068, held * 0.92, stretch, footprint, 11u);
     let turned = vec2<f32>(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y);
-    let medium = beads(turned, 0.021, held * mix(0.82, 0.62, driven), 1.0, footprint, 23u);
-    let large = beads(p + 0.31, 0.052, held * mix(0.72, 0.3, driven) - 0.2 * gale, stretch, footprint, 37u);
+    let medium = beads(turned, 0.0135, held * mix(0.82, 0.62, driven), 1.0, footprint, 23u);
+    let large = beads(p + 0.31, 0.027, held * mix(0.72, 0.3, driven) - 0.2 * gale, stretch, footprint, 37u);
     let medium_slope = vec2<f32>(0.8 * medium.x + 0.6 * medium.y, -0.6 * medium.x + 0.8 * medium.y);
     var slope = mix(mix(small.xy, medium_slope, medium.z), large.xy, large.z);
     var cover = max(max(small.z, medium.z), large.z);
@@ -153,7 +156,7 @@ fn car_water(n: vec3<f32>, place: vec3<f32>, local: vec3<f32>, wet: f32, force: 
     // Runs by weight: seldom on the flat, all the time on glass and doors.
     let running = wet * (0.3 + 0.6 * rain) * smoothstep(0.12, 0.5, steep) * (1.0 - gale);
     if running > 0.0 {
-        let run = tracks(fall.x, fall.y, globals.water.y * 0.085, 0.032, 0.40, 0.0056, running, footprint, 41u);
+        let run = tracks(fall.x, fall.y, globals.water.y * 0.085, 0.032, 0.40, 0.0034, running, footprint, 41u);
         let back = select(vec2<f32>(run.slope.x * sign(n.x), run.slope.y), vec2<f32>(run.slope.y, -run.slope.x), upright);
         slope = mix(slope * (1.0 - run.cleared), back, run.cover);
         cover = max(cover * (1.0 - run.cleared), run.cover);
@@ -165,14 +168,14 @@ fn car_water(n: vec3<f32>, place: vec3<f32>, local: vec3<f32>, wet: f32, force: 
         // Drops with a tail at first; near full speed the water lies in long threads that hardly break.
         var stream = Track(vec2<f32>(0.0), 0.0, 0.0);
         if gale < 1.0 {
-            stream = tracks(-p.x, p.y, flow, 0.029, 0.38, 0.0052, water * (1.0 - gale), footprint, 53u);
+            stream = tracks(-p.x, p.y, flow, 0.029, 0.38, 0.0034, water * (1.0 - gale), footprint, 53u);
         }
         if gale > 0.0 {
-            let long = tracks(-p.x, p.y + 0.2, flow * 1.15, 0.021, 0.95, 0.0058, water * gale, footprint, 59u);
+            let long = tracks(-p.x, p.y + 0.2, flow * 1.15, 0.021, 0.95, 0.0036, water * gale, footprint, 59u);
             stream = Track(mix(stream.slope, long.slope, long.cover), max(stream.cover, long.cover),
                 max(stream.cleared, long.cleared));
         }
-        let threads = tracks(-p.x, p.y + 0.4, flow * 1.3, 0.0135, 0.27, 0.0030, water * 0.92, footprint, 67u);
+        let threads = tracks(-p.x, p.y + 0.4, flow * 1.3, 0.0135, 0.27, 0.0022, water * 0.92, footprint, 67u);
         let cleared = max(stream.cleared, threads.cleared);
         slope = mix(slope * (1.0 - cleared), vec2<f32>(-threads.slope.x, threads.slope.y), threads.cover);
         slope = mix(slope, vec2<f32>(-stream.slope.x, stream.slope.y), stream.cover);

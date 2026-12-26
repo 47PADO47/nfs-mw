@@ -2,7 +2,7 @@
 use super::kit::{self, Fmt};
 use super::*;
 use crate::devtools::panels::{Panel, Request};
-use crate::settings::DayTime;
+use crate::settings::{DayTime, RainStyle};
 use crate::viewer::{Environment, SunMode};
 
 /// The time and the weather of the running world: for this session only.
@@ -159,6 +159,25 @@ pub(super) fn rain(ui: &mut egui::Ui, settings: &mut Settings) {
         settings.always_rain = rain.is_some();
         settings.rain_amount.0 = rain.unwrap_or(100);
     }
+    kit::needs(ui, settings.always_rain, "Choose Light or Heavy first.", |ui| {
+        let mut amount = f32::from(settings.rain_amount.0) / 100.0;
+        let help = "How hard it rains.";
+        if kit::slider(ui, "Rain amount", &mut amount, 0.0..=1.0, 1.0, Fmt::NUMBER, help) {
+            settings.rain_amount.0 = (amount * 100.0).round() as u8;
+        }
+    });
+    let styles = RainStyle::ALL.map(|(style, _)| style);
+    let name = |style: &RainStyle| match style {
+        RainStyle::Original => "Original".to_owned(),
+        RainStyle::Current => "Current".to_owned(),
+        RainStyle::New => "New".to_owned(),
+    };
+    let help = "The falling rain, to compare while driving. Original: the 2005 game's. Current: that of build v16. New: \
+                every drop at its own place in the world.";
+    let style = &mut settings.enhanced_weather.rain_style;
+    kit::pick_named(ui, "Rain style", style, &styles, RainStyle::New, name, help);
+    let help = "Water drops on the camera. Off by default.";
+    kit::toggle(ui, "Drops on the lens", &mut settings.enhanced_weather.lens_drops, false, help);
 }
 
 /// How the sky and the night look.

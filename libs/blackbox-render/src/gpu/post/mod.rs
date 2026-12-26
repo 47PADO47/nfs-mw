@@ -101,6 +101,8 @@ pub(super) struct PassContext<'a> {
     /// itself sends them first.
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
     pub prefix: Option<&'a crate::gpu::pending::PendingCommands>,
+    /// The falling rain, made ready for the picture after the temporal upscaler, or for the scene without one.
+    pub rain: Option<&'a blackbox_gpu_passes::RainPass>,
 }
 
 /// The image a pass reads and the one it writes.
@@ -419,6 +421,9 @@ impl PostChain {
             }
             chain.push(pass.as_mut());
         }
+        if let Some(rain) = ctx.rain.filter(|_| !reconstructed) {
+            rain.draw(encoder, &scene.color_view, scene.color_format);
+        }
         let temporal_last = reconstructed && chain.len() == 1;
         fusion::fuse_tonemap(&mut chain, *fuse);
         extents.clear();
@@ -470,6 +475,9 @@ impl PostChain {
             let name = pass.name();
             timer(encoder, index, name, true);
             pass.encode(ctx, &io, encoder);
+            if let Some(rain) = ctx.rain.filter(|_| reconstructed && index == 0) {
+                rain.draw(encoder, view, format);
+            }
             timer(encoder, index, name, false);
             upscaled |= pass.extent() == Extent::Output;
         }

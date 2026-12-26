@@ -33,6 +33,7 @@ pub mod material;
 pub mod mesh;
 pub mod normal;
 pub mod projected;
+pub mod rainfall;
 pub mod reflection;
 pub use projected::{PlanarReflectionScene, ProjectedReflectionScene};
 pub mod settings;
@@ -85,6 +86,7 @@ pub use normal::{
     ShelteredRoad, SurfaceDetail,
 };
 pub use picture::{PictureGrade, PictureLook};
+pub use rainfall::{RAIN_GROUPS, Rainfall};
 pub use reflection::{ReflectionQuality, ReflectionScene};
 pub use settings::{
     Antialiasing, AoMethod, AoQuality, AoSettings, DEFAULT_BLOOM_THRESHOLD, DEFAULT_RENDER_SCALE,

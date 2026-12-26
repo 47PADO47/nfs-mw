@@ -33,6 +33,11 @@ impl WaterLight<'_> {
         WaterLight { ambient: day.lerp(Vec3::new(0.30, 0.34, 0.42), night), night, lamps }
     }
 
+    /// The light in the air away from any lamp.
+    pub fn air(&self) -> Vec3 {
+        self.ambient * (1.0 - 0.6 * self.night)
+    }
+
     fn at(&self, local: Vec3, world: Vec3, braking: bool) -> Vec3 {
         if self.night <= 0.0 {
             return self.ambient;
