@@ -6,7 +6,7 @@ World > Weather (F5), the home page (F7) or `set weather <mode>`. The choice is 
 | --- | --- |
 | Original | The game's own weather by place, from its maps. The default. |
 | Continuous | One weather for the whole city that goes over into the next every 3 to 8 minutes. |
-| Clear, Cloudy, Overcast, Light rain, Heavy rain, Storm, Fog | That weather, everywhere. |
+| Clear, Cloudy, Overcast, Light rain, Heavy rain, Storm, Fog, After the rain | That weather, everywhere. |
 
 - Changes are gradual. Clouds gather before rain and stay until it has passed. Continuous takes a minute or more, and
   only goes to neighbouring kinds: a storm builds up through rain.
@@ -17,6 +17,9 @@ World > Weather (F5), the home page (F7) or `set weather <mode>`. The choice is 
   and at night the colour of the night sky, lighter at the horizon than overhead. Street lamps have a soft halo in it and
   headlights a short beam. It softens the sun and its shadows, and stays out of tunnels. Only the enhanced sky fades with
   it; the original's painted sky does not. Police and racers see as far as ever.
+- After the rain, the sun comes through broken clouds over a drying road: puddles stay in its low spots, drops on the cars,
+  and thin steam drifts over the warm asphalt, less of it without the sun. No rain falls. In Continuous it only follows
+  light rain, and the last of the water goes in about three minutes once the weather moves on.
 - Continuous brings fog mostly between half past four and half past eight in the morning, and rarely at other hours.
 - Trees dim along with the ground under clouds: the extra light that the enhanced sky and ground light gives leaves goes
   with the sun. In Original and in clear weather they keep it.

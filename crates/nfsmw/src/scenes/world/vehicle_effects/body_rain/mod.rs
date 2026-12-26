@@ -33,6 +33,8 @@ struct Splash {
 pub(in crate::scenes::world) struct RainOnCar {
     /// 0 (dry) to 1 (the heaviest).
     pub rain: f32,
+    /// The drops that stay on it just after the rain, 0 to 1.
+    pub kept: f32,
     /// Forward speed in metres per second.
     pub speed: f32,
     /// How open the sky is over the rear, the middle and the front of the car.
@@ -71,7 +73,7 @@ impl BodyRain {
         self.age(dt);
         let rain = on.rain.clamp(0.0, 1.0);
         let open = on.open.iter().sum::<f32>() / 3.0;
-        self.water.step(rain * open, on.speed, dt);
+        self.water.step(rain * open, on.kept, on.speed, dt);
         if rain <= 0.0 || open <= 0.0 {
             self.due = 0.0;
             return;

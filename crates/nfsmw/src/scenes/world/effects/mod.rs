@@ -14,6 +14,7 @@ mod rain;
 pub(in crate::scenes::world) mod rain_splash;
 mod searchlight;
 mod smoke;
+pub(in crate::scenes::world) mod steam;
 mod street_lamps;
 #[cfg(test)]
 mod tests;

@@ -46,6 +46,7 @@ pub(super) struct CityWeather {
     share: f32,
     /// How far the camera is into a tunnel, 0 to 1.
     tunnel: f32,
+    pub steam: super::effects::steam::Steam,
 }
 
 impl Default for CityWeather {
@@ -57,6 +58,7 @@ impl Default for CityWeather {
             fog: 0.0,
             share: 0.0,
             tunnel: 0.0,
+            steam: Default::default(),
         }
     }
 }
@@ -133,7 +135,12 @@ impl WorldScene {
         let scripted = self.rain.scripted() || self.day.has_story_overcast();
         if self.city_weather.mode != Some(mode) {
             let first = self.city_weather.mode.replace(mode).is_none();
-            let now = Air { clouds: self.visible_overcast(), rain: self.rain.intensity(), fog: self.city_weather.fog };
+            let now = Air {
+                clouds: self.visible_overcast(),
+                rain: self.rain.intensity(),
+                fog: self.city_weather.fog,
+                ..Air::default()
+            };
             self.city_weather.front.choose(mode, now);
             if first {
                 self.start_city_weather(mode);
@@ -169,6 +176,7 @@ impl WorldScene {
     fn share_city_weather(&mut self, scripted: bool, dt: f32) {
         let air = self.city_weather.front.air();
         self.wet_road.gradual = air.is_some();
+        self.wet_road.fresh = air.filter(|_| !scripted).map_or(0.0, |air| air.fresh);
         self.rain.set_city(air.map(|air| air.rain));
         self.atmosphere.set_city(air.filter(|_| !scripted).map(|air| air.clouds));
         let fog = air.filter(|_| !scripted).map_or(0.0, |air| air.fog);

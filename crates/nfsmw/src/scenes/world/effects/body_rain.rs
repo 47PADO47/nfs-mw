@@ -11,6 +11,9 @@ use crate::scenes::world::space;
 /// How much brighter than the air a falling drop is, by day and at night: a thin streak would drown in it otherwise.
 const FALLING_GAIN: [f32; 2] = [1.6, 6.0];
 
+/// The drops still on a car just after the rain.
+const FRESH_DROPS: f32 = 0.75;
+
 /// The light on water in the air around a car.
 pub(super) struct WaterLight<'a> {
     pub ambient: Vec3,
@@ -96,6 +99,7 @@ impl WorldScene {
 
     pub(in crate::scenes::world) fn step_body_rain(&mut self, enhanced: bool, dt: f32) {
         let rain = self.rain.visible_intensity();
+        let kept = FRESH_DROPS * self.wet_road.fresh;
         let Some(drive) = self.players.lead_mut() else {
             return;
         };
@@ -107,7 +111,7 @@ impl WorldScene {
         let map = self.audio_environment.as_ref();
         // The rain itself stops at the same authored zones.
         let open = [-1.6, 0.0, 1.6].map(|x| open_sky(map, car.transform_point3(Vec3::new(x, 0.0, 1.0))));
-        let on = RainOnCar { rain, speed: drive.speed(), open };
+        let on = RainOnCar { rain, kept, speed: drive.speed(), open };
         drive.step_body_rain(on, dt);
     }
 }
