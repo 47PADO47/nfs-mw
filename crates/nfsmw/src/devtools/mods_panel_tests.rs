@@ -98,7 +98,7 @@ fn the_list_switches_a_mod_without_opening_it_and_a_controller_returns_to_its_ro
 fn the_page_of_a_mod_flips_its_switch_and_its_settings() {
     let mut bench = Bench::new();
     bench.click("The walls");
-    bench.click("On");
+    bench.click("Enabled");
     bench.click("Graffiti");
     driver::choose(&mut |events| bench.pass(events), "Style", "Neon");
     assert_eq!(bench.asked, [Ask::Switch(0), Ask::Set(7, 0.0), Ask::Set(8, 1.0)]);
@@ -131,7 +131,7 @@ fn filters_keep_manager_indices_and_the_dependency_button_targets_the_needed_mod
     bench.state.filters.status = nfsmw_config::modding::catalog::Filter::Off;
     assert!(!bench.reads("The walls") && bench.reads("The trees"));
     bench.click("The trees");
-    bench.click("On");
+    bench.click("Enabled");
     assert_eq!(bench.asked, [Ask::Switch(2)]);
     bench.state.back();
     bench.state.go_to("problems", &bench.view.rows).unwrap();
@@ -144,4 +144,32 @@ fn filters_keep_manager_indices_and_the_dependency_button_targets_the_needed_mod
     });
     bench.click("Turn on");
     assert_eq!(bench.asked, [Ask::Switch(2), Ask::Switch(2)]);
+}
+
+#[test]
+fn the_list_switch_is_a_separate_mouse_target_and_technical_details_start_closed() {
+    let mut bench = Bench::new();
+    bench.pass(Vec::new());
+    let shapes = bench.pass(Vec::new());
+    let y = shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == "The trees" => Some(t.pos.y + t.galley.rect.center().y),
+            _ => None,
+        })
+        .expect("tree row");
+    let knob = shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Circle(c) if (c.center.y - y).abs() < 4. => Some(c.center),
+            _ => None,
+        })
+        .expect("switch");
+    driver::click_at(&mut |events| bench.pass(events), knob);
+    assert_eq!(bench.asked, [Ask::Switch(2)]);
+    assert_eq!(bench.state.page, LIST);
+    bench.click("The trees");
+    assert!(bench.reads("Enabled") && !bench.reads("Priority"));
+    bench.click("Technical");
+    assert!(bench.reads("Priority"));
 }

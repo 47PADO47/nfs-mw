@@ -17,6 +17,8 @@ pub(crate) struct Entry {
     pub removable: bool,
     /// The entry comes in several kinds, and `detail` names the one that is up: left and right ask for another.
     pub varies: bool,
+    /// Optional switch with its own mouse target. The rest of the row opens the entry.
+    pub toggle: Option<bool>,
     /// Searched, not shown.
     pub words: String,
 }
@@ -113,11 +115,30 @@ fn line(ui: &mut Ui, id: Id, at: usize, entry: &Entry, help: &str) -> Option<Ask
         (false, false) => egui::Color32::TRANSPARENT,
     };
     ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, fill);
-    let ink = match entry.chosen {
-        true => look.accent,
-        false => look.text,
+    let ink = match (entry.toggle, entry.chosen) {
+        (Some(false), _) => look.muted,
+        (_, true) => look.accent,
+        _ => look.text,
     };
     let mut right = rect.right() - 10.0;
+    if let Some(on) = entry.toggle {
+        let control = rect.shrink2(vec2(10., 2.));
+        let pill = super::controls::switch(ui, control, look, on);
+        let hit = ui.interact(pill.expand(4.), id.with("toggle"), Sense::CLICK);
+        if focused {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, ..Default::default() })
+            });
+        }
+        let key = match on {
+            true => Key::ArrowLeft,
+            false => Key::ArrowRight,
+        };
+        if hit.clicked() || (focused && ui.input(|i| i.key_pressed(key))) {
+            asked = Some(Asked::Vary { at, forward: !on });
+        }
+        right = pill.left() - 10.;
+    }
     if entry.removable {
         let place = Rect::from_center_size(pos2(right - 8.0, rect.center().y), vec2(24.0, rect.height()));
         let cross = ui.interact(place, id.with("remove"), Sense::CLICK);

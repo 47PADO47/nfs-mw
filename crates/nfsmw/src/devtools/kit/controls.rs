@@ -25,22 +25,23 @@ pub(crate) fn toggle(ui: &mut Ui, label: &str, value: &mut bool, default: impl I
     if row.reset {
         *value = default.unwrap_or(*value);
     }
-    switch(ui, &row, *value);
+    switch(ui, row.control, row.look, *value);
     *value != before
 }
 
 /// The switch at the right of its row.
-fn switch(ui: &Ui, row: &Row, on: bool) {
-    let height = (row.control.height() * 0.72).round();
+pub(super) fn switch(ui: &Ui, control: Rect, look: look::Look, on: bool) -> Rect {
+    let height = (control.height() * 0.72).round();
     let size = vec2(height * 1.85, height);
-    let rect = Rect::from_min_size(pos2(row.control.right() - size.x, row.control.center().y - height / 2.0), size);
+    let rect = Rect::from_min_size(pos2(control.right() - size.x, control.center().y - height / 2.0), size);
     let radius = CornerRadius::same((height / 2.0) as u8);
     let (fill, knob, at) = match on {
-        true => (row.look.accent, row.look.on_accent, rect.right() - height / 2.0),
-        false => (row.look.control, row.look.muted, rect.left() + height / 2.0),
+        true => (look.accent, look.on_accent, rect.right() - height / 2.0),
+        false => (look.control, look.muted, rect.left() + height / 2.0),
     };
-    ui.painter().rect(rect, radius, fill, Stroke::new(1.0, row.look.line), StrokeKind::Inside);
+    ui.painter().rect(rect, radius, fill, Stroke::new(1.0, look.line), StrokeKind::Inside);
     ui.painter().circle_filled(pos2(at, rect.center().y), height / 2.0 - 3.0, knob);
+    rect
 }
 
 /// Left and right belong to the row, not to the focus.

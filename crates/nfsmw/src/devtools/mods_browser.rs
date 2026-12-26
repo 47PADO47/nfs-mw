@@ -51,17 +51,20 @@ pub(super) fn standing(row: &Row) -> (&'static str, String) {
 
 /// What stands beside a mod in the list: its switch, and what there is to know about it.
 fn detail(view: &View, row: &Row, group: &str, words: &str) -> String {
-    let on = if row.enabled { "On" } else { "Off" };
     if group == STUCK {
-        return format!("{words}, {}", on.to_lowercase());
+        return words.to_owned();
     }
     if !words.is_empty() {
+        let on = match row.enabled {
+            true => "On",
+            false => "Off",
+        };
         return format!("{on} {words}");
     }
-    match view.settings.iter().any(|setting| setting.owner == row.id) {
-        true => format!("has settings, {}", on.to_lowercase()),
-        false => on.to_owned(),
+    if view.settings.iter().any(|setting| setting.owner == row.id) {
+        return "Settings".to_owned();
     }
+    String::new()
 }
 
 /// Every mod with its switch, those that are on but not running first. A mod keeps its place when it is switched. Gives the one
@@ -102,7 +105,7 @@ pub(super) fn list(ui: &mut egui::Ui, state: &mut State, view: &View, asks: &mut
             name: row.title.clone(),
             detail: detail(view, row, group, words),
             chosen: state.chosen.as_deref() == Some(row.id.as_str()),
-            varies: true,
+            toggle: Some(row.enabled),
             tag: group,
             words: row.keywords(),
             ..Entry::default()
@@ -158,9 +161,15 @@ impl Preview {
 }
 
 pub(super) fn summary(ui: &mut egui::Ui, row: &Row, preview: &mut Preview) {
+    if !row.about.is_empty() {
+        kit::note(ui, &row.about);
+    }
+    if !row.details.authors.is_empty() {
+        kit::note(ui, &format!("By {}", row.details.authors));
+    }
     let timing = match row.live {
-        true => "Switches live",
-        false => "Restart to switch",
+        true => "Changes right away",
+        false => "Needs restart",
     };
     let version = match row.version.is_empty() {
         true => String::new(),
@@ -170,9 +179,6 @@ pub(super) fn summary(ui: &mut egui::Ui, row: &Row, preview: &mut Preview) {
         ui,
         &format!("{}   /   {version}{}   /   {timing}", row.category().label(), row.details.inventory().size()),
     );
-    if !row.details.authors.is_empty() {
-        kit::note(ui, &format!("By {}", row.details.authors));
-    }
     preview.show(ui, row);
 }
 
@@ -194,12 +200,20 @@ pub(super) fn credits(ui: &mut egui::Ui, row: &Row) {
 
 pub(super) fn contents(ui: &mut egui::Ui, row: &Row) {
     let inventory = row.details.inventory();
-    if inventory.groups.is_empty() {
+    if inventory.groups.keys().all(|kind| *kind == "Replacement sets") {
         return;
     }
     kit::heading(ui, "In this mod");
     for (kind, names) in &inventory.groups {
-        kit::group(ui, &format!("{kind} ({})", names.len()), |ui| {
+        if *kind == "Replacement sets" {
+            continue;
+        }
+        let label = kind.to_ascii_lowercase();
+        let noun = match names.len() {
+            1 => label.strip_suffix('s').unwrap_or(&label),
+            _ => &label,
+        };
+        kit::group(ui, &format!("{} {noun}", names.len()), |ui| {
             for name in names.iter().take(super::LISTED) {
                 kit::note(ui, name);
             }
