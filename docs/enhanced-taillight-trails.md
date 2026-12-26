@@ -10,7 +10,7 @@ All five sliders default to 100%. Length sets a 6 metre spatial cap; exposure se
 Each is multiplied independently by its percentage. A bounded Hermite curve
 reconstructs the lamp path and is sampled at uniform distances, with at most
 65 points. This retains the arc through a corner instead of a short straight smear. Width is a 0.10 metre
-width reference, with a 0.165 metre soft halo and a 0.045 metre core half-width.
+width reference, with a 0.165 metre soft halo and a 0.036 metre core half-width before lens scaling and taper.
 Brightness controls emission independently of coverage; the core emits above
 display white to feed the existing bloom pass. Glow controls halo coverage without
 changing the global bloom setting. At zero glow, the core can still produce
@@ -20,7 +20,7 @@ Source defaults retain original trails; a preview build can enable enhancement
 in its own settings profile.
 
 The existing physics feed still determines actual NOS burning. Enhanced history
-records interpolated displayed poses once per world update. Each rear lamp traces
+records the displayed lamp frame, including body tilt, once per world update. Each rear lamp traces
 its own historical positions, including the car's rotation. Time and distance
 clipping interpolate boundary positions rather than selecting a fixed sample count.
 The continuous head-to-tail UV coordinate keeps the shader fade from restarting
@@ -47,9 +47,9 @@ bright and dark scenes, damaged lamps, Speedbreaker and different frame rates.
 Original trail behaviour and provenance: [nitrous-light-trails.md](specs/nitrous-light-trails.md).
 
 The ribbon starts at a narrow lamp aperture and widens over its first 0.35 metres.
-Triangles inside the current car collision box are removed with interpolated UVs;
-ordinary scene depth testing still hides other obstacles. This owner exclusion is
-an approximation of the body, not a per-pixel mesh silhouette.
+The rear clipping plane follows each fitted lens. A bumper can extend well past
+the lamp, so clipping at the end of the collision box would remove the brightest
+part of the streak. Scene depth still hides the light behind other surfaces.
 
 The native speed blur now reads player speed and actual NOS burning directly,
 with its own presentation-time smoothing. Traffic/police presence no longer gates
@@ -58,9 +58,10 @@ the blur. The existing motion blur switch and strength still apply.
 ## NOS lamp appearance
 
 Enhanced trails can use a thin ribbon or a short installed-texture flare head
-feeding the ribbon. Flare heads reuse at most two installed rear profiles, three
-small samples per lamp. This follows the authored flare artwork, not the exact
-lens mesh silhouette. No original-game texture is shipped with this feature.
+feeding the ribbon. Up to two installed rear profiles each contribute one flare
+at the first sample. The narrow core is hottest there and returns to the selected
+tint as it fades. The mask narrows along the path to offset the apparent widening
+towards the chase camera. No original-game texture is shipped with this feature.
 
 NOS lamp glow selects the existing left/right lamp ON textures as a cosmetic
 state. The centre slot still requires real braking. Broken lamps retain their
@@ -96,10 +97,17 @@ and saved as concrete values. Lamp bloom controls the installed-texture flare he
 trail bloom controls the ribbon halo. NOS lamp glow controls the lamp ON state.
 Thin ribbon intentionally excludes the textured head.
 
-Follow lamp dimensions measures nearby vertices of named BRAKELIGHT solids during
-car loading. Bounded width/height influence the head and ribbon width. Unrecognized
-or combined body/lamp meshes use a compact fallback. This is a dimension estimate,
-not lens segmentation or exact round/multiple-lamp silhouette reconstruction.
+At car load and after a kit change, the enhanced effect projects each brake marker
+rearward through the fitted glass, lamp housing and body. It uses the outermost
+nearby surface with a small depth bias. The marker supplies the lateral position
+and height, and a short rearward offset is the fallback where no surface is found.
+Normal flares, damage masks and the original trail keep their authored markers.
+
+Follow lamp dimensions scales the streak and head using nearby vertices of named
+BRAKELIGHT solids. Combined body and lamp meshes use a compact size estimate.
+Each side shares its trail brightness between the authored emitters. Bulbs spaced
+less than 15 cm apart converge over the first metre, while wider pairs keep
+separate paths. A lit texture without its own marker gets no additional streak.
 
 Boost engagement adds a bounded 160 ms emission pulse. Release progressively
 removes oldest history over 120 ms, alongside opacity fading. The newest released

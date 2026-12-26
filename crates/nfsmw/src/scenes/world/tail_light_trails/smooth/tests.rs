@@ -84,3 +84,14 @@ fn preview_cycle_has_a_pulse_release_and_dark_interval() {
     history.preview(Mat4::IDENTITY, config, 2.02);
     assert_eq!(history.fade(), 1.0);
 }
+
+#[test]
+fn the_first_moving_frame_has_room_for_the_lamp_transition() {
+    let mut history = Smooth::default();
+    history.advance(1.0 / 60.0, Mat4::IDENTITY, true);
+    history.advance(1.0 / 60.0, Mat4::from_translation(Vec3::X), true);
+    let path = history.path(Vec3::ZERO, 100, 100);
+    assert_eq!(path.first(), Some(&Vec3::X));
+    assert_eq!(path.last(), Some(&Vec3::ZERO));
+    assert!(path.windows(2).all(|pair| pair[0].distance(pair[1]) <= 0.081));
+}

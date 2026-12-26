@@ -2,7 +2,9 @@
 use glam::Vec3;
 
 pub(super) fn resample(points: &[Vec3]) -> Vec<Vec3> {
-    if points.len() < 3 {
+    // The second burn frame can already span a metre. Give the aperture, convergence and
+    // colour falloff intermediate samples before a third pose arrives.
+    if points.len() < 2 {
         return points.to_vec();
     }
     let mut dense = vec![points[0]];

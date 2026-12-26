@@ -309,4 +309,56 @@ mod tests {
         let high = appearance(&p, 1.0, 1.0, 6.0 / focal_scale(2160, 90.0).unwrap(), 36.0).unwrap();
         assert!((low.0 - high.0 * 3.0).abs() < 0.0001);
     }
+
+    #[test]
+    fn enhanced_trail_keeps_the_lit_root_inside_a_long_bumper_box() {
+        use crate::scenes::world::{car_lights::Lamp, tail_light_trails::TailLightTrails};
+        use crate::settings::TailTrailStyle;
+        use nfsmw_data::car::physics::CarBounds;
+        let flares = CarLightFlares {
+            profiles: vec![Profile { kind: Kind::Tail, spec: profile(), texture: TextureHandle::from_raw(1) }],
+            ..Default::default()
+        };
+        let lamps = CarLights::new(vec![
+            Lamp { kind: Kind::Tail, at: Vec3::new(-1.7, 0.6, 0.7), direction: -Vec3::X, flags: 8 },
+            Lamp { kind: Kind::Tail, at: Vec3::new(-1.7, -0.6, 0.7), direction: -Vec3::X, flags: 16 },
+        ]);
+        let view = FlareView {
+            glare: 0.0,
+            camera: Vec3::new(-7.0, 0.0, 2.0),
+            forward: Vec3::X,
+            fov_degrees: 55.0,
+            height: 1080,
+        };
+        let bounds = CarBounds { pivot: Vec3::Y * 0.6, half_dimensions: Vec3::new(1.0, 0.6, 2.1) };
+        let mut history = TailLightTrails::default();
+        for n in (0..10).rev() {
+            let frame = Mat4::from_translation(-Vec3::X * n as f32 * 0.5);
+            history.step(frame, true, 30.0);
+            history.advance_visual(1.0 / 60.0, frame, true);
+        }
+        let draw = |history: &TailLightTrails, enhanced, broken| {
+            let mut layer = EffectLayer::default();
+            let state = LampState {
+                adaptive: true,
+                broken,
+                nos_glow: f32::from(u8::from(history.fade() == 1.0)),
+                ..Default::default()
+            };
+            let style = TailTrailStyle { enhanced, ..Default::default() };
+            flares.draw_smooth_trails(&lamps, history, Mat4::IDENTITY, state, view, style, bounds, &mut layer);
+            layer
+        };
+        let single = draw(&history, true, 16);
+        assert!(single.streaks.iter().any(|v| v.uv[1] == 0.0));
+        assert!(single.streaks.iter().all(|v| v.position[1] > 0.0));
+        assert_eq!(single.textured[0].vertices.len(), 6);
+        for layer in [draw(&history, true, 24), draw(&history, false, 0)] {
+            assert!(layer.textured.is_empty() && layer.streaks.is_empty());
+        }
+        history.advance_visual(0.04, Mat4::from_translation(Vec3::X), false);
+        assert!(!draw(&history, true, 16).streaks.is_empty());
+        history.advance_visual(0.09, Mat4::from_translation(Vec3::X * 3.0), false);
+        assert!(draw(&history, true, 16).streaks.is_empty());
+    }
 }
