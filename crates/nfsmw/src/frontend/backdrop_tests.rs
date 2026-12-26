@@ -100,6 +100,16 @@ fn the_safe_house_camera_moves_onto_its_pose() {
     assert!((half - rest).length() > 0.1 && (half - start).length() > 0.1, "is on its way: {half:?}");
     let end = eye_after(&mut menu, &mut renderer, 2.0);
     assert!((end - rest).length() < 1e-3, "and ends on the final pose: {end:?}");
+    // Free roam parks the menu with its camera at rest. The room is not initialised twice.
+    menu.parked(&mut renderer);
+    menu.reattached(&mut renderer);
+    rig.show("career_mainmenu_sub");
+    let again = eye_after(&mut menu, &mut renderer, 0.0);
+    assert!((again - start).length() < 1e-3, "the jump starts at the entry pose: {again:?}");
+    let turning = eye_after(&mut menu, &mut renderer, 1.5);
+    assert!((turning - half).length() < 1e-3, "the same move on return");
+    rig.show("career_mainmenu_sub");
+    assert!((eye_after(&mut menu, &mut renderer, 2.0) - rest).length() < 1e-3);
     menu.close(&mut renderer);
 }
 

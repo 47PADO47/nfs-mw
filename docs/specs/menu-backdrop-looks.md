@@ -223,6 +223,12 @@ every other crib look **[ours]**. `main_fe` runs 6 s from `angle_entry_main_fe` 
 (`career_manager` -> `angle_career_manager`: roll 24.7, yaw 64, 4.5 m, the strongly tilted side view of the car) **[verified:
 a picture of the original's career menu]**; the safe house menu is `career_mainmenu_sub` -> `angle10`.
 
+**Returning from the road.** Jump to Safe House restores the room with its entry move. The view
+starts wide, sweeps round the front and side of the car and settles behind it. The menu appears during
+the move. Resume Free Roam leaves through the loading screen. **[PC, later visit]** On restoring the
+parked safe house, reuse its car, room and pose book and start its camera again. Let the menu handle
+input during the move. Switching screens in the room does not start another entry. **[ours]**
+
 **Screens.** A screen names its pose collection from its file name and arguments (`factory::pose_for`, the collection
 names of section 4.2): `MainMenu` `mainmenu`, the career menu `career_manager`, the safe house menu `career_mainmenu_sub`,
 the Quick Race sub menu `quickracemain_mainmenu_sub` **[unverified: which of the `quickrace_` and `quickracemain_` prefixes
