@@ -61,6 +61,8 @@ sets how much of it falls.
   - Single drops fall up to about 50 m away. The few nearest are wide, faint and out of focus. Drops finer than a pixel are as
     much fainter, and one that would be a speck because it comes straight at the camera is not drawn.
   - Beyond that hang soft veils without single drops, also fixed in the world and somewhat thicker over the road.
+    By day, up to town speeds, they are broader, spread evenly, close to the colour of the haze and thin out towards the
+    ground. Single patches would otherwise stand out as bright curtains before dark walls.
   - Drops shine in and against the light of street lamps and headlights, and hardly show elsewhere at night or against the
     sky by day.
   - Small rings and crowns show where drops hit the road.
@@ -117,7 +119,8 @@ with F8 > Rain and puddles > **Rain on cars**, or `set car_rain off`; cars are t
 - Drops that get smaller than a pixel turn into a soft blur of the reflection instead of flickering. A dry car skips all
   of this.
 - On the player's car, drops break up on the panels that face the rain. A height map of the assembled car gives the
-  places, so body kits, scoops and spoilers count. At speed the bonnet and the windscreen take more, the rear window less.
+  places, so body kits, scoops and spoilers count. These splashes are 2 to 4 cm wide and faint.
+  At speed the bonnet and the windscreen take more, the rear window less.
 - The water takes the light around it: the sky by day, street lamps and the car's own rear lamps at night.
 - Splashes stop where the falling rain stops, below the authored tunnel and overpass zones. The car crosses
   such an edge front first.

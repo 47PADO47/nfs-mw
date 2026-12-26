@@ -19,6 +19,7 @@ struct Rain {
     light: vec4<f32>,      // colour of the air's light; number of lights
     splash: vec4<f32>,     // origin of the splashes' grid; number of roofs
     air: vec4<f32>,        // origin of the gusts' grid; speed of the camera
+    haze: vec4<f32>,       // colour of the air at the horizon; how even the distant rain is
     speed: array<vec4<f32>, 8>,   // of each group as the camera sees it; its fall
     layers: array<vec4<f32>, 4>,  // sides of the box; first drop
     origin: array<vec4<f32>, 32>, // group after group for each layer
@@ -57,6 +58,12 @@ fn gust(at: vec2<f32>) -> f32 {
     let p = (at + rain.air.xy) * (6.2831853 / 512.0);
     let wave = sin(p.x * 7.0 + 1.3 * sin(p.y * 4.0)) * sin(p.y * 6.0 + 1.7 * sin(p.x * 3.0)) + 0.5 * sin(p.x * 13.0 - p.y * 11.0);
     return max(0.15, 1.0 + 0.75 * rain.weather.w * wave);
+}
+
+// The same for the even distant rain: broader and gentler.
+fn wide_gust(at: vec2<f32>) -> f32 {
+    let p = (at + rain.air.xy) * (6.2831853 / 512.0);
+    return 1.0 + 0.22 * rain.weather.w * sin(p.x * 3.0 + 1.1 * sin(p.y * 2.0)) * sin(p.y * 2.0 + 1.3 * sin(p.x));
 }
 
 fn under_roof(p: vec3<f32>) -> bool {
@@ -136,7 +143,9 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     let half_box = size * 0.5;
     // The box lies ahead of the camera. It picks drops out of the world's endless grid and moves none.
     let middle = vec3(rain.ahead.xy * (half_box.x * 0.78), size.z * 0.12);
-    let place = random(vec3(own, layer, 7u));
+    var place = random(vec3(own, layer, 7u));
+    // Chance alone would bunch the veils up. These are spread out, also those of one group, by less than their distance.
+    if layer == 3u { place = fract((place - 0.5) * vec3(0.07, 0.07, 0.25) + f32(own / 8u) * vec3(0.8191725, 0.6710436, 0.5497005) + f32(group) * vec3(0.7548777, 0.5698403, 0.3819660)); }
     let offset = fract(place + rain.origin[layer * 8u + group].xyz - (middle - half_box) / size) * size + middle - half_box;
     let rim = min(1.0 - abs(offset - middle) / half_box, vec3(1.0));
     let away = length(offset);
@@ -153,7 +162,8 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     // Seconds the eye holds a drop. It holds a fast one no longer than a short way.
     let open = min(mix(0.034, 0.046, storm) * (0.75 + 0.5 * own_look.x), (0.9 + 0.8 * own_look.x) / pace);
     var trail = speed * open;
-    if layer == 3u { trail = speed / pace * (5.0 + 4.0 * own_look.x); }
+    let even = rain.haze.w;
+    if layer == 3u { trail = speed / pace * (5.0 + 4.0 * own_look.x) * (1.0 + 0.9 * even); }
     let a = rain.clip * vec4(offset - trail * 0.5, 1.0);
     let b = rain.clip * vec4(offset + trail * 0.5, 1.0);
     if min(a.w, b.w) < 0.35 { return out; }
@@ -164,12 +174,18 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     if under_roof(offset) { return out; }
     if layer == 3u {
         // A hanging veil of all the drops too fine and too far to see one by one, thicker over the road where they break.
-        let wide = (2.6 + 2.4 * own_look.y) * rain.screen.z / w;
+        let wide = (2.6 + 2.4 * own_look.y) * (1.0 + 0.8 * even) * rain.screen.z / w;
         shown *= smoothstep(0.10, 0.5, long * w / (rain.screen.z * length(trail)));
-        let low = exp(-max(offset.z - rain.ahead.z, 0.0) / 2.5);
+        let height = offset.z - rain.ahead.z;
+        let low = 1.0 + 0.4 * exp(-max(height, 0.0) / 2.5);
+        // Even rain thins out towards the ground, so that no lower edge shows.
+        let part = mix(gust(offset.xy) * low, wide_gust(offset.xy) * smoothstep(-6.0, 14.0, height) * 0.85, even);
+        // Water is greyer than the air.
+        let haze = mix(rain.haze.rgb, vec3(dot(rain.haze.rgb, vec3(1.0 / 3.0))), 0.8);
+        let colour = mix(rain.light.rgb, haze * 1.25, even);
         line(vertex, a, b, wide, &out);
-        out.colour = vec4(rain.light.rgb + lamps(offset) * 0.35, shown * gust(offset.xy) * mix(0.03, 0.12, storm * storm) * (1.0 + 0.4 * low));
-        out.kind = vec4(PATCH, own_look.z * 97.0, 0.0, 0.0);
+        out.colour = vec4(colour + lamps(offset) * 0.35, shown * part * mix(0.03, 0.12, storm * storm));
+        out.kind = vec4(PATCH, own_look.z * 97.0, even, 0.0);
         return out;
     }
     // Drops of 2 to 5 mm. The few nearest are out of focus: wide and faint.
@@ -250,10 +266,11 @@ fn cell(p: vec2<f32>) -> f32 {
 // Soft, uneven threads along the fall, never single drops.
 fn patch_cover(in: Streak) -> f32 {
     let edge = 1.0 - in.uv.x * in.uv.x;
-    let ends = 4.0 * in.uv.y * (1.0 - in.uv.y);
+    var ends = 4.0 * in.uv.y * (1.0 - in.uv.y);
+    ends *= mix(1.0, ends, in.kind.z);
     let x = in.uv.x * 5.0 + in.kind.y;
     let threads = 0.5 + 0.22 * sin(x * 2.3 + 1.7 * sin(in.uv.y * 3.0 + in.kind.y)) + 0.16 * sin(x * 5.9 + in.kind.y * 3.0) + 0.10 * sin(x * 13.1);
-    return edge * edge * ends * threads;
+    return edge * edge * ends * mix(threads, 0.5, 0.35 * in.kind.z);
 }
 
 // A ring that widens on the wet road, and a low crown of a few fine drops.
@@ -294,9 +311,9 @@ fn drop_colour(in: Streak) -> vec4<f32> {
         // Soft where it goes behind something.
         let here = 1.0 / in.near;
         let there = rain.screen.w / max(behind, 0.0000001);
-        cover *= saturate((there - here) / select(0.25, 6.0, in.kind.x == PATCH));
+        cover *= saturate((there - here) / select(0.25, 6.0 + 24.0 * in.kind.z, in.kind.x == PATCH));
         // By day the sky is as bright as the water before it.
-        cover *= select(1.0, mix(0.35, 1.0, rain.weather.y), behind <= 0.0);
+        cover *= select(1.0, mix(0.35, 1.0, max(rain.weather.y, select(0.0, in.kind.z, in.kind.x == PATCH))), behind <= 0.0);
     }
     return vec4(in.colour.rgb, min(cover, 0.95));
 }

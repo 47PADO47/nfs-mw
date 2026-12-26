@@ -246,7 +246,8 @@ impl Rain {
         self.lens_water.step(dt, air);
     }
     /// The rain that the renderer draws drop by drop. `light` is that of the air, `ground` the height of the road.
-    pub fn rainfall(&self, light: Vec3, night: f32, ground: f32) -> blackbox_gfx::Rainfall {
+    /// `light` is that in the air and the colour of the air at the horizon.
+    pub fn rainfall(&self, light: [Vec3; 2], night: f32, ground: f32) -> blackbox_gfx::Rainfall {
         self.downpour.rainfall(self.visible_intensity(), light, night, ground)
     }
     pub fn falling(&self) -> usize {
