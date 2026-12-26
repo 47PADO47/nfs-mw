@@ -1,4 +1,5 @@
 //! RT resources are shared once by the wet-road redraw, never by ordinary materials.
+use super::super::pipelines::BLEND_ORDER;
 use super::*;
 
 pub(super) struct RayPass {
@@ -7,7 +8,7 @@ pub(super) struct RayPass {
     pub enabled: bool,
     /// The ray scene and the uniforms, `SCENE_GROUP` and `UNIFORM_GROUP`.
     pub groups: Option<[wgpu::BindGroup; 2]>,
-    pub pipelines: HashMap<wgpu::TextureFormat, pipeline::FaceSets>,
+    pub pipelines: HashMap<wgpu::TextureFormat, Variants>,
 }
 impl RayPass {
     pub fn new(
@@ -54,17 +55,22 @@ impl RayPass {
         &mut self,
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
-        culled: bool,
+        builder: &mut Builder,
         store: bool,
         cache: Option<&wgpu::PipelineCache>,
     ) {
         if self.groups.is_none() {
             return;
         }
-        let (shader, layout) = (&self.shader, &self.layout);
-        let modes = &BLEND_ORDER[..water::REDRAWN_MODES];
-        pipeline::fill_faces(self.pipelines.entry(format).or_default(), culled, modes, |mode, face| {
-            pipeline::create(device, shader, layout, format, (mode, face), true, store, false, cache)
+        // The redraw covers the first blend modes only.
+        let redrawn = |slot| slot % BLEND_ORDER.len() < water::REDRAWN_MODES;
+        self.pipelines.entry(format).or_insert_with(|| {
+            let (shader, layout) = (self.shader.clone(), self.layout.clone());
+            let (device, cache) = (device.clone(), cache.cloned());
+            builder.table((Kind::Normal, When::Now), (SLOTS, redrawn), move |slot| {
+                let key = variants::key(slot);
+                pipeline::create(&device, &shader, &layout, format, key, true, store, false, cache.as_ref())
+            })
         });
     }
 }

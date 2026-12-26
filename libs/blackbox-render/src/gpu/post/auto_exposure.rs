@@ -54,14 +54,17 @@ impl Exposure {
             label,
             source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/auto_exposure.wgsl").into()),
         });
-        let meter = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label,
-            layout: None,
-            module: &module,
-            entry_point: Some("meter"),
-            compilation_options: Default::default(),
-            cache,
-        });
+        let meter = blackbox_gpu_passes::compile::compute(
+            device,
+            &wgpu::ComputePipelineDescriptor {
+                label,
+                layout: None,
+                module: &module,
+                entry_point: Some("meter"),
+                compilation_options: Default::default(),
+                cache,
+            },
+        );
         let buffer = |size, usage| {
             device.create_buffer(&wgpu::BufferDescriptor { label, size, usage, mapped_at_creation: false })
         };

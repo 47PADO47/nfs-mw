@@ -155,29 +155,56 @@ impl Effects {
         }
     }
 
+    /// Builds the pipelines of every format in `formats` that has none yet, all at the same time.
+    pub fn prepare_formats(&mut self, device: &wgpu::Device, formats: &[wgpu::TextureFormat]) {
+        let mut missing = formats.to_vec();
+        missing.retain(|format| !self.pipelines.contains_key(format));
+        let this = &*self;
+        let built: Vec<_> = std::thread::scope(|scope| {
+            let threads: Vec<_> =
+                missing.iter().map(|&format| scope.spawn(move || this.build(device, format))).collect();
+            threads.into_iter().map(|thread| thread.join()).collect()
+        });
+        // One that failed is built again when it is drawn, which reports why.
+        let built = missing.into_iter().zip(built).filter_map(|(format, built)| Some((format, built.ok()?)));
+        self.pipelines.extend(built);
+    }
+
     fn build(&self, device: &wgpu::Device, format: wgpu::TextureFormat) -> [wgpu::RenderPipeline; 4] {
+        std::thread::scope(|scope| {
+            [0, 1, 2, 3].map(|i| scope.spawn(move || self.build_one(device, format, i))).map(|thread| {
+                match thread.join() {
+                    Ok(pipeline) => pipeline,
+                    Err(panic) => std::panic::resume_unwind(panic),
+                }
+            })
+        })
+    }
+
+    fn build_one(&self, device: &wgpu::Device, format: wgpu::TextureFormat, i: usize) -> wgpu::RenderPipeline {
         let srgb = crate::world::is_srgb(format);
-        std::array::from_fn(|i| {
-            let entry = match srgb {
-                true => ["fs_surface_srgb", "fs_particle_srgb", "fs_streak_srgb", "fs_glow_srgb"][i],
-                false => ["fs_surface", "fs_particle", "fs_streak", "fs_glow"][i],
-            };
-            let bias = match i {
-                0 => wgpu::DepthBiasState { constant: 2, slope_scale: 1.0, clamp: 0.0 },
-                _ => wgpu::DepthBiasState::default(),
-            };
-            let blend = match i {
-                2 | 3 => wgpu::BlendState {
-                    color: wgpu::BlendComponent {
-                        src_factor: wgpu::BlendFactor::SrcAlpha,
-                        dst_factor: wgpu::BlendFactor::One,
-                        operation: wgpu::BlendOperation::Add,
-                    },
-                    alpha: wgpu::BlendComponent::OVER,
+        let entry = match srgb {
+            true => ["fs_surface_srgb", "fs_particle_srgb", "fs_streak_srgb", "fs_glow_srgb"][i],
+            false => ["fs_surface", "fs_particle", "fs_streak", "fs_glow"][i],
+        };
+        let bias = match i {
+            0 => wgpu::DepthBiasState { constant: 2, slope_scale: 1.0, clamp: 0.0 },
+            _ => wgpu::DepthBiasState::default(),
+        };
+        let blend = match i {
+            2 | 3 => wgpu::BlendState {
+                color: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::SrcAlpha,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
                 },
-                _ => wgpu::BlendState::ALPHA_BLENDING,
-            };
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                alpha: wgpu::BlendComponent::OVER,
+            },
+            _ => wgpu::BlendState::ALPHA_BLENDING,
+        };
+        crate::compile::render(
+            device,
+            &wgpu::RenderPipelineDescriptor {
                 label: Some(entry),
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
@@ -211,8 +238,8 @@ impl Effects {
                 }),
                 multiview_mask: None,
                 cache: self.cache.as_ref(),
-            })
-        })
+            },
+        )
     }
 
     /// Replace the layer drawn by every following [`Self::draw`], until replaced again.

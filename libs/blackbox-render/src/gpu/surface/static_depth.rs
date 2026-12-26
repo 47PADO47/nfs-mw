@@ -74,14 +74,17 @@ impl StaticDepth {
             source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/static_depth.wgsl").into()),
         });
         let pipeline = |entry| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(entry),
-                layout: None,
-                module: &module,
-                entry_point: Some(entry),
-                compilation_options: Default::default(),
-                cache,
-            })
+            blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some(entry),
+                    layout: None,
+                    module: &module,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache,
+                },
+            )
         };
         Self {
             snapshot: pipeline("snapshot"),

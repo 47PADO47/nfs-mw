@@ -78,14 +78,17 @@ impl Prefilter {
                 label: Some("GGX environment filter"),
                 source: wgpu::ShaderSource::Wgsl(SHADER.into()),
             });
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("GGX environment filter"),
-                layout: None,
-                module: &module,
-                entry_point: Some("prefilter_main"),
-                compilation_options: Default::default(),
-                cache: self.cache.as_ref(),
-            })
+            blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some("GGX environment filter"),
+                    layout: None,
+                    module: &module,
+                    entry_point: Some("prefilter_main"),
+                    compilation_options: Default::default(),
+                    cache: self.cache.as_ref(),
+                },
+            )
         });
         let input = self.source.get_or_insert_with(|| source::Source::new(device, self.cache.as_ref()));
         let current = self.built_for.as_ref().is_some_and(|(view, made)| view == source && made == sampler);

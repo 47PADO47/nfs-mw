@@ -73,8 +73,8 @@ impl Renderer {
         drop(buffers_trace);
         let (center, radius) = bounds(desc.vertices);
         let single_sided = desc.draws.iter().any(|draw| !draw.two_sided);
-        if single_sided {
-            self.pipelines.enable_culling();
+        for draw in &desc.draws {
+            super::pipelines::mark(&mut self.builder, draw, self.experiments.original_world_materials);
         }
         let slot = self.meshes.insert(GpuMesh {
             vertices,

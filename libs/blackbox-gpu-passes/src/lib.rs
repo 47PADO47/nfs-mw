@@ -10,6 +10,7 @@
 mod batch;
 mod bind_cache;
 mod colour_cube;
+pub mod compile;
 mod effects;
 #[cfg(test)]
 mod effects_tests;

@@ -86,14 +86,17 @@ impl ScreenShadows {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("screen shadows"),
-            layout: Some(&pipeline_layout),
-            module: &shader,
-            entry_point: Some("shadow"),
-            compilation_options: Default::default(),
-            cache,
-        });
+        let pipeline = blackbox_gpu_passes::compile::compute(
+            device,
+            &wgpu::ComputePipelineDescriptor {
+                label: Some("screen shadows"),
+                layout: Some(&pipeline_layout),
+                module: &shader,
+                entry_point: Some("shadow"),
+                compilation_options: Default::default(),
+                cache,
+            },
+        );
         let buffers = std::array::from_fn(|_| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("screen shadow dispatch"),

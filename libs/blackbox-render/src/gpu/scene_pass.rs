@@ -4,7 +4,6 @@
 //! views can be recorded at the same time on worker threads (the reflection cube's faces).
 
 use super::Renderer;
-use super::cull::Face;
 use super::draw_list::{Cmd, DrawList, drawn_here};
 use super::glossy::Glossy;
 use super::meshes::GpuMesh;
@@ -199,13 +198,11 @@ impl<'a> SceneDraw<'a> {
             Some(ray) => ray.get(view.format, mode, face),
             None => self.pipelines.get(mode, shading, prepared_depth, face),
         };
-        let Some(pipeline) = pick(Face::Both) else { return };
         match car_ray {
             Some(ray) => ray.bind(pass),
             None => pass.set_bind_group(0, &view.globals, &[]),
         }
-        pass.set_pipeline(pipeline);
-        let mut bound_face = Face::Both;
+        let mut bound_face = None;
         let glossy_pipeline = matches!(shading, Shading::Glossy(_));
         if !glossy_pipeline {
             pass.set_bind_group(2, self.shadows, &[]);
@@ -250,11 +247,10 @@ impl<'a> SceneDraw<'a> {
                 None => cmd.texture,
             };
             let face = cmd.face.seen(mirrored_view);
-            if face != bound_face
-                && let Some(p) = pick(face)
-            {
-                pass.set_pipeline(p);
-                bound_face = face;
+            if bound_face != Some(face) {
+                let Some(pipeline) = pick(face) else { return };
+                pass.set_pipeline(pipeline);
+                bound_face = Some(face);
             }
             if bound_mesh != Some(cmd.mesh) {
                 pass.set_vertex_buffer(0, mesh.vertices.slice(..));

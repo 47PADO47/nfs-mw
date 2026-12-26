@@ -31,14 +31,17 @@ impl History {
                 .into(),
             ),
         });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("temporal AO"),
-            layout: None,
-            module: &shader,
-            entry_point: Some("accumulate"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
+        let pipeline = blackbox_gpu_passes::compile::compute(
+            device,
+            &wgpu::ComputePipelineDescriptor {
+                label: Some("temporal AO"),
+                layout: None,
+                module: &shader,
+                entry_point: Some("accumulate"),
+                compilation_options: Default::default(),
+                cache: None,
+            },
+        );
         Self { size, images, index: 0, pipeline, valid: false, settings }
     }
     pub fn matches(&self, size: (u32, u32)) -> bool {

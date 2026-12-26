@@ -8,10 +8,10 @@
 //! passes, the post chain, the upscaler, SMAA, the UI) is then filled exactly as a real frame would fill it, with
 //! no second code path to keep in step. The environment cube capture is warmed the same way.
 //!
-//! Most of that work, with a cold driver cache, is compiling the scene pipelines and the sky, normal and window
-//! families for each format a scene pass draws into: a few hundred milliseconds per variant. Those are built
-//! first, the caches side by side and each cache's variants on worker threads (see [`super::parallel`]), so the
-//! frame that follows finds them built and compiles only the few cheap passes the scene table leaves out.
+//! Most of that work, with a cold driver cache, is compiling the scene, glossy, normal and window pipelines for each
+//! format a scene pass draws into: up to two seconds per variant. Those that the meshes made so far use are built first,
+//! on every core, so the frame that follows finds them built. A window's renderer leaves the others to threads that
+//! yield to the game (see [`super::variants`]), and so are those of a mesh that is made later.
 //!
 //! What it cannot know: pipelines for outputs it is never asked to draw (the rear-view mirror's RGBA8 picture
 //! with its own post chain, screenshots, the projected-reflection blur) and anything that depends on resources
@@ -37,9 +37,8 @@ pub(super) struct Warmed {
     experiments: RenderExperiments,
     output_format: wgpu::TextureFormat,
     scene_format: wgpu::TextureFormat,
-    /// Whether the glossy state, the sky, the normal and the window families exist, and whether a single-sided
-    /// draw does (the culling variants): each adds pipelines.
-    families: [bool; 5],
+    /// Whether the glossy state, the sky, the normal and the window families exist: each adds pipelines.
+    families: [bool; 4],
 }
 
 impl Renderer {
@@ -49,6 +48,7 @@ impl Renderer {
     /// cars glossy needs anyway.
     pub fn prewarm(&mut self) {
         if self.prewarmed.as_ref() == Some(&self.warm_key()) {
+            self.builder.build_marked();
             return;
         }
         let _trace = blackbox_trace::scope("Renderer: prewarm pipelines");
@@ -57,15 +57,24 @@ impl Renderer {
         self.ui.use_format(&self.device, self.output.format());
         let frame = self.warm_params();
         let formats = self.scene_formats();
+        if let Output::Window { .. } = &self.output {
+            super::pipelines::mark_usual(&mut self.builder);
+        }
         self.warm_formats(&formats, &frame);
         self.warm_clip_variants();
+        self.builder.build_marked();
         self.warm_frame(&frame);
         self.warm_captures(&frame);
+        self.prepare_lamp_maps();
+        self.prepare_sun_glare();
         // Captures leave their own format selected; the next scene pass selects its format again, but keep the
         // state a frame expects anyway.
         let scene_format = self.targets.color_format();
-        self.pipelines.use_format(&self.device, scene_format, self.glossy.is_some());
+        self.pipelines.use_format(&mut self.builder, scene_format, self.glossy.is_some());
         self.effects.use_format(&self.device, scene_format);
+        if let Output::Window { .. } = &self.output {
+            self.builder.build_rest();
+        }
         self.prewarmed = Some(self.warm_key());
         log::info!("renderer: prewarmed pipelines in {:.0} ms", started.elapsed().as_secs_f64() * 1000.0);
     }
@@ -77,19 +86,39 @@ impl Renderer {
         self.prewarm();
     }
 
+    /// Whether a window's frame finds every pipeline its meshes draw with.
+    pub(super) fn pipelines_ready(&mut self) -> bool {
+        let Output::Window { .. } = &self.output else { return true };
+        self.warm_families();
+        self.builder.ready()
+    }
+
+    /// Before a window's frame: what came since the last one gets its pipelines all at once.
+    pub(super) fn warm_new(&mut self) {
+        let Output::Window { .. } = &self.output else { return };
+        self.warm_families();
+        self.builder.before_frame();
+    }
+
+    /// The world's own materials get their tables, for every format they are drawn into, when a scene brought the first.
+    fn warm_families(&mut self) {
+        let families = self.warm_key().families;
+        let Some(warmed) = self.prewarmed.as_mut().filter(|warmed| warmed.families != families) else { return };
+        warmed.families = families;
+        let (formats, frame) = (self.scene_formats(), self.warm_params());
+        self.warm_formats(&formats, &frame);
+        let format = self.targets.color_format();
+        self.pipelines.use_format(&mut self.builder, format, self.glossy.is_some());
+        self.effects.use_format(&self.device, format);
+    }
+
     pub(super) fn warm_key(&self) -> Warmed {
         Warmed {
             graphics: self.graphics,
             experiments: self.experiments,
             output_format: self.output.format(),
             scene_format: self.targets.color_format(),
-            families: [
-                self.glossy.is_some(),
-                self.sky.is_some(),
-                self.normal.is_some(),
-                self.window.is_some(),
-                self.pipelines.culled(),
-            ],
+            families: [self.glossy.is_some(), self.sky.is_some(), self.normal.is_some(), self.window.is_some()],
         }
     }
 
@@ -195,9 +224,9 @@ impl Renderer {
 
     /// The clip-plane variants a planar-reflection capture draws with (see [`Self::select_clip_variant`]). A planar
     /// capture needs projected captures, reflections on and the HDR scene format, so the variants are built, in that
-    /// format only, just when all three hold; every other renderer never compiles them. The game's captures hold a car
-    /// over a floor, so the scenery and window families are left to a capture that draws them: they cost a cold driver
-    /// cache half a minute.
+    /// format only, just when all three hold; every other renderer never compiles them. The first frames may have no
+    /// such view, so they are the first to be built after everything else. The game's captures hold a car over a floor,
+    /// so the scenery and window families are left to a capture that draws them.
     fn warm_clip_variants(&mut self) {
         let planar = self.caps.projected_reflections
             && self.graphics.reflections != ReflectionQuality::Off
@@ -206,48 +235,30 @@ impl Renderer {
             return;
         }
         self.pipelines.use_clip(true);
-        self.pipelines.use_format(&self.device, super::targets::HDR_FORMAT, self.glossy.is_some());
+        self.pipelines.use_format(&mut self.builder, super::targets::HDR_FORMAT, self.glossy.is_some());
         self.pipelines.use_clip(false);
     }
 
-    /// What a scene pass into each of `formats` builds on its first use, without drawing. The scene pipelines and
-    /// the sky, normal and window families are separate caches, so each fills on its own thread (and builds its
-    /// variants on more): with a cold driver cache this is most of the prewarm's work.
+    /// The tables a scene pass into each of `formats` makes on its first use, without drawing. The sky and the effects
+    /// have few pipelines and build them here.
     fn warm_formats(&mut self, formats: &[wgpu::TextureFormat], frame: &FrameParams) {
         let (device, queue) = (&self.device, &self.queue);
         let cache = self.pipeline_cache.as_ref();
-        let glossy = self.glossy.is_some();
         let scene_format = self.targets.color_format();
-        // The culling variants are warmed once a single-sided draw exists; the key in `Warmed` brings the next
-        // prewarm back to build them.
-        let culled = self.pipelines.culled();
-        let (pipelines, effects) = (&mut self.pipelines, &mut self.effects);
-        let (sky, normal, window) = (self.sky.as_mut(), self.normal.as_mut(), self.window.as_mut());
-        std::thread::scope(|scope| {
-            scope.spawn(|| formats.iter().for_each(|&format| pipelines.use_format(device, format, glossy)));
-            if let Some(sky) = sky {
-                scope.spawn(|| formats.iter().for_each(|&format| sky.prepare(device, queue, format, cache)));
+        self.effects.prepare_formats(device, formats);
+        for &format in formats {
+            self.pipelines.use_format(&mut self.builder, format, self.glossy.is_some());
+            if let Some(sky) = &mut self.sky {
+                sky.prepare(device, queue, format, cache);
             }
-            if let Some(normal) = normal {
-                scope.spawn(|| {
-                    formats.iter().for_each(|&format| {
-                        normal.prepare(
-                            device,
-                            queue,
-                            (format, culled, format == scene_format),
-                            frame,
-                            cache,
-                            (Default::default(), Default::default(), &Default::default(), &[]),
-                        )
-                    })
-                });
+            if let Some(normal) = &mut self.normal {
+                let dry = (Default::default(), Default::default(), &Default::default(), &[][..]);
+                normal.prepare((device, queue), (format, format == scene_format), frame, &mut self.builder, cache, dry);
             }
-            if let Some(window) = window {
-                scope.spawn(|| formats.iter().for_each(|&format| window.prepare(device, (format, culled), cache)));
+            if let Some(window) = &mut self.window {
+                window.prepare(device, format, &mut self.builder, cache);
             }
-            for &format in formats {
-                effects.use_format(device, format);
-            }
-        });
+            self.effects.use_format(device, format);
+        }
     }
 }

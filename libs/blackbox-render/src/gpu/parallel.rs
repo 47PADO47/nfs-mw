@@ -22,7 +22,7 @@ fn parallel() -> bool {
 }
 
 /// The number of cores, asked of the OS once: the answer does not change and the query is not free.
-fn cores() -> usize {
+pub(super) fn cores() -> usize {
     static CORES: OnceLock<usize> = OnceLock::new();
     *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
 }
@@ -35,7 +35,7 @@ fn workers(jobs: usize) -> usize {
     cores().min(jobs)
 }
 
-/// `build` applied to every key, in the keys' order, spread over worker threads.
+/// The pipeline `build` makes for every key, in the keys' order, spread over worker threads.
 pub(super) fn build<K, T, F>(keys: &[K], build: F) -> Vec<T>
 where
     K: Sync,
@@ -45,9 +45,15 @@ where
     if keys.is_empty() {
         return Vec::new();
     }
+    let expected = blackbox_gpu_passes::compile::expect(keys.len());
+    let build = |key: &K| {
+        let built = build(key);
+        expected.made();
+        built
+    };
     let workers = workers(keys.len());
     if workers <= 1 {
-        return keys.iter().map(&build).collect();
+        return keys.iter().map(build).collect();
     }
     let next = AtomicUsize::new(0);
     let mut built: Vec<(usize, T)> = std::thread::scope(|scope| {

@@ -1,12 +1,12 @@
 //! Shared RT scene bound once per car pass, never per material.
 use super::*;
 use crate::gpu::{
-    cull::{FACES, Face},
+    cull::Face,
     instances::INSTANCE_LAYOUT,
-    parallel,
-    pipelines::{BLEND_ORDER, VERTEX_ATTRIBUTES},
+    pipelines::VERTEX_ATTRIBUTES,
     resources::DEPTH_FORMAT,
     targets::write_mask,
+    variants::{self, Builder, Kind, SLOTS, Variants, When},
 };
 use blackbox_gfx::{BlendMode, FrameParams, Vertex};
 use std::collections::HashMap;
@@ -15,7 +15,7 @@ pub(in crate::gpu) struct RayPass {
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
     groups: [wgpu::BindGroup; 2],
-    pipelines: HashMap<(wgpu::TextureFormat, u8, Face), wgpu::RenderPipeline>,
+    pipelines: HashMap<wgpu::TextureFormat, Variants>,
 }
 impl RayPass {
     fn new(
@@ -61,50 +61,58 @@ impl RayPass {
         pass.set_bind_group(crate::gpu::ray_reflections::SCENE_GROUP, scene, &[]);
         pass.set_bind_group(crate::gpu::ray_reflections::UNIFORM_GROUP, uniforms, &[]);
     }
-    /// Build what `format` lacks, on worker threads: a cold driver cache spends up to a second on each.
-    fn prepare(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
-        let missing: Vec<(BlendMode, Face)> = BLEND_ORDER
-            .into_iter()
-            .flat_map(|mode| FACES.map(|face| (mode, face)))
-            .filter(|&(mode, face)| !self.pipelines.contains_key(&(format, mode as u8, face)))
-            .collect();
-        let built = parallel::build(&missing, |&(mode, face)| self.make(device, format, mode, face));
-        for ((mode, face), pipeline) in missing.into_iter().zip(built) {
-            self.pipelines.insert((format, mode as u8, face), pipeline);
-        }
-    }
-    fn make(
-        &self,
+    /// The table of `format`, which `builder` fills.
+    fn prepare(
+        &mut self,
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
-        mode: BlendMode,
-        face: Face,
-    ) -> wgpu::RenderPipeline {
-        let (entry, blend, write) = match mode {
-            BlendMode::Opaque => ("fs_opaque", None, true),
-            BlendMode::AlphaTest => ("fs_alpha_test", None, true),
-            BlendMode::AlphaBlend | BlendMode::AlphaOverlay => {
-                ("fs_blend", Some(wgpu::BlendState::ALPHA_BLENDING), false)
-            }
-            BlendMode::Subtractive => ("fs_blend", Some(crate::gpu::pipelines::SUBTRACTIVE), false),
-            BlendMode::Additive => (
-                "fs_blend",
-                Some(wgpu::BlendState {
-                    color: wgpu::BlendComponent {
-                        src_factor: wgpu::BlendFactor::SrcAlpha,
-                        dst_factor: wgpu::BlendFactor::One,
-                        operation: wgpu::BlendOperation::Add,
-                    },
-                    alpha: wgpu::BlendComponent::OVER,
-                }),
-                false,
-            ),
-        };
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        builder: &mut Builder,
+        cache: Option<&wgpu::PipelineCache>,
+    ) {
+        self.pipelines.entry(format).or_insert_with(|| {
+            let (shader, layout) = (self.shader.clone(), self.layout.clone());
+            let (device, cache) = (device.clone(), cache.cloned());
+            builder.table((Kind::Glossy, When::Now), (SLOTS, variants::used_slot), move |slot| {
+                make(&device, (&shader, &layout), format, variants::key(slot), cache.as_ref())
+            })
+        });
+    }
+    pub fn get(&self, format: wgpu::TextureFormat, mode: BlendMode, face: Face) -> Option<&wgpu::RenderPipeline> {
+        Some(self.pipelines.get(&format)?.get(variants::slot(mode, face)))
+    }
+}
+fn make(
+    device: &wgpu::Device,
+    (shader, layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
+    format: wgpu::TextureFormat,
+    (mode, face): (BlendMode, Face),
+    cache: Option<&wgpu::PipelineCache>,
+) -> wgpu::RenderPipeline {
+    let (entry, blend, write) = match mode {
+        BlendMode::Opaque => ("fs_opaque", None, true),
+        BlendMode::AlphaTest => ("fs_alpha_test", None, true),
+        BlendMode::AlphaBlend | BlendMode::AlphaOverlay => ("fs_blend", Some(wgpu::BlendState::ALPHA_BLENDING), false),
+        BlendMode::Subtractive => ("fs_blend", Some(crate::gpu::pipelines::SUBTRACTIVE), false),
+        BlendMode::Additive => (
+            "fs_blend",
+            Some(wgpu::BlendState {
+                color: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::SrcAlpha,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
+                },
+                alpha: wgpu::BlendComponent::OVER,
+            }),
+            false,
+        ),
+    };
+    blackbox_gpu_passes::compile::render(
+        device,
+        &wgpu::RenderPipelineDescriptor {
             label: Some("car RT material"),
-            layout: Some(&self.layout),
+            layout: Some(layout),
             vertex: wgpu::VertexState {
-                module: &self.shader,
+                module: shader,
                 entry_point: Some("vs_main"),
                 compilation_options: Default::default(),
                 buffers: &[
@@ -117,7 +125,7 @@ impl RayPass {
                 ],
             },
             fragment: Some(wgpu::FragmentState {
-                module: &self.shader,
+                module: shader,
                 entry_point: Some(entry),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
@@ -132,12 +140,9 @@ impl RayPass {
             }),
             multisample: Default::default(),
             multiview_mask: None,
-            cache: None,
-        })
-    }
-    pub fn get(&self, format: wgpu::TextureFormat, mode: BlendMode, face: Face) -> Option<&wgpu::RenderPipeline> {
-        self.pipelines.get(&(format, mode as u8, face))
-    }
+            cache,
+        },
+    )
 }
 impl Renderer {
     pub(in crate::gpu) fn ray_cars_active(&self, frame: &FrameParams) -> bool {
@@ -151,6 +156,6 @@ impl Renderer {
         let Some(glossy) = &mut self.glossy else { return };
         let ray =
             glossy.ray.get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.groups));
-        ray.prepare(&self.device, format);
+        ray.prepare(&self.device, format, &mut self.builder, self.pipeline_cache.as_ref());
     }
 }

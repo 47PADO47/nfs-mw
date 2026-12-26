@@ -281,6 +281,12 @@ pub trait RenderBackend {
     /// everything up front keep the empty default.
     fn prewarm(&mut self) {}
 
+    /// Whether every pipeline that the meshes made so far draw with is built. While it is asked and one is missing, the
+    /// threads that build them take most of the cores. A loading screen asks each frame before it shows its scene.
+    fn pipelines_ready(&mut self) -> bool {
+        true
+    }
+
     /// What the next [`render`](Self::render) does about the scene image: see [`SceneReuse`](crate::SceneReuse). The
     /// request covers one frame, and a frame that asks for nothing is [`SceneReuse::Off`](crate::SceneReuse::Off).
     /// Backends that cannot show a kept image ignore it.

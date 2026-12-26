@@ -52,12 +52,17 @@ impl Renderer {
         instances: &[Instance],
         depth: &wgpu::TextureView,
     ) {
-        if !self.screen_lighting_active(frame)
-            || !(self.contact_active(frame)
-                || self.ray_shadows_active(frame)
-                || self.cascade_history_active(frame)
-                || self.bounce_light_active(frame)
-                || self.graphics.ao.active())
+        if !self.screen_lighting_active(frame) {
+            // A loading screen or a movie: the frame after it needs them again, and making them takes time.
+            self.resting_surfaces = self.surfaces.take().or(self.resting_surfaces.take());
+            return;
+        }
+        let resting = self.resting_surfaces.take();
+        if !(self.contact_active(frame)
+            || self.ray_shadows_active(frame)
+            || self.cascade_history_active(frame)
+            || self.bounce_light_active(frame)
+            || self.graphics.ao.active())
         {
             self.surfaces = None;
             return;
@@ -77,7 +82,7 @@ impl Renderer {
             let textures = &self.shared.bindings.texture_layout;
             prepass::Prepass::new(&self.device, textures, material, self.pipeline_cache.as_ref())
         };
-        let mut surfaces = self.surfaces.take().unwrap_or_else(|| Surfaces {
+        let mut surfaces = self.surfaces.take().or(resting).unwrap_or_else(|| Surfaces {
             prepass: make_prepass(),
             targets: make_targets(),
             static_depth: None,

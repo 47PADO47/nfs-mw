@@ -78,7 +78,10 @@ fn start(
     display: &DisplayHandleWrapper,
     settings: &Settings,
 ) -> anyhow::Result<()> {
-    let renderer = native::create(raw, size, display, settings)?;
+    let renderer = {
+        let _trace = blackbox_trace::scope("Start: create the renderer");
+        native::create(raw, size, display, settings)?
+    };
     finish(host, renderer, size, settings)
 }
 
@@ -92,7 +95,10 @@ fn finish(
     let info = renderer.info();
     log::info!("renderer: {} on {} (requested backend: {})", info.renderer, info.summary(), settings.backend);
     host.graphics.apply(renderer.as_mut(), settings, host.scene.world_camera_optics());
-    host.scene.init(renderer.as_mut())?;
+    {
+        let _trace = blackbox_trace::scope("Start: first scene");
+        host.scene.init(renderer.as_mut())?;
+    }
     host.scene.set_transmission(host.transmission);
     host.scene.set_traffic(host.traffic);
     host.scene.set_camera_mode(host.camera_mode);

@@ -96,9 +96,11 @@ mod temporal_tests;
 mod test_support;
 mod texture_resize;
 mod textures;
+mod thread_priority;
 mod timing;
 mod ui;
 mod upscale;
+mod variants;
 mod view_capture;
 #[cfg(test)]
 mod view_capture_tests;
@@ -166,6 +168,8 @@ pub struct Renderer {
     sun_glare: Option<sun_glare::Pass>,
     sun_glare_state: Option<blackbox_gfx::SunGlare>,
     surfaces: Option<surface::Surfaces>,
+    /// The surfaces while the screen shows no camera view.
+    resting_surfaces: Option<surface::Surfaces>,
     reuse_prepass_depth: bool,
     timing: Option<timing::Timing>,
     performance: blackbox_gfx::FramePerformance,
@@ -176,6 +180,8 @@ pub struct Renderer {
     temporal: temporal::Temporal,
     shared: resources::Shared,
     pipelines: pipelines::Pipelines,
+    /// Builds the pipelines of the scene's shaders, on threads of its own for those that may wait.
+    builder: variants::Builder,
     /// Texture bind groups. Slot 0 is the white fallback.
     textures: slots::Slots<wgpu::BindGroup>,
     texture_views: std::collections::HashMap<usize, wgpu::TextureView>,

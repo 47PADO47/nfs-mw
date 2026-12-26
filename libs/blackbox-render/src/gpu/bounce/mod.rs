@@ -70,7 +70,10 @@ impl Renderer {
         let inputs = self.bounce_light_active(frame).then_some(self.surfaces.as_ref()).flatten();
         let (Some(surfaces), Projection::PerspectiveInfiniteReverse { near, fov_y, .. }) = (inputs, frame.projection)
         else {
-            self.bounce = None;
+            match self.screen_lighting_active(frame) {
+                true => self.bounce = None,
+                false => self.bounce.iter_mut().for_each(|pass| pass.previous = None),
+            }
             self.bind_bounce_light(None);
             return;
         };

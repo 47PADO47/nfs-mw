@@ -18,7 +18,13 @@ mod tests;
 mod water;
 
 use super::draw_list::{instance_store, instance_view};
-use super::{Renderer, cull::Face, draw_list::LayerCmd, meshes::GpuMesh, pipelines::BLEND_ORDER, slots::Slots};
+use super::{
+    Renderer,
+    draw_list::LayerCmd,
+    meshes::GpuMesh,
+    slots::Slots,
+    variants::{self, Builder, Kind, SLOTS, Variants, When},
+};
 use bindings::material_group;
 use blackbox_gfx::{BlendMode, FrameParams, NormalMaterialDesc, NormalMaterialHandle};
 use road_rows::{LIGHTING_ROWS, lighting_rows, road_rows};
@@ -51,7 +57,7 @@ pub(super) struct Normal {
     projected: Option<wgpu::TextureView>,
     materials: Slots<Material>,
     /// Per target format and whether the variant discards fragments behind the clip plane (`(format, clip)`).
-    pipelines: HashMap<(wgpu::TextureFormat, bool), pipeline::FaceSets>,
+    pipelines: HashMap<(wgpu::TextureFormat, bool), Variants>,
     /// Pick and build the clip-plane variants (a planar-reflection capture); the main view leaves it off.
     clip: bool,
     /// Instances are read from the instance store, bound at group 3.
@@ -139,7 +145,7 @@ impl Normal {
         }
     }
 
-    /// Pick (and from the next [`Self::prepare`] on, build) the variants that discard fragments behind the clip plane.
+    /// Pick the variants that discard fragments behind the clip plane.
     pub(super) fn use_clip(&mut self, clip: bool) {
         self.clip = clip;
     }
@@ -150,10 +156,10 @@ impl Normal {
 
     pub(super) fn prepare(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        (format, culled, redrawn): (wgpu::TextureFormat, bool, bool),
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        (format, redrawn): (wgpu::TextureFormat, bool),
         frame: &FrameParams,
+        builder: &mut Builder,
         cache: Option<&wgpu::PipelineCache>,
         water: (
             blackbox_gfx::SurfaceWater,
@@ -162,12 +168,18 @@ impl Normal {
             &[blackbox_gfx::ShelteredRoad],
         ),
     ) {
-        let (store, shader, layout, clip) = (self.store, &self.shader, &self.layout, self.clip);
-        pipeline::fill_faces(self.pipelines.entry((format, clip)).or_default(), culled, &BLEND_ORDER, |mode, face| {
-            pipeline::create(device, shader, layout, format, (mode, face), true, store, clip, cache)
+        let (store, clip) = (self.store, self.clip);
+        self.pipelines.entry((format, clip)).or_insert_with(|| {
+            let (shader, layout) = (self.shader.clone(), self.layout.clone());
+            let (device, cache) = (device.clone(), cache.cloned());
+            let when = if clip { When::Later } else { When::Now };
+            builder.table((Kind::Normal, when), (SLOTS, variants::used_slot), move |slot| {
+                let key = variants::key(slot);
+                pipeline::create(&device, &shader, &layout, format, key, true, store, clip, cache.as_ref())
+            })
         });
         if redrawn && let Some(ray) = &mut self.ray {
-            ray.prepare(device, format, culled, store, cache);
+            ray.prepare(device, format, builder, store, cache);
         }
         let specular = frame
             .surface_light
@@ -252,10 +264,7 @@ impl Normal {
             _ => self.pipelines.get(&(format, self.clip)),
         };
         let Some(pipelines) = pipelines else { return };
-        let index = BLEND_ORDER.iter().position(|m| *m == mode).expect("known blend mode");
-        let Some(two_sided) = pipeline::pick(pipelines, index, Face::Both) else { return };
-        pass.set_pipeline(two_sided);
-        let mut bound_face = Face::Both;
+        let mut bound_face = None;
         pass.set_bind_group(2, shadows, &[]);
         if let Some(instances) = instances.filter(|_| self.store) {
             pass.set_bind_group(3, instances, &[]);
@@ -283,11 +292,9 @@ impl Normal {
                 bound_material = Some(handle.raw());
             }
             let face = cmd.face.seen(mirrored_view);
-            if face != bound_face
-                && let Some(p) = pipeline::pick(pipelines, index, face)
-            {
-                pass.set_pipeline(p);
-                bound_face = face;
+            if bound_face != Some(face) {
+                pass.set_pipeline(pipelines.get(variants::slot(mode, face)));
+                bound_face = Some(face);
             }
             if bound_mesh != Some(cmd.mesh) {
                 pass.set_vertex_buffer(0, mesh.vertices.slice(..));
@@ -310,11 +317,7 @@ impl Normal {
 
 impl Renderer {
     /// `redrawn`: the view's pooled roads are drawn again with ray-traced reflections, which only the main view does.
-    pub(super) fn prepare_normal(
-        &mut self,
-        frame: &FrameParams,
-        (format, culled, redrawn): (wgpu::TextureFormat, bool, bool),
-    ) {
+    pub(super) fn prepare_normal(&mut self, frame: &FrameParams, (format, redrawn): (wgpu::TextureFormat, bool)) {
         if self.experiments.enhanced_wet_surfaces {
             self.ensure_glossy();
         }
@@ -341,10 +344,10 @@ impl Renderer {
             }
         }
         normal.prepare(
-            &self.device,
-            &self.queue,
-            (format, culled, redrawn),
+            (&self.device, &self.queue),
+            (format, redrawn),
             frame,
+            &mut self.builder,
             self.pipeline_cache.as_ref(),
             (self.surface_water, self.experiments, &self.road_looks, &self.sheltered_roads),
         );

@@ -81,34 +81,37 @@ impl Gather {
         if self.lay.contains_key(&format) {
             return;
         }
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("gathered fire"),
-            layout: Some(&self.pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &self.shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &self.shader,
-                entry_point: Some(match is_srgb(format) {
-                    true => "fs_main_srgb",
-                    false => "fs_main",
+        let pipeline = crate::compile::render(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("gathered fire"),
+                layout: Some(&self.pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &self.shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &self.shader,
+                    entry_point: Some(match is_srgb(format) {
+                        true => "fs_main_srgb",
+                        false => "fs_main",
+                    }),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(super::OVER),
+                        write_mask: write_mask(format),
+                    })],
                 }),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(super::OVER),
-                    write_mask: write_mask(format),
-                })],
-            }),
-            multiview_mask: None,
-            cache,
-        });
+                multiview_mask: None,
+                cache,
+            },
+        );
         self.lay.insert(format, pipeline);
     }
 

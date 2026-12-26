@@ -2,7 +2,6 @@
 use super::{Glossy, screen::SceneKey};
 use crate::gpu::{
     Renderer,
-    cull::Face,
     pipelines::{BLEND_ORDER, SHADINGS},
 };
 use blackbox_gfx::{FrameParams, Projection, Shading};
@@ -50,9 +49,7 @@ impl Renderer {
             if bucket.is_empty() {
                 continue;
             }
-            let Some(pipeline) = pick(mode, Face::Both) else { continue };
-            pass.set_pipeline(pipeline);
-            let mut bound_face = Face::Both;
+            let mut bound_face = None;
             glossy.bind_scene(&mut pass);
             let mut bound_mesh = None;
             let mut bound_material = None;
@@ -68,11 +65,10 @@ impl Renderer {
                     bound_material = Some(material.raw());
                 }
                 let face = cmd.face.seen(frame.mirrored_view());
-                if face != bound_face
-                    && let Some(p) = pick(mode, face)
-                {
-                    pass.set_pipeline(p);
-                    bound_face = face;
+                if bound_face != Some(face) {
+                    let Some(pipeline) = pick(mode, face) else { return };
+                    pass.set_pipeline(pipeline);
+                    bound_face = Some(face);
                 }
                 if bound_texture != Some(cmd.texture) {
                     let Some(texture) = self.textures.get(cmd.texture).or(self.textures.get(0)) else { continue };

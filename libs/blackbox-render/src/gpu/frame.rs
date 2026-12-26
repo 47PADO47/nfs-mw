@@ -22,6 +22,7 @@ impl Renderer {
     pub fn render(&mut self, frame: &FrameParams, instances: &[Instance]) -> Result<bool, RenderError> {
         let _trace = blackbox_trace::scope("Renderer: frame");
         self.refresh_display(false);
+        self.warm_new();
         // A still frame shows the kept scene image and draws only the UI (`reuse.rs`).
         let reuse = self.begin_reuse();
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
@@ -376,10 +377,10 @@ impl Renderer {
         let prepared_depth = !reflection && self.surfaces.as_ref().is_some_and(|s| s.targets.depth == depth);
         let format = targets.color_format();
         // The projected capture shares the main camera but keeps the opposite faces.
-        let (culled, mirrored_view) = (self.pipelines.culled(), frame.mirrored_view() ^ projected);
+        let mirrored_view = frame.mirrored_view() ^ projected;
         // Only a planar capture discards fragments behind its clip plane; the main view keeps early depth.
         self.select_clip_variant(planar);
-        self.pipelines.use_format(&self.device, format, self.glossy.is_some());
+        self.pipelines.use_format(&mut self.builder, format, self.glossy.is_some());
         if !reflection && !reduced && self.ray_cars_active(frame) {
             self.prepare_ray_cars(format);
         }
@@ -408,7 +409,7 @@ impl Renderer {
         let draws_normal = draws(|shading| matches!(shading, Shading::WorldNormal(_)));
         let draws_window = draws(|shading| matches!(shading, Shading::WorldWindow(_)));
         if self.experiments.original_world_materials && !projected && draws_normal {
-            self.prepare_normal(frame, (format, culled, !reflection && !reduced));
+            self.prepare_normal(frame, (format, !reflection && !reduced));
         }
         if (self.experiments.original_world_materials || projected)
             && draws_window
@@ -419,8 +420,9 @@ impl Renderer {
                     self.glossy.as_ref().filter(|_| self.experiments.enhanced_windows).map(|g| g.window_environment());
                 window.set_environment(&self.device, &self.shared.bindings.sampler, environment);
             }
-            window.prepare(&self.device, (format, culled), self.pipeline_cache.as_ref());
+            window.prepare(&self.device, format, &mut self.builder, self.pipeline_cache.as_ref());
         }
+        self.builder.build_new();
         match list {
             Some(list) => list.build(instances, &self.meshes, &self.redirects, &self.textures),
             None => self.draw_list.build(instances, &self.meshes, &self.redirects, &self.textures),
