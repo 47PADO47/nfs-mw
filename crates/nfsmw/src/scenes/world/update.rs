@@ -23,7 +23,7 @@ impl WorldScene {
             false => dt,
         };
         self.update_garage_camera(input, dt);
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         self.original_sky = super::sky::uses_original_sky(&options);
         let _span = bevy_log::info_span!("world::update").entered();
         let _trace = blackbox_trace::scope("World: update");

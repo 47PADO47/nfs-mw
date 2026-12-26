@@ -98,10 +98,6 @@ impl WorldScene {
                     state.set_goal(None);
                 }
             }
-            // The cops of a Heat Level give up at the line, as the race's chase is over with it (`heat.rs`).
-            if session.heat_chase.is_some() {
-                traffic.stop_pursuit();
-            }
         }
         if session.options.career {
             // A co-op race credits the career with the best human place; the result card keeps player 1's own.
@@ -209,6 +205,7 @@ impl WorldScene {
         if let Err(why) = crate::scenes::world::ai::configure_pursuit_context(self, Default::default()) {
             log::warn!("race: could not restore open-world pursuit data: {why}");
         }
+        self.shed_race_sky();
         self.traffic_manual = session.previous_traffic;
         if let Some(drive) = self.players.lead_mut() {
             drive.hold_on_grid(false);

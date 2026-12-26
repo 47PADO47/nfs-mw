@@ -140,7 +140,7 @@ pub(super) fn item_look(career: &Career, item: &Item) -> Option<CarLook> {
                 customization: None,
                 alias: None,
             };
-            Some(CarLook { car: car.name.clone(), preset: None, record: Some(record) })
+            Some(CarLook { car: car.name.clone(), preset: None, record: Some(record), my_car: None })
         }
         Key::Owned(handle) => Some(CarLook::of_handle(career, handle)),
     }

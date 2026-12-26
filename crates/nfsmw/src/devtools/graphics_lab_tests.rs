@@ -220,7 +220,7 @@ fn environment_buttons_select_time_rain_and_freeze_without_resetting_gameplay() 
     let mut settings = Settings::from(crate::settings::Partial::default());
     settings.rain_amount.0 = 0;
     let camera = settings.camera_mode;
-    on_weather(&ctx, &mut lab, &mut settings, "Time of day", "Dusk");
+    on_weather(&ctx, &mut lab, &mut settings, "Time of day", "Sunset");
     assert_eq!(lab.environment_change.unwrap().hour, 18.0);
     on_weather(&ctx, &mut lab, &mut settings, "Stop the clock", "");
     assert!(lab.options.freeze_sun);

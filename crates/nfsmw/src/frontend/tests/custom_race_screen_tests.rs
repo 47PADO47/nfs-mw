@@ -171,11 +171,11 @@ fn car_select_progress() -> crate::frontend::custom_race::car_list::Progress {
 }
 
 #[test]
-fn the_rows_of_each_mode_show_in_the_package_and_the_heat_row_closes_the_list() {
+fn our_own_rows_close_the_list_of_each_mode() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     for mode in Mode::ALL {
         let rows = crate::frontend::custom_race::settings::rows(mode);
-        assert_eq!(rows.last(), Some(&Row::Heat), "{mode:?}");
+        assert!(rows.ends_with(&[Row::Heat, Row::Time, Row::Weather]), "{mode:?}");
     }
 }
 

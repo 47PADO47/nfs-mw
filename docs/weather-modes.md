@@ -27,6 +27,7 @@ World > Weather (F5), the home page (F7) or `set weather <mode>`. The choice is 
 - Continuous brings fog mostly between half past four and half past eight in the morning, and rarely at other hours.
 - Trees dim along with the ground under clouds: the extra light that the enhanced sky and ground light gives leaves goes
   with the sun. In Original and in clear weather they keep it.
+- A custom race can have a time and a weather of its own ([specs/custom-race.md](specs/custom-race.md), section 4).
 - Career races and story scenes that set rain or an overcast keep their own, and fog makes room for them. Where a
   scene sets or gives back its overcast, the change is a cut: clouds, rain, fog, wind and the wet road are at once what
   they would grow to.

@@ -31,6 +31,12 @@ pub(in crate::scenes::world) struct Unattended {
 }
 
 impl Unattended {
+    /// Lends the player's car to the autopilot, or keeps it from it.
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn lend_car(&mut self, autopilot: Option<race_run::Autopilot>) {
+        self.plan.autopilot = autopilot;
+    }
+
     /// The state of this run's world: the run's options, with the race for the first world only.
     pub(in crate::scenes::world) fn of_run() -> Self {
         Self { plan: race_run::take(), ..Self::default() }

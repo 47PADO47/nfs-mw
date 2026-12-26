@@ -165,6 +165,73 @@ fn loaded_race_start_resets_the_car_and_the_ambient_police() {
     scene.close(&mut renderer);
 }
 
+/// A custom race with a Heat Level runs by the career's rules: nobody at the grid, patrols once the lockout is over, and no
+/// chase of a player who gives them no reason. `None` keeps every cop out.
+#[test]
+#[ignore = "needs installed sprint, heat tables, police and road data"]
+fn loaded_custom_race_police_stay_out_at_the_start_and_chase_only_who_they_notice() {
+    use crate::parity::race_run::Autopilot;
+    use crate::settings::{DEFAULT_COP_SHARE, TrafficSettings};
+    use nfsmw_data::gameplay::RaceType;
+
+    let (mut scene, mut renderer) = loaded_world_for("BMWM3GTRE46");
+    // A bare scene has no police share, so no cop would ever come.
+    let shared = TrafficSettings { cop_share: DEFAULT_COP_SHARE, ..scene.traffic_setting };
+    scene.apply_traffic_setting(shared);
+    let data = scene.gameplay.clone().unwrap();
+    // A track whose own data has no police: the level alone lets them in.
+    let sprint = |race: &&nfsmw_data::gameplay::Race| {
+        !race.params.cops_in_race && !race.params.pursuit_race && race.race_type == Some(RaceType::Sprint)
+    };
+    let race = data.races.iter().filter(sprint).max_by_key(|race| race.checkpoints.len());
+    let race = race.expect("a sprint without ambient police").name.clone();
+    for (level, heat, driven) in [(1, 1, false), (3, 5, true), (0, 0, true)] {
+        let options = RaceOptions { opponents: Some(0), heat: Some(level), from_menu: true, ..Default::default() };
+        scene.start_race(&race, options).unwrap();
+        scene.unattended.lend_car(driven.then_some(Autopilot { after_secs: 0.0, skill: 0.75 }));
+        let police = level > 0;
+        assert_eq!(scene.race.as_ref().unwrap().has_police(), police);
+        let (mut patrolled, mut chased) = (None, None);
+        let mut after = 0;
+        for _ in 0..30_000 {
+            scene.update(&mut renderer, &ActionState::default(), STEP);
+            let traffic = scene.traffic.as_ref().unwrap();
+            let running = traffic.police.pursuit_context().race_heat_active;
+            let cops = traffic.cars.iter().any(|car| car.is_police());
+            if traffic.cop_lockout_left() > 0.0 || !police {
+                assert!(!cops, "level {level}: a cop is out during the lockout");
+            }
+            after += usize::from(running && (traffic.cop_lockout_left() <= 0.0 || !police));
+            if cops && patrolled.is_none() {
+                patrolled = Some(after);
+            }
+            if traffic.is_pursuing() {
+                assert!(driven, "level {level}: a chase of a parked car");
+                assert!(patrolled.is_some(), "level {level}: a chase before any cop was out");
+                chased = Some(after);
+                break;
+            }
+            if after > 6_000 {
+                break;
+            }
+        }
+        let at = scene.players.lead().unwrap().position();
+        let traffic = scene.traffic.as_ref().unwrap();
+        let state = traffic.next_cop_diagnostic(at);
+        eprintln!(
+            "{race} level {level}: ticks past the lockout {after}, patrol {patrolled:?}, chase {chased:?}; {state}"
+        );
+        assert!(after > 0, "level {level}: the race ran past the lockout");
+        assert_eq!(patrolled.is_some(), police, "level {level}: {state}");
+        if police && chased.is_none() {
+            assert_eq!(traffic.police.patrol_heat(), heat, "level {level}");
+            assert_eq!(traffic.patrols_wanted(), 2, "level {level}: the race table's patrols");
+        }
+        assert!(scene.abandon_race());
+    }
+    scene.close(&mut renderer);
+}
+
 #[test]
 #[ignore = "needs installed sprint, heat tables, police and road data"]
 fn loaded_race_patrols_follow_the_race_table() {

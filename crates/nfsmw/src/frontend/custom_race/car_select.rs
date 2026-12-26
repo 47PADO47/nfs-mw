@@ -13,19 +13,17 @@ use blackbox_feng::ids::{
     BUTTON_PRESSED, PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_LTRIGGER, PAD_RIGHT, PAD_RTRIGGER,
     PAD_UP,
 };
-use nfsmw_career::carlot;
 use nfsmw_career::settings::Flags;
-use nfsmw_career::stable::CarRecord;
 
 use super::car_list::{self, Entry, List, Progress};
 use super::mode::Mode;
-use super::state;
+use super::{saved_cars, state};
 use crate::career::CareerHandle;
 use crate::frontend::career_screens::car_lot::{ratings, set_bars};
 use crate::frontend::confirm::{Confirm, Look as DialogLook};
 use crate::frontend::ids::{self, screen};
 use crate::frontend::logic::{Args, Command, CustomStart, Cx, Footer, ListScreen, Pick, ScreenLogic};
-use crate::frontend::look::{CarLook, Look};
+use crate::frontend::look::Look;
 use crate::frontend::quick_play::fill::logo_textures;
 use crate::frontend::quick_play::pool::{self, CarPool, PROLOGUE_STAGE};
 use crate::settings::Transmission;
@@ -95,22 +93,8 @@ pub struct CarSelect {
 /// The Blacklist position, the career's win and the developer's switch, which open the cars.
 pub(crate) fn progress() -> Progress {
     let (stage, flags, owned) = CareerHandle::shared()
-        .with_loaded(|career| {
-            let names = |keep: &dyn Fn(&CarRecord) -> bool| -> Vec<String> {
-                let cars = career.stable.cars.iter().filter(|car| keep(car));
-                cars.filter_map(|car| {
-                    carlot::by_frontend_key(&career.data.cars, car.frontend_key).map(|lot| lot.name.clone())
-                })
-                .collect()
-            };
-            let owned = names(&|car| !car.is_free() && car.is_owned());
-            (career.stage(), career.settings.flags, owned)
-        })
+        .with_loaded(|career| (career.stage(), career.settings.flags, saved_cars::owned(career)))
         .unwrap_or((PROLOGUE_STAGE, Flags::EMPTY, Vec::new()));
-    let customs = crate::garage::my_cars::slots().unwrap_or_else(|error| {
-        log::warn!("My Cars slots could not be read: {error:#}");
-        Vec::new()
-    });
     // The profile's own flags (`HasBeatenCareer`, `HasBeatenSpecialChallengeEvent`, `HasBeatenChallengeSeries`,
     // `HasBeenAwardedCastrolGT`) count as much as the series wins this build keeps itself **[decomp]**.
     let mut series = crate::frontend::challenge_series::completion();
@@ -122,7 +106,7 @@ pub(crate) fn progress() -> Progress {
         castrol_awarded: flags.contains(Flags::BONUS_CAR_0X34498EB2),
         open_all: super::tracks::unlock_all(),
         owned,
-        customs,
+        customs: saved_cars::customs(),
         series,
     }
 }
@@ -220,8 +204,7 @@ impl CarSelect {
                 cx.rt.set_texture(o, texture);
             }
         }
-        // The lists name catalogue cars and presets, which the bars show stock.
-        set_bars(cx, ratings(&pool, &entry.car, Default::default()));
+        set_bars(cx, ratings(&pool, &entry.car, entry.package));
         self.show_unlock(cx, &entry);
     }
 
@@ -301,7 +284,7 @@ impl CarSelect {
                 race: race.clone(),
                 car: entry.car.folder.clone(),
                 preset: entry.preset.clone(),
-                custom: (self.list == List::MyCars).then(|| entry.key.trim_start_matches("custom:").to_owned()),
+                custom: entry.custom.clone(),
                 options,
                 transmission,
             }))
@@ -392,7 +375,15 @@ impl ScreenLogic for CarSelect {
     }
 
     fn look(&self) -> Option<Look> {
-        let entry = self.entry()?;
-        Some(Look::Car(CarLook::named(&entry.car.folder, entry.preset.as_deref())))
+        Some(Look::Car(self.entry()?.look.clone()))
+    }
+
+    fn nearby_looks(&self) -> Vec<Look> {
+        let count = self.entries.len();
+        if count < 2 {
+            return Vec::new();
+        }
+        let steps = [(self.at + 1) % count, (self.at + count - 1) % count];
+        steps.map(|at| Look::Car(self.entries[at].look.clone())).into()
     }
 }

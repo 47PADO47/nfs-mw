@@ -127,7 +127,7 @@ fn a_look_with_no_record_resolves_to_its_own_names() {
 fn a_preset_ride_record_resolves_to_its_preset_and_car_type() {
     let Some(dir) = install() else { return };
     let rival = CarRecordRef { handle: bstring_hash("BL15"), frontend_key: 0, vehicle_key: 0, ..Default::default() };
-    let look = CarLook { car: String::new(), preset: None, record: Some(rival) };
+    let look = CarLook { car: String::new(), preset: None, record: Some(rival), my_car: None };
     assert_eq!(look.resolve(&dir), ("GTI".to_owned(), Some("BL15".to_owned())));
 }
 
@@ -135,9 +135,9 @@ fn a_preset_ride_record_resolves_to_its_preset_and_car_type() {
 fn a_stock_record_resolves_through_the_hash_of_its_car_type() {
     let Some(dir) = install() else { return };
     let stock = |vehicle_key| CarRecordRef { handle: 9, frontend_key: 0, vehicle_key, ..Default::default() };
-    let look = CarLook { car: String::new(), preset: None, record: Some(stock(vlt_hash("bmwm3gtr"))) };
+    let look = CarLook { car: String::new(), preset: None, record: Some(stock(vlt_hash("bmwm3gtr"))), my_car: None };
     assert_eq!(look.resolve(&dir), ("BMWM3GTR".to_owned(), None));
-    let unknown = CarLook { car: String::new(), preset: None, record: Some(stock(1)) };
+    let unknown = CarLook { car: String::new(), preset: None, record: Some(stock(1)), my_car: None };
     assert_eq!(unknown.resolve(&dir), (DEFAULT_CAR.to_owned(), None), "an unknown car gives the default");
 }
 
@@ -145,7 +145,7 @@ fn a_stock_record_resolves_through_the_hash_of_its_car_type() {
 fn a_record_with_no_hash_match_falls_back_to_the_lot_name() {
     let Some(dir) = install() else { return };
     let record = CarRecordRef { handle: 9, frontend_key: 1, vehicle_key: 2, ..Default::default() };
-    let look = CarLook { car: "cobaltss".to_owned(), preset: None, record: Some(record) };
+    let look = CarLook { car: "cobaltss".to_owned(), preset: None, record: Some(record), my_car: None };
     assert_eq!(look.resolve(&dir), ("COBALTSS".to_owned(), None));
 }
 

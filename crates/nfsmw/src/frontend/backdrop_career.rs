@@ -9,8 +9,8 @@ use nfsmw_data::car::{
     CarModel, CarTables, LoadOptions, Paint, customization, physics::PerformanceCatalog, slot, stock_parts,
 };
 
-use crate::frontend::look::Look;
-use crate::garage::{Car, Model};
+use crate::frontend::look::{Look, MyCarRef};
+use crate::garage::{Car, Model, Selection};
 
 /// Only the catalogue is memoised. Each request decodes its own captured record and current extension.
 fn catalog(dir: &GameDir, folder: &str) -> Result<Arc<Model>> {
@@ -48,11 +48,18 @@ fn catalog(dir: &GameDir, folder: &str) -> Result<Arc<Model>> {
 #[path = "backdrop_career_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "backdrop_saved_tests.rs"]
+mod saved_tests;
+
 pub(super) fn load(dir: &GameDir, look: &Look) -> Option<Result<(CarModel, LoadOptions)>> {
     let car = match look {
-        Look::SafeHouse(car) | Look::Car(car) | Look::CarLot(car) | Look::LotShowcase(car) => car,
+        Look::SafeHouse(car) | Look::Car(car) | Look::CarLot(car) | Look::LotShowcase(car) | Look::Showcase(car) => car,
         _ => return None,
     };
+    if let Some(slot) = &car.my_car {
+        return Some(load_my_car(dir, &car.car, slot));
+    }
     let record = car.record.as_ref()?;
     let customization = record.customization.as_ref()?;
     let alias = record.alias.as_deref()?;
@@ -75,10 +82,21 @@ pub(super) fn load(dir: &GameDir, look: &Look) -> Option<Result<(CarModel, LoadO
                 && !(0..nfsmw_career::stable::INSTALLED_PART_SLOTS).any(|s| customization.part(s).is_some())
         });
         let options = LoadOptions { lod: 'A', all_parts: false, preset };
-        let mut car = nfsmw_data::car::load_customized(dir, &folder, &options, &selection.parts)?;
-        if let Some(color) = selection.color {
-            car.set_body_color(color)?;
-        }
-        Ok((car, options))
+        build(dir, options, &selection)
     })())
+}
+
+/// The car of a My Cars slot, from the setup the look kept of it.
+fn load_my_car(dir: &GameDir, folder: &str, slot: &MyCarRef) -> Result<(CarModel, LoadOptions)> {
+    let model = catalog(dir, folder)?;
+    let selection = crate::garage::my_cars::restore(dir, &model, &slot.id, &slot.setup, folder)?;
+    build(dir, LoadOptions { lod: 'A', all_parts: false, preset: None }, &selection)
+}
+
+fn build(dir: &GameDir, options: LoadOptions, selection: &Selection) -> Result<(CarModel, LoadOptions)> {
+    let mut car = nfsmw_data::car::load_customized(dir, &selection.car, &options, &selection.parts)?;
+    if let Some(color) = selection.color {
+        car.set_body_color(color)?;
+    }
+    Ok((car, options))
 }

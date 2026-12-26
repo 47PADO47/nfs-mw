@@ -80,7 +80,7 @@ impl TrafficWorld {
 
     /// What the chase waits for: the cops it wants, its timer, and where the course would put the next one from `at`.
     #[cfg(test)]
-    pub(super) fn next_cop_diagnostic(&self, at: Vec3) -> String {
+    pub(in crate::scenes::world::ai) fn next_cop_diagnostic(&self, at: Vec3) -> String {
         let patrols = format!(
             "patrols {} share {} begin {} spawning {} models {}",
             self.patrols_wanted(),

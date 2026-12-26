@@ -8,6 +8,7 @@ use nfsmw_data::gameplay::{BoxTrigger, Character, GameplayData, Placement, Race,
 use super::names;
 use crate::palmont::drivers::Drivers;
 use crate::palmont::story::Duel;
+use crate::settings::{DayTime, WeatherMode};
 
 /// The length of the countdown board, seconds **[unconfirmed]**.
 pub const COUNTDOWN_SECS: f32 = 3.0;
@@ -27,6 +28,9 @@ pub struct RaceOptions {
     pub catch_up: Option<bool>,
     /// The heat level of the race's police, 0 (none) to 3 (maximum), when the player chose one (custom race).
     pub heat: Option<u8>,
+    /// The time of day and the weather of this race alone, when the player chose them (custom race).
+    pub time: Option<DayTime>,
+    pub weather: Option<WeatherMode>,
     /// The cash a win pays, instead of the race's own (`nfsmw.races`' `set_reward`).
     pub cash: Option<f32>,
     /// Count the result in the career.

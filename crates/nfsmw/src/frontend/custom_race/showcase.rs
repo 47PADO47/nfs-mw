@@ -23,21 +23,19 @@ const CONTROLLER_HINTS: u32 = 0xD86A_ACF8;
 
 pub struct Showcase {
     /// The car shown, once the cars were read.
-    car: Option<(String, Option<String>)>,
+    car: Option<CarLook>,
     /// The player whose car it is (split screen; 0 otherwise).
     player: u8,
     /// Opened by the car lot: the car is the lot's and the screen returns to the lot with these arguments.
     lot: Option<Args>,
-    /// The lot car's look, with the record the lot knows it by.
-    lot_look: Option<CarLook>,
 }
 
 impl Showcase {
     pub fn new(args: Args) -> Self {
-        Self { car: None, player: args.player, lot: args.safehouse.then_some(args), lot_look: None }
+        Self { car: None, player: args.player, lot: args.safehouse.then_some(args) }
     }
 
-    /// The car the car select left chosen: its folder and preset, and its logos on the package.
+    /// The car the car select left chosen: its look, and its logos on the package.
     fn take_car(&mut self, cx: &mut Cx) {
         if self.lot.is_some() {
             return self.take_lot_car(cx);
@@ -53,7 +51,7 @@ impl Showcase {
                 cx.rt.set_texture(o, texture);
             }
         }
-        self.car = Some((entry.car.folder, entry.preset));
+        self.car = Some(entry.look);
     }
 }
 
@@ -68,8 +66,7 @@ impl Showcase {
                 }
             }
         }
-        self.car = Some((car.look.car.clone(), car.look.preset.clone()));
-        self.lot_look = Some(car.look);
+        self.car = Some(car.look);
     }
 }
 
@@ -102,10 +99,7 @@ impl ScreenLogic for Showcase {
     }
 
     fn look(&self) -> Option<Look> {
-        if let Some(look) = &self.lot_look {
-            return Some(Look::LotShowcase(look.clone()));
-        }
-        let (car, preset) = self.car.as_ref()?;
-        Some(Look::Showcase(CarLook::named(car, preset.as_deref())))
+        let look = self.car.clone()?;
+        Some(if self.lot.is_some() { Look::LotShowcase(look) } else { Look::Showcase(look) })
     }
 }

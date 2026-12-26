@@ -139,7 +139,7 @@ impl Line {
 impl WorldScene {
     pub(super) fn step_lightning(&mut self, forward: Vec3, dt: f32) {
         self.storm.covered = self.wet_road.sheltered;
-        self.storm.step(self.tuning.weather, self.rain.visible_intensity(), forward, dt);
+        self.storm.step(self.weather(), self.rain.visible_intensity(), forward, dt);
     }
 
     /// A strike now, straight ahead of the camera.

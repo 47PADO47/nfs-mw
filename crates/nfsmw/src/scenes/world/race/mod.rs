@@ -49,6 +49,7 @@ mod setup;
 #[cfg(test)]
 mod setup_course_tests;
 pub(in crate::scenes::world) mod shortcuts;
+pub(in crate::scenes::world) mod sky;
 mod split;
 pub(in crate::scenes::world) mod sprint_police;
 mod start;
@@ -241,8 +242,6 @@ pub(super) struct RaceSession {
     pub pool: Vec<String>,
     /// The pursuit challenge being run, for a `challenge` race: it has no engine (`challenge.rs`).
     pub challenge: Option<challenge::Challenge>,
-    /// The chase of a Heat Level above None, until it is begun at the green light (`heat.rs`).
-    pub heat_chase: Option<heat::HeatChase>,
     /// The scenery groups the race's `Barriers` list switched on, put back when the race ends (`barriers.rs`).
     pub walls: barriers::RaceWalls,
     /// The `Barriers` list of a race whose intro plays a NIS: switched on when the intro ends, as the original's
