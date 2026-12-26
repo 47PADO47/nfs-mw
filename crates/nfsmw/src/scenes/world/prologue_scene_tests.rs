@@ -220,11 +220,12 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
                 released[ch.slot] = true;
                 // The rival is already moving in this slow-motion shot. At 60 fps some
                 // frames have no physics step, but the drawn car must still advance.
-                if ch.slot == 1 && (37.86..38.04).contains(&now.scene_time) {
-                    if let Some(last) = previous.replace(at) {
-                        assert!(at.distance(last) > 0.01, "held rival at {}", now.scene_time);
-                        moving_steps += 1;
-                    }
+                if ch.slot == 1
+                    && (37.86..38.04).contains(&now.scene_time)
+                    && let Some(last) = previous.replace(at)
+                {
+                    assert!(at.distance(last) > 0.01, "held rival at {}", now.scene_time);
+                    moving_steps += 1;
                 }
             } else if released[ch.slot] && ch.motion == Some("attached") {
                 rejoined[ch.slot] = true;
