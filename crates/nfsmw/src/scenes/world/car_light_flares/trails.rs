@@ -88,6 +88,7 @@ impl CarLightFlares {
             let seed = centre.y.abs() * 31.0;
             shimmer::apply(&mut path, history.time(), style.turbulence, width, seed);
             let softness = f32::from(style.softness.min(200)) / 100.0;
+            let metres: f32 = path.windows(2).map(|p| p[0].distance(p[1])).sum();
             let halo = 1.05 + 0.78 * softness;
             let core = 0.39 + 0.16 * softness;
             let amount = f32::from(style.turbulence.min(200)) / 100.0;
@@ -119,16 +120,17 @@ impl CarLightFlares {
                 );
                 for vertex in &mut out[start..] {
                     let along = vertex.uv[1];
-                    let phase = history.time() * 12.0 - along * 8.0 + seed;
+                    let phase = history.time() * 5.0 - along * metres * 2.0 + seed;
                     let hot = (1.0 - along * 5.0).max(0.0).powi(2);
                     for channel in &mut vertex.color[..3] {
                         let tint = f32::from(*channel);
                         *channel = (tint + (peak - tint) * warmth * hot).round() as u8;
                     }
                     // Trade coverage for radiance as the lens glow gathers into the streak.
-                    let gather = 1.0 - 0.76 * (-17.0 * along).exp();
-                    let variation = 1.0 + 0.06 * amount * (phase.sin() + 0.4 * (phase * 2.3).sin());
-                    vertex.detail[0] = emission * gather * variation * (1.0 - 0.18 * along);
+                    let gather = 1.0 - 0.99 * (-20.0 * along).exp();
+                    let split_glow = 1.0 + 0.5 * (1.0 - ribbon_share) * (1.0 - 3.0 * along).max(0.0);
+                    let variation = 1.0 + 0.04 * amount * phase.sin();
+                    vertex.detail[0] = emission * gather * split_glow * variation * (1.0 - 0.18 * along);
                 }
             }
             // The collision box includes the bumper, often well behind the lens. Exclude only the

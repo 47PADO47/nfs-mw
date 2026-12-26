@@ -51,12 +51,21 @@ impl EffectLayer {
             let direction = tangent.cross(view).normalize_or(Vec3::Z);
             let side = direction * radius(along * total, along.min(1.0), direction).max(0.0);
             if let Some((last, last_side, start)) = previous {
+                // A single diagonal across a taper bends the interpolated mask off centre.
+                // Keep the peak on the path itself, even where the width changes rapidly.
                 Self::particle_quad_uv(
                     out,
-                    [last - last_side, last + last_side, point + side, point - side],
+                    [last - last_side, last, point, point - side],
                     color,
                     [0.0; 2],
-                    [[0.0, start], [1.0, along.min(1.0)]],
+                    [[0.0, start], [0.5, along.min(1.0)]],
+                );
+                Self::particle_quad_uv(
+                    out,
+                    [last, last + last_side, point + side, point],
+                    color,
+                    [0.0; 2],
+                    [[0.5, start], [1.0, along.min(1.0)]],
                 );
             }
             previous = Some((point, side, along));
@@ -84,13 +93,14 @@ mod tests {
                 0.25 - 0.05 * distance
             },
         );
-        assert_eq!(vertices.len(), 12);
+        assert_eq!(vertices.len(), 24);
         assert_eq!(vertices[0].uv, [0.0, 0.0]);
-        assert_eq!(vertices[2].uv, [1.0, 0.25]);
-        assert_eq!(vertices[8].uv, [1.0, 1.0]);
-        assert_eq!(vertices[2].position, vertices[7].position);
-        assert_eq!(vertices[5].position, vertices[6].position);
-        for (index, radius) in [(0, 0.25), (2, 0.20), (8, 0.05)] {
+        assert_eq!(vertices[2].uv, [0.5, 0.25]);
+        assert_eq!(vertices[2].position, path[1].to_array());
+        assert_eq!(vertices[20].uv, [1.0, 1.0]);
+        assert_eq!(vertices[2].position, vertices[13].position);
+        assert_eq!(vertices[5].position, vertices[12].position);
+        for (index, radius) in [(0, 0.25), (8, 0.20), (20, 0.05)] {
             assert!((vertices[index].position[1].abs() - radius).abs() < 1e-5);
         }
     }

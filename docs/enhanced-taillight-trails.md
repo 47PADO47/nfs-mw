@@ -8,8 +8,8 @@ the centre brake light are unchanged.
 
 All five sliders default to 100%. Length sets a 6 metre spatial cap; exposure sets a 120 ms window.
 Each is multiplied independently by its percentage. A bounded Hermite curve
-reconstructs the lamp path and is sampled at uniform distances, with at most
-65 points. This retains the arc through a corner instead of a short straight smear. Width is a 0.10 metre
+reconstructs the lamp path with up to 65 points. The first 64 cm use closer
+spacing to resolve the change in width near the lens. This retains the arc through a corner instead of a short straight smear. Width is a 0.10 metre
 width reference, with a 0.183 metre soft halo and a 0.055 metre core half-width before lens scaling and taper.
 Brightness controls emission independently of coverage; the core emits above
 display white to feed the existing bloom pass. Glow controls halo coverage without
