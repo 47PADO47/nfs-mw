@@ -48,7 +48,8 @@ pub const WAVE_WIDTH: f32 = 0.06;
 /// The share of [`LINE`]'s height that reads as the stroke's width: its edges are half clear there.
 pub const LINE_BODY: f32 = 0.75;
 
-/// The texture `key` names, or `None` for a key that is not one of the look's.
+/// The texture `key` names, one of the icons (`notify/icon/`) among them, or `None` for a key that is not one of the
+/// look's.
 pub fn image(key: u32) -> Option<Image> {
     match key {
         GLOW => Some(paint(128, 128, |u, v| glow(radius(u, v)))),
@@ -65,12 +66,12 @@ pub fn image(key: u32) -> Option<Image> {
         MIRROR_RIM => Some(paint(mirror::ART.0, mirror::ART.1, mirror::rim_at)),
         MIRROR_LINE => Some(paint(mirror::ART.0, mirror::ART.1, mirror::line_at)),
         MIRROR_LIP => Some(paint(mirror::LIP_ART.0, mirror::LIP_ART.1, mirror::lip_at)),
-        _ => None,
+        _ => super::notify::icon::image(key),
     }
 }
 
 /// A white picture `width` by `height` whose alpha is `alpha` at each pixel's place (0 to 1 both ways).
-fn paint(width: u32, height: u32, alpha: impl Fn(f32, f32) -> f32) -> Image {
+pub(super) fn paint(width: u32, height: u32, alpha: impl Fn(f32, f32) -> f32) -> Image {
     let mut rgba = Vec::with_capacity((width * height * 4) as usize);
     for y in 0..height {
         for x in 0..width {

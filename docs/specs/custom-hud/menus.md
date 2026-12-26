@@ -41,8 +41,12 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 - **About the selection:** beside a page of settings a card says what the selected setting does
   (`frontend/options_about.rs`, `options-about.ftl`). In a narrow window it is a line at the bottom left.
 - **Pictures:** an entry that has a picture (the icon menus' own textures) shows it before its label in every HUD theme;
-  a list in which some entry has one keeps one label column, and an entry without a picture draws the HUD icon set's
-  pictogram (`menu/picture.rs`).
+  a list in which some entry has one keeps one label column, and an entry without a picture draws a ringed
+  dot (`menu/picture.rs`). A list has pictures only when its screen gives them: the pages behind a rival have the game's
+  own (`RACE_EVENTS`, `MILESTONE_MAIN`, `MAIN_ICON_BOUNTY`, `MAIN_ICON_RIVALBIO`, and `RIVAL_RACE` for the challenge), and
+  the rap sheet, which the game has none for, the look's own icons. Lists of values, of parts and of names have none.
+- **The look's own icons** (`notify/icon/`) are solid shapes painted as one picture each, so no line shows where two of
+  their parts meet. A padlock, a tick or a cart at the end of a dimmed row keeps at least 0.72 of its colour.
 - **Values:** a cycling value stands between small chevrons, a slider is a bar with its number.
 - **Backdrop:** the menu's scene ([menu-backdrop.md](../menu-backdrop.md)) with a shade behind the list that runs out
   towards the scene, narrow where the rows have no values. On the main menu the camera turns the car out from behind

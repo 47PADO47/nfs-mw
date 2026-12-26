@@ -67,7 +67,7 @@ pub mod menu;
 mod message_card;
 mod mirror;
 pub mod mode;
-mod notify;
+pub mod notify;
 pub mod palette;
 mod parts;
 pub mod plate;

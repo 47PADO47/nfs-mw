@@ -48,7 +48,7 @@ pub struct NoticeView {
     pub text: String,
     /// The second line, in the current language.
     pub secondary: Option<String>,
-    /// The icon drawn beside the text (`custom/notify/icon.rs`).
+    /// The icon drawn beside the text (`custom/notify/icon/`).
     pub icon: &'static str,
     /// Seconds since it came up: its entry runs from 0, and a repeat folded into it does not reset it.
     pub age: f32,

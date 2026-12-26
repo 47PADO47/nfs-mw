@@ -1,15 +1,22 @@
 //! The overview for a look that lays it out itself (`MenuStyle::Tracks`): the rival beside the sheets, and the rivals the
 //! page can be turned to over them.
 
+use blackbox_feng::fe_hash_upper;
 use blackbox_text::label_hash;
 use nfsmw_career::settings::FIRST_RIVAL_STAGE;
 
 use super::super::blacklist::{game_text, rival_key};
 use super::super::rival_card;
+use super::row::texture;
 use super::{Entry, Overview, read};
 use crate::frontend::logic::{Cx, Pick};
-use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle, MenuValue, PartCard, PartMark, PartRow};
+use crate::ui::theme::{
+    DEFAULT_ASPECT, MenuEntry, MenuIcon, MenuList, MenuStyle, MenuValue, PartCard, PartMark, PartRow,
+};
 use crate::ui::{Text, UiAssets};
+
+/// The game's picture of a race against a rival. The package has a button for the challenge, not an icon.
+const RIVAL_RACE: &str = "RIVAL_RACE";
 
 impl Overview {
     /// The rivals the page can be turned to, from rival 15 to the career's own.
@@ -29,8 +36,14 @@ impl Overview {
                 true => PartMark::None,
                 false => PartMark::Locked,
             };
+            let picture = match entry {
+                Entry::Sheet(sheet) => texture(sheet),
+                Entry::Challenge => fe_hash_upper(RIVAL_RACE),
+            };
+            let icon = self.pictured.then_some(MenuIcon { texture: picture, uv: [0.0, 0.0, 1.0, 1.0] });
             let card = (i == self.cursor).then(|| Box::new(self.card(assets)));
             MenuEntry {
+                icon,
                 value: MenuValue::Part(PartRow { part: true, mark, card, ..PartRow::default() }),
                 ..MenuEntry::plain(text(label), enabled)
             }

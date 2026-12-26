@@ -3,10 +3,10 @@
 //! which goes from the city to the whole country. Nothing is chosen on it: the page tells itself, at the pace of the
 //! original's.
 
-use super::sheets::{bare, facts, line, main, row, summary, word};
+use super::sheets::{WARRANT_ICON, bare, facts, line, main, row, summary, with_icon, word};
 use crate::career::Career;
 use crate::frontend::career_screens::rap_sheet::pages::common::label_value;
-use crate::ui::theme::{MenuList, PartCard, Table, TableRow};
+use crate::ui::theme::{MenuEntry, MenuList, PartCard, Table, TableRow};
 
 /// The texts of the page, by the hash of their labels: "> WARRANT", "ISSUES POLICE WARRANT", "CURRENT VEHICLE: BLUE BMW M3
 /// GTR", "LAST SEEN: NORTH OUT OF ROCKPORT", "DETAILS: ...", "ISSUE LEVEL:" and "NATIONAL WARRANT ISSUED. ...".
@@ -59,7 +59,7 @@ pub fn page(career: &Career, step: Step) -> MenuList {
     let card = match step {
         Step::Page(at) => {
             let mut list = main(career, at);
-            list.entries.push(row(bare(&word(WARRANT)), String::new(), None));
+            list.entries.push(last(None));
             return list;
         }
         Step::Named => warrant(career, None),
@@ -67,9 +67,14 @@ pub fn page(career: &Career, step: Step) -> MenuList {
         Step::Issued => issued(career),
     };
     let mut list = main(career, usize::MAX);
-    list.entries.push(row(bare(&word(WARRANT)), String::new(), Some(card)));
+    list.entries.push(last(Some(card)));
     list.selected = list.entries.len() - 1;
     list
+}
+
+/// The seventh row.
+fn last(card: Option<PartCard>) -> MenuEntry {
+    with_icon(row(bare(&word(WARRANT)), String::new(), card), WARRANT_ICON)
 }
 
 /// The warrant, and the levels it goes through once it is out at `level`.
