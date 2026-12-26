@@ -92,6 +92,11 @@ race 1 to 7: 0/0/0 except race 8 (35/0/50), race 9 (40/0/50), race 10 (50/0/50);
 
 - Normal request: ask the pool for `cars_asked` inactive cop cars of class CAR and activate them; if the heavy
   "roadblock" support supplied four SUVs, use those (their support goal cleared, activated) instead.
+- **[PC]** Search the inactive cars in order for a ground car named in the current heat. A matching car still
+  loading holds up the search. With no match, request a model from the ground records, weighting each by its
+  requested count. Helicopters contribute nothing. A newly requested car that is loading is unavailable this pass.
+  On retry, earlier cars can be used again in the same order. Only ready cars and successful transfers count
+  towards the layout. The separate oncoming SUV support uses its own request.
 - Every car taken from the pool is first un-spawned (removed from play, speech "unspawn" message, reason 3).
 - If fewer than `cars_asked` were found, take active cop cars that are **out of view** (the cop manager's
   steal-from-out-of-view rule: off screen for over 5 s and over 100 m from view, the farthest first) to make up the number.
@@ -455,10 +460,13 @@ Tags: **[verified]** by a test that ran here, **[headless]** by the synthetic wo
   another. An escape leaves roadblocks standing (their cars are retired by the cop manager's out-of-play rule: a roadblock car
   is never "in a chase", so only the settling and the window apply, `ai/population/cops.rs`); ending the chase by
   hand or by the arrest takes them away.
-- **Cars from cops out of view [headless].** A lottery roadblock first takes roaming cops (patrols and fleeing cops, not the
-  chase's) that have been out of view more than 5 s and are over 100 m from the player, the farthest first, and removes
-  them; the cars it still lacks are created (`roadblock/steal.rs`). The original asks its pool of inactive cars first;
-  the rewrite has no pool yet, so the order is reversed until the cop manager's pool lands.
+- **Cars for a lottery roadblock [headless].** Keep a reserve of model names for the chase. Retiring intact cops
+  return to it and a new cop of the same model uses up a matching entry. Check the current heat and loaded
+  models on each request. When short, draw from the full ground wave and prepare one car for the next manager
+  pass. If its model is still loading, keep the request until the model arrives or drops from the wave.
+  Use eligible roaming patrols and fleeing cops for any shortfall this pass, farthest first. A failed placement
+  consumes no cars. Spare cars stay in reserve. This models availability without simulating the PC vehicle cache,
+  its evictions or the load time of individual models. Console placement and heavy support remain immediate.
 - **Built since.** The dodged roadblocks reach the busted line, the pursuit statistics and the rap sheet's pursuit page;
   the cheat recruit adds one cop to evade. **Not built:** a roadblock marker on the map. The in-game minimap's constructor (`FUN_0059d500`) loads
   cop, racer, checkpoint and helicopter objects and **no** roadblock object, so the minimap has no roadblock blip. The

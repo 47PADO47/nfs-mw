@@ -93,6 +93,7 @@ fn screens_outside_the_catalogue_take_no_slot() {
 #[test]
 fn the_dialog_the_key_list_the_playlist_and_the_credits_have_their_own_slots() {
     assert_eq!(slot_for("Dialog.fng", &plain()), Some(ElementId::Dialog));
+    assert_eq!(slot_for("InGameDialog.fng", &plain()), Some(ElementId::Dialog));
     assert_eq!(slot_for("Options_PC_Controller.fng", &plain()), Some(ElementId::ControlsList));
     assert_eq!(slot_for("Pause_PC_Controller.fng", &plain()), Some(ElementId::ControlsList));
     assert_eq!(slot_for("EA_Trax_Jukebox.fng", &plain()), Some(ElementId::Jukebox));
@@ -114,10 +115,11 @@ fn the_pages_of_parts_share_the_garages_slot() {
         "Rims.fng",
         "Spoilers_BACKROOM.fng",
         "CustomizePerformance_BACKROOM.fng",
+        "Numbers.fng",
     ] {
         assert_eq!(slot_for(name, &plain()), Some(ElementId::Garage), "{name}");
     }
-    for name in ["CustomHUD.fng", "Numbers.fng", "Showcase.fng"] {
+    for name in ["CustomHUD.fng", "Showcase.fng"] {
         assert_eq!(slot_for(name, &plain()), None, "{name}");
     }
 }

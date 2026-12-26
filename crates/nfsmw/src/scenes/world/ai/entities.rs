@@ -12,6 +12,9 @@ impl TrafficWorld {
     /// through here and every removal keeps the order, so `cars` is in id order and the step, the pair contacts and
     /// the impulses that follow from them run in id order.
     pub(in crate::scenes::world::ai) fn admit(&mut self, mut car: AiCar) {
+        if car.is_police() && !car.is_roadblock() {
+            self.roadblocks.reserve.activate(&car.name);
+        }
         self.next_entity += 1;
         car.set_entity(self.next_entity);
         self.cars.push(car);

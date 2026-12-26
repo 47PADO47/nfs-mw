@@ -109,6 +109,7 @@ options-about-hud-preset = Basic shows what the original shows. Detailed adds ca
 options-about-hud-scale = Enlarge or shrink the instruments and map.
 options-about-hud-opacity = Lower this to see more of the road through the display.
 options-about-hud-text-size = Resize menu text and the numbers on your gauges.
+options-about-hud-gps-guidance = Follow the arrow, the light on the road, or both. Off keeps your destination on the map.
 options-about-hud-map-mode = Choose a small round map or a wide map over the road. Off hides both.
 options-about-hud-map-opacity = Make the roads on the map fainter or clearer.
 options-about-hud-map-zoom = Zoom in for nearby turns or out for more streets.

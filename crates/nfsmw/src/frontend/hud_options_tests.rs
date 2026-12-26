@@ -215,6 +215,8 @@ fn hud_settings_have_one_home_and_custom_rows_have_help() {
             assert!(hud.is_empty());
             continue;
         }
+        let guidance = Setting::CustomHud(HudSetting::Guidance);
+        assert_eq!(places(guidance), [Hud]);
         let titles: Vec<_> = hud.iter().filter(|r| r.setting.is_heading()).map(|r| r.title.text()).collect();
         assert_eq!(titles, ["Map", "Driving", "Accessibility"]);
         for r in hud.iter().filter(|r| !r.setting.is_heading()) {
@@ -246,4 +248,22 @@ fn edited_detail_and_disabled_race_rows_keep_their_values() {
     HudSetting::Palette.step(&mut s, &mut changed, true);
     assert_eq!(HudSetting::Palette.data(&s), shown("Red-green"));
     assert_eq!(Settings::from(changed).hud_options.palette, HudPalette::Deuteranopia);
+}
+
+#[test]
+fn gps_guidance_cycles_both_ways_even_with_the_map_hidden() {
+    let (mut s, mut changed) = defaults();
+    s.ui_style = UiStyle::Custom;
+    s.hud_options.map_mode = MapMode::Off;
+    let row = HudSetting::Guidance;
+    assert!(row.enabled(&s));
+    assert_eq!(row.data(&s), shown("Arrow"));
+    for expected in [GpsGuidance::RoadTrail, GpsGuidance::Both, GpsGuidance::Off, GpsGuidance::Arrow] {
+        assert!(row.step(&mut s, &mut changed, true));
+        assert_eq!(s.gps_guidance, expected);
+        assert_eq!(changed.gps_guidance, Some(expected));
+        assert_eq!(s.hud_options.map_mode, MapMode::Off);
+    }
+    assert!(row.step(&mut s, &mut changed, false));
+    assert_eq!(s.gps_guidance, GpsGuidance::Off);
 }

@@ -128,7 +128,7 @@ impl WorldScene {
             "deviation": route.deviation(),
             "arrow_yaw": yaw.map(deg),
             "arrow_tip": tip.map(|tip| angle_of(tip.truncate())),
-            "arrow_shown": self.drive_camera_shown(),
+            "arrow_shown": !self.extra.hide_ui && self.drive_camera_shown() && self.tuning.gps_guidance.arrow(self.split_on()),
             "road_dir": road.map(|(angle, _)| angle),
             "off_road_m": road.map(|(_, distance)| round(distance)),
             "to_target_m": round((target - car).truncate().length()),

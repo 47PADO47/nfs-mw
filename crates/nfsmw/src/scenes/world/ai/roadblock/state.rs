@@ -66,6 +66,7 @@ pub struct Roadblocks {
     pub(super) list: Vec<Roadblock>,
     pub(super) next_id: u32,
     pub(super) dispatcher: Dispatcher,
+    pub(in crate::scenes::world::ai) reserve: super::supply::Reserve,
     pub(super) heavy: Option<HeavyRequest>,
     pub(super) stats: Stats,
     /// A roadblock car is within 60 m of the player and the player is not hidden: the cops see the player.
@@ -105,6 +106,7 @@ impl Roadblocks {
     /// A chase ends: the lottery and the request stop. The statistics stay until the next chase.
     pub fn end_chase(&mut self) {
         self.dispatcher.reset();
+        self.reserve = Default::default();
         self.heavy = None;
         self.sees_player = false;
     }

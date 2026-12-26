@@ -6,6 +6,15 @@
   `AI/Activities/AICopManager.cpp` (`CreateRoadBlock`, `UpdatePursuits`, `UpdateRoadBlocks`, `SpawnPursuitHelicopter`),
   `AI/Common/AIPursuit.cpp` (`RequestRoadBlock`, `AddRoadBlock`, `CopRequest`, the pursuit task), `AI/Common/AIRoadBlock.cpp`,
   `AI/Actions/AIActionStaticRoadBlock.cpp`, `AI/Common/AIVehicleHelicopter.cpp`, `Physics/Behaviors/SpikeStrip.cpp`.
+- **PC car supply:** `CreateRoadBlock` (0x43DD30) asks for valid ground vehicles via 0x426610. The inactive
+  list uses 0x419A40 for heat membership. The fresh request (0x419AE0) weights by count, skipping the helicopter
+  in both passes. See also `GetAvailableCopVehicleByClass` and `GetRandomValidCopCar` in the sources above.
+  Two controlled final pursuit requests on the PC, one plain and one with spikes, each asked for four cars.
+  With no transfers, zero, one, two and then three were ready on consecutive manager passes. Earlier identities
+  recurred in order. The plain layout used two cars and the spike layout one. The live heat records requested
+  eight undercover sports cars, one helicopter and two patrol SUVs. These weights describe fresh requests only.
+  Holding the pose and changing only the fresh draws across the 8/10 boundary selected a patrol SUV then an
+  undercover sports car. The first request waited several passes for the SUV and both cars stood in the block.
 - **Binary:** `speed.exe` (PC v1.3) in Ghidra, image base `0x400000`. Names below are ours.
 
 ## Checked in the PC binary
@@ -52,8 +61,8 @@ The prop bounds of `XO_SpikeBelt_1b_DW_00` (one box, half extents 0.378 / 3.265 
 - The cars of a heavy roadblock are ordinary cop cars of the SUV models, not pooled vehicles that were un-spawned first.
 - "Cops needed to evade + 1" when a car is recruited has no effect: the rewrite's escape is a timer, not a count of cops.
 - A sawhorse is a body in the prop world that sleeps until reached, with a scenery model that runs the smackable's event
-  sequence (`genericsmackable`) and releases its four pieces (2026-10-21; installed test). The cars of a lottery roadblock
-  come first from roaming cops out of view (`roadblock/steal.rs`), then are created: the original's pool is not built.
+  sequence (`genericsmackable`) and releases its four pieces (2026-10-21; installed test). The lottery models inactive
+  cars by name and only transfers roaming cops out of view for shortages. Cache eviction is outside this model.
 
 ## Element heights and prop seating (2026-11-02)
 

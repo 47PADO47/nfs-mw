@@ -7,17 +7,28 @@ use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle};
 
 /// "Attention", the heading of a warning.
 const ATTENTION: u32 = 0x6fd9_1524;
+/// What the tuning page asks before it drops the changes.
+pub(super) const DISCARD_TUNING: u32 = 0xe9cb_802f;
 
 impl Dialog {
-    /// Whether the look in use draws this question. The tuning page's own run on `InGameDialog.fng`, which has no slot.
-    pub(super) fn takes_list(&self, list_look: bool) -> bool {
-        list_look && !matches!(self.page, Page::TuningDiscard | Page::TuningError)
+    /// Whether the look in use draws this question. The tuning page's own run on `InGameDialog.fng`, which only a look that
+    /// draws the garage's pages (`garage_look`) takes over.
+    pub(super) fn takes_list(&self, list_look: bool, garage_look: bool) -> bool {
+        match self.page {
+            Page::TuningDiscard | Page::TuningError => garage_look,
+            _ => list_look,
+        }
     }
 
     pub(super) fn question(&self) -> MenuList {
-        let warns = matches!(self.page, Page::Delete | Page::InsufficientFunds);
+        let warns =
+            matches!(self.page, Page::Delete | Page::InsufficientFunds | Page::TuningDiscard | Page::TuningError);
         let title = warns.then(|| game(ATTENTION)).flatten().unwrap_or_else(|| self.page.title());
-        let message = message_label(self.page).and_then(game).unwrap_or_else(|| "Discard your changes?".into());
+        let message = match self.page {
+            Page::TuningError => self.handle.model().message.and_then(Result::err).unwrap_or_default(),
+            Page::TuningDiscard => game(DISCARD_TUNING).unwrap_or_default(),
+            _ => message_label(self.page).and_then(game).unwrap_or_else(|| "Discard your changes?".into()),
+        };
         let answers: &[u32] = match self.notice() {
             true => &[confirm::CONTINUE],
             false => &[confirm::YES, confirm::NO],
@@ -76,9 +87,10 @@ mod tests {
     }
 
     #[test]
-    fn the_tuning_pages_questions_keep_their_package() {
-        let takes = |page| Dialog::new(GarageUi::new(), page).takes_list(true);
-        assert!(!takes(Page::TuningDiscard) && takes(Page::Delete));
-        assert!(!Dialog::new(GarageUi::new(), Page::Delete).takes_list(false), "the original look");
+    fn the_tuning_pages_questions_keep_their_package_unless_the_look_draws_the_garage() {
+        let takes = |page, list, garage| Dialog::new(GarageUi::new(), page).takes_list(list, garage);
+        assert!(!takes(Page::TuningDiscard, true, false) && takes(Page::Delete, true, false), "Remastered");
+        assert!(takes(Page::TuningDiscard, true, true) && takes(Page::TuningError, true, true), "Custom");
+        assert!(!takes(Page::Delete, false, false), "the original look");
     }
 }

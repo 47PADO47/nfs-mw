@@ -196,7 +196,7 @@ impl Screens {
             presented.push(Presented {
                 tree,
                 serial,
-                slot: screen.slot.filter(|slot| !takes_list(*slot) || list.is_some()),
+                slot: screen.slot.filter(|slot| !takes_list(*slot, &screen.name) || list.is_some()),
                 list,
                 name: screen.name.clone(),
             });
@@ -232,8 +232,12 @@ impl Screens {
     }
 }
 
-/// Whether `slot` is only taken by a screen that publishes a list.
-fn takes_list(slot: ElementId) -> bool {
+/// Whether the screen called `name` is only on `slot` while it publishes a list. The tuning page's questions share the
+/// dialogs' slot, but only Custom draws them.
+fn takes_list(slot: ElementId, name: &str) -> bool {
+    if name.eq_ignore_ascii_case(super::super::ids::screen::IN_GAME_DIALOG) {
+        return true;
+    }
     matches!(
         slot,
         ElementId::Blacklist

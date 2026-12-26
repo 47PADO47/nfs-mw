@@ -2,6 +2,7 @@ use blackbox_modding::content::parse_skid_marks_profile;
 use blackbox_vehicle::FIXED_STEP;
 
 use super::*;
+use crate::scenes::world::effects::smoke_body::DAYLIGHT;
 use crate::scenes::world::effects::{Contact, TireEffects};
 
 const PROFILE: &str = r#"
@@ -84,7 +85,7 @@ fn a_road_the_profile_has_no_set_for_keeps_the_games_own_strip() {
     drive(&mut effects, 1.0, true, false);
     let mark = effects.marks.iter().last().unwrap();
     assert!(!effects.mark_variant.covers(mark), "no loose set");
-    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X);
+    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X, &DAYLIGHT);
     assert!(layer.textured.is_empty() && !layer.surfaces.is_empty());
 }
 
@@ -92,7 +93,7 @@ fn a_road_the_profile_has_no_set_for_keeps_the_games_own_strip() {
 fn textured_marks_are_cut_at_every_repeat_and_lie_just_above_the_road() {
     let mut effects = with_variant();
     drive(&mut effects, 1.0, false, false);
-    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X);
+    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X, &DAYLIGHT);
     assert!(layer.surfaces.is_empty(), "the pictures replace the dark strips");
     assert_eq!(layer.textured.len(), 1);
     let vertices = &layer.textured[0].vertices;
@@ -123,7 +124,7 @@ fn the_sets_width_and_life_apply_to_the_marks_made_under_it() {
 fn with_no_variant_the_marks_are_the_games_own() {
     let mut effects = TireEffects::default();
     drive(&mut effects, 1.0, false, false);
-    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X);
+    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X, &DAYLIGHT);
     assert!(layer.textured.is_empty() && layer.surfaces.len() == effects.marks.len() * 6);
     let first = effects.marks.iter().next().unwrap().lifted(0.0);
     assert!((first[0].distance(first[1]) - 0.25).abs() < 1e-4);

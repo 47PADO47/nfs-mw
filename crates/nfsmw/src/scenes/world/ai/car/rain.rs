@@ -11,6 +11,13 @@ impl AiCar {
 }
 
 impl AiCar {
+    pub(in crate::scenes::world::ai) fn smoke_body(
+        &self,
+        pose: &CarPose,
+    ) -> Option<crate::scenes::world::effects::smoke_body::SmokeBody> {
+        self.sim.smoke_body(pose)
+    }
+
     pub(in crate::scenes::world::ai) fn staged_smoke(
         &self,
         collision: &CollisionWorld,

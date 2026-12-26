@@ -25,7 +25,7 @@ pub(in crate::frontend) fn covered(sheet: &str, top: &str) -> bool {
 }
 
 pub(in crate::frontend) fn cover(tree: &mut UiTree) {
-    legacy::hide_roots(tree, &[0x84bc_f2b5, 0xc0a6_849b, 0x12fd_7d4a]);
+    legacy::hide_roots(tree, &[0x84bc_f2b5, 0xc0a3_2823, 0xc0a6_849b, 0x12fd_7d4a]);
 }
 
 pub(super) fn hints(name: &str, footer: Footer, bindings: &Bindings, device: InputDevice) -> Option<Vec<Hint>> {
