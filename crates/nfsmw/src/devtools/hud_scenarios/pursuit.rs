@@ -2,7 +2,7 @@
 //! (`hud/state/police.rs`): the cops in sight, the helicopter while it sees the player, the roadblocks once reported, and
 //! where the police last saw the player.
 
-use blackbox_pursuit::{EndReason, Infraction};
+use blackbox_pursuit::{EndReason, Fines, Infraction, InfractionLog};
 use blackbox_text::label_hash;
 
 use super::common::{HEADING, at, car, career};
@@ -207,7 +207,11 @@ fn chase(state: HudState) -> HudState {
 
 /// The pursuit board with the wrecked cops counted, the rest at rest.
 fn board() -> PursuitHud {
-    PursuitHud { cops_destroyed: WRECKED, ..PursuitHud::default() }
+    let mut infractions = InfractionLog::default();
+    for infraction in [Infraction::Racing, Infraction::Speeding, Infraction::Assault] {
+        infractions.record(infraction, &Fines::new([0; 8]));
+    }
+    PursuitHud { cops_destroyed: WRECKED, infractions, ..PursuitHud::default() }
 }
 
 /// What the police side of the HUD always knows in a chase: the cost to state and the units involved.
