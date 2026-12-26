@@ -101,7 +101,7 @@ fn lamps(p: vec3<f32>) -> vec3<f32> {
 }
 
 fn lit(p: vec3<f32>) -> vec3<f32> {
-    return rain.light.rgb * mix(1.0, 2.3, rain.weather.y) + lamps(p) * 1.5;
+    return rain.light.rgb * mix(1.0, 2.3, rain.weather.y) + lamps(p) * mix(0.45, 1.5, rain.weather.y);
 }
 
 fn pixel(p: vec4<f32>) -> vec2<f32> {
