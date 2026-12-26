@@ -192,6 +192,11 @@ impl Frontend {
                     let commands = self.screens.pop(env);
                     self.apply(commands, host, env);
                 }
+                Request::VisitMain => {
+                    if let Some(view) = host.scene.garage().and_then(|model| model.unlocks.as_mut()) {
+                        self.career.with_loaded(|career| view.visit(&mut career.settings));
+                    }
+                }
                 Request::View(stage, camera) => {
                     if self.garage_tuning {
                         continue;

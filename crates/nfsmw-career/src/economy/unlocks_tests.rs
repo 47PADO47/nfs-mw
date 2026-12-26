@@ -106,3 +106,18 @@ fn unique_parts_are_listed_once_the_career_is_beaten_and_the_backroom_lists_what
     settings.flags.insert(Flags::CAREER_COMPLETE);
     assert!(View::new(&settings, Filter::QuickRace, false).is_listed(SPOILERS, UNIQUE_LEVEL));
 }
+
+#[test]
+fn visiting_my_cars_updates_its_open_view_and_preserves_career_marks() {
+    let mut settings = fresh();
+    enter_bin(&mut settings, [(SPOILERS, 1)]);
+    let mut view = View::new(&settings, Filter::QuickRace, false);
+    for _ in 0..3 {
+        view.visit(&mut settings);
+        assert!(view.is_new(SPOILERS, 1));
+    }
+    view.visit(&mut settings);
+    assert!(!view.has_new(SPOILERS));
+    assert!(view.is_unlocked(SPOILERS, 1));
+    assert!(View::new(&settings, CAREER, false).is_new(SPOILERS, 1));
+}

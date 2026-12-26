@@ -29,6 +29,7 @@ pub(super) struct Seen {
     backroom: bool,
     locked: bool,
     notice: Option<String>,
+    unlocks: Option<nfsmw_career::economy::unlocks::View>,
 }
 
 /// The families of spoilers, by group, and the colours of decals (black, then white).
@@ -60,6 +61,7 @@ impl Carousel {
             backroom: state.model.backroom,
             locked: state.model.selection_locked,
             notice: chrome::notice(&state.model),
+            unlocks: state.model.unlocks.clone(),
         };
         if self.shown.as_ref().is_some_and(|(last, _)| *last == seen) {
             return;
@@ -108,12 +110,16 @@ impl Carousel {
             .or_else(|| names::label(self.page, item, model))
             .unwrap_or_else(|| item.label.clone());
         let row = match item.row.zip(item.option) {
-            Some((row, option)) => PartRow {
-                part: true,
-                mark: standing.mark(model, row, option),
-                new: standing.new_part(model, row, option),
-                ..PartRow::default()
-            },
+            Some((row, option)) => {
+                let (installed, cart) = standing.of(row);
+                let badge = marks::part(model, row, option);
+                let mark = part_mark(details::Standing {
+                    installed: option == installed,
+                    in_cart: option == cart,
+                    locked: badge == Some(Mark::Locked),
+                });
+                PartRow { part: true, mark, new: badge == Some(Mark::New), ..PartRow::default() }
+            }
             None => self.category_row(item, standing.state),
         };
         // The parts of a page all have the picture of the page; only the pages tell each other apart by theirs.
@@ -249,18 +255,6 @@ impl<'a> Standings<'a> {
         let (installed, cart) = (chosen(&self.state.baseline), chosen(&self.state.cart));
         self.known.push((row, installed, cart));
         (installed, cart)
-    }
-
-    fn mark(&mut self, model: &Model, row: Row, option: usize) -> PartMark {
-        let (installed, cart) = self.of(row);
-        let locked = choices::unlock_of(model, row, option)
-            .is_some_and(|(view, entity, level)| !view.is_unlocked(entity, level));
-        part_mark(details::Standing { installed: option == installed, in_cart: option == cart, locked })
-    }
-
-    fn new_part(&mut self, model: &Model, row: Row, option: usize) -> bool {
-        choices::unlock_of(model, row, option)
-            .is_some_and(|(view, entity, level)| view.is_new(entity, level) && view.is_unlocked(entity, level))
     }
 }
 

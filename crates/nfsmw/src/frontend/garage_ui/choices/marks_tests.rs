@@ -121,3 +121,14 @@ fn a_hud_with_gauges_of_its_own_leaves_the_custom_gauges_out_with_their_marker()
     model.shop_marker_counts[crate::garage::GAUGE_MARKERS] = 0;
     assert!(!listed(&model));
 }
+
+#[test]
+fn gauge_new_uses_the_installed_skin_index_instead_of_the_menu_position() {
+    let mut model = model(&[(GAUGES, 2)]);
+    let catalog = model.cars[0].parts.as_mut().unwrap();
+    catalog.gauge_skins = vec![0, 3, 5];
+    catalog.gauge_names.insert(5, choice(222));
+    catalog.upgrade_levels.insert(222, 2);
+    assert!(unlock_of(&model, Row::Gauge, 0).is_none());
+    assert_eq!(part(&model, Row::Gauge, 2), Some(Mark::New));
+}
