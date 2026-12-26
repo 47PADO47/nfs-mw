@@ -4,7 +4,9 @@
 //! reference screenshot of the circuit options).
 
 use super::mode::Mode;
+use crate::frontend::options::Title;
 use crate::scenes::world::{MAX_RACERS, RaceOptions};
+use crate::settings::{DayTime, WeatherMode};
 
 /// A row of the options page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,19 +17,28 @@ pub enum Row {
     Difficulty,
     CatchUp,
     Heat,
+    Time,
+    Weather,
 }
 
 impl Row {
-    /// The language label of the row's title **[exe]**.
-    pub fn title(self) -> u32 {
+    /// The row's title: the original's language label **[exe]**, or our own for the rows it has not.
+    pub fn title(self) -> Title {
         match self {
-            Row::Laps => 0x4849_4E83,
-            Row::Traffic => 0xEB9D_FC09,
-            Row::Opponents => 0x3384_A679,
-            Row::Difficulty => 0x4D15_6786,
-            Row::CatchUp => 0x8B8E_913A,
-            Row::Heat => 0x251A_34F8,
+            Row::Laps => Title::Label(0x4849_4E83),
+            Row::Traffic => Title::Label(0xEB9D_FC09),
+            Row::Opponents => Title::Label(0x3384_A679),
+            Row::Difficulty => Title::Label(0x4D15_6786),
+            Row::CatchUp => Title::Label(0x8B8E_913A),
+            Row::Heat => Title::Label(0x251A_34F8),
+            Row::Time => Title::Key("options-race-time"),
+            Row::Weather => Title::Key("options-race-weather"),
         }
+    }
+
+    /// Whether the original's quick race does not have what the row sets, so that the stock rules leave it out.
+    pub fn added(self) -> bool {
+        matches!(self, Row::Heat | Row::Time | Row::Weather)
     }
 }
 
@@ -37,11 +48,11 @@ impl Row {
 pub fn rows(mode: Mode) -> &'static [Row] {
     use Row::*;
     match mode {
-        Mode::Circuit => &[Laps, Traffic, Opponents, Difficulty, CatchUp, Heat],
-        Mode::Sprint | Mode::SpeedTrap => &[Traffic, Opponents, Difficulty, CatchUp, Heat],
-        Mode::Drag => &[Opponents, Difficulty, CatchUp, Heat],
-        Mode::Knockout => &[Opponents, Laps, Traffic, Difficulty, CatchUp, Heat],
-        Mode::Tollbooth => &[Traffic, Heat],
+        Mode::Circuit => &[Laps, Traffic, Opponents, Difficulty, CatchUp, Heat, Time, Weather],
+        Mode::Sprint | Mode::SpeedTrap => &[Traffic, Opponents, Difficulty, CatchUp, Heat, Time, Weather],
+        Mode::Drag => &[Opponents, Difficulty, CatchUp, Heat, Time, Weather],
+        Mode::Knockout => &[Opponents, Laps, Traffic, Difficulty, CatchUp, Heat, Time, Weather],
+        Mode::Tollbooth => &[Traffic, Heat, Time, Weather],
     }
 }
 
@@ -63,6 +74,30 @@ pub const MAX_OPPONENTS: u8 = MAX_RACERS - 1;
 /// The opponents a fresh row starts at: three, as the reference screenshot shows **[verified]**.
 pub const DEFAULT_OPPONENTS: u8 = 3;
 
+/// The weather a race can be held in: every kind there is that stays. `None` leaves the weather as it is.
+const WEATHERS: [Option<WeatherMode>; 10] = [
+    None,
+    Some(WeatherMode::Clear),
+    Some(WeatherMode::Cloudy),
+    Some(WeatherMode::Overcast),
+    Some(WeatherMode::LightRain),
+    Some(WeatherMode::HeavyRain),
+    Some(WeatherMode::Storm),
+    Some(WeatherMode::Fog),
+    Some(WeatherMode::AfterRain),
+    Some(WeatherMode::Windy),
+];
+/// The times a race can start at. `None` leaves the clock as it is.
+const TIMES: [Option<DayTime>; 6] =
+    [None, Some(DayTime::Dawn), Some(DayTime::Day), Some(DayTime::Noon), Some(DayTime::Sunset), Some(DayTime::Night)];
+
+/// The choice next to `now`, wrapping.
+fn beside<T: Copy + PartialEq>(choices: &[T], now: T, forward: bool) -> T {
+    let at = choices.iter().position(|choice| *choice == now).unwrap_or(0);
+    let step = if forward { 1 } else { choices.len() - 1 };
+    choices[(at + step) % choices.len()]
+}
+
 /// What the options of one mode are set to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -73,15 +108,27 @@ pub struct Settings {
     /// 0 None, 1 Minimum, 2 Moderate, 3 Maximum.
     pub traffic: u8,
     pub catch_up: bool,
-    /// 0 None, 1 Minimum, 2 Moderate, 3 Maximum.
+    /// How strong the police are that may join the race: 0 None, 1 Minimum, 2 Moderate, 3 Maximum.
     pub heat: u8,
+    /// The time the race starts at, and its weather; `None` is Default: as the world has it.
+    pub time: Option<DayTime>,
+    pub weather: Option<WeatherMode>,
 }
 
 impl Default for Settings {
     /// The defaults of `DefaultRaceSettings` and the reference screenshot: one lap, three opponents, medium difficulty,
     /// minimum traffic, catch up on, minimum heat.
     fn default() -> Self {
-        Self { laps: 1, opponents: DEFAULT_OPPONENTS, difficulty: 1, traffic: 1, catch_up: true, heat: 1 }
+        Self {
+            laps: 1,
+            opponents: DEFAULT_OPPONENTS,
+            difficulty: 1,
+            traffic: 1,
+            catch_up: true,
+            heat: 1,
+            time: None,
+            weather: None,
+        }
     }
 }
 
@@ -116,6 +163,8 @@ impl Settings {
             Row::Traffic => self.traffic = cycle(self.traffic, 0, 3),
             Row::CatchUp => self.catch_up = !self.catch_up,
             Row::Heat => self.heat = cycle(self.heat, 0, 3),
+            Row::Time => self.time = beside(&TIMES, self.time, forward),
+            Row::Weather => self.weather = beside(&WEATHERS, self.weather, forward),
         }
         if mode == Mode::Knockout {
             self.laps = self.opponents;
@@ -131,13 +180,16 @@ impl Settings {
             _ => None,
         };
         let has = |row: Row| rows(mode).contains(&row);
+        let stock = crate::parity::stock_rules();
         RaceOptions {
             laps,
             opponents: has(Row::Opponents).then_some(usize::from(self.opponents)),
             difficulty: has(Row::Difficulty).then(|| DIFFICULTY[usize::from(self.difficulty.min(2))]),
             traffic: Some(TRAFFIC_DENSITY[usize::from(self.traffic.min(3))]),
             catch_up: has(Row::CatchUp).then_some(self.catch_up),
-            heat: Some(self.heat.min(3)),
+            heat: Some(if stock { 0 } else { self.heat.min(3) }),
+            time: self.time.filter(|_| !stock),
+            weather: self.weather.filter(|_| !stock),
             ..Default::default()
         }
     }
@@ -166,7 +218,7 @@ mod tests {
     #[test]
     fn the_rows_follow_the_exes_setup_per_mode() {
         assert_eq!(rows(Mode::Circuit)[0], Row::Laps);
-        assert_eq!(rows(Mode::Tollbooth), [Row::Traffic, Row::Heat]);
+        assert_eq!(rows(Mode::Tollbooth), [Row::Traffic, Row::Heat, Row::Time, Row::Weather]);
         assert!(!rows(Mode::Drag).contains(&Row::Traffic));
         assert!(!rows(Mode::Sprint).contains(&Row::Laps));
         assert_eq!(rows(Mode::Knockout)[1], Row::Laps);
@@ -219,6 +271,36 @@ mod tests {
         let circuit = Settings::default().race_options(Mode::Circuit);
         assert_eq!((circuit.laps, circuit.opponents, circuit.difficulty), (Some(1), Some(3), Some(66)));
         assert_eq!(Settings::default().race_options(Mode::Drag).laps, None);
+    }
+
+    #[test]
+    fn a_chosen_time_and_weather_reach_the_race_of_every_mode_and_default_asks_nothing() {
+        for mode in Mode::ALL {
+            let mut s = Settings::defaults_for(mode);
+            let plain = s.race_options(mode);
+            assert_eq!((plain.time, plain.weather), (None, None), "{mode:?}");
+            s.step(mode, Row::Time, false);
+            s.step(mode, Row::Weather, true);
+            let chosen = s.race_options(mode);
+            assert_eq!((chosen.time, chosen.weather), (Some(DayTime::Night), Some(WeatherMode::Clear)), "{mode:?}");
+            assert_eq!(RaceOptions { time: None, weather: None, ..chosen }, plain, "nothing else changes");
+        }
+        let mut s = Settings::default();
+        for _ in TIMES {
+            s.step(Mode::Circuit, Row::Time, true);
+        }
+        for _ in WEATHERS {
+            s.step(Mode::Circuit, Row::Weather, true);
+        }
+        assert_eq!(s, Settings::default(), "both rows wrap");
+    }
+
+    #[test]
+    fn the_rows_offer_every_time_and_every_weather_that_stays() {
+        assert!(DayTime::ALL.iter().all(|time| TIMES.contains(&Some(*time))));
+        for mode in WeatherMode::ALL {
+            assert_eq!(WEATHERS.contains(&Some(mode)), mode.fixed(), "{mode}");
+        }
     }
 
     #[test]

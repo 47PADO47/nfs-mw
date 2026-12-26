@@ -68,6 +68,8 @@ options-upscale-ultra-performance = Ultra Performance
 options-anti-aliasing = Anti-Aliasing
 options-motion-blur = Motion Blur
 options-motion-blur-strength = Motion Blur Strength
+# A choice of Motion Blur, beside Off and Original.
+options-blur-modern = Modern
 # The colour grading a mod offers (a Video row, shown only while a mod offers one): how far it goes from the plain colour.
 options-grading-strength = Color Grading Strength
 options-tonemap = SDR Tone Mapping
@@ -92,6 +94,11 @@ options-surface-wear = Wear and Dirt
 options-rain-on-lens = Rain on the Lens
 options-treatment-subtle = Subtle
 options-treatment-reference = Reference (mod)
+options-look-subtle = MW subtle
+options-look-untouched = Untouched
+options-look-natural = Natural
+options-look-modern = Modern
+options-look-film = Film
 # A treatment strength set from the console or the config file. $percent is a whole number.
 options-treatment-custom = Custom ({ $percent }%)
 

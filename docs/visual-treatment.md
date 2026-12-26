@@ -5,8 +5,7 @@ profile, loaded from the user's base-game install. It uses the profile's tint,
 desaturation and black/colour curves, and the installed screen gain map. Assets
 are read at runtime; no textures or extracted tuning data ship in the repository.
 
-Video options offer **Off**, **Subtle** (half-strength blend) and **Original**
-(the full midday profile). The stored/CLI values remain `off`, `low`, `high`:
+It is one of the [colour looks](colour-looks.md): **Original** in that list, with a strength. The stored/CLI values remain `off`, `low`, `high`:
 `--visual-treatment high`, `NFSMW_VISUAL_TREATMENT=high`, or
 `visual_treatment = "high"`. The console accepts `visual_treatment high`.
 The default is off and graphics presets leave this experimental preference alone.

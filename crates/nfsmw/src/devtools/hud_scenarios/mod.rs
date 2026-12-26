@@ -57,12 +57,16 @@ pub enum HudScenario {
     FreeRoam,
     /// Free roam with the police detector: nothing found, then a cop far off, at one side and close by, then a speed camera.
     Detector,
+    /// Free roam as a cop comes nearer from the side and crosses the road ahead.
+    CopNears,
     /// Free roam past a speed camera, too slow for it.
     CameraMiss,
     /// Free roam as a message arrives on the phone, over and over.
     Letter,
     /// A circuit's grid: the countdown at three.
     RaceIntro,
+    /// The start of a circuit: the countdown, a perfect start, and two lines soon after each other.
+    RaceStart,
     /// A circuit under way: second of six on lap two, the leader a little ahead.
     Racing,
     /// A speed trap race: a camera ahead, and one passed now and then.
@@ -85,6 +89,8 @@ pub enum HudScenario {
     Milestones,
     /// The chase with the Speedbreaker used until little is left of it, then let go, over and over.
     Speedbreaker,
+    /// The chase with the nitrous burnt and refilled, the Speedbreaker filling from nothing and the heat going up a level.
+    Charges,
     /// The arrest: the HUD hidden under the police camera, whose flash fires a while later.
     Busted,
     /// A race's message card ("Six days later") over a hidden HUD.
@@ -103,12 +109,14 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 26] = [
         Self::FreeRoam,
         Self::Detector,
+        Self::CopNears,
         Self::CameraMiss,
         Self::Letter,
         Self::RaceIntro,
+        Self::RaceStart,
         Self::Racing,
         Self::SpeedTrap,
         Self::RaceResults,
@@ -120,6 +128,7 @@ impl HudScenario {
         Self::Takedown,
         Self::Milestones,
         Self::Speedbreaker,
+        Self::Charges,
         Self::Busted,
         Self::MessageCard,
         Self::CriticalDamage,
@@ -134,9 +143,11 @@ impl HudScenario {
         match self {
             Self::FreeRoam => "free-roam",
             Self::Detector => "detector",
+            Self::CopNears => "cop-nears",
             Self::CameraMiss => "camera-miss",
             Self::Letter => "letter",
             Self::RaceIntro => "race-intro",
+            Self::RaceStart => "race-start",
             Self::Racing => "racing",
             Self::SpeedTrap => "speed-trap",
             Self::RaceResults => "race-results",
@@ -148,6 +159,7 @@ impl HudScenario {
             Self::Takedown => "takedown",
             Self::Milestones => "milestones",
             Self::Speedbreaker => "speedbreaker",
+            Self::Charges => "charges",
             Self::Busted => "busted",
             Self::MessageCard => "message-card",
             Self::CriticalDamage => "critical-damage",
@@ -173,13 +185,16 @@ impl HudScenario {
     pub fn state(self, frame: u64, viewport: [f32; 2]) -> HudState {
         let mut state = match self {
             Self::Detector => driving::detector(frame, viewport),
+            Self::CopNears => driving::cop_nears(frame, viewport),
             Self::CameraMiss => driving::camera_miss(frame, viewport),
             Self::Letter => driving::letter(frame, viewport),
             Self::SpeedTrap => race::speed_trap(frame, viewport),
             Self::Milestones => pursuit::milestones(frame, viewport),
             Self::Speedbreaker => pursuit::speedbreaker(frame, viewport),
+            Self::Charges => pursuit::charges(frame, viewport),
             Self::Takedown => pursuit::takedown(frame, viewport),
             Self::RaceIntro => race::intro(frame, viewport),
+            Self::RaceStart => race::start(frame, viewport),
             Self::Drag => race::drag(frame, viewport),
             Self::Busted => arrest::busted(frame, viewport),
             _ => self.fixture(viewport),
@@ -194,9 +209,11 @@ impl HudScenario {
         match self {
             Self::FreeRoam => driving::free_roam(viewport),
             Self::Detector => driving::detector(0, viewport),
+            Self::CopNears => driving::cop_nears(0, viewport),
             Self::CameraMiss => driving::camera_miss(0, viewport),
             Self::Letter => driving::letter(0, viewport),
             Self::RaceIntro => race::intro(0, viewport),
+            Self::RaceStart => race::start(0, viewport),
             Self::Racing => race::racing(viewport),
             Self::SpeedTrap => race::speed_trap(0, viewport),
             Self::RaceResults => race::results(viewport),
@@ -208,6 +225,7 @@ impl HudScenario {
             Self::Takedown => pursuit::takedown(0, viewport),
             Self::Milestones => pursuit::milestones(0, viewport),
             Self::Speedbreaker => pursuit::speedbreaker(0, viewport),
+            Self::Charges => pursuit::charges(0, viewport),
             Self::Busted => arrest::busted(0, viewport),
             Self::MessageCard => race::message_card(viewport),
             Self::CriticalDamage => driving::critical_damage(viewport),

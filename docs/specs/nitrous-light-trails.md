@@ -142,6 +142,11 @@ Police cars draw the same smear in the rewrite: each AI car keeps its own three-
 step, and its brake flares repeat along it while its nitrous burns (`ai/car/lighting.rs`). The PC history is kept per
 rendered car; the smear on the original's cops is seen in play, not read from the dispatch. **[ours; play observation]**
 
+With the enhanced trail on, race opponents and police draw the player's trail instead, with the player's settings, from
+their own nitrous, pose and fitted lamps (`ai/car/tail_trails.rs`). It starts and fades with each car's burn, up to 200 m
+from the camera and for eight cars at a time; a car that has a trail keeps it until it ends. A car draws none in a
+cutscene, in the blink after a reset and while it is off the loaded world. **[ours]**
+
 ## Host timing and lifecycle contract
 
 The native history advances per eligible rendered view, so its spatial length

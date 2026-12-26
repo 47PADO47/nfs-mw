@@ -109,15 +109,16 @@ impl WorldScene {
         }
     }
 
-    /// One frame of `real_dt` seconds: starts the shots the rules allow and plays the current one.
-    pub(super) fn step_moment_cams(&mut self, real_dt: f32) {
+    /// One frame of `real_dt` seconds: starts the shots the rules allow and plays the current one. True when the shot of a
+    /// starting pursuit begins, which has a sound of its own beside its recording.
+    pub(super) fn step_moment_cams(&mut self, real_dt: f32) -> bool {
         let totalled = self.totalled_drag() && self.extra_options_allowed();
         let pursued = self.traffic.as_ref().is_some_and(TrafficWorld::is_pursuing);
         let started = !std::mem::replace(&mut self.moment_shots.pursued, pursued) && pursued;
         let blocked = self.moment.hides_hud() || (!totalled && self.moments_blocked());
         let Some(drive) = self.players.lead().filter(|_| !blocked) else {
             self.stop_moment_cams();
-            return;
+            return false;
         };
         let pose = drive.physics_pose();
         let view = drive.player_view();
@@ -181,20 +182,23 @@ impl WorldScene {
             false => Vec::new(),
         };
         let cops: Vec<Vec3> = cops.into_iter().filter(|&cop| Scene::clear(&world, lens.eye, cop)).collect();
-        // The pursuit shot starts once a cop it can look at is there, and not under a fade.
-        if waiting && !faded && !totalled && super::moment_cams::nearest(car.position, &cops).is_some() {
+        // The clock starts with the chase. Whether a cop is in sight is asked at the cut.
+        let chased = self.traffic.as_ref().is_some_and(|traffic| !traffic.pursuer_positions().is_empty());
+        if waiting && !faded && !totalled && chased {
             self.moment_shots.pursuit_wait = None;
             starts.insert(0, Start::Pursuit);
         }
         let facts = Facts { car, pursued, camera: lens, cops: &cops, scene: &world };
         let cams = &mut self.moment_shots.cams;
+        let mut pursuit = false;
         for start in starts {
-            cams.start(start, &facts);
+            pursuit |= cams.start(start, &facts) && start == Start::Pursuit;
         }
         cams.update(real_dt, &facts);
         if cams.take_cut() {
             self.cut.arm();
         }
+        pursuit
     }
 
     /// Whether the player's car is about to crash through a roadblock: the pursuit's nearest roadblock car is between

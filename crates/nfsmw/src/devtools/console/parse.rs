@@ -47,7 +47,7 @@ pub enum Command {
 }
 
 /// Names of the built-in commands, for `help` and tab completion.
-pub const BUILT_IN: [(&str, &str); 81] = [
+pub const BUILT_IN: [(&str, &str); 86] = [
     ("trace start [seconds]|stop|mark [label]|status", "performance trace; F9 record/stop, F10 bookmark"),
     ("bind <action> <input>", "replace one device family's action assignments; keys lists action names"),
     ("addbind <action> <input>", "add another physical input to an action"),
@@ -92,6 +92,9 @@ pub const BUILT_IN: [(&str, &str); 81] = [
     ("film_grain <0..100>", "film grain strength"),
     ("lens_bend <0..100>", "bend of the lens"),
     ("colour_fringe <0..100>", "red and blue drifting apart at the edge of the picture"),
+    ("colour_look <name>", "the colours of the picture: original, subtle, untouched, natural, modern or film"),
+    ("colour_look_strength <0..100>", "strength of the colour look"),
+    ("brighter_nights <on|off>", "lift the dark parts of a night"),
     ("post_bloom <off|low|medium|high>", "glow around bright areas"),
     (
         "upscale_quality <auto|native|quality|balanced|performance|ultra_performance>",
@@ -100,6 +103,8 @@ pub const BUILT_IN: [(&str, &str); 81] = [
     ("ray_tracing <off|low|medium|high>", "ray-traced lighting (bevy renderer; off to on needs a restart)"),
     ("post_aa <off|fxaa|smaa|taa>", "anti-aliasing of the 3D scene (smaa, taa: bevy renderer)"),
     ("motion_blur <on|off>", "motion blur at high speed"),
+    ("motion_blur_style <off|original|modern>", "the original's blur at the edges, or the modern one of what moves"),
+    ("motion_blur_modern <0-1>", "strength of the modern motion blur"),
     ("motion_blur_strength <0-2>", "strength of the high-speed motion blur; 1 is the default"),
     ("grading_strength <0-1>", "how far a mod's colour grading goes from the frame's own colour; 1 is the default"),
     ("visual_treatment <off|low|high>", "installed midday colour look (native renderer)"),
@@ -144,7 +149,7 @@ pub const BUILT_IN: [(&str, &str); 81] = [
 ];
 
 /// Further shorthands for `set`: `vsync off` is `set vsync off`.
-pub(super) const SET_SHORTHANDS: [&str; 55] = [
+pub(super) const SET_SHORTHANDS: [&str; 58] = [
     "fps",
     "renderer",
     "vsync",
@@ -189,6 +194,9 @@ pub(super) const SET_SHORTHANDS: [&str; 55] = [
     "film_grain",
     "lens_bend",
     "colour_fringe",
+    "colour_look",
+    "colour_look_strength",
+    "brighter_nights",
     "post_bloom",
     "post_aa",
     "visual_treatment",
@@ -381,6 +389,8 @@ mod tests {
                 "clear",
                 "collision_sparks",
                 "colour_fringe",
+                "colour_look",
+                "colour_look_strength",
                 "cop_health_bars",
                 "custom_fonts"
             ]

@@ -68,6 +68,7 @@ pub(super) fn first(caps: &Capabilities) -> Vec<Row> {
         switch(Switch::RayTextures),
         graphics(GraphicsSetting::Hdr),
         page(PageSetting::MotionBlur),
+        page(PageSetting::MotionBlurStrength),
         switch(Switch::SunShafts),
         page(PageSetting::NightBrightness),
         row(Setting::AdvancedGraphics, Title::Key("options-advanced-graphics")),
@@ -143,7 +144,10 @@ pub(super) fn first_group_of(setting: Setting) -> Option<Group> {
         | Setting::Renderer(RendererSetting::RayTracing) => Some(Group::RayTracing),
         Setting::Graphics(GraphicsSetting::Hdr)
         | Setting::Page(
-            PageSetting::MotionBlur | PageSetting::NightBrightness | PageSetting::Switch(Switch::SunShafts),
+            PageSetting::MotionBlur
+            | PageSetting::MotionBlurStrength
+            | PageSetting::NightBrightness
+            | PageSetting::Switch(Switch::SunShafts),
         ) => Some(Group::Picture),
         Setting::AdvancedGraphics => Some(Group::More),
         _ => Some(Group::Upscaling),

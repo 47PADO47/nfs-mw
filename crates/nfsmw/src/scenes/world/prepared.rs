@@ -1,24 +1,11 @@
 //! The cars a start puts on the road, read on the thread that builds the world. Reading one takes a quarter of a second,
 //! which would stop the loading screen when the world goes in the window.
 
+use nfsmw_data::car::CarModel;
 use nfsmw_data::car::customization::Selection;
 
 use super::*;
 use crate::career::{CareerHandle, ProfileDir};
-
-/// A car waiting for the renderer to exist.
-pub(super) struct PendingCar {
-    pub(super) name: String,
-    pub(super) model: CarModel,
-    pub(super) script: Option<DriveScript>,
-}
-
-/// The player's car for `--drive`: its model and its driving script.
-pub(super) fn load_pending_car(dir: &GameDir, d: DriveOptions) -> Result<PendingCar> {
-    let (name, model) = super::car_loader::load_named_car(dir, &d.car)?;
-    let script = d.script.as_deref().map(DriveScript::parse).transpose().map_err(anyhow::Error::msg)?;
-    Ok(PendingCar { name, model, script })
-}
 
 struct PreparedCar {
     folder: String,

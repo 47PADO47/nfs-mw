@@ -72,6 +72,8 @@ impl Renderer {
         let scene_format = self.targets.color_format();
         self.pipelines.use_format(&mut self.builder, scene_format, self.glossy.is_some());
         self.effects.use_format(&self.device, scene_format);
+        // It starts to rain in the middle of a drive.
+        self.rain.use_format(&self.device, scene_format);
         if let Output::Window { .. } = &self.output {
             self.builder.build_rest();
         }

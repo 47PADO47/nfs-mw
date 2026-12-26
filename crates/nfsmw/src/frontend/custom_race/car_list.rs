@@ -1,11 +1,13 @@
 //! The cars of the custom race's car select, in the lists the player scrolls through with up and down
 //! (`docs/specs/custom-race.md` section 5). The original has six lists (`FE_CAR_FILTER_LIST_*`): Stock (every car of the
-//! catalogue), Career (the cars of the loaded profile), My Cars (the quick race garage, which this build does not have: the list
-//! is always empty), Bonus (the rivals' cars and the unlockable specials), Preset (the career-start M3 GTR) and a debug list,
+//! catalogue), Career (the cars of the loaded profile), My Cars (the quick race garage), Bonus (the rivals' cars and the unlockable specials), Preset (the career-start M3 GTR) and a debug list,
 //! which is not offered.
 
-use super::super::quick_play::pool::{CarPool, PoolCar, car_unlocked};
+use super::super::quick_play::pool::{CarPool, PoolCar, PoolPreset, car_unlocked};
 use super::super::quick_play::text::{self, Unlock};
+use super::saved_cars::SavedCar;
+use crate::frontend::look::CarLook;
+use nfsmw_data::car::physics::PerformancePackage;
 
 /// The preset the player's first car is: the BMW M3 GTR of the career start, which the menus show.
 pub const DEFAULT_PRESET: &str = "M3GTRCAREERSTART";
@@ -68,6 +70,12 @@ pub struct Entry {
     pub car: PoolCar,
     /// The preset the car is built with, for the Bonus and Preset lists.
     pub preset: Option<String>,
+    /// The slot a car of the Career and My Cars lists is loaded from (`garage::my_cars::load`), so the race drives it as saved.
+    pub custom: Option<String>,
+    /// The car as the menus show it.
+    pub look: CarLook,
+    /// The upgrades the race drives it with, which its bars show.
+    pub package: PerformancePackage,
     /// The name the choice is remembered by (the catalogue name, or the preset's name).
     pub key: String,
     pub locked: bool,
@@ -86,66 +94,49 @@ pub struct Progress {
     pub castrol_awarded: bool,
     /// Every car is open, a developer's switch.
     pub open_all: bool,
-    /// The catalogue names of the cars the loaded profile owns, for the Career list.
-    pub owned: Vec<String>,
-    /// The catalogue names of the profile's quick race custom cars, for the My Cars list.
-    pub customs: Vec<crate::garage::my_cars::Slot>,
+    /// The cars the loaded profile owns, for the Career list.
+    pub owned: Vec<SavedCar>,
+    /// The profile's quick race custom cars, for the My Cars list.
+    pub customs: Vec<SavedCar>,
     /// What the challenge series has been won of, which opens the SL 65 and the GT2.
     pub series: crate::frontend::challenge_series::Completion,
 }
 
-/// The cars of a garage list: the named cars of the pool, all open. A car the pool does not know is left out.
-fn garage_entries(names: &[String], prefix: &str, pool: &CarPool) -> Vec<Entry> {
-    names
-        .iter()
-        .filter_map(|name| {
-            pool.cars.iter().find(|car| car.name.eq_ignore_ascii_case(name) || car.folder.eq_ignore_ascii_case(name))
-        })
-        .map(|car| Entry {
-            car: car.clone(),
-            preset: None,
-            key: format!("{prefix}:{}", car.name),
-            locked: false,
-            unlock: Unlock::None,
-        })
-        .collect()
+/// A saved car as the menus show and the race drives it. The car the career starts in is a preset ride with no setup of its own.
+/// A car neither the pool nor its presets know is left out.
+fn saved_entry(saved: &SavedCar, pool: &CarPool) -> Option<Entry> {
+    if let Some(name) = &saved.look.preset {
+        let preset = pool.presets.iter().find(|preset| preset.name.eq_ignore_ascii_case(name))?;
+        return Some(Entry { key: format!("owned:{}", saved.id), ..preset_entry(preset, true, Unlock::None) });
+    }
+    let named =
+        |car: &&PoolCar| car.name.eq_ignore_ascii_case(&saved.car) || car.folder.eq_ignore_ascii_case(&saved.car);
+    // A car that is never for sale (the E46 GTR) is only known by the presets made of it.
+    let car = pool.cars.iter().find(named).or_else(|| pool.presets.iter().map(|preset| &preset.car).find(named))?;
+    Some(Entry {
+        car: car.clone(),
+        preset: None,
+        custom: Some(saved.id.clone()),
+        look: CarLook { car: car.folder.clone(), ..saved.look.clone() },
+        package: saved.package,
+        key: format!("custom:{}", saved.id),
+        locked: false,
+        unlock: Unlock::None,
+    })
 }
 
 /// The cars of a list.
 pub fn entries(list: List, pool: &CarPool, progress: &Progress) -> Vec<Entry> {
     match list {
         List::Stock => pool.cars.iter().map(|car| stock_entry(car, progress)).collect(),
-        List::Career => garage_entries(&progress.owned, "career", pool),
-        List::MyCars => progress
-            .customs
-            .iter()
-            .filter_map(|slot| {
-                let car = pool.cars.iter().find(|car| {
-                    car.name.eq_ignore_ascii_case(&slot.car) || car.folder.eq_ignore_ascii_case(&slot.car)
-                })?;
-                Some(Entry {
-                    car: car.clone(),
-                    preset: None,
-                    key: format!("custom:{}", slot.id),
-                    locked: false,
-                    unlock: Unlock::None,
-                })
-            })
-            .collect(),
-        List::Bonus => {
-            pool.presets.iter().filter_map(|preset| bonus_entry(&preset.name, &preset.car, progress)).collect()
-        }
+        List::Career => progress.owned.iter().filter_map(|saved| saved_entry(saved, pool)).collect(),
+        List::MyCars => progress.customs.iter().filter_map(|saved| saved_entry(saved, pool)).collect(),
+        List::Bonus => pool.presets.iter().filter_map(|preset| bonus_entry(preset, progress)).collect(),
         List::Preset => pool
             .presets
             .iter()
             .filter(|preset| preset.name.eq_ignore_ascii_case(DEFAULT_PRESET))
-            .map(|preset| Entry {
-                car: preset.car.clone(),
-                preset: Some(preset.name.clone()),
-                key: preset.name.clone(),
-                locked: false,
-                unlock: Unlock::None,
-            })
+            .map(|preset| preset_entry(preset, true, Unlock::None))
             .collect(),
     }
 }
@@ -161,6 +152,9 @@ fn stock_entry(car: &PoolCar, progress: &Progress) -> Entry {
     Entry {
         car: car.clone(),
         preset: None,
+        custom: None,
+        look: CarLook::named(&car.folder, None),
+        package: PerformancePackage::default(),
         key: car.name.clone(),
         locked: !open,
         unlock: if open { Unlock::None } else { text::unlock_of(car, progress.stage) },
@@ -170,8 +164,8 @@ fn stock_entry(car: &PoolCar, progress: &Progress) -> Entry {
 /// How a bonus car opens **[decomp]** (`QuickRaceUnlocker::IsCarUnlocked`): a rival's car when rival `n` is beaten (the stage is
 /// below `n`), the C6R when the career is won, the SL65 with event 68 of the series and the GT2 with every event of it, the Castrol
 /// GT once the profile was awarded it, the collector's cars never.
-fn bonus_entry(preset: &str, car: &PoolCar, progress: &Progress) -> Option<Entry> {
-    let upper = preset.to_ascii_uppercase();
+fn bonus_entry(preset: &PoolPreset, progress: &Progress) -> Option<Entry> {
+    let upper = preset.name.to_ascii_uppercase();
     let (open, unlock) = match upper.as_str() {
         "BONUS_C6R" => (progress.career_won, Unlock::Label(0xBD8B_AC94)),
         "BONUS_SL65" => (progress.series.special, Unlock::Label(0xBD8B_AC91)),
@@ -182,13 +176,21 @@ fn bonus_entry(preset: &str, car: &PoolCar, progress: &Progress) -> Option<Entry
             (progress.stage < member, Unlock::Rival(member))
         }
     };
-    Some(Entry {
-        car: car.clone(),
-        preset: Some(preset.to_owned()),
-        key: preset.to_owned(),
-        locked: !(open || progress.open_all),
-        unlock: if open { Unlock::None } else { unlock },
-    })
+    Some(preset_entry(preset, open || progress.open_all, if open { Unlock::None } else { unlock }))
+}
+
+/// A preset ride, with the upgrades of its own record.
+fn preset_entry(preset: &PoolPreset, open: bool, unlock: Unlock) -> Entry {
+    Entry {
+        car: preset.car.clone(),
+        preset: Some(preset.name.clone()),
+        custom: None,
+        look: CarLook::named(&preset.car.folder, Some(&preset.name)),
+        package: preset.package,
+        key: preset.name.clone(),
+        locked: !open,
+        unlock,
+    }
 }
 
 /// The list and position of the car remembered under `key`, in the lists of a pool; `None` when no list has it.
@@ -209,12 +211,17 @@ mod tests {
         PoolCar { name: name.into(), folder: folder.into(), rank, handle: 1, manufacturer: Some(1), stats: None }
     }
 
-    fn slot(id: &str, car: &str) -> crate::garage::my_cars::Slot {
-        crate::garage::my_cars::Slot { id: id.into(), label: id.into(), car: car.into(), vehicle_key: None }
+    fn slot(id: &str, car: &str) -> SavedCar {
+        let package = PerformancePackage { levels: [2; 7], junkman: 1 };
+        SavedCar { id: id.into(), car: car.into(), look: CarLook::my_car(car, id, "setup"), package }
+    }
+
+    fn preset(name: &str) -> PoolPreset {
+        let package = PerformancePackage { levels: [1; 7], junkman: 0 };
+        PoolPreset { name: name.into(), car: car("m3", "BMWM3GTRE46", 0), package }
     }
 
     fn pool() -> CarPool {
-        let preset = |name: &str| PoolPreset { name: name.into(), car: car("m3", "BMWM3GTRE46", 0) };
         CarPool {
             cars: vec![car("cobaltss", "COBALTSS", 3), car("gt2", "911GT2", 3), car("a3", "A3", 15)],
             presets: vec![preset("BL6"), preset("M3GTRCAREERSTART"), preset("BONUS_C6R"), preset("CE_ELISE")],
@@ -275,7 +282,6 @@ mod tests {
 
     #[test]
     fn the_series_cars_open_with_the_series_wins() {
-        let preset = |name: &str| PoolPreset { name: name.into(), car: car("m3", "BMWM3GTRE46", 0) };
         let pool = CarPool {
             presets: vec![preset("BONUS_SL65"), preset("BONUS_GT2"), preset("CASTROLGT")],
             ..CarPool::default()
@@ -298,11 +304,14 @@ mod tests {
 
     #[test]
     fn the_career_list_holds_the_cars_the_profile_owns_and_my_cars_the_customs() {
-        let owned = Progress { owned: vec!["cobaltss".into(), "unknown".into()], ..progress(16) };
+        let owned = Progress { owned: vec![slot("one", "cobaltss"), slot("two", "unknown")], ..progress(16) };
         let career = entries(List::Career, &pool(), &owned);
         assert_eq!(career.len(), 1, "a car the pool does not know is left out");
         assert_eq!(career[0].car.name, "cobaltss");
         assert!(!career[0].locked);
+        assert_eq!(career[0].custom.as_deref(), Some("one"), "the race loads the saved car, not the catalogue's");
+        assert_eq!(career[0].package.levels, [2; 7], "the bars rate the saved upgrades");
+        assert_eq!(career[0].look, CarLook::my_car("COBALTSS", "one", "setup"), "the preview is the saved car's");
         assert!(entries(List::Career, &pool(), &progress(16)).is_empty());
         assert!(entries(List::MyCars, &pool(), &owned).is_empty());
         let customs = Progress { customs: vec![slot("first", "cobaltss")], ..progress(16) };
@@ -310,6 +319,30 @@ mod tests {
         assert_eq!(mine.len(), 1);
         assert_eq!(mine[0].key, "custom:first");
         assert!(entries(List::Career, &pool(), &customs).is_empty(), "a custom car is not a career car");
+    }
+
+    #[test]
+    fn two_owned_cars_of_one_model_are_two_entries() {
+        let owned = Progress { owned: vec![slot("one", "a3"), slot("two", "a3")], ..progress(16) };
+        let career = entries(List::Career, &pool(), &owned);
+        assert_ne!(career[0].key, career[1].key);
+        assert_eq!(find(&pool(), &owned, &career[1].key), Some((List::Career, 1)));
+    }
+
+    #[test]
+    fn an_owned_car_no_lot_sells_is_found_by_its_preset_and_the_starter_is_that_preset() {
+        let starter = SavedCar { look: CarLook::career_start(), ..slot("start", "m3") };
+        let owned = Progress { owned: vec![slot("final", "m3"), starter], ..progress(1) };
+        let career = entries(List::Career, &pool(), &owned);
+        assert_eq!(career[0].car.folder, "BMWM3GTRE46");
+        assert_eq!((career[0].custom.as_deref(), career[0].preset.as_deref()), (Some("final"), None));
+        assert_eq!((career[1].custom.as_deref(), career[1].preset.as_deref()), (None, Some(DEFAULT_PRESET)));
+    }
+
+    #[test]
+    fn a_preset_car_has_the_upgrades_of_its_record_and_a_stock_car_has_none() {
+        assert_eq!(entries(List::Bonus, &pool(), &progress(1))[0].package.levels, [1; 7]);
+        assert_eq!(entries(List::Stock, &pool(), &progress(1))[0].package, PerformancePackage::default());
     }
 
     #[test]

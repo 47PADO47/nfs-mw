@@ -118,7 +118,7 @@ impl RoadNav {
     pub(super) fn drive_line(&self, net: &RoadNetwork) -> Bezier {
         if self.trail.is_none() || self.kind == NavKind::Traffic {
             if let Some(offset) = self.lane_offset {
-                return lane_line_at_offsets(net, self.segment, self.node_ind, offset, offset);
+                return self.offset_line(net, offset, offset);
             }
             return lane_line(net, self.segment, self.node_ind, self.lane);
         }

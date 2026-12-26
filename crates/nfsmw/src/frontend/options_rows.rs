@@ -43,7 +43,7 @@ pub fn rows(category: Category, caps: &Capabilities, style: UiStyle) -> Vec<Row>
         Category::Mods => Vec::new(),
         Category::CustomRace => crate::frontend::custom_race::options::rows()
             .into_iter()
-            .map(|custom| row(Setting::Custom(custom), Title::Label(custom.title())))
+            .map(|custom| row(Setting::Custom(custom), custom.title()))
             .collect(),
         Category::Hud if style == UiStyle::Original => Vec::new(),
         Category::Hud if style == UiStyle::Custom => custom_hud(),

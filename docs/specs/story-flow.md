@@ -365,7 +365,8 @@ What the rewrite decides where the spec above is silent.
    ends 21.1 s after it (15 s of backup timer, 5 s of stumbling engine, 1 s `eblown`). During the opening race's fade,
    the race driver takes the BMW and Razor continues under his race AI. The BMW returns to player control on leaving
    the race. The BMW uses the shared race driver's midpoint skill when no unattended skill is configured. The fade of
-   `16.1.0` takes 3 s; `16.2.1` cuts to black.
+   `16.1.0` reaches black in 2.5 s, the 3000 ticks of `FadeScreenNoLoadingBar.fng`'s script **[verified on a recording]**,
+   and the race ends 0.5 s later; `16.2.1` cuts to black.
 3. A scripted end counts as a win of the event (the chain and the resume read it) and goes through the race outro: `16.1.0`
    chains to `16.2.2`; `16.2.1` plays `storyfmv_bus12` and then opens the car lot.
 4. A race shows a message card only where its data sets `IntroMessageID`. In the prologue that is `16.1.1` alone
@@ -374,8 +375,8 @@ What the rewrite decides where the spec above is silent.
    opens between the photo finish of the third prologue event and `16.1.1`, and no screen opens before `16.2.2` or
    `16.2.3`. The rewrite shows that package itself, in the HUD's runtime and alone over the frame
    (`hud/message_card.rs`): its black panel, its `Number2.tga` image and its own string "SIX DAYS LATER..."
-   (label `0x290C9B44`, which the English table has no text for, so the package's text shows), with its own scripts. The card stays up until the last of them ends, 4700 ticks (4.9 s at 960 a
-   second) **[verified]** (`nfsmw dump-screen SixDaysLater.fng`); what closes the card in the original is native and not
+   (label `0x290C9B44`, which the English table has no text for, so the package's text shows), with its own scripts.
+   The card stays up until the last of them ends, 4700 ticks (3.9 s at 1200 a second) **[verified]** (`nfsmw dump-screen SixDaysLater.fng`); what closes the card in the original is native and not
    known. Without the package the text stand-in draws the same label.
 5. The car lot is platform 5: its room is `FRONTEND/PLATFORMS/CAR_LOT.BIN`, the camera `angle_entry_car_lot` onto
    `angle_final_car_lot` and the screen pose `carlot_car_select`, the car stood at 340 degrees. It replaces the world; leaving
@@ -390,5 +391,5 @@ What the rewrite decides where the spec above is silent.
    opponents and the two channels stayed empty **[verified]** (`nfsmw nis-report`).
 9. `EndingNis03` fades the screen to black at 26.29 s with `BLACK_FADE_OUT.fng` message `15_OUT`
    ([nis-events-2.md](nis-events-2.md) B.2). The package's script for that message runs the black panel's alpha from 0 to
-   255 over 300 ticks (0.31 s at 960 ticks a second) **[verified]** (`nfsmw dump-screen BLACK_FADE_OUT.fng`). The rewrite
+   255 over 300 ticks (0.25 s at 1200 ticks a second) **[verified]** (`nfsmw dump-screen BLACK_FADE_OUT.fng`). The rewrite
    draws that fade, and a scene that ends black leaves the screen black until the next race or movie takes it.

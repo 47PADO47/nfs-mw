@@ -60,6 +60,30 @@ fn streamed() -> (TextureStream, Vec<Use>) {
 }
 
 #[test]
+fn a_texture_that_shows_where_the_view_goes_next_is_read_but_not_waited_for() {
+    let (mut stream, uses) = streamed();
+    stream.follow_route([([1004.0, 0.0], None)].into_iter());
+    stream.look(&[[-9000.0, 0.0]], uses.iter());
+    assert_eq!(stream.wanted, [0]);
+    assert!(stream.sharp(), "it does not show yet");
+    stream.follow_route(std::iter::empty());
+    stream.look(&[[-9000.0, 0.0]], uses.iter());
+    assert!(stream.wanted.is_empty());
+}
+
+#[test]
+fn a_long_lens_on_the_route_reads_what_it_shows_from_far_off() {
+    let (mut stream, uses) = streamed();
+    // Out of reach of the view's own lens (47 m), within that of a lens five times as long.
+    stream.follow_route([([850.0, 0.0], None)].into_iter());
+    stream.look(&[[-9000.0, 0.0]], uses.iter());
+    assert!(stream.wanted.is_empty());
+    stream.follow_route([([850.0, 0.0], Some(5.0_f32.to_radians().tan()))].into_iter());
+    stream.look(&[[-9000.0, 0.0]], uses.iter());
+    assert_eq!(stream.wanted, [0]);
+}
+
+#[test]
 fn a_texture_is_wanted_near_what_wears_it_and_given_back_far_away() {
     let (mut stream, uses) = streamed();
     assert_eq!(uses.len(), 1);
@@ -88,7 +112,7 @@ fn a_texture_is_wanted_near_what_wears_it_and_given_back_far_away() {
 fn a_look_is_taken_again_after_some_metres_or_when_the_world_changed() {
     let (mut stream, _) = streamed();
     let view = stream.view;
-    stream.looked = Some(Look { centres: vec![[0.0, 0.0]], view, revision: 3 });
+    stream.looked = Some(Look { centres: vec![[0.0, 0.0]], route: Vec::new(), view, revision: 3 });
     assert!(!stream.must_look(&[[STEP * 0.5, 0.0]], 3));
     assert!(stream.must_look(&[[STEP * 1.5, 0.0]], 3));
     assert!(stream.must_look(&[[0.0, 0.0]], 4));

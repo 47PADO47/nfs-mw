@@ -102,6 +102,11 @@ preserves them. The race status's `ActivelyRacing` latch bypasses that expiry
 check; an ordinary free-roam pursuit does not. Time continues advancing;
 the gate does not pause the elapsed-time clock.
 
+Every placement that is drawn has its body and its trigger, whatever is loaded beside it. **[ours]** Should two loaded
+placements have one id, the later takes the id of a prop without a placement (its tile and place in it) and the log
+names it. It must not be left out: a breaker without a body is still drawn and marked on the map, but a car drives
+through it and it never fires.
+
 This cache applies to ordinary activated scenery as well as pursuit breakers;
 there is no separate six-second breaker respawn timer in these routines. Models
 that remain resident still use their authored lifetime/sequence behavior. An

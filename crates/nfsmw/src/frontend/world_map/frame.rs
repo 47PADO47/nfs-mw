@@ -6,7 +6,7 @@ use blackbox_minimap::Calibration;
 
 use super::layout::Picture;
 use super::{PlacedBlip, WorldMap};
-use crate::hud::{MapRoadsHandle, NavRoute};
+use crate::hud::{MapRoadsHandle, NavRoute, RaceRouteHandle};
 
 /// The player's car on the picture: its place on the map, and its bearing in degrees, clockwise from up.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -113,4 +113,6 @@ pub struct WorldMapFrame {
     pub roads: Option<MapRoadsHandle>,
     /// The GPS route at open (`HudState::route`), render space.
     pub route: Option<NavRoute>,
+    /// One lap of the running race, when no picture of the race has it on it.
+    pub race_route: Option<RaceRouteHandle>,
 }

@@ -194,7 +194,7 @@ pub(super) fn handed_back(spots: Vec<(Target, CarSpot)>, player_stays: bool) -> 
 
 /// The channel slot the camera's car-space keys follow. Which car the original's camera follows is not in the specs;
 /// `NFSMW_NIS_CAMERA_SLOT` overrides the choice for comparing captures with the original.
-fn camera_slot() -> usize {
+pub(super) fn camera_slot() -> usize {
     std::env::var("NFSMW_NIS_CAMERA_SLOT").ok().and_then(|value| value.parse().ok()).unwrap_or(CAMERA_SLOT)
 }
 

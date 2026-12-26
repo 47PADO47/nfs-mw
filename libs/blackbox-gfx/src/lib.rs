@@ -21,6 +21,7 @@ pub use distortion::{DistortionRegion, ScreenDistortion, WaterDrop};
 pub mod error;
 pub mod film;
 pub mod fireball;
+pub mod picture;
 pub use fireball::Fireball;
 pub mod experiments;
 pub mod focus;
@@ -32,6 +33,7 @@ pub mod material;
 pub mod mesh;
 pub mod normal;
 pub mod projected;
+pub mod rainfall;
 pub mod reflection;
 pub use projected::{PlanarReflectionScene, ProjectedReflectionScene};
 pub mod settings;
@@ -65,7 +67,7 @@ pub use effects::{
 };
 pub use error::RenderError;
 pub use film::{FilmEffects, LensBend};
-pub use focus::{DepthOfField, FocusFilter, ScreenGrade};
+pub use focus::{DepthOfField, FocusFilter, MotionBlur, ScreenGrade, SharpCar};
 pub use frame::{
     Fog, FogBank, FrameParams, FrameStatus, Instance, InstanceKey, Projection, Scattering, SceneReuse, ShadowFlags,
     SurfaceLight,
@@ -83,6 +85,8 @@ pub use normal::{
     MAX_ROAD_LOOKS, MAX_SHELTERED_ROADS, NormalMaterialDesc, NormalModel, RoadLook, RoadSurface, RoadTraits,
     ShelteredRoad, SurfaceDetail,
 };
+pub use picture::{PictureGrade, PictureLook};
+pub use rainfall::{RAIN_GROUPS, Rainfall};
 pub use reflection::{ReflectionQuality, ReflectionScene};
 pub use settings::{
     Antialiasing, AoMethod, AoQuality, AoSettings, DEFAULT_BLOOM_THRESHOLD, DEFAULT_RENDER_SCALE,

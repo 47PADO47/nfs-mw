@@ -2,10 +2,11 @@
 use anyhow::{Context, Result};
 use blackbox_gfx::RenderBackend;
 use nfsmw_data::{
-    car::{CarTables, customization::Selection, physics::performance::preset},
+    car::{CarTables, customization::Selection},
     gameplay::{GameplayData, Race},
 };
 
+use crate::scenes::world::start::PresetEquipment;
 use crate::scenes::world::{WorldScene, car_loader};
 
 impl WorldScene {
@@ -37,7 +38,6 @@ impl WorldScene {
     ) -> Result<[u8; 7]> {
         let tables = CarTables::load(&self.dir)?;
         let ride = tables.preset(preset_name).context("forced player preset missing")?;
-        let vehicle = preset::vehicle_name(self.physics.database(), ride).to_owned();
         let wanted = format!("{}:{}", ride.car_type_name, ride.preset_name);
         let stock = Selection::default();
         let prepared = self.prepared_cars.take(&ride.car_type_name, Some(&ride.preset_name), &stock);
@@ -45,14 +45,13 @@ impl WorldScene {
             Some(model) => (model.name.clone(), model),
             None => car_loader::load_named_car(&self.dir, &wanted)?,
         };
-        let package = preset::read(self.physics.database(), &vehicle, preset_name)?.unwrap_or_default();
-        let physics = self.physics.car_with_performance(&vehicle, package)?;
+        let equipment = PresetEquipment::read(&mut self.physics, ride)?;
+        let levels = equipment.package.levels;
         self.start_driving_setup(renderer, folder, model, None, false)?;
         if let Some(drive) = self.players.lead_mut() {
-            drive.set_performance(physics, package);
-            drive.sound_car = Some(vehicle);
+            equipment.fit(drive);
         }
-        Ok(package.levels)
+        Ok(levels)
     }
 }
 

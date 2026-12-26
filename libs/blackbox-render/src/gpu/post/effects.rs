@@ -61,6 +61,7 @@ impl PostChain {
         let count = fresh.len();
         self.passes.splice(..self.effect_count, fresh);
         self.effect_count = count;
+        self.set_picture(device, self.settings.picture);
         for pass in &mut self.passes[..count] {
             pass.set_look(&self.look);
         }
@@ -98,9 +99,10 @@ impl PostChain {
             return false;
         }
         self.set_film(device, settings.film);
-        let film_edit = PostSettings { film: settings.film, ..self.settings } == settings;
+        self.set_picture(device, settings.picture);
         self.settings.film = settings.film;
-        if film_edit {
+        self.settings.picture = settings.picture;
+        if self.settings == settings {
             return true;
         }
         let bloom_edit = PostSettings { physical_bloom: settings.physical_bloom, ..self.settings } == settings;

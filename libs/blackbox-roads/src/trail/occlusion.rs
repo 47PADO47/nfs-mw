@@ -173,6 +173,20 @@ fn blend(cookies: &[Cookie], current: usize, car: Vec2) -> Cookie {
     c
 }
 
+impl Trail {
+    /// The road beside `car`: the trail between the last section it has passed and the next one, which carries the
+    /// height of the road there. `None` for an empty trail.
+    pub fn beside(&self, car: Vec3) -> Option<Cookie> {
+        let car = xz(car);
+        let past = |cookie: &Cookie| cookie.forward.dot(car - xz(cookie.centre));
+        let sections = self.cookies.iter().enumerate().skip(self.current_index);
+        let near = sections.take_while(|(_, cookie)| past(cookie) >= -LOOK_MIN);
+        let passed = near.filter(|(_, cookie)| past(cookie) >= 0.0).last().map(|(index, _)| index);
+        let current = passed.unwrap_or(self.current_index);
+        (current < self.cookies.len()).then(|| blend(&self.cookies, current, car))
+    }
+}
+
 /// The visibility sweep ("string pulling" through the corridor). Returns the side the view is blocked
 /// on (-1 left, 1 right), the blocking bound point and the index of its cookie, or `None` when the cursor is
 /// visible.

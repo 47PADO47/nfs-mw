@@ -118,7 +118,7 @@ fn player_beam(
 
 impl WorldScene {
     pub(super) fn update_local_lights(&mut self, renderer: &mut dyn RenderBackend) {
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         self.street_glows.clear();
         self.fixture_emission.clear();
         let mut scratch = std::mem::take(&mut self.local_scratch);

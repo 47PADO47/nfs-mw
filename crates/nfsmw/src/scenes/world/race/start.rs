@@ -5,7 +5,7 @@ use blackbox_race::{Course, RaceConfig};
 use nfsmw_data::gameplay::{GameplayData, Race, RaceStory, RaceType};
 
 use super::grid;
-use super::heat::{self, HeatChase, Police};
+use super::heat::{self, Police};
 use super::setup::{self, RaceOptions};
 use super::startable;
 use super::wrong_way;
@@ -199,17 +199,15 @@ impl WorldScene {
             false => previous_traffic.unwrap_or(self.traffic_setting.cars as usize),
         };
         self.traffic_manual = Some(cars);
-        // A Heat Level above None starts a chase at the green light (`heat.rs`) and the car carries its heat into any later
-        // chase; None calls off a chase unless the race is a pursuit race (`docs/specs/custom-race.md` section 4). A split-screen
+        // The police stay out at the start and may join later; none do in a race without them (`heat.rs`). A split-screen
         // race has no police (`docs/specs/split-screen.md`).
         let police = match split.is_some() && coop.is_none() {
             true => Police::CallOff,
             false => heat::police_of(options.heat, p.pursuit_race, p.cops_in_race),
         };
         if let Some(traffic) = self.traffic.as_mut() {
-            police.ready(traffic, p, options.from_menu);
+            police.ready(traffic, p, options.heat, options.from_menu);
         }
-        let heat_chase = police.chase().map(HeatChase::Waiting);
         log::info!(
             "race: {} ({:?}), {} lap(s), {} opponent(s), traffic {} car(s)",
             race.name,
@@ -244,6 +242,7 @@ impl WorldScene {
         if options.career {
             self.apply_career_environment(&race.story);
         }
+        self.wear_race_sky(options.time, options.weather);
         self.race = Some(RaceSession {
             event: crate::career::race_event_id(&race),
             map: crate::hud::MapSource::of_race(
@@ -268,6 +267,7 @@ impl WorldScene {
             log_clock: 0.0,
             banner: Banner::default(),
             launch_banner: Banner::default(),
+            next_toll: Default::default(),
             lap_mark: 0.0,
             result: None,
             report: None,
@@ -278,7 +278,6 @@ impl WorldScene {
             cash_value: options.cash.unwrap_or_else(|| race.win_cash_value()),
             pool,
             challenge: None,
-            heat_chase,
             walls,
             deferred_walls,
             collisions: 0,

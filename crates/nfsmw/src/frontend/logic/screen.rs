@@ -58,6 +58,12 @@ pub trait ScreenLogic: Send + Sync {
     /// answers them with a game message (the post-race pages' second button has no game response).
     fn pad_pressed(&mut self, _cx: &mut Cx, _bits: u32) {}
 
+    /// The player pressed on (anything but a direction) under a look that draws the page itself. A page that still counts
+    /// something out ends that at once and returns `true`, which uses the press; the next one goes on.
+    fn hurry(&mut self) -> bool {
+        false
+    }
+
     /// The device whose Start or accept key went down this frame (the split-screen Press Start screens seat a player with it).
     fn start_pressed(&mut self, _cx: &mut Cx, _device: crate::input::PlayerDevice) {}
 

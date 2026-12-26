@@ -40,8 +40,10 @@
 //! Kept for the other looks: [`drive_feed`], the drive state the Remastered theme reads ([`DriveFeedCell`]); [`skin`],
 //! the map's icons.
 
+mod arrive;
 pub mod art;
 mod banner;
+mod calls;
 mod camera_card;
 mod cluster;
 mod dial;

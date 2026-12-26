@@ -41,6 +41,19 @@ pub fn detector(frame: u64, viewport: [f32; 2]) -> HudState {
     HudState { radar, ..free_roam(viewport) }
 }
 
+/// The frames of [`cop_nears`]' round: the cop is in range from the first and past the car at the second.
+const NEARS: (u64, u64) = (60, 600);
+const NEARS_ROUND: u64 = 720;
+
+/// Free roam as a cop comes from 290 metres on the left to right beside the car, over and over.
+pub fn cop_nears(frame: u64, viewport: [f32; 2]) -> HudState {
+    let at = frame % NEARS_ROUND;
+    let share = (at.clamp(NEARS.0, NEARS.1) - NEARS.0) as f32 / (NEARS.1 - NEARS.0) as f32;
+    let (angle, distance) = ((40.0 - 80.0 * share * share).to_radians(), 290.0 - 275.0 * share);
+    let near = (NEARS.0..NEARS.1).contains(&at);
+    HudState { radar: near.then_some(RadarHud { target: RadarTarget::Cop, angle, distance }), ..free_roam(viewport) }
+}
+
 /// Free roam past a career's speed camera, too slow for it, over and over: the detector sees it ahead until then.
 pub fn camera_miss(frame: u64, viewport: [f32; 2]) -> HudState {
     let at = frame % MISS_ROUND;

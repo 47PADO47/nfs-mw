@@ -9,9 +9,9 @@ use blackbox_vehicle::drivetrain::{DragReadout, DragShift, DragWindow};
 use super::super::feed::CustomFeed;
 use super::super::tokens::Motion;
 use super::advanced::{Field, fields, load_percent, rpm_text};
-use super::charges::{nitrous, speedbreaker};
+use super::charges::{SLICES, nitrous, speedbreaker};
 use super::launch::{covers, zone};
-use super::memory::{Memory, Pulse, SPEEDBREAKER_HIDE_S, Spring};
+use super::memory::{Memory, Moment, Pulse, SPEEDBREAKER_HIDE_S, Spring};
 use super::revs::{
     Band, HOT_OF_RED_LINE, SEGMENTS, angle, band, hot_start, lit, rev_fraction, segment_band, shift_cue,
 };
@@ -341,4 +341,44 @@ fn the_advanced_row_shows_only_the_values_the_game_has() {
     assert_eq!(all.last(), Some(&Field::Tyres(tires)), "the tyres close the row");
     assert_eq!(rpm_text(0.0), "0 rpm");
     assert_eq!((load_percent(1.4), load_percent(-0.2), load_percent(f32::NAN)), (100, 0, 0));
+}
+
+#[test]
+fn a_charge_leaves_a_trail_and_tells_once_that_it_is_spent_and_that_it_is_full_again() {
+    let settings = HudSettings::default();
+    let mut memory = Memory::default();
+    let mut at = |nos: f32, now: f32| {
+        let hud = HudState { has_nos: true, nos, ..HudState::default() };
+        memory.step(&frame(&hud, now, settings), false)
+    };
+    let start = at(1.0, 0.0);
+    assert_eq!((start.nos_ready, start.nos_spent), (Moment::Past, Moment::Past), "a full car has nothing to tell");
+    let less = at(0.6, 0.02);
+    assert!(less.nos_trail > 0.9, "what was just burnt is still there");
+    let spent = at(0.0, 0.04);
+    assert_eq!(spent.nos_spent, Moment::Running(0.0));
+    assert!(at(0.0, 0.1).nos_spent != Moment::Past);
+    assert_eq!(at(0.0, 2.0).nos_spent, Moment::Past);
+    for i in 0..90 {
+        at(0.0, 2.1 + i as f32 / 100.0);
+    }
+    assert_eq!(at(0.5, 3.1).nos_trail, 0.5, "nothing trails behind a charge that fills");
+    assert_eq!(at(1.0, 5.0).nos_ready, Moment::Running(0.0));
+    assert_eq!(at(1.0, 9.0).nos_ready, Moment::Past);
+    assert_eq!(at(0.99, 9.1).nos_ready, Moment::Past);
+    assert_eq!(at(1.0, 9.2).nos_ready, Moment::Past, "a flicker at the top is not a refill");
+}
+
+#[test]
+fn the_speedbreaker_comes_in_slices_and_the_nitrous_in_one() {
+    let hud = HudState { has_nos: true, nos: 0.5, speedbreaker: 0.5, ..HudState::default() };
+    let presented = Memory::default().step(&frame(&hud, 0.0, HudSettings::default()), false);
+    let (ice, time) = (nitrous(&hud, &presented).expect("a bar"), speedbreaker(&hud, &presented));
+    assert_eq!(ice.pieces(0.0, 0.5), [(0.0, 0.5)]);
+    let half = time.pieces(0.0, 0.5);
+    assert_eq!(half.len() as u32, SLICES / 2);
+    assert!(half.windows(2).all(|two| two[0].1 < two[1].0), "a gap between two");
+    let whole = time.pieces(0.0, 1.0);
+    assert_eq!((whole[0].0, whole[whole.len() - 1].1), (0.0, 1.0), "from its foot to its top");
+    assert!(time.pieces(0.4, 0.4).is_empty());
 }

@@ -119,10 +119,9 @@ fn black_picture() -> Fullscreen {
 }
 
 impl WorldScene {
-    /// What covers the window this frame. A scene that is being read keeps the window black in a race's intro and after
-    /// a movie; anywhere else the world's picture stays up until the scene cuts in.
+    /// What covers the window this frame: a movie, or black while a scene is read, as the original's loading panel is.
     pub(in crate::scenes::world) fn story_picture(&mut self) -> Option<Fullscreen> {
-        let scene_loads = self.nis.is_loading() && (self.story_movie.covered || self.race_intro_runs());
+        let scene_loads = self.nis.is_loading();
         self.story_movie.picture(scene_loads)
     }
 

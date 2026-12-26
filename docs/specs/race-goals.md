@@ -102,7 +102,7 @@ race: over (x, y, z) at 83.4 s, the player finished
 
 A run that ends without a `crossed the finish line` line did not end through the engine's finish. **[unconfirmed]**: the
 cause of the report; what the player took for the last checkpoint may be one of the unlisted triggers of section 3 (no
-marker is drawn for any checkpoint, so a player has only the banner `Checkpoint n/m`, the minimap blip and the finish
+marker is drawn for any checkpoint, so a player has only the minimap blip and the finish
 line's flares to go by).
 
 ## 5. Not modelled

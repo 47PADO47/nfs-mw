@@ -19,8 +19,8 @@ use crate::scenes::world::road::Spawn;
 use crate::scenes::world::scene_space::Anchor;
 
 /// Seconds the message card stays up: until the last of `SixDaysLater.fng`'s own scripts ends (`hud/message_card.rs`),
-/// 4700 ticks at the FEng runtime's 960 a second.
-pub(super) const MESSAGE_SECS: f32 = crate::hud::CARD_TICKS / blackbox_feng::runtime::TICKS_PER_SECOND;
+/// 4700 ticks.
+pub(super) const MESSAGE_SECS: f32 = crate::hud::CARD_TICKS / crate::ui::TICKS_PER_SECOND;
 /// The language label of the message card's text, the one `SixDaysLater.fng` carries: "SIX DAYS LATER..."
 /// (`story-flow-2.md` F-04). The stand-in draws it when the install has no such package.
 pub(super) const MESSAGE_LABEL: u32 = 0x290C_9B44;
@@ -286,6 +286,7 @@ impl WorldScene {
         let Stage::Intro { steps, current } = &mut session.stage else { return true };
         let progress = drive(self, current, dt, &mut || next_intro_cue(steps, &env));
         if progress == Progress::Running {
+            self.read_intro_nis(&env, steps.front());
             return true;
         }
         // The pursuit has no grid engine. The next running frame starts the chase.
@@ -295,6 +296,23 @@ impl WorldScene {
         }
         self.after_intro(session, env.nis_shell);
         true
+    }
+
+    /// Reads the scene of the step after the one that plays, so that it starts at once.
+    fn read_intro_nis(&mut self, env: &IntroEnv, next: Option<&IntroStep>) {
+        let Some(IntroStep::Nis { scene, .. }) = next else { return };
+        let anchor = self.race_start_anchor(env.spawn);
+        self.nis.read_ahead(&self.dir, scene, env.track, anchor);
+    }
+
+    /// Reads the scene a race's intro has, while the race loads.
+    pub(super) fn read_first_nis(&mut self, session: &RaceSession) {
+        if !self.rules.race_screens {
+            return;
+        }
+        let steps = intro_queue(session);
+        let scene = steps.iter().find(|step| matches!(step, IntroStep::Nis { scene, .. } if !scene.is_empty()));
+        self.read_intro_nis(&IntroEnv::of(session, self.tutorials_seen()), scene);
     }
 
     /// The tutorials that have played: the career's flags, which its save keeps, and this world's own for a career race
@@ -416,11 +434,6 @@ impl WorldScene {
     /// A game label's text in the current language; empty when no language has it.
     fn language_text(&self, label: u32) -> String {
         crate::i18n::game(label).unwrap_or_default()
-    }
-
-    /// Whether the race is still in its intro: the card, the movie and the scene before the countdown.
-    pub(in crate::scenes::world) fn race_intro_runs(&self) -> bool {
-        self.race.as_ref().is_some_and(|session| matches!(session.stage, Stage::Intro { .. }))
     }
 
     /// The text of the message card that is up, if one is.

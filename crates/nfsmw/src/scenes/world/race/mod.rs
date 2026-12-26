@@ -31,6 +31,7 @@ mod heat;
 mod hold;
 mod hud_info;
 mod intro;
+mod lines;
 mod load;
 pub(super) mod mods;
 mod names;
@@ -49,6 +50,7 @@ mod setup;
 #[cfg(test)]
 mod setup_course_tests;
 pub(in crate::scenes::world) mod shortcuts;
+pub(in crate::scenes::world) mod sky;
 mod split;
 pub(in crate::scenes::world) mod sprint_police;
 mod start;
@@ -180,7 +182,7 @@ pub(super) struct RaceResult {
     pub time: Option<f32>,
 }
 
-/// A line the card flashes for a moment (GO, a checkpoint, a knockout).
+/// A line the card flashes for a moment (GO, a lap time, a knockout).
 #[derive(Debug, Clone, Default)]
 pub(super) struct Banner {
     /// The line in the language it was raised in.
@@ -226,6 +228,8 @@ pub(super) struct RaceSession {
     pub banner: Banner,
     /// The launch notice can play alongside the GO countdown.
     pub launch_banner: Banner,
+    /// The time left to the next tollbooth, said after a time bonus (`lines.rs`).
+    next_toll: lines::NextToll,
     /// The race clock at the start of the lap the player is on, for the best lap (`custom_race/records.rs`).
     pub lap_mark: f32,
     pub result: Option<RaceResult>,
@@ -239,8 +243,6 @@ pub(super) struct RaceSession {
     pub pool: Vec<String>,
     /// The pursuit challenge being run, for a `challenge` race: it has no engine (`challenge.rs`).
     pub challenge: Option<challenge::Challenge>,
-    /// The chase of a Heat Level above None, until it is begun at the green light (`heat.rs`).
-    pub heat_chase: Option<heat::HeatChase>,
     /// The scenery groups the race's `Barriers` list switched on, put back when the race ends (`barriers.rs`).
     pub walls: barriers::RaceWalls,
     /// The `Barriers` list of a race whose intro plays a NIS: switched on when the intro ends, as the original's

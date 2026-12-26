@@ -82,8 +82,9 @@ impl RoadNav {
     }
 
     /// The nearest selectable lane to `requested` (a signed offset in the travel frame of `segment` towards
-    /// `node_ind`, heading-end profile) and the offset kept inside it: within half the lane's width of its centre,
-    /// then inside the connected drivable span inset by the half width plus 1.5 m.
+    /// `node_ind`, heading-end profile) and the offset to use there: the middle of the lane, or for racers and police
+    /// the requested one within half the lane's width of its centre, then inside the connected drivable span inset by
+    /// the half width plus 1.5 m.
     fn selectable_offset(
         &self,
         net: &RoadNetwork,
@@ -93,11 +94,20 @@ impl RoadNav {
     ) -> Option<(usize, f32)> {
         let profile = travel_profile(net, segment, node_ind, true);
         let selectable = self.lane_type.selectable_mask();
-        let lane = (0..profile.zones.len()).filter(|&i| profile.zones[i].in_mask(selectable)).min_by(|&a, &b| {
-            (profile.signed_offset(a) - requested).abs().total_cmp(&(profile.signed_offset(b) - requested).abs())
-        });
-        let lane = lane?;
+        let nearest = |first: usize| {
+            (first..profile.zones.len()).filter(|&i| profile.zones[i].in_mask(selectable)).min_by(|&a, &b| {
+                (profile.signed_offset(a) - requested).abs().total_cmp(&(profile.signed_offset(b) - requested).abs())
+            })
+        };
+        let own_side = match self.lane_type.uses_both_sides() {
+            true => None,
+            false => nearest(usize::from(profile.middle)),
+        };
+        let lane = own_side.or_else(|| nearest(0))?;
         let offset = profile.signed_offset(lane);
+        if !self.lane_type.keeps_place_in_lane() {
+            return Some((lane, offset));
+        }
         let half = profile.zones[lane].width * 0.5;
         let candidate = requested.clamp(offset - half, offset + half);
         let mask = self.lane_type.drivable_mask();

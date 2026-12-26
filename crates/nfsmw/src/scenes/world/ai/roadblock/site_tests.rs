@@ -95,6 +95,8 @@ fn installed_roadblock_walk_reaches_the_recorded_highway_sites() {
     let mut world = TrafficWorld::new(track.road_network.clone().unwrap());
     // Several short bends, a restricted origin, and two overlapping curves at a junction.
     for (at, direction, layout, expected) in [
+        ([-1695.589, 167.028, 1533.463], [0.01111, 0.0, 0.99169], &SPIKES[8], [-1820.171, 168.859, 1696.417]),
+        ([-1695.584, 167.238, 1534.108], [0.01111, 0.0, 0.99169], &SPIKES[8], [-1820.625, 168.807, 1696.419]),
         ([-4562.323, 253.754, 2417.041], [0.41826, 0.0, 0.90792], &SPIKES[8], [-4422.813, 265.390, 2608.016]),
         ([-2118.073, 146.600, 1838.609], [0.95189, 0.0, -0.29667], &SPIKES[8], [-1920.946, 159.680, 1711.516]),
         ([-2325.59, 240.551, -310.142], [-0.62979, 0.0, -0.77558], &NORMAL[14], [-2481.54, 244.21, -503.23]),

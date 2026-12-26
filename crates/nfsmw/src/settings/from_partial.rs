@@ -84,6 +84,7 @@ impl From<Partial> for Settings {
             exhaust_style: p.exhaust_style.unwrap_or_default(),
             enhanced_weather: p.enhanced_weather.unwrap_or_default(),
             backfire_style: p.backfire_style.unwrap_or_default(),
+            modern_blur: p.modern_blur.unwrap_or_default(),
             spark_tuning: p.spark_tuning.unwrap_or_default(),
             tail_trail_style: p.tail_trail_style.unwrap_or_default(),
             turn_signals: p.turn_signals.unwrap_or(false),

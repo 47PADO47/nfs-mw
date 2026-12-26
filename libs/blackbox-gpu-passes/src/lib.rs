@@ -30,6 +30,7 @@ pub mod pipeline_cache;
 mod radial_blur;
 #[cfg(test)]
 mod radial_blur_tests;
+mod rainfall;
 #[cfg(test)]
 mod shader_tests;
 #[cfg(test)]
@@ -88,6 +89,7 @@ pub use effects::{Effects, LocalFogShadows, ShadowReceiver, SoftDraw};
 pub use filter::{Blend, Draw, Filter, POST_COMMON_WGSL, Params, depth_filter_source, filter_source};
 pub use fsr1::{FSR1_EASU, FSR1_RCAS, Fsr1Io, Fsr1Pass, Fsr1Stage, RcasScale, fsr1_passes};
 pub use radial_blur::{RADIAL_MAX_TAPS, RadialBlur, RadialBlurIo, RadialBlurSettings};
+pub use rainfall::{RainPass, RainView};
 pub use soft_particles::SoftParticles;
 pub use sun_shafts::SunShafts;
 pub use textured_effects::TexturedEffects;

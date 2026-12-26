@@ -28,7 +28,7 @@ fn camera(degrees_right: f32, distance: f32) -> HudState {
     HudState { visible: true, radar, ..HudState::default() }
 }
 
-/// The nodes after the fan has faded in.
+/// The nodes after the detector has faded in.
 fn built(feed: &CustomFeed) -> Vec<UiNode> {
     let cell = CustomFeedCell::new();
     let mut radar = PoliceRadar::new(cell.clone(), None);
@@ -47,8 +47,21 @@ fn arrowheads(nodes: &[UiNode]) -> usize {
     nodes.iter().filter(|n| matches!(n.kind, NodeKind::Image { texture, .. } if texture == art::CHEVRON)).count()
 }
 
-fn bearings_lit(run: Run) -> Vec<f32> {
-    lights().filter(|&at| run.light(at) > 0.0).collect()
+/// The lights of the arcs or of the row that shine in the colour of `key`, where each stands.
+fn lit(nodes: &[UiNode], key: &str) -> Vec<Vec2> {
+    let skin = skin(CustomLook::default(), [255, 178, 30, 255]);
+    let hue = skin.colour(key).unwrap();
+    let hue = match key {
+        keys::POLICE => mix(hue, skin.colour(keys::TEXT).unwrap(), CALM_WHITE),
+        keys::DANGER => fuller(hue),
+        _ => hue,
+    };
+    let light = |n: &&UiNode| n.z == LIGHT_Z && n.colour[..3] == hue[..3] && n.colour[3] > 0;
+    nodes.iter().filter(light).map(|n| n.world.w_axis.truncate().truncate()).collect()
+}
+
+fn sight(degrees: f32, metres: f32, beat: f32) -> Sight {
+    Sight::of(cop(degrees, metres).radar.unwrap(), beat, None, 10.0)
 }
 
 #[test]
@@ -70,69 +83,101 @@ fn it_is_there_while_driving_free_and_in_the_cool_down_and_not_in_a_chase() {
 }
 
 #[test]
-fn the_lights_start_at_the_cop_and_run_to_both_ends() {
-    let run = |degrees, beat| Run::of(cop(degrees, 300.0).radar.unwrap(), beat);
-    let ahead = bearings_lit(run(0.0, 0.0));
-    assert!(ahead.len() < 2 * SIDE + 1 && ahead.contains(&0.0));
-    assert!((ahead[0] + ahead[ahead.len() - 1]).abs() < 1e-3, "as far to the left as to the right");
-    let right = bearings_lit(run(40.0, 0.0));
-    assert!(right.iter().all(|at| *at > 0.0), "a cop at the right starts them there: {right:?}");
-    // The period at the edge of the range is a second and a half, and a run ends a little before it.
-    assert_eq!(bearings_lit(run(40.0, 1.4)).len(), 2 * SIDE + 1, "all of them at the end of a run");
-    assert!(run(40.0, 1.49).light(40.0) > run(40.0, 1.49).light(-40.0), "and its side stays the brightest");
+fn a_nearer_cop_has_more_arcs_and_the_last_one_is_hot() {
+    let seen = |metres| (sight(0.0, metres, 0.0).arcs, sight(0.0, metres, 0.0).hot());
+    assert_eq!([290.0, 180.0, 100.0, 50.0].map(seen), [(1, false), (2, false), (3, false), (4, true)]);
+    let camera = Sight::of(camera(0.0, 50.0).radar.unwrap(), 0.0, None, 10.0);
+    assert_eq!((camera.arcs, camera.hot()), (4, false), "a camera is near and never hot");
+    assert_eq!(arcs_of(&HudState::default()), None);
 }
 
 #[test]
-fn a_near_cop_runs_the_lights_faster_and_in_the_danger_colour() {
-    let run = |metres| Run::of(cop(0.0, metres).radar.unwrap(), 0.2);
-    assert!(run(60.0).share > run(290.0).share);
-    assert_eq!((run(290.0).danger, run(40.0).danger), (0.0, 1.0));
-    let middle = run(110.0).danger;
-    assert!(middle > 0.0 && middle < 1.0);
+fn hot_is_more_than_a_colour() {
+    let area = |metres: f32, key: &str| {
+        let nodes = built(&CustomFeed { radar_beat: 9.0, ..feed(cop(0.0, metres)) });
+        let widest = nodes.iter().filter(|n| n.z == LIGHT_Z).map(|n| n.world.x_axis.length()).fold(0.0, f32::max);
+        (lit(&nodes, key).len(), widest)
+    };
+    let (far, near) = (area(290.0, keys::POLICE), area(40.0, keys::DANGER));
+    assert!(near.0 > 2 * far.0, "more lights: {far:?} {near:?}");
+    assert!(built(&feed(cop(0.0, 40.0))).len() > built(&feed(cop(0.0, 100.0))).len());
 }
 
 #[test]
-fn a_cop_past_the_end_of_the_fan_lights_its_end() {
-    let run = Run::of(cop(80.0, 100.0).radar.unwrap(), 0.0);
-    assert_eq!(run.bearing, OPEN);
-    assert!(run.light(OPEN) > 0.99);
+fn the_hot_red_loses_its_grey_and_a_pure_hue_stays_as_it_is() {
+    let [r, g, b, a] = fuller([240, 68, 82, 255]);
+    assert!(r == 240 && g < 40 && b < 60 && a == 255, "{:?}", [r, g, b, a]);
+    let vermilion = [0xD5, 0x5E, 0x00, 255];
+    assert_eq!(fuller(vermilion), vermilion);
 }
 
 #[test]
-fn the_band_lies_under_every_light_and_ends_inside_its_picture() {
-    let place = |at: Vec2| band_at(at.x / BAND_BOX.0 + 0.5, (at.y + BAND_TOP) / BAND_BOX.1);
-    for at in lights() {
-        for radius in [RADIUS, RADIUS - LIGHT.1] {
-            assert!(place(way(at) * radius) > 0.99, "{at} {radius}");
-        }
-    }
-    assert!(place(Vec2::new(0.0, ARROW_DOWN - RADIUS)) < 0.05, "nothing behind the arrowhead");
-    for i in 0..=20 {
-        let i = i as f32 / 20.0;
-        for (u, v) in [(i, 0.0), (i, 1.0), (0.0, i), (1.0, i)] {
-            assert!(band_at(u, v) < 0.01, "its edge at {u} {v}");
-        }
-    }
+fn the_lights_slide_with_the_cop() {
+    let middle = |degrees: f32| {
+        let lights = lit(&built(&CustomFeed { radar_beat: 9.0, ..feed(cop(degrees, 290.0)) }), keys::POLICE);
+        lights.iter().map(|at| at.x).sum::<f32>() / lights.len() as f32
+    };
+    let places = [-60.0, -40.0, -20.0, -19.0, 0.0, 1.0, 30.0].map(middle);
+    assert!(places.windows(2).all(|two| two[0] < two[1] - 0.05), "a degree moves them too: {places:?}");
+    assert!(middle(0.0).abs() < 0.1);
+    assert_eq!(sight(80.0, 100.0, 0.0).bearing, OPEN, "past its side it stays at the end");
 }
 
 #[test]
-fn the_arrowhead_shows_only_with_a_cop() {
+fn an_arc_lands_and_a_lost_one_goes() {
+    let change = |from: u8, metres: f32, since: f32| {
+        let arcs = arcs(metres / 300.0);
+        let mark = Mark { value: arcs, since: 10.0, previous: Some(from) };
+        Sight::of(cop(0.0, metres).radar.unwrap(), 0.0, Some(mark), 10.0 + since)
+    };
+    let nearer = change(1, 180.0, 0.05);
+    assert_eq!(nearer.arc(0), (1.0, 1.0), "the ones that were there stand still");
+    assert!(nearer.arc(1).0 > 0.0 && nearer.arc(1).1 < 1.0);
+    assert_eq!(change(1, 180.0, 1.0).arc(1), (1.0, 1.0));
+    let away = change(3, 180.0, 0.05).arc(2).0;
+    assert!(away > 0.0 && away < 1.0);
+    assert_eq!(change(3, 180.0, 1.0).arc(2).0, 0.0);
+}
+
+#[test]
+fn a_click_runs_down_the_arcs_before_the_next_one_comes() {
+    let brightest = |beat: f32| {
+        let sight = sight(0.0, 40.0, beat);
+        (0..ARCS.len()).max_by(|a, b| sight.flash(*a).total_cmp(&sight.flash(*b))).filter(|i| sight.flash(*i) > 0.0)
+    };
+    assert_eq!(brightest(0.01), Some(0));
+    assert_eq!(brightest(0.12), Some(3), "a cop at 40 metres clicks five times a second");
+    assert_eq!(brightest(0.19), None);
+    assert!(sight(0.0, 290.0, 0.2).pulse < sight(0.0, 40.0, 0.12).pulse);
+}
+
+#[test]
+fn it_is_hardly_there_without_a_cop() {
     let idle = built(&feed(HudState { visible: true, ..HudState::default() }));
-    assert!(!idle.is_empty(), "the dark fan is there");
-    assert_eq!(arrowheads(&idle), 0);
-    assert_eq!(arrowheads(&built(&feed(cop(-30.0, 150.0)))), 2, "the head and its edge");
+    let alpha = |n: &UiNode| n.corner_colours.map_or(n.colour[3], |c| c.iter().map(|c| c[3]).max().unwrap_or_default());
+    let strongest = |nodes: &[UiNode]| nodes.iter().map(alpha).max().unwrap();
+    assert!(!idle.is_empty() && strongest(&idle) < 120, "{}", strongest(&idle));
+    let seen = built(&feed(cop(-30.0, 150.0)));
+    assert!(strongest(&seen) > 200);
+    assert_eq!((arrowheads(&idle), arrowheads(&seen)), (2, 2), "the car's mark and its edge");
 }
 
 #[test]
 fn a_camera_has_its_sign_and_the_accent_even_close_by() {
-    // Straight ahead a light stands right at the bearing, so it has the whole colour.
-    let nodes = built(&feed(camera(0.0, 40.0)));
-    let accent = [255, 178, 30, 255];
-    assert!(nodes.iter().any(|node| node.z == LIGHT_Z && node.colour[..3] == accent[..3]), "no danger in a camera");
-    assert_eq!(arrowheads(&nodes), 2, "the small head and its edge");
-    let cop = built(&feed(cop(0.0, 40.0)));
-    assert!(nodes.len() > cop.len(), "the sign is more than a colour");
-    assert!(!cop.iter().any(|node| node.colour[..3] == accent[..3]));
+    let quiet = |hud| built(&CustomFeed { radar_beat: 9.0, ..feed(hud) });
+    let nodes = quiet(camera(0.0, 40.0));
+    assert!(!lit(&nodes, keys::ACCENT).is_empty() && lit(&nodes, keys::DANGER).is_empty(), "no danger in a camera");
+    assert_eq!(arrowheads(&nodes), 0, "its sign has the place of the car's mark");
+    assert!(lit(&quiet(cop(0.0, 40.0)), keys::ACCENT).is_empty());
+}
+
+#[test]
+fn the_row_under_the_mirror_lights_more_for_a_nearer_cop_and_slides() {
+    let on = |sight: Sight| lights().map(|at| row_light(sight, at)).sum::<f32>();
+    let near = [290.0, 180.0, 100.0, 40.0].map(|metres| on(sight(0.0, metres, 0.0)));
+    assert!(near.windows(2).all(|two| two[0] + 1.0 < two[1]), "{near:?}");
+    let (a, b) = (sight(10.0, 180.0, 0.0), sight(11.0, 180.0, 0.0));
+    assert!(lights().any(|at| row_light(a, at) != row_light(b, at)), "one degree is seen");
 }
 
 #[test]

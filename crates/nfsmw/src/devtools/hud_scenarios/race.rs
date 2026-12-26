@@ -56,6 +56,34 @@ pub fn intro(frame: u64, viewport: [f32; 2]) -> HudState {
     }
 }
 
+/// The frames of [`start`]: the countdown's first step and how long each takes, `GO` going, and its lines, each with its last
+/// frame. The third follows the second while that is still up.
+const COUNT_FROM: u64 = 60;
+const COUNT_STEP: u64 = 60;
+const LINES: [(u64, u64, &str); 3] =
+    [(310, 430, "Perfect launch"), (480, 560, "Lap time 1:02.33"), (560, 680, "Time bonus +0:12")];
+
+/// The grid of [`intro`] with the engine in the band of a perfect start, the countdown, and the race's lines after it.
+pub fn start(frame: u64, viewport: [f32; 2]) -> HudState {
+    let state = intro(LAUNCH_FRAMES, viewport);
+    let step = frame.checked_sub(COUNT_FROM).map(|frames| frames / COUNT_STEP);
+    let count = [Count::Three, Count::Two, Count::One, Count::Go];
+    let count = step.and_then(|step| count.get(step as usize)).copied();
+    let line = LINES.iter().position(|(from, to, _)| (*from..*to).contains(&frame));
+    let message = line.map(|i| Message::new(i as u32 + 1, LINES[i].2));
+    let clock = frame.saturating_sub(COUNT_FROM + 3 * COUNT_STEP) as f32 / 60.0;
+    let moving = clock > 0.0;
+    HudState {
+        race: state.race.map(|race| RaceHud { count, clock, ..race }),
+        message,
+        telemetry: match moving {
+            true => HudTelemetry::default(),
+            false => state.telemetry,
+        },
+        ..state
+    }
+}
+
 /// The card some races open on: the world hides the HUD and asks for the card alone.
 pub fn message_card(viewport: [f32; 2]) -> HudState {
     HudState { visible: false, message_card: true, ..car(0.0, 1, 900.0, viewport) }

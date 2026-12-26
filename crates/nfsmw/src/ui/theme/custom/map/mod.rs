@@ -27,6 +27,7 @@ mod component_tests;
 pub mod cue;
 pub mod draw;
 mod game;
+mod heat;
 pub mod icons;
 pub mod marks;
 pub mod memory;
@@ -169,6 +170,7 @@ pub fn compose(
     let alpha =
         feed.shown * stand_back * overlay.shown * memory.zoom.crossfade(feed.elapsed_s, motion.map_zoom, reduced);
     let area = Area::of(&overlay, &frame, heading_up);
+    let heat = memory.heat.step(backdrop::heat(hud), (feed.elapsed_s, feed.delta_s), &motion);
     // The corner map is the game's own wherever the HUD has it.
     let game = feed.map_face.as_ref().filter(|_| overlay.spot == Spot::Corner).zip(art);
     let view_radius = game.map_or(overlay.base_m / zoom.max(0.01), |(face, _)| face.reach_m());
@@ -204,8 +206,12 @@ pub fn compose(
     let drawn = game.is_some_and(|(face, _)| game::has_route(&face.picture, hud));
     if let Some(race) = hud.race_route.as_ref().filter(|_| !drawn) {
         let left = hud.race_info.as_ref().and_then(|info| info.remaining_m);
-        let along = left.and_then(|left| race.route().along(left));
-        parts.push(Box::new(race_route_lines(race.route(), along, &stage, look, ROUTE_Z, lines)));
+        // On the game's own map it is as the game draws it: the whole lap in white.
+        let (along, look) = match game {
+            Some(_) => (None, RouteLook { ahead: fade(WHITE, alpha), ..look }),
+            None => (left.and_then(|left| race.route().along(left)), look),
+        };
+        race_route_lines(race.route(), along, &stage, look, ROUTE_Z, lines);
     }
     if let Some(route) = &hud.route {
         let look = RouteLook { behind: fade(look.behind, overlay.detail), ..look };
@@ -214,7 +220,7 @@ pub fn compose(
     let marks_alpha = settings.opacity * alpha;
     if let Some((face, art)) = game {
         game::icons(art.frame, face, (&area, marks_alpha), parts);
-        backdrop::rim(&area, alpha, hud, (frame, settings), cx, parts);
+        backdrop::rim(&area, alpha, heat, (frame, settings), cx, parts);
         return;
     }
     draw_marks(&marks::marks(hud), &stage, (marks_alpha, MARK_Z), art, cx, parts);
@@ -226,7 +232,7 @@ pub fn compose(
     let head = arrow(area.car, view.direction(car.heading), size * stage.scale, (tones[0], tones[1]), (ARROW_Z, cx));
     parts.extend(head.map(|image| Box::new(image) as Box<dyn Component>));
     if overlay.spot == Spot::Corner {
-        backdrop::rim(&area, alpha, hud, (frame, settings), cx, parts);
+        backdrop::rim(&area, alpha, heat, (frame, settings), cx, parts);
     }
 }
 

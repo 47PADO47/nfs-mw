@@ -23,7 +23,7 @@ impl WorldScene {
             false => dt,
         };
         self.update_garage_camera(input, dt);
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         self.original_sky = super::sky::uses_original_sky(&options);
         let _span = bevy_log::info_span!("world::update").entered();
         let _trace = blackbox_trace::scope("World: update");
@@ -133,6 +133,8 @@ impl WorldScene {
         });
         self.residency.world_parts().1.set_streaming_reset_locked(racing);
         let centres = self.foci();
+        let route = self.nis_route();
+        self.residency.follow_route(&route);
         self.residency.look_ahead(&centres, dt);
         self.residency.update_centres(renderer, &centres);
         if self.residency.take_shared_change() {
@@ -316,8 +318,10 @@ impl WorldScene {
             let lamp_frame = drive.lamp_frame();
             drive.tail_trails.advance_visual(sim_dt, lamp_frame, style.enabled && style.enhanced);
         }
+        let camera = self.gameplay_lens(self.physics_aspect).position;
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.advance_flames(sim_dt);
+            traffic.advance_tail_trails(sim_dt, self.tuning.tail_trail_style, camera);
         }
         self.update_local_lights(renderer);
         self.upload_effects(renderer);

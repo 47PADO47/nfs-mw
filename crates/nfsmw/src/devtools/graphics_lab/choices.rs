@@ -2,8 +2,8 @@
 //! While rows are picked from all pages, only what has no row on a developer page is drawn.
 use super::kit::{self, Fmt};
 use super::*;
+use crate::settings::GraphicsQuality as Quality;
 use crate::settings::levels::{Group, Level, RayMode};
-use crate::settings::{GraphicsQuality as Quality, VisualTreatment};
 
 /// Below the style and the quality on the first page.
 pub(super) fn simple(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
@@ -14,19 +14,15 @@ pub(super) fn simple(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Se
     }
     if !kit::searching(ui.ctx()) {
         let d = super::profiles::defaults(settings);
-        let mut blur = match settings.motion_blur {
-            true => settings.motion_blur_strength,
-            false => 0.0,
-        };
-        let help = "At high speed. 0 is off.";
-        if kit::slider(ui, "Motion blur", &mut blur, 0.0..=1.0, d.motion_blur_strength, Fmt::NUMBER, help) {
-            settings.motion_blur = blur > 0.0;
-            if settings.motion_blur {
-                settings.motion_blur_strength = blur;
+        super::effects::blur_style(ui, settings, &d);
+        kit::needs(ui, settings.motion_blur, "Motion blur is off.", |ui| {
+            let mut strength = settings.blur_strength();
+            if kit::slider(ui, "Blur strength", &mut strength, 0.0..=1.0, d.blur_strength(), Fmt::NUMBER, "") {
+                settings.set_blur_strength(strength);
             }
-        }
+        });
         if native {
-            colours(ui, settings, &d);
+            super::look::colours(ui, settings, &d);
         }
     }
     let help = "Lists the pages with every single value. The search finds them either way.";
@@ -166,28 +162,6 @@ fn night(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
         }
     });
     lab.options = settings.appearance.lighting;
-}
-
-fn colours(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
-    let all = [VisualTreatment::Off, VisualTreatment::High, VisualTreatment::Reference];
-    let name = |treatment: &VisualTreatment| {
-        match treatment {
-            VisualTreatment::Off => "Off",
-            VisualTreatment::Low => "Subtle",
-            VisualTreatment::High => "Original",
-            VisualTreatment::Reference => "Mod",
-        }
-        .to_owned()
-    };
-    let help = "The colours the original gives the city by day.";
-    kit::pick_named(ui, "Colour style", &mut settings.visual_treatment, &all, d.visual_treatment, name, help);
-    let mut strength = settings.appearance.treatment_strength.unwrap_or_else(|| settings.visual_treatment.strength());
-    let usual = d.appearance.treatment_strength.unwrap_or_else(|| d.visual_treatment.strength());
-    kit::needs(ui, settings.visual_treatment != VisualTreatment::Off, "The colour style is off.", |ui| {
-        if kit::slider(ui, "Colour strength", &mut strength, 0.0..=1.0, usual, Fmt::NUMBER, "") {
-            settings.appearance.treatment_strength = Some(strength);
-        }
-    });
 }
 
 #[cfg(test)]

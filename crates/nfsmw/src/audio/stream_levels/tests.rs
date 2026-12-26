@@ -431,3 +431,31 @@ fn installed_photo_fades_retained_engines_and_world_while_leaving_the_camera_aud
     }
     assert!(frame(&mut audio) > 0.1);
 }
+
+/// The start of a chase quiets the world for the length of its shot. Nothing else moves those events.
+#[test]
+#[ignore = "needs the game (set NFSMW_GAME_DIR)"]
+fn installed_pursuit_shot_quiets_the_world_for_its_length() {
+    let mut mixer = mixer();
+    let busy = Signals { speedbreaker: true, pursuit_breaker: true, music: Some(Music::Pursuit), ..Signals::default() };
+    let level = |mixer: &StreamMixer, event| mixer.mixer.event_output(0, 0, event).unwrap().level;
+    run(&mut mixer, Signals::default(), 0.5);
+    let rest = [3, 4, 30].map(|event| level(&mixer, event));
+    run(&mut mixer, busy, 1.0);
+    assert_eq!([3, 4, 30].map(|event| level(&mixer, event)), rest);
+    run(&mut mixer, Signals::default(), 6.0);
+    mixer.update(&Signals { visual_pulse: true, ..Signals::default() }, DT);
+    let mut quiet = Vec::new();
+    for frame in 1..300 {
+        mixer.update(&Signals::default(), DT);
+        if [3, 4, 30].iter().zip(rest).any(|(&event, rest)| level(&mixer, event) != rest) {
+            quiet.push(frame);
+        }
+        if frame == 60 {
+            eprintln!("STREAM_LEVELS pursuit shot {:?} from {rest:?}", [3, 4, 30].map(|event| level(&mixer, event)));
+            assert!(level(&mixer, 3) < rest[0]);
+        }
+    }
+    let seconds = quiet.len() as f32 * DT;
+    assert!((2.0..4.0).contains(&seconds), "{seconds} s");
+}

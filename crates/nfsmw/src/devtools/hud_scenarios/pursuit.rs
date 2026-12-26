@@ -7,9 +7,9 @@ use blackbox_text::label_hash;
 
 use super::common::{HEADING, at, car, career};
 use crate::hud::{
-    BoardSlot, COP, HELICOPTER, HelicopterIntel, HudContext, HudEvent, HudState, LastKnown, MapBlip, Message,
-    MilestoneBoard, MilestoneDisplay, PoliceIntel, PursuitEndCard, PursuitHud, PursuitPhase, ROADBLOCK, RadarHud,
-    Wreck,
+    BoardSlot, COP, HELICOPTER, HelicopterIntel, HudContext, HudEvent, HudState, HudTelemetry, LastKnown, MapBlip,
+    Message, MilestoneBoard, MilestoneDisplay, PoliceIntel, PursuitEndCard, PursuitHud, PursuitPhase, ROADBLOCK,
+    RadarHud, Wreck,
 };
 
 /// The chase's heat.
@@ -156,6 +156,29 @@ pub fn speedbreaker(frame: u64, viewport: [f32; 2]) -> HudState {
     let at = frame % ROUND;
     let spent = (at.clamp(USED, LET_GO) - USED) as f32 / (LET_GO - USED) as f32;
     HudState { speedbreaker: 0.9 - 0.8 * spent, speedbreaker_active: (USED..LET_GO).contains(&at), ..active(viewport) }
+}
+
+/// The frames of [`charges`]' round: the nitrous burns from the first to the second and is back from the third to the fourth;
+/// the Speedbreaker fills over the same time.
+const BURN: (u64, u64) = (60, 210);
+const REFILL: (u64, u64) = (300, 540);
+const CHARGES_ROUND: u64 = 780;
+/// How much heat a frame adds.
+const HEAT_A_FRAME: f32 = 0.0012;
+
+/// The chase under way: the nitrous burns to nothing and refills, the Speedbreaker fills from nothing, and the heat goes up a
+/// level on the way.
+pub fn charges(frame: u64, viewport: [f32; 2]) -> HudState {
+    let at = frame % CHARGES_ROUND;
+    let share = |(from, to): (u64, u64)| (at.clamp(from, to) - from) as f32 / (to - from) as f32;
+    let state = active(viewport);
+    HudState {
+        nos: 1.0 - share(BURN) + share(REFILL),
+        speedbreaker: share(REFILL),
+        vehicle_heat: 2.5 + HEAT_A_FRAME * at as f32,
+        telemetry: HudTelemetry { nos_burning: (BURN.0..BURN.1).contains(&at), ..state.telemetry },
+        ..state
+    }
 }
 
 /// The frames on which the third and the fourth cop car of [`milestones`] are damaged; the fourth reaches the goal.

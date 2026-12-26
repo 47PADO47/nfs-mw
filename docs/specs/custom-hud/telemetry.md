@@ -53,14 +53,19 @@ All values come from `HudState` through `CustomFeedCell`. Fields added in PR 3a 
 ## 5. Nitrous
 
 - An arc in `nitrous` up the left side of the ring, hidden entirely when the car has none (`!has_nos`).
-- Charge changes animate with the `speed_spring` spring, so refills and burns glide.
+- Charge changes animate with the `speed_spring` spring, so refills and burns glide. The end of the arc is always the
+  charge itself. What was just burnt stays behind it as a pale trail for a moment.
+- **Moments**, each 0.5 s and told once: full again (a light runs up the arc and its sign gives a small jump) and spent
+  (the empty arc blinks once). A spent arc stays broken into short pieces under a dim sign until there is charge. A dip
+  that never went under 97 percent is no refill.
 - **Activation:** one `pulse` on the rising edge of `nos_burning`. While the burn continues the bar shows depletion
   only; the pulse does not repeat until `nos_burning` has been false. With motion reduction the pulse is a static
   highlight of the same length.
 
 ## 6. Speedbreaker
 
-An arc in `speedbreaker` up the right side of the ring, across from the nitrous. In free roam it dims 3 s after it is full
+An arc in `speedbreaker` up the right side of the ring, across from the nitrous. It comes in eight slices, as the nitrous
+is one: in use the slice that is running out is lit and the others stand still. It has the same two moments. In free roam it dims 3 s after it is full
 and not active, and is back as soon as it is used; in races and pursuits it stays bright. **[ours]**
 
 **While it runs, the HUD makes way for one bar** (`custom/speedbreaker.rs`, slot `Speedbreaker`), as in the original

@@ -78,8 +78,8 @@ impl Scene for WorldScene {
         renderer.set_colour_treatment(self.colour_treatment.as_ref(), self.gain_map.as_ref());
         self.breaker_visuals.init(renderer);
         Self::note_radial_blur_support(renderer);
-        if let Some(prepared::PendingCar { name, model, script }) = self.pending_car.take() {
-            self.start_driving(renderer, name, model, script)?;
+        if let Some(car) = self.pending_car.take() {
+            self.start_pending(renderer, car)?;
         }
         Ok(())
     }

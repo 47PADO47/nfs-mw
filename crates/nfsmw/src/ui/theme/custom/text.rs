@@ -173,6 +173,11 @@ impl Label {
         Self { size, ..self }
     }
 
+    /// Its size, in units at scale 1: smaller than asked for after [`Label::fitted`] when there was no room.
+    pub fn size(&self) -> f32 {
+        self.size
+    }
+
     /// How wide the label is, in canvas units at `sizing`.
     pub fn width(&self, sizing: Sizing) -> f32 {
         self.role.width(&self.text, self.size, sizing)

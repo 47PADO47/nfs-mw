@@ -52,6 +52,12 @@ struct Stored {
     slots: std::collections::BTreeMap<String, String>,
 }
 
+/// The upgrades of a stored setup, without checking its parts against the installed car.
+pub(crate) fn package(payload: &str) -> Result<PerformancePackage> {
+    let stored: Stored = toml::from_str(payload).context("Invalid stored car setup")?;
+    Ok(PerformancePackage { levels: stored.levels, junkman: stored.junkman })
+}
+
 pub(crate) fn encode(selection: &Selection) -> Result<String> {
     selection.exhaust.validate()?;
     selection.tuning.validate()?;

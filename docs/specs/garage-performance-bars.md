@@ -128,7 +128,8 @@ end of each lit strip, so the rewrite marks the shown car's own rating on its ti
 read from the code). Whether the car lot's tick compares with the player's current car instead is **[unconfirmed]**
 (the refresh builds blends for both, [career-car-lot](career-car-lot.md#open-questions)). The ratings are this page's,
 on the same population as the garage's. An owned career car is rated with the upgrade levels and Junkman parts of its
-customization record, a car on sale or in the custom race's lists at stock. The quick race brief keeps its ticks
+customization record, a car on sale at stock. The custom race's lists rate a saved
+car with its own upgrades and a preset car with its record's ([custom-race](custom-race.md) section 5). The quick race brief keeps its ticks
 hidden.
 
 ## Validation boundary

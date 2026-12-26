@@ -1,11 +1,14 @@
 //! A silent output: the whole mixer runs at real time and its samples are discarded. No sound device is opened, so
-//! hidden runs can record the audio trace (`NFSMW_AUDIO_OUTPUT=silent` or `--silent-audio`, `docs/testing.md`).
+//! hidden runs can record the audio trace (`NFSMW_AUDIO_OUTPUT=silent` or `--silent-audio`, `docs/testing.md`). A run that is
+//! recorded (`record.rs`) keeps the samples and renders at the pace of the game.
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use kira::backend::{Backend, Renderer};
+
+use super::record;
 
 const RATE: u32 = 48_000;
 
@@ -60,11 +63,26 @@ impl Backend for SilentBackend {
                 let mut samples = vec![0.0f32; block * 2];
                 let started = Instant::now();
                 let mut done: u64 = 0;
+                let mut file = record::wanted().and_then(|path| match record::Recorder::create(path, RATE) {
+                    Ok(file) => Some(file),
+                    Err(error) => {
+                        log::warn!("audio: cannot record to {}: {error}", path.display());
+                        None
+                    }
+                });
                 while !stop.load(Ordering::Relaxed) {
-                    let due = (started.elapsed().as_secs_f64() * f64::from(RATE)) as u64;
+                    let clock = match file {
+                        Some(_) => record::game_secs(),
+                        None => started.elapsed().as_secs_f64(),
+                    };
+                    let due = (clock * f64::from(RATE)) as u64;
                     while done + block as u64 <= due {
                         renderer.on_start_processing();
                         renderer.process(&mut samples, 2);
+                        if let Some(Err(error)) = file.as_mut().map(|file| file.write(&samples)) {
+                            log::warn!("audio: the recording stops: {error}");
+                            file = None;
+                        }
                         done += block as u64;
                     }
                     rendered.store(done, Ordering::Relaxed);

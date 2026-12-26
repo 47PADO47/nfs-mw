@@ -6,14 +6,15 @@
 //! `Marks::chase_bounty`).
 
 use blackbox_pursuit::EndReason;
-use blackbox_ui::Rect;
+use blackbox_ui::{DEFAULT_Z, Rect};
 
+use super::super::arrive::{self, Stand, stand};
 use super::super::layout::Anchor;
 use super::super::parts::{Parts, centred, edges};
 use super::super::race::intro::COUNT_DOWN;
 use super::super::shape::{Shape, ease_out};
 use super::super::text::Label;
-use super::super::tokens::{Motion, keys, ramp};
+use super::super::tokens::{Motion, keys};
 use super::super::words::{clock, grouped};
 use crate::hud::PursuitEndCard;
 use crate::i18n::t;
@@ -56,11 +57,9 @@ pub fn end_kind(end: &PursuitEndCard, busted_overlay: bool) -> Option<EndKind> {
     }
 }
 
-/// The card's fade at `since_end`: in over `fade_in`, out over the last `fade_out` of its time.
-pub fn card_opacity(since_end: f32, motion: &Motion) -> f32 {
-    let shown = ramp(since_end, motion.fade_in);
-    let leaving = 1.0 - ramp(since_end - (CARD_SECS - motion.fade_out), motion.fade_out);
-    shown.min(leaving)
+/// How the card stands at `since_end`: it comes and goes as every message does.
+pub fn card_stand(since_end: f32, motion: &Motion) -> Stand {
+    stand(since_end, CARD_SECS - since_end, motion)
 }
 
 /// Draws the card for `end` in the upper third, where the countdown would be: the word stamped on a panel, and the
@@ -71,12 +70,13 @@ pub fn draw(parts: &mut Parts<'_>, end: &PursuitEndCard, kind: EndKind, bounty: 
         EndKind::Busted => (keys::DANGER, t!("hud-pursuit-busted-card")),
     };
     let t = ease_out(end.since_end, motion.pulse);
-    let (open, grow) = match motion.pulse_moves {
-        true => (t, 1.0 + TITLE_GROWTH * (1.0 - t)),
-        false => (1.0, 1.0),
+    let grow = match motion.pulse_moves {
+        true => 1.0 + TITLE_GROWTH * (1.0 - t),
+        false => 1.0,
     };
+    let stand = card_stand(end.since_end, motion);
     let whole = parts.place(Anchor::TopCentre, (0.0, COUNT_DOWN - CARD.1 / 2.0), CARD);
-    let band = Rect { w: whole.w * (0.4 + 0.6 * open), ..whole };
+    let band = Rect { w: whole.w * stand.open, ..whole };
     parts.band(band, key);
     let glow = parts.colour(key, 0.08 + 0.4 * (1.0 - t));
     parts.shape(Shape::new().light((band.x, band.y), (0.3 * whole.w, 1.4 * whole.h), glow));
@@ -85,13 +85,18 @@ pub fn draw(parts: &mut Parts<'_>, end: &PursuitEndCard, kind: EndKind, bounty: 
         EndKind::Busted => band.max_y(),
     };
     let title = Label::stencil(title.to_uppercase(), TITLE_SIZE * grow).colour(key).justify(centred());
-    parts.text(title, edges(band.min_x(), band.min_y(), band.max_x(), split));
+    let words = stand.words;
+    parts.dim(words, |parts| parts.text(title, edges(band.min_x(), band.min_y(), band.max_x(), split)));
+    if let Some(run) = stand.light {
+        arrive::light(parts, band, run, DEFAULT_Z);
+    }
     if kind != EndKind::Escaped {
         return;
     }
     let line = Label::label(escape_line(end, bounty), LINE_SIZE).justify(centred());
     let line = parts.fitted(line, 0.92 * whole.w);
-    parts.text(line, edges(band.min_x(), split - 2.0 * parts.scale(), band.max_x(), band.max_y()));
+    let under = split + (stand.rise - 2.0) * parts.scale();
+    parts.dim(words, |parts| parts.text(line, edges(band.min_x(), under, band.max_x(), band.max_y())));
 }
 
 /// The escape card's second line: the chase's length, the cops wrecked and, in career mode, the bounty.

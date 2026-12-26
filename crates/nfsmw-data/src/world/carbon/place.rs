@@ -14,6 +14,9 @@ use super::walls;
 
 /// Keeps Carbon's scenery overrides apart from this game's: both number them from 0 in 16 bits.
 pub const OVERRIDES: u16 = 0x8000;
+/// Keeps Carbon's placements apart from this game's: both number them from 0, and the world knows a prop by that number.
+/// The bits above it are the world's own, for props without a placement and for pieces.
+pub const PLACEMENTS: u32 = 0x4000_0000;
 /// A scenery group nothing switches on, for the collision over Rockport.
 pub const NO_GROUP: u16 = 0x7FFF;
 
@@ -120,6 +123,7 @@ pub fn scenery(section: &mut ScenerySection, part: Part) {
 pub fn spawner(spawner: &mut ObjectSpawner, part: Part) {
     spawner.position = to_physics(by(to_map(spawner.position), part));
     spawner.override_index |= u32::from(OVERRIDES);
+    spawner.unique_id |= PLACEMENTS;
 }
 
 /// Moves the collision of a section that belongs to `part`. Its hills go on over land that is Rockport's: only what stands

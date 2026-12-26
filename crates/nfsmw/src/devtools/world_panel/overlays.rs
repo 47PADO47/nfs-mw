@@ -33,7 +33,7 @@ pub(super) fn show(ui: &mut egui::Ui, view: &mut View, asks: &mut Vec<Ask>) {
         ShowReadout::Full => "All".to_owned(),
     };
     let help =
-        "Text at the bottom left: the car and where it is, or also its speed, revs and gear. Shot info replaces Place.";
+        "Text at the top left: the car and where it is, or also its speed, revs and gear. Shot info replaces Place.";
     kit::pick_named(ui, "Car readout", &mut settings.show_readout, &all, ShowReadout::default(), name, help);
     kit::heading(ui, "Size");
     let help = "Of the panels and overlays. They already grow with the resolution.";

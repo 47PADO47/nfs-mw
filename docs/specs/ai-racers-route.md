@@ -134,7 +134,10 @@ engine side of those two calls is not read.
   channel. Rolling starts and the NIS shell retain their separate rules.
 
 **The planned grid** (before any intro handoff). **[PC code]** A direction navigator starts at the race
-marker facing backwards, retaining the lateral offset of the marker on its road. For each opponent with
+marker facing backwards, weighting the road choice by that heading. Project the start onto the road with the
+vehicle projection and measure its sideways offset along the horizontal components of the sampled 3D tangent.
+Use the packed horizontal endpoint directions without a corridor inset. At a join keep the previous endpoint
+and fit the far end of the next segment to a selectable lane. For each opponent with
 no own marker advance that navigator by 7 m, using the original reverse heading to choose the next road.
 The car faces back along the cursor's tangent. Add 1.5 m along world up crossed with the car's forward
 axis for the first opponent, then alternate sides after every opponent, including those with a marker.
@@ -142,6 +145,13 @@ A marker does not advance the navigator. The PC looks up each listed character b
 When the remake repeats characters to fill extra slots, leave a forced marker with its first
 occurrence. Copying that location can stack cars or put an extra car ahead of the start. **[ours]** The spline parameter advances by distance divided by chord,
 so successive car centres need not be exactly seven metres apart.
+
+[PC captures] In seven-car starts the original keeps the car at its planned road position
+even on three bends where a vertical tyre ray misses in the remake.
+[Ours] Keep the strict ground requirement. When the planned point has no support, try the
+higher placement ray there first, then check the cross-section towards the opposite side
+in steps of about a quarter metre. Use the first supported point on this deck. This avoids
+a full lane change for a small gap in the collision data.
 
 **[ours]** Apply this layout to single-player standing starts with up to six opponents. Use the existing
 two-column layout for the extended field, shared grids, rolling starts or a search that cannot complete.
@@ -198,15 +208,17 @@ finished (and the player's car handed to the AI) keeps driving along the road at
   `next_aim`) **[unconfirmed]**. The player's GPS blip and the checkpoint blip use the gate's centre.
 - **Far racers keep driving [ours].** The world streams its collision around every AI car
   (`ai/policy.rs`, `residency/traffic_support.rs`), so a racer far from the player is simulated like a near one and
-  follows its route. Only a racer whose surroundings are not loaded (it outran the streaming) switches to the stand-in of
-  [ai-simulation-lod.md](ai-simulation-lod.md) section 3, after 0.25 s off the loaded world: the car is moved towards its
-  drive target at the stand-in speed of section 3.2 (braking at 30 m/s², speeding up with `lerp(0.5, 1, skill)` of its
-  acceleration, at most `lerp(0.75, 1, skill)` of its top speed), level and with no ground, at the think rate's targets
-  (`ai/car/stand_in.rs`, `CarSim::place_kinematic`). Its gates are crossed by that travel, as a driven car's are. After
-  0.25 s back on the loaded world it is put on the ground where it stands, rolling at its stand-in speed. A stand-in is
-  never stuck. The straight-line emulation this replaces (a frozen car whose race place slid to each gate's centre, then
-  was put back on the road when the player came near) counted gates the car never drove to and could finish a race off
-  the route.
+  follows its route. Only a racer whose road is not loaded (it outran the streaming) switches to the stand-in of
+  [ai-simulation-lod.md](ai-simulation-lod.md) section 3: the car is moved along the direction to its drive target at
+  the stand-in speed of section 3.2 (braking at 30 m/s², speeding up with `lerp(0.5, 1, skill)` of its acceleration, at
+  most `lerp(0.75, 1, skill)` of its top speed), level and with no ground (`ai/car/stand_in.rs`,
+  `CarSim::place_kinematic`). The direction is chosen once per think, so a car that reaches its target drives past it
+  **[decomp]**. Its gates are crossed by that travel, as a driven car's are. Back on its loaded road it is put on the
+  ground where it stands, rolling at its stand-in speed. A stand-in is never stuck, but a reverse manoeuvre it was in
+  the middle of runs out on the same clock as on the road, backing up at half speed, and the race action then
+  restarts **[decomp]**. The straight-line emulation this replaces (a frozen car whose race place slid to each gate's
+  centre, then was put back on the road when the player came near) counted gates the car never drove to and could
+  finish a race off the route.
 - **No gate for a teleport [ours].** The race engine counts no gate for a move longer than 60 m in one tick
   (`RaceConfig::max_move`): a reset, a fall back onto the road or any placement only moves the racer.
 - **Stuck racers** reverse with the stuck test and manoeuvre of section 7.1 of

@@ -2,10 +2,11 @@
 
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 
-const SHADERS: [(&str, &str); 14] = [
+const SHADERS: [(&str, &str); 15] = [
     ("flames", concat!(include_str!("shaders/flame_noise.wgsl"), include_str!("shaders/flames.wgsl"))),
     ("fireball", include_str!("shaders/fireball.wgsl")),
     ("fire blend", include_str!("shaders/fire_blend.wgsl")),
+    ("rainfall", include_str!("shaders/rainfall.wgsl")),
     ("haze", include_str!("shaders/haze.wgsl")),
     ("marker rings", include_str!("shaders/marker_rings.wgsl")),
     ("light fog", include_str!("shaders/light_fog.wgsl")),

@@ -76,6 +76,8 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
         "exhaust_flames" => on_off(settings.exhaust_flames).to_owned(),
         "enhanced_exhaust" => on_off(settings.enhanced_exhaust).to_owned(),
         "weather" => settings.enhanced_weather.mode.to_string(),
+        "rain_style" => settings.enhanced_weather.rain_style.to_string(),
+        "lens_drops" => on_off(settings.enhanced_weather.lens_drops).to_owned(),
         "car_rain" => on_off(settings.enhanced_weather.car_rain).to_owned(),
         "lightning" => on_off(settings.enhanced_weather.lightning).to_owned(),
         "reduced_flashes" => on_off(settings.enhanced_weather.reduced_flashes).to_owned(),
@@ -113,6 +115,8 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
         key if hud::is_key(key) => hud::get(&settings.hud_options, key),
         "motion_blur" => on_off(settings.motion_blur).to_owned(),
         "motion_blur_strength" => settings.motion_blur_strength.to_string(),
+        "motion_blur_style" => settings.blur_style().to_string().to_lowercase(),
+        "motion_blur_modern" => settings.modern_blur.strength.to_string(),
         "grading_strength" => settings.grading_strength.to_string(),
         "post_tonemap" => settings.post_tonemap.to_string(),
         "auto_exposure" => on_off(settings.appearance.auto_exposure).to_owned(),
@@ -121,6 +125,11 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
         "film_grain" => (settings.appearance.film.grain * 100.0).round().to_string(),
         "lens_bend" => (settings.appearance.film.lens * 100.0).round().to_string(),
         "colour_fringe" => (settings.appearance.film.fringe * 100.0).round().to_string(),
+        "colour_look" => settings.colour_look().to_string(),
+        "colour_look_strength" => {
+            settings.colour_strength().map_or_else(|| "none".to_owned(), |v| (v * 100.0).round().to_string())
+        }
+        "brighter_nights" => on_off(settings.appearance.colour.brighter_nights).to_owned(),
         "post_bloom" => settings.post_bloom.to_string(),
         "post_aa" => settings.post_aa.to_string(),
         "visual_treatment" => settings.visual_treatment.to_string(),
@@ -234,6 +243,8 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
             settings.always_rain = false;
             settings.rain_amount.0 = 100;
         }
+        "rain_style" => settings.enhanced_weather.rain_style = value.parse()?,
+        "lens_drops" => settings.enhanced_weather.lens_drops = parse_bool(value)?,
         "car_rain" => settings.enhanced_weather.car_rain = parse_bool(value)?,
         "lightning" => settings.enhanced_weather.lightning = parse_bool(value)?,
         "reduced_flashes" => settings.enhanced_weather.reduced_flashes = parse_bool(value)?,
@@ -267,6 +278,10 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
         "manual_clutch" => settings.manual_clutch = parse_bool(value)?,
         "h_shifter" => settings.h_shifter = parse_bool(value)?,
         "motion_blur" => settings.motion_blur = parse_bool(value)?,
+        "motion_blur_style" => settings.set_blur_style(value.parse()?),
+        "motion_blur_modern" => {
+            settings.modern_blur.strength = crate::settings::motion_blur::parse_strength(value)?.min(1.0);
+        }
         "motion_blur_strength" => settings.motion_blur_strength = crate::settings::motion_blur::parse_strength(value)?,
         "grading_strength" => settings.grading_strength = crate::settings::grading::parse_strength(value)?,
         "post_tonemap" => settings.post_tonemap = PostTonemap::from_str(value)?,
@@ -276,6 +291,9 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
         "film_grain" => settings.appearance.film.grain = value.parse::<Percent>()?.amplitude(),
         "lens_bend" => settings.appearance.film.lens = value.parse::<Percent>()?.amplitude(),
         "colour_fringe" => settings.appearance.film.fringe = value.parse::<Percent>()?.amplitude(),
+        "colour_look" => settings.select_colour_look(value.parse()?),
+        "colour_look_strength" => settings.set_colour_strength(value.parse::<Percent>()?.amplitude()),
+        "brighter_nights" => settings.appearance.colour.brighter_nights = parse_bool(value)?,
         "post_bloom" => settings.post_bloom = PostBloom::from_str(value)?,
         "post_aa" => settings.post_aa = PostAa::from_str(value)?,
         "visual_treatment" => settings.visual_treatment = value.parse()?,
@@ -334,6 +352,7 @@ fn switch<'a>(settings: &'a mut Settings, key: &str) -> Option<&'a mut bool> {
         "speed_trails" => Some(&mut settings.speed_trails),
         "exhaust_flames" => Some(&mut settings.exhaust_flames),
         "enhanced_exhaust" => Some(&mut settings.enhanced_exhaust),
+        "lens_drops" => Some(&mut settings.enhanced_weather.lens_drops),
         "car_rain" => Some(&mut settings.enhanced_weather.car_rain),
         "lightning" => Some(&mut settings.enhanced_weather.lightning),
         "reduced_flashes" => Some(&mut settings.enhanced_weather.reduced_flashes),
@@ -390,6 +409,7 @@ fn syntax(key: &str) -> Option<&'static str> {
         "car_shading" => "<simple|glossy|original|original-unshadowed>",
         "smoke_quality" => "<standard|high>",
         "weather" => "<original|continuous|clear|cloudy|overcast|light_rain|heavy_rain|storm|fog>",
+        "rain_style" => "<original|current|new>",
         "smoke_color_mode" => "<off|solid|rainbow|speed|slip>",
         "smoke_color" => "<red|orange|yellow|green|cyan|blue|purple|pink|#rrggbb>",
         "spark_style" => "<original-pc|restored-experimental|enhanced>",
@@ -409,7 +429,9 @@ fn syntax(key: &str) -> Option<&'static str> {
         "post_tonemap" => "<off|aces>",
         "auto_exposure" => "<on|off>",
         "physical_bloom" => "<0..100>",
-        "sun_glare" | "film_grain" | "lens_bend" | "colour_fringe" => "<0..100>",
+        "sun_glare" | "film_grain" | "lens_bend" | "colour_fringe" | "colour_look_strength" => "<0..100>",
+        "colour_look" => "<original|subtle|untouched|natural|modern|film>",
+        "brighter_nights" => "<on|off>",
         "post_bloom" => "<off|low|medium|high>",
         "post_aa" => "<off|fxaa|smaa|taa>",
         "visual_treatment" => "<off|low|high>",
@@ -432,6 +454,8 @@ fn syntax(key: &str) -> Option<&'static str> {
         "traffic" => "<cars, 0 = off>",
         "cop_share" => "<0-100>",
         "motion_blur_strength" => "<0-2>",
+        "motion_blur_style" => "<off|original|modern>",
+        "motion_blur_modern" => "<0-1>",
         "grading_strength" => "<0-1>",
         key if net::is_key(key) => return net::syntax(key),
         key if hud::is_key(key) => return hud::syntax(key),

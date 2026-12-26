@@ -104,13 +104,24 @@ impl Renderer {
     pub(super) fn encode_post(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
-        targets: Option<&SceneTargets>,
+        (targets, frame): (Option<&SceneTargets>, &FrameParams),
         output: &wgpu::TextureView,
         size: (u32, u32),
         secondary_view: bool,
     ) {
         let _trace = blackbox_trace::scope("Renderer CPU: post-processing / upscaling");
-        let Some(scene) = targets.unwrap_or(&self.targets).offscreen() else { return };
+        let drawn = targets.unwrap_or(&self.targets).offscreen().map(|scene| (scene.size, scene.color_format));
+        let upscaled = self.temporal.current().is_some() && self.post.has_temporal();
+        let (rain_size, rain_format) = match drawn {
+            Some((_, format)) if upscaled => (size, format),
+            Some(scene) => scene,
+            None => (size, output.texture().format()),
+        };
+        let raining = self.prepare_rain(targets, frame, rain_size, rain_format);
+        let Some(scene) = targets.unwrap_or(&self.targets).offscreen() else {
+            self.rain.draw(encoder, output, rain_format);
+            return;
+        };
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         let frame_generation = targets.is_none() && self.presentation.status.generation_active;
         #[cfg(not(all(windows, feature = "streamline", streamline_sdk)))]
@@ -121,16 +132,19 @@ impl Renderer {
             scene,
             output_size: size,
             temporal: self.temporal.current(),
+            motion: self.temporal.moving().filter(|_| targets.is_none()),
             guides: self.surfaces.as_ref().map(|s| &s.targets).filter(|t| t.material.is_some() && targets.is_none()),
             frame_generation,
             secondary_view,
             flash: self.post.exposure_flash(self.sky.as_ref().map_or(0.0, |s| s.lighting_state().lightning[3])),
+            night: self.night_blend.unwrap_or(f32::from(self.experiments.experimental_night)),
             dlss_model: self.graphics.dlss_model,
             reconstruction_preset: self.graphics.ray_reconstruction.preset,
             warming: self.post.warming(),
             // Cube faces and closed parts of the frame may hold the frame's prefix, including the TLAS build.
             // Native DLSS submits this encoder itself, so it sends that prefix ahead of it.
             prefix: Some(&self.queued_captures.commands),
+            rain: raining.then_some(&self.rain),
         };
         if self.experiments.lighting_debug != blackbox_gfx::LightingDebug::Off
             && self.info.api != blackbox_gfx::GraphicsApi::Gl

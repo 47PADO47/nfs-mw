@@ -143,6 +143,47 @@ fn the_race_think_pauses_while_a_stuck_racer_backs_up_and_restarts_after() {
 }
 
 #[test]
+fn a_racer_that_leaves_the_loaded_world_while_backing_up_drives_on_after() {
+    let (mut car, net, collision, _) = fixture(false, 8.0);
+    let limits = Performance { top_speed: 60.0, acceleration: [4.0; TABLE_SIZE], start_grip: 1.0, end_grip: 1.0 };
+    let mut racer = RacerState::new(1, limits, Default::default(), limits, [1.0; 3], 0.5, 8.0);
+    racer.held = false;
+    racer.set_goal(Some(Vec3::new(2.0, 0.0, 250.0)));
+    racer.begin_unstuck();
+    car.role = Role::Racer(Box::new(racer));
+    car.driver = Driver::new(ControllerKind::Pid, false);
+    car.sim.configure_racer();
+    car.driver.start_reverse_override(2.0, false);
+    let index = SegmentIndex::build(&net);
+    let mut rng = SplitMix(1);
+    let bodies = [(car.body(), false)];
+    let mut ctx = Ctx {
+        net: &net,
+        index: &index,
+        rng: &mut rng,
+        bodies: &bodies,
+        radii: &[],
+        me: 0,
+        player: None,
+        aims: &[],
+        slotted: &[],
+        lights: None,
+    };
+    car.stand_in.active = true;
+    let start = car.physics_position();
+    for _ in 0..115 {
+        car.stand_in_step(&mut ctx, &collision);
+    }
+    assert!(car.racer_mut().unwrap().unstucking(), "still backing up");
+    assert!((car.physics_position() - start).length() < 3.0, "in reverse it barely moves");
+    for _ in 0..180 {
+        car.stand_in_step(&mut ctx, &collision);
+    }
+    assert!(!car.racer_mut().unwrap().unstucking());
+    assert!(car.physics_position().z > start.z + 10.0, "it drives on: {:?}", car.physics_position());
+}
+
+#[test]
 fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() {
     use crate::scenes::world::drive::reset_trail::Crumb;
     let (mut car, _, collision, surfaces) = fixture(false, 20.0);

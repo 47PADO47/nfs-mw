@@ -13,8 +13,16 @@ pub(super) struct Overlay {
     pub typing: bool,
     /// egui wanted the pointer last pass (it is over a panel, or dragging): the mouse does not look round.
     pub pointer: bool,
-    /// The heat toast and when it goes (seconds of real time).
-    pub toast: Option<(String, f64)>,
+    /// The heat toast (`notices.rs`).
+    pub toast: Option<Toast>,
+    /// When the notice about the testing options came up, seconds of real time; `None` with none to announce.
+    pub testing_since: Option<f64>,
+}
+/// What a heat key did: the text, when it came up and how long it stays, seconds of real time.
+pub(super) struct Toast {
+    pub text: String,
+    pub since: f64,
+    pub stays: f64,
 }
 /// How long the heat toast stays up, seconds.
 const TOAST_SECS: f64 = 2.5;
@@ -156,31 +164,14 @@ fn heat_keys(keys: &mut ButtonInput<KeyCode>, host: &mut crate::app::Host, allow
     }
 }
 
-/// The heat toast, under the overrides indicator, for a short while after a heat key.
-pub(super) fn toast(
-    ctx: &egui::Context,
-    overlay: &mut Overlay,
-    state: Option<&mut crate::extra_options::State>,
-    now: f64,
-) {
-    if let Some(text) = state.and_then(|state| state.toast.take()) {
-        let shown = TOAST_SECS.max(text.chars().count() as f64 * TOAST_SECS_PER_CHAR);
-        overlay.toast = Some((text, now + shown));
-    }
-    let Some((text, until)) = &overlay.toast else { return };
-    if now > *until {
-        overlay.toast = None;
-        return;
-    }
-    egui::Area::new("extra_heat_toast".into()).anchor(egui::Align2::CENTER_TOP, [0.0, 48.0]).show(ctx, |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| ui.strong(text.as_str()));
-    });
-}
-
 impl Overlay {
-    /// A toast is up or waiting: the UI pass must run.
-    pub(super) fn toast_up(&self) -> bool {
-        self.toast.is_some()
+    /// Takes the text a heat key left in `state`, and drops the one whose time is over.
+    pub(super) fn follow_toast(&mut self, state: Option<&mut crate::extra_options::State>, now: f64) {
+        if let Some(text) = state.and_then(|state| state.toast.take()) {
+            let stays = TOAST_SECS.max(text.chars().count() as f64 * TOAST_SECS_PER_CHAR);
+            self.toast = Some(Toast { text, since: now, stays });
+        }
+        self.toast.take_if(|toast| now > toast.since + toast.stays);
     }
 
     pub(super) fn sync(&mut self, capture: &mut MouseCapture, focus: &mut UiFocus) {

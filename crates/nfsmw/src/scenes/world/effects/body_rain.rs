@@ -18,6 +18,8 @@ const FRESH_DROPS: f32 = 0.75;
 /// The light on water in the air around a car.
 pub(super) struct WaterLight<'a> {
     pub ambient: Vec3,
+    /// The colour of the air at the horizon.
+    pub haze: Vec3,
     /// 0 by day, 1 at night.
     pub night: f32,
     pub lamps: &'a [super::super::local_lights::StreetGlow],
@@ -30,7 +32,12 @@ impl WaterLight<'_> {
         let grey = Vec3::splat(haze.element_sum() / 3.0);
         // Broken water scatters the whole sky and stands out white, also against light paint and a grey day.
         let day = haze.lerp(grey, 0.7) * 0.35 + Vec3::splat(0.66);
-        WaterLight { ambient: day.lerp(Vec3::new(0.30, 0.34, 0.42), night), night, lamps }
+        WaterLight { ambient: day.lerp(Vec3::new(0.30, 0.34, 0.42), night), haze, night, lamps }
+    }
+
+    /// The light in the air away from any lamp.
+    pub fn air(&self) -> Vec3 {
+        self.ambient * (1.0 - 0.6 * self.night)
     }
 
     fn at(&self, local: Vec3, world: Vec3, braking: bool) -> Vec3 {

@@ -96,6 +96,20 @@ fn selectable_offset_uses_the_heading_end_profile_on_a_taper() {
     assert!((nav.position.x - 4.0).abs() < 1e-4);
 }
 
+#[test]
+fn a_reset_goes_to_the_middle_of_a_lane_on_its_own_side() {
+    let net = straight_road();
+    let reset = |x: f32| {
+        let mut nav = RoadNav::new(NavKind::Direction, LaneType::Reset, SegmentFilter::default());
+        nav.init_at_segment(&net, 0, 0.5, Vec3::new(x, 0.0, 50.0), Vec3::Z, false);
+        nav.snap_offset_at(&net, Vec3::new(x, 0.0, 50.0)).unwrap();
+        nav.position.x
+    };
+    let own = reset(3.25);
+    assert!((own - 2.0).abs() < 1e-4, "{own}");
+    assert_eq!(reset(-9.0), own, "never into the oncoming lane");
+}
+
 fn racing() -> RoadNav {
     RoadNav::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default())
 }
@@ -228,4 +242,18 @@ fn road_position_bounds_keep_the_packed_horizontal_scale_in_both_directions() {
     ordinary.enable_trail(&net);
     let [left, right] = ordinary.corridor_edges(&net);
     assert!((left.distance(right) - full).abs() < 1e-4);
+}
+
+#[test]
+fn road_position_projects_from_the_inclined_line_in_both_directions() {
+    let mut net = straight_road();
+    net.nodes[1].position = Vec3::new(0.0, 75.0, 100.0);
+    net.segments[0].length = 125.0;
+    let index = crate::SegmentIndex::build(&net);
+    let at = Vec3::new(3.0, 37.5, 50.0);
+    for heading in [Vec3::Z, Vec3::NEG_Z] {
+        let nav = RoadNav::from_road_position(&net, &index, at, heading).unwrap();
+        assert!((nav.continuous_offset().unwrap() - heading.z * 2.4).abs() < 1e-4);
+        assert!((nav.position.x - 2.4).abs() < 1e-4);
+    }
 }

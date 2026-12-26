@@ -1,7 +1,7 @@
 //! The keys the console's `get` and `set` know, in the order `get` lists them.
 
 /// Every setting the console can show, by its key.
-pub(super) const KEYS: [&str; 151] = [
+pub(super) const KEYS: [&str; 158] = [
     "sun_shafts",
     "sun_shaft_strength",
     "traffic_preset",
@@ -58,6 +58,8 @@ pub(super) const KEYS: [&str; 151] = [
     "enhanced_exhaust",
     "weather",
     "car_rain",
+    "lens_drops",
+    "rain_style",
     "lightning",
     "reduced_flashes",
     "enhanced_event_rings",
@@ -86,6 +88,8 @@ pub(super) const KEYS: [&str; 151] = [
     "h_shifter",
     "motion_blur",
     "motion_blur_strength",
+    "motion_blur_style",
+    "motion_blur_modern",
     "grading_strength",
     "post_tonemap",
     "auto_exposure",
@@ -94,6 +98,9 @@ pub(super) const KEYS: [&str; 151] = [
     "film_grain",
     "lens_bend",
     "colour_fringe",
+    "colour_look",
+    "colour_look_strength",
+    "brighter_nights",
     "post_bloom",
     "post_aa",
     "visual_treatment",

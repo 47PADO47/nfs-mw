@@ -9,8 +9,7 @@ mod route_assertions;
 use route_assertions::assert_shortcuts_respect_walls;
 #[path = "installed_loaded_world.rs"]
 mod loaded;
-pub(super) use loaded::loaded_world_for;
-pub(in crate::scenes::world::ai) use loaded::{FRAME_FOR_LOADERS, loaded_world};
+pub(in crate::scenes::world::ai) use loaded::{FRAME_FOR_LOADERS, loaded_world, loaded_world_for};
 
 #[test]
 #[ignore = "needs installed cars, roads and world collision; renderer-free six-opponent custom race"]

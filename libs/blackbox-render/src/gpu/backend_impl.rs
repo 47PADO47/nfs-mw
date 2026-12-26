@@ -128,6 +128,11 @@ impl RenderBackend for Renderer {
         self.touch_scene();
         self.post.set_focus_filter(&self.device, filter);
     }
+    fn set_motion_blur(&mut self, blur: Option<blackbox_gfx::MotionBlur>) {
+        if self.post.set_motion_blur(&self.device, blur.and_then(blackbox_gfx::MotionBlur::sanitized)) {
+            self.refresh_targets();
+        }
+    }
     fn set_colour_treatment(&mut self, profile: Option<&blackbox_gfx::ColourTreatment>, gain: Option<&RgbaImage>) {
         self.touch_scene();
         self.set_scene_treatment(profile, gain);
@@ -230,6 +235,7 @@ impl RenderBackend for Renderer {
         live_edit.post.physical_bloom = effective.post.physical_bloom;
         live_edit.post.film = effective.post.film;
         live_edit.post.sun_glare = effective.post.sun_glare;
+        live_edit.post.picture = effective.post.picture;
         if effective == live_edit && effective != self.graphics {
             // A live strength edit needs no fake warmup frames or upscaler reconfiguration.
             self.set_post_effects(effective.post);
@@ -482,13 +488,7 @@ impl RenderBackend for Renderer {
     }
 
     fn stats(&self) -> RenderStats {
-        let (meshes, textures) = self.resource_counts();
-        RenderStats {
-            meshes,
-            textures,
-            effect_capacities: self.effect_capacities(),
-            streak_capacity: self.streak_capacity(),
-        }
+        self.resource_stats()
     }
 
     fn memory_reporter(&self) -> Option<blackbox_gfx::GpuMemoryReporter> {

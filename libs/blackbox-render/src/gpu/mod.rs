@@ -191,6 +191,8 @@ pub struct Renderer {
     meshes: slots::Slots<meshes::GpuMesh>,
     instances: instances::InstanceBuffer,
     effects: effects::Effects,
+    /// The falling rain, drawn over the upscaled picture.
+    rain: blackbox_gpu_passes::RainPass,
     /// Whose light-fog state the colour view being recorded uses; `None` draws no light fog (the GPU mirror).
     fog_view: Option<blackbox_gpu_passes::FogView>,
     /// Created by the first glossy call, so a renderer that never shades anything glossy pays nothing.
@@ -366,6 +368,7 @@ impl Renderer {
                 || self.experiments.enhanced_wet_surfaces,
             hdr: self.post.effect_settings().needs_hdr() || self.post.display.is_some(),
             temporal,
+            motion_blur: self.post.has_motion_blur() && onscreen,
             surface_format: format,
             hdr_format: self.hdr_format,
         })
@@ -409,5 +412,14 @@ impl Renderer {
     /// Live meshes and textures (for stats overlays and leak checks).
     pub fn resource_counts(&self) -> (usize, usize) {
         (self.meshes.len(), self.textures.len())
+    }
+
+    fn resource_stats(&self) -> blackbox_gfx::RenderStats {
+        blackbox_gfx::RenderStats {
+            meshes: self.meshes.len(),
+            textures: self.textures.len(),
+            effect_capacities: self.effect_capacities(),
+            streak_capacity: self.streak_capacity(),
+        }
     }
 }

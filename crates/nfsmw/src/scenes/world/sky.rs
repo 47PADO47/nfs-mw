@@ -16,7 +16,7 @@ impl WorldScene {
     pub(super) fn update_sky(&mut self, renderer: &mut dyn RenderBackend) {
         self.select_lighting(renderer);
         self.feed_dash(renderer);
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         // Showroom and capture refreshes call this without a frame update; selecting is a no-op when unchanged.
         self.select_cycle(options.full_day_night);
         let celestial = self.sun.cycle();

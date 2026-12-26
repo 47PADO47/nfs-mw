@@ -60,13 +60,16 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, chain: &mut PostChain, size: 
         output_size: size,
         temporal: None,
         guides: None,
+        motion: None,
         frame_generation: false,
         secondary_view: false,
         flash: Default::default(),
+        night: 0.0,
         dlss_model: 0,
         reconstruction_preset: 0,
         warming: false,
         prefix: None,
+        rain: None,
     };
     chain.encode(&ctx, &mut encoder, (&view, wgpu::TextureFormat::Rgba8Unorm));
     queue.submit([encoder.finish()]);

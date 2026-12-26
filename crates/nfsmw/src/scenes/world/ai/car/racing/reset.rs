@@ -8,7 +8,7 @@ use crate::scenes::world::drive::{
     WorldGround,
     reset_trail::{self, Crumb},
 };
-use crate::scenes::world::drive_input::{reset_snap_holds, reset_spots};
+use crate::scenes::world::drive_input::{reset_level_holds, reset_spots};
 use crate::scenes::world::road::Spawn;
 use crate::scenes::world::space;
 
@@ -53,7 +53,7 @@ impl AiCar {
             let top = at.z.max(raw.position.z) + GROUND_ABOVE;
             let height = space::ground_below(ground.collision, at.x, at.y, top, top - 2.0 * GROUND_ABOVE - 1.0)?;
             let position = Vec3::new(at.x, at.y, height);
-            reset_snap_holds(position, raw.position).then_some(Spawn { position, heading: facing.y.atan2(facing.x) })
+            reset_level_holds(position, raw.position).then_some(Spawn { position, heading: facing.y.atan2(facing.x) })
         });
         // A failed race snap keeps the original breadcrumb. An unrestricted search
         // here could place the opponent on an unrelated road or another deck.

@@ -155,7 +155,6 @@ use anyhow::{Context, Result};
 use blackbox_gfx::{FrameParams, Instance, RenderBackend};
 use game_install::GameDir;
 use glam::Vec3;
-use nfsmw_data::car::CarModel;
 use nfsmw_data::car::physics::PhysicsData;
 use nfsmw_data::world::{DEFAULT_TRACK, PropCatalog, Streamer, WorldIndex, load_global_textures};
 
@@ -163,7 +162,7 @@ use crate::input::ActionState;
 use crate::settings::CameraMode;
 use crate::viewer::Scene;
 use crate::viewer::camera::{CameraCut, FlyCamera};
-use drive::{DriveScript, MarkerMeshes};
+use drive::MarkerMeshes;
 use residency::Residency;
 
 pub struct Options {
@@ -244,6 +243,7 @@ pub struct WorldScene {
     reflection_last: Option<reflections::CaptureStamp>,
     wet_road: wet_reflections::WetRoad,
     storm: lightning::Storm,
+    race_sky: race::sky::RaceSky,
     city_weather: city_weather::CityWeather,
     /// How long the weather still moves while an open panel holds the world still, seconds.
     weather_settling: f32,
@@ -268,7 +268,7 @@ pub struct WorldScene {
     physics_clock: drive::FixedClock,
     speedbreaker_clock: drive::SpeedbreakerClock,
     view: View,
-    pending_car: Option<prepared::PendingCar>,
+    pending_car: Option<start::PendingCar>,
     /// Models read behind the loading screen for the cars this start puts on the road (`prepared.rs`).
     prepared_cars: prepared::PreparedCars,
     /// The players' cars; the lead (player 1) is the only one outside co-op (`players/`, ADR 0010).

@@ -1,6 +1,7 @@
 //! Session-only rendering experiments, deliberately separate from persistent graphics settings.
 
 mod debug;
+mod nights;
 mod sanitize;
 pub use debug::LightingDebug;
 

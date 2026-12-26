@@ -12,8 +12,8 @@ use crate::scenes::world::{WorldScene, space};
 
 /// Seconds the world waits for a front end to show the post-race screen before it ends the race (a run without one).
 const POST_RACE_WAIT: f32 = 10.0;
-/// Seconds the banner of a checkpoint or lap stays.
-const BANNER_SECS: f32 = 1.5;
+/// Seconds the lines about the end of a race stay.
+const OVER_SECS: f32 = 3.0;
 /// Seconds the GO stays: the length of the HUD's `GO` script (3200 ms, `docs/provenance/race-mode.md` section 9).
 const GO_SECS: f32 = 3.0;
 /// The language labels of the race-over banners: `HUD_FINISH_TIME_UP`, `HUD_FINISHED` and
@@ -42,13 +42,14 @@ impl WorldScene {
             Stage::Staged { .. } => true,
             // `frame_dt` is 0 while the world is frozen (a scene or a story movie plays), so the challenge's clock stops.
             Stage::Running if session.challenge.is_some() => self.challenge_running(renderer, &mut session, frame_dt),
-            Stage::Running => self.heat_chase_frame(renderer, &mut session),
+            Stage::Running => true,
             Stage::Results { .. } => self.race_results(&mut session, input, frame_dt),
             Stage::PostRace { .. } => self.race_post(&mut session, frame_dt),
             Stage::Outro { .. } => self.race_outro(&mut session, frame_dt),
         };
         session.banner.left = (session.banner.left - frame_dt).max(0.0);
         session.launch_banner.left = (session.launch_banner.left - frame_dt).max(0.0);
+        session.next_toll.advance(frame_dt);
         self.sync_race_pursuit_context(&session);
         match keep {
             true => self.race = Some(session),
@@ -297,29 +298,22 @@ impl WorldScene {
                     }
                 }
                 RaceEvent::TimeUp => {
-                    flash(&mut session.banner, crate::i18n::game_or_error(LABEL_TIME_UP), BANNER_SECS * 2.0)
+                    flash(&mut session.banner, crate::i18n::game_or_error(LABEL_TIME_UP), OVER_SECS)
                 }
-                RaceEvent::Checkpoint { racer: 0, number } => {
-                    let text = t!("race-banner-checkpoint", number = number, total = total_checkpoints);
-                    flash(&mut session.banner, text, BANNER_SECS)
-                }
-                RaceEvent::Lap { racer: 0, lap } => {
-                    if let Some(engine) = session.engine.as_ref() {
-                        let now = engine.elapsed();
-                        crate::frontend::custom_race::records::note_lap(&session.event, now - session.lap_mark);
-                        session.lap_mark = now;
+                RaceEvent::Lap { racer: 0, .. } => {
+                    if let Some(now) = session.engine.as_ref().map(Race::elapsed) {
+                        let lap = now - std::mem::replace(&mut session.lap_mark, now);
+                        crate::frontend::custom_race::records::note_lap(&session.event, lap);
+                        super::lines::lap(session, lap);
                     }
-                    flash(&mut session.banner, t!("race-banner-lap", lap = lap + 1, laps = laps), BANNER_SECS)
                 }
                 RaceEvent::Finished { racer: 0, .. } => {
-                    flash(&mut session.banner, crate::i18n::game_or_error(LABEL_FINISHED), BANNER_SECS * 2.0)
+                    flash(&mut session.banner, crate::i18n::game_or_error(LABEL_FINISHED), OVER_SECS)
                 }
                 RaceEvent::KnockedOut { racer: 0 } => {
-                    flash(&mut session.banner, crate::i18n::game_or_error(LABEL_KNOCKED_OUT), BANNER_SECS * 2.0)
+                    flash(&mut session.banner, crate::i18n::game_or_error(LABEL_KNOCKED_OUT), OVER_SECS)
                 }
-                RaceEvent::Bonus { racer: 0, seconds } => {
-                    flash(&mut session.banner, t!("race-banner-bonus", seconds = format!("{seconds:.0}")), BANNER_SECS)
-                }
+                RaceEvent::Bonus { racer: 0, seconds } => super::lines::bonus(session, seconds),
                 RaceEvent::SpeedTrap { racer: 0, kmh, .. } => {
                     crate::frontend::custom_race::records::note_speed(&session.event, kmh);
                     let unit = game_word(LABEL_KMH, "KM/H");

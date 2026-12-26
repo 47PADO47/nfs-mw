@@ -11,8 +11,9 @@ use std::sync::{Arc, OnceLock};
 use blackbox_attrib::vlt_hash;
 use game_install::GameDir;
 use nfsmw_career::carlot::stats::CarStats;
-use nfsmw_data::car::physics::PhysicsData;
+use nfsmw_data::car::physics::performance::preset;
 use nfsmw_data::car::physics::ratings::{RatingBook, RatingEndpoints};
+use nfsmw_data::car::physics::{PerformancePackage, PhysicsData};
 use nfsmw_data::career_cars::{self, CarClass, CatalogueCar};
 
 use crate::frontend::quick_race::Track;
@@ -51,6 +52,8 @@ pub struct PoolPreset {
     /// The car the preset is made of. Its name is the front-end collection the preset points at (`cayman`), which the logos
     /// are named after; the preset's own name when the catalogue has no such car.
     pub car: PoolCar,
+    /// The upgrades of the preset's own vehicle record, which its ratings and its race have.
+    pub package: PerformancePackage,
 }
 
 /// The cars Quick Play can pick from, and the original front end's rating endpoints of each car, which the stat bars show
@@ -114,10 +117,13 @@ impl CarPool {
         });
         let cars = drivable(cars, physics.is_some());
         let rides = nfsmw_data::car::CarTables::load(dir).map(|tables| tables.presets.clone()).unwrap_or_default();
-        let presets = presets_of(&catalogue, &folders, &rides, |folder| {
+        let mut presets = presets_of(&catalogue, &folders, &rides, |folder| {
             let physics = physics.as_ref()?;
             crate::career::car_stats(dir, physics, &folder.to_ascii_lowercase())
         });
+        if let Some(physics) = &physics {
+            read_packages(&mut presets, &rides, physics);
+        }
         let ratings = match RatingBook::load(dir) {
             Ok(book) => rating_endpoints(&book, cars.iter().chain(presets.iter().map(|preset| &preset.car))),
             Err(e) => {
@@ -131,6 +137,18 @@ impl CarPool {
     /// The rating endpoints of a pool car (`RatingEndpoints::rating` turns a performance package into the bars).
     pub fn ratings_of(&self, car: &PoolCar) -> Option<RatingEndpoints> {
         self.ratings.get(&car.folder.to_ascii_lowercase()).copied()
+    }
+}
+
+/// Fills in the upgrades of the presets.
+fn read_packages(presets: &mut [PoolPreset], rides: &[nfsmw_data::car::PresetRide], physics: &PhysicsData) {
+    let db = physics.database();
+    for entry in presets {
+        let Some(ride) = rides.iter().find(|ride| ride.preset_name == entry.name) else { continue };
+        match preset::read(db, preset::vehicle_name(db, ride), &ride.preset_name) {
+            Ok(package) => entry.package = package.unwrap_or_default(),
+            Err(e) => log::warn!("quick play: the upgrades of {} do not read: {e:#}", entry.name),
+        }
     }
 }
 
@@ -214,7 +232,7 @@ pub fn presets_of(
                 stats: stats_of(&folder),
                 folder,
             };
-            Some(PoolPreset { name: ride.preset_name.clone(), car })
+            Some(PoolPreset { name: ride.preset_name.clone(), car, package: PerformancePackage::default() })
         })
         .collect()
 }

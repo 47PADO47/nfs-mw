@@ -113,7 +113,7 @@ pub(super) fn stretch_to_window(tree: &mut blackbox_feng::UiTree, aspect: f32) {
     }
 }
 
-fn is_background(screen: &Screen) -> bool {
+pub(super) fn is_background(screen: &Screen) -> bool {
     screen.name.eq_ignore_ascii_case(NAME)
 }
 

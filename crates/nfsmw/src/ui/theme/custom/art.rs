@@ -7,7 +7,7 @@
 
 use glam::Vec2;
 
-use super::{mirror, radar};
+use super::mirror;
 use crate::ui::assets::Image;
 
 /// A round light: bright in the middle, gone at the edge.
@@ -20,6 +20,8 @@ pub const GRIT: u32 = 0xE0C0_0012;
 pub const DISC: u32 = 0xE0C0_0013;
 /// A ring with smooth edges, [`RING_WIDTH`] of its radius thick.
 pub const RING: u32 = 0xE0C0_0014;
+/// The thin ring of a light that goes out from a dial, [`WAVE_WIDTH`] of its radius thick.
+pub const WAVE: u32 = 0xE0C0_001E;
 /// A stroke's cross-section: full in the middle, clear at the top and the bottom (`Polyline::with_texture`).
 pub const LINE: u32 = 0xE0C0_0015;
 /// A solid arrowhead pointing up, notched at the back.
@@ -33,9 +35,6 @@ pub const CHECK_EDGE: u32 = 0xE0C0_0019;
 /// A dial's shade: even over the dial's face, then fading smoothly to nothing at the edge (`dial.rs`).
 pub const SHADE: u32 = 0xE0C0_0017;
 
-/// The band the police detector's lights stand on, with its shadow (`radar.rs`).
-pub const FAN: u32 = 0xE0C0_001A;
-
 /// The top left quarter of the rear-view mirror's rim with its shadows, and of the light line on it (`mirror.rs`).
 pub const MIRROR_RIM: u32 = 0xE0C0_001B;
 pub const MIRROR_LINE: u32 = 0xE0C0_001C;
@@ -44,6 +43,8 @@ pub const MIRROR_LIP: u32 = 0xE0C0_001D;
 
 /// The ring's thickness as a share of its radius.
 pub const RING_WIDTH: f32 = 0.11;
+/// The same of [`WAVE`].
+pub const WAVE_WIDTH: f32 = 0.06;
 /// The share of [`LINE`]'s height that reads as the stroke's width: its edges are half clear there.
 pub const LINE_BODY: f32 = 0.75;
 
@@ -54,13 +55,13 @@ pub fn image(key: u32) -> Option<Image> {
         BRUSH => Some(paint(1024, 96, brush)),
         GRIT => Some(paint(512, 512, grit)),
         DISC => Some(paint(128, 128, |u, v| edge(1.0 - radius(u, v), 0.03))),
-        RING => Some(paint(256, 256, |u, v| ring(radius(u, v)))),
+        RING => Some(paint(256, 256, |u, v| ring(radius(u, v), RING_WIDTH))),
+        WAVE => Some(paint(512, 512, |u, v| ring(radius(u, v), WAVE_WIDTH))),
         LINE => Some(paint(4, 32, |_, v| smooth(((1.0 - (2.0 * v - 1.0).abs()) * 2.0).min(1.0)))),
         CHEVRON => Some(paint(128, 128, chevron)),
         CHECK => Some(paint(64, 64, |u, v| check(u, v, 0.15))),
         CHECK_EDGE => Some(paint(64, 64, |u, v| check(u, v, 0.31))),
         SHADE => Some(paint(256, 256, |u, v| shade(radius(u, v)))),
-        FAN => Some(paint(672, 264, radar::band_at)),
         MIRROR_RIM => Some(paint(mirror::ART.0, mirror::ART.1, mirror::rim_at)),
         MIRROR_LINE => Some(paint(mirror::ART.0, mirror::ART.1, mirror::line_at)),
         MIRROR_LIP => Some(paint(mirror::LIP_ART.0, mirror::LIP_ART.1, mirror::lip_at)),
@@ -97,9 +98,9 @@ fn shade(r: f32) -> f32 {
     (1.0 - smooth(out)).powf(1.25)
 }
 
-fn ring(r: f32) -> f32 {
+fn ring(r: f32, width: f32) -> f32 {
     let soft = 0.018;
-    edge(1.0 - r, soft) * edge(r - (1.0 - RING_WIDTH), soft)
+    edge(1.0 - r, soft) * edge(r - (1.0 - width), soft)
 }
 
 /// The arrowhead: between two straight edges from the tip to the back corners and the two of the notch.
@@ -189,7 +190,7 @@ mod tests {
 
     #[test]
     fn every_key_paints_a_picture_and_no_other_key_does() {
-        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE, FAN, MIRROR_LIP] {
+        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE, MIRROR_LIP] {
             let image = image(key).expect("one of the look's textures");
             assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
             assert!(image.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0), "{key:#x} shows something");

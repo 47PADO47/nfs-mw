@@ -89,11 +89,25 @@ fn terrain_plane_is_available_to_jump_alignment_on_the_first_physics_step() {
     assert!(plane.valid);
     assert_eq!(plane.surface_hash, 7);
     assert_eq!(plane.normal, [0.0, super::SETTINGS.maximum_normal_y, 0.0]);
-    // This must use the pre-step body position. Updating after Vehicle::step would also delay
-    // the alignment torque by one full physics tick.
-    assert!((plane.separation + 4.0 * super::SETTINGS.maximum_normal_y).abs() < 1e-5);
+    assert!((plane.separation + car.vehicle.position().y * super::SETTINGS.maximum_normal_y).abs() < 1e-5);
     assert_eq!(car.vehicle.ground_reference.unwrap().normal.to_array(), plane.normal);
     assert!(car.vehicle.body().pending_torque().length() > 0.0, "terrain alignment must run on this first tick");
+}
+
+#[test]
+fn a_flying_car_is_levelled_against_the_ground_under_the_place_it_has_reached() {
+    // At speed a tick is about a metre: with the ground of the tick before, a car that crosses a ledge is levelled
+    // against the ledge for one tick too many.
+    let world = ground_face();
+    let mut props = PropWorld::default();
+    let mut car = CarSim::new(physics(), [0.2; 4]);
+    car.vehicle.place_moving(Vec3::new(0.0, 6.0, 0.0), Quat::IDENTITY, 60.0);
+    car.body_mut().linear_velocity.y = -30.0;
+    car.step(&DriveInput::default(), &NoGround, Some((&world, &mut props)));
+    let height = car.vehicle.position().y;
+    assert!(height < 5.6, "the car fell half a metre in the tick: {height}");
+    let separation = car.vehicle.ground_reference.unwrap().separation;
+    assert!((separation + height * super::SETTINGS.maximum_normal_y).abs() < 1e-5, "{separation} at {height}");
 }
 
 #[test]
@@ -152,7 +166,7 @@ fn missing_collision_world_does_not_invent_a_plane_from_wheel_ground() {
     assert!(car.vehicle.ground_reference.is_none());
     assert!(!car.ground_reference.plane().valid);
     let world = ground_face();
-    car.refresh_ground_reference(Some(&world));
+    car.refresh_ground_reference(&world);
     assert!(car.ground_reference.plane().valid);
     car.step(&DriveInput::default(), &ground, None);
     assert!(car.vehicle.ground_reference.is_none(), "disconnecting collision must disable the consumer reference");
@@ -202,10 +216,10 @@ fn sleeping_global_query_uses_zero_mask_even_for_a_cop_role() {
     car.collision_role.player = false;
     car.collision_role.cop = true;
     car.vehicle.place(Vec3::new(0.0, 4.0, 0.0), Quat::IDENTITY);
-    car.refresh_ground_reference(Some(&world));
+    car.refresh_ground_reference(&world);
     assert!(!car.ground_reference.plane().valid, "awake cop collider excludes instance bit 0x80");
     car.vehicle.body_mut().state = blackbox_vehicle::rigid_body::BodyState::Asleep;
-    car.refresh_ground_reference(Some(&world));
+    car.refresh_ground_reference(&world);
     assert!(car.ground_reference.plane().valid, "original sleeping point query uses exclusion zero");
     assert_eq!(car.ground_reference.plane().surface_hash, 7);
 }

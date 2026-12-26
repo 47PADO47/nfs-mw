@@ -23,7 +23,7 @@ Read in this order:
 | [modes.md](modes.md) | The mode resolver, free roam, what each preset shows, the vehicle condition (not shown) |
 | [race.md](race.md) | Intro, countdown, the status strip, the leaderboard, the rival gap and its sign convention, results |
 | [drag.md](drag.md) | The drag strip: shift lights, engine heat, shift calls |
-| [radar.md](radar.md) | The police detector: the fan of lights, when it is there, its place with the mirror |
+| [radar.md](radar.md) | The police detector: its arcs of light, when they are there, its place with the mirror |
 | [police-camera.md](police-camera.md) | The arrest's picture: the police camera in place of the busted overlay |
 | [pursuit.md](pursuit.md) | `PursuitPhase` and its transitions, the pursuit panel per phase, police awareness, directional threats |
 | [fair-knowledge.md](fair-knowledge.md) | What the HUD may reveal: sightings, radio reports, last-known positions, roadblocks; timings it may claim |

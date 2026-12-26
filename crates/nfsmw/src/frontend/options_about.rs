@@ -1,6 +1,7 @@
 //! What each option does, in a line or two: a list look shows it beside the rows (`ui/theme/custom/menu/list.rs`). The
 //! original's option pages have no such text.
 
+use super::custom_race::settings::Row;
 use super::options::hd_options::HdSetting;
 use super::options::hud_options::HudSetting;
 use super::options::rider_options::RiderSetting;
@@ -25,6 +26,9 @@ pub fn about(setting: Setting) -> String {
         Setting::MenuMusicVolume => t!("options-about-menu-music"),
         Setting::GameMusicVolume => t!("options-about-game-music"),
         Setting::SpeechVolume => t!("options-about-police-dispatch"),
+        Setting::Custom(Row::Heat) => t!("options-about-race-police"),
+        Setting::Custom(Row::Time) => t!("options-about-race-time"),
+        Setting::Custom(Row::Weather) => t!("options-about-race-weather"),
         Setting::WindowMode => t!("options-about-window-mode"),
         Setting::Vsync => t!("options-about-vsync"),
         Setting::MaxFps => t!("options-about-frame-limit"),
@@ -124,7 +128,8 @@ fn about_page(page: PageSetting) -> String {
         PageSetting::Level(Group::World) => t!("options-about-world-detail"),
         PageSetting::Level(Group::Car) => t!("options-about-car-detail"),
         PageSetting::RayTracing => t!("options-about-ray-tracing"),
-        PageSetting::MotionBlur => t!("options-about-motion-blur"),
+        PageSetting::MotionBlur => t!("options-about-motion-blur-style"),
+        PageSetting::MotionBlurStrength => t!("options-about-motion-blur-strength"),
         PageSetting::NightBrightness => t!("options-about-night-brightness"),
         PageSetting::Reflex => t!("options-about-reflex"),
         PageSetting::DlssModel => t!("options-about-dlss-model"),

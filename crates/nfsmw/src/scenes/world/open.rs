@@ -1,6 +1,6 @@
 //! Opening the world scene: the start of a track, its streaming, cars and traffic from the install.
 
-use super::prepared::{PreparedCars, load_pending_car};
+use super::prepared::PreparedCars;
 use super::*;
 use crate::modding::content::worlds::World;
 
@@ -63,7 +63,7 @@ impl WorldScene {
             let audio = s.spawn(|| audio_environment(dir, world_id.is_some()));
             let physics = s.spawn(|| PhysicsData::load(dir));
             let globals = s.spawn(|| load_global_textures(dir));
-            let car = s.spawn(move || drive.map(|d| load_pending_car(dir, d)).transpose());
+            let car = s.spawn(move || drive.map(|d| start::PendingCar::load(dir, d)).transpose());
             let gameplay = s.spawn(|| world_id.is_none().then(|| nfsmw_data::gameplay::cached(dir)));
             let atmosphere = s.spawn(|| atmosphere(dir));
             (
@@ -352,6 +352,7 @@ impl WorldScene {
                 wind,
                 wet_road: wet_reflections::WetRoad::with_roofs(index.sheltered_roads.clone()),
                 storm: Default::default(),
+                race_sky: Default::default(),
                 city_weather: Default::default(),
                 weather_settling: 0.0,
                 explosions: Default::default(),

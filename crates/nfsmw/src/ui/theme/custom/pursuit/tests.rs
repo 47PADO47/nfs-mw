@@ -7,7 +7,7 @@ use blackbox_pursuit::EndReason;
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::PursuitPanel;
-use super::end_card::{Bounty, CARD_SECS, EndKind, card_opacity, end_kind, escape_line};
+use super::end_card::{Bounty, CARD_SECS, EndKind, card_stand, end_kind, escape_line};
 use super::meter::{Gauge, lit};
 use super::model::{Cops, PanelModel, Status};
 use crate::hud::{
@@ -123,9 +123,9 @@ fn the_escape_card_stays_three_seconds() {
     assert_eq!(end_kind(&end(EndReason::Evaded, CARD_SECS - 0.1), false), Some(EndKind::Escaped));
     assert_eq!(end_kind(&end(EndReason::Evaded, CARD_SECS), false), None, "then back to free roam");
     let motion = Motion::FULL;
-    assert_eq!(card_opacity(0.0, &motion), 0.0);
-    assert_eq!(card_opacity(1.0, &motion), 1.0);
-    assert!(card_opacity(CARD_SECS - 0.01, &motion) < 0.1, "faded out at its end");
+    assert_eq!(card_stand(0.0, &motion).opacity, 0.0);
+    assert_eq!(card_stand(1.0, &motion).opacity, 1.0);
+    assert!(card_stand(CARD_SECS - 0.005, &motion).opacity < 0.1, "faded out at its end");
 }
 
 #[test]

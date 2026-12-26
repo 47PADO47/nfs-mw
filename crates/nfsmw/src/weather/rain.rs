@@ -38,6 +38,7 @@ pub struct Rain {
     intensity: f32,
     pool: DropPool,
     shower: super::shower::Shower,
+    downpour: super::downpour::Downpour,
     breeze: Breeze,
     lens: LensRain,
     lens_water: LensWater,
@@ -69,6 +70,7 @@ impl Rain {
             intensity: 0.0,
             pool: DropPool::default(),
             shower: Default::default(),
+            downpour: Default::default(),
             breeze: Breeze::default(),
             lens: LensRain::default(),
             lens_water: LensWater::default(),
@@ -213,6 +215,7 @@ impl Rain {
         self.breeze.step(dt, falling);
         let before = self.shower.camera_velocity();
         self.shower.update(dt, displacement, falling, self.breeze.velocity());
+        self.downpour.update(dt, displacement, falling, self.breeze.velocity());
         self.shower.turn(dt, forward.angle_between(std::mem::replace(&mut self.forward, forward)));
         self.step_lens_water(dt, before, forward, displacement.length() > CUT);
         let zone = self.zones.as_ref().and_then(|zones| {
@@ -241,6 +244,11 @@ impl Rain {
             self.lens_water.soak(air);
         }
         self.lens_water.step(dt, air);
+    }
+    /// The rain that the renderer draws drop by drop. `light` is that of the air, `ground` the height of the road.
+    /// `light` is that in the air and the colour of the air at the horizon.
+    pub fn rainfall(&self, light: [Vec3; 2], night: f32, ground: f32) -> blackbox_gfx::Rainfall {
+        self.downpour.rainfall(self.visible_intensity(), light, night, ground)
     }
     pub fn falling(&self) -> usize {
         self.pool.falling()

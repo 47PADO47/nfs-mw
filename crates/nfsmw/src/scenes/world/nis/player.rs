@@ -24,6 +24,8 @@ use super::loading::Loading;
 use crate::audio::nis::NisAudioRequest;
 use crate::scenes::world::scene_space::{Anchor, placed};
 use cars_api::handed_back;
+pub use city_api::first_places;
+use city_api::{CityWait, Early};
 
 pub use super::kind::{NisKind, NisOutcome};
 
@@ -76,6 +78,7 @@ struct Playing {
     focus: Anchor,
     camera: Option<Track>,
     camera_key: Option<usize>,
+    shot: Option<usize>,
     run: Playback,
     /// The scene's car tracks (`cars.rs`), one per car slot that has both its clips.
     cars: Vec<CarTrack>,
@@ -99,6 +102,8 @@ struct Playing {
     motion: [super::car_events::CarMotion; 16],
     /// Real seconds of the settle still to hold ([`SETTLE_SECS`]).
     settle: f32,
+    /// Holds the scene, in black, until the city round its camera is there (`player_city.rs`).
+    city: CityWait,
 }
 
 impl Playing {
@@ -123,6 +128,8 @@ pub struct NisPlayer {
     play: Option<Playing>,
     /// The scene being read on a thread; it starts playing when the read is done.
     loading: Option<Loading>,
+    /// The scene that plays after the movie or the loading screen that is up, read ahead (`player_city.rs`).
+    early: Option<Early>,
     /// How the last scene ended, until the world takes it.
     outcome: Option<NisOutcome>,
     /// The camera jumped since the world last asked (a scene began or ended).
@@ -161,9 +168,7 @@ impl NisPlayer {
         let _trace = blackbox_trace::scope("NIS: start loading the scene");
         self.refuse_while_playing()?;
         self.countdown_audio = None;
-        let loading = Loading::start(dir, scene, marker, kind, track)?;
-        // The scene's voice decodes while the scene loads.
-        crate::audio::nis::prefetch(dir, scene);
+        let loading = self.take_early(dir, scene, marker, kind, track)?;
         self.last = Some(format!("{scene}: loading"));
         self.loading = Some(loading);
         self.player_stays = false;
@@ -212,14 +217,18 @@ impl NisPlayer {
         self.start_with_cars(plan, Vec::new(), None, Characters::default())?;
         if let Some(playing) = self.play.as_mut() {
             playing.settle = 0.0;
+            playing.city = CityWait::over();
         }
+        self.screen.clear();
         Ok(())
     }
 
     /// [`NisPlayer::start`] with the settle kept, for its own test.
     #[cfg(test)]
     pub fn start_settling(&mut self, plan: Plan) -> Result<(), String> {
-        self.start_with_cars(plan, Vec::new(), None, Characters::default())
+        self.start_with_cars(plan, Vec::new(), None, Characters::default())?;
+        self.end_city_wait();
+        Ok(())
     }
 
     /// Starts a prepared scene with its car tracks, its event sequence (if it has one) and its characters. Refused while
@@ -241,6 +250,7 @@ impl NisPlayer {
         self.outcome = None;
         self.cut = true;
         self.screen.clear();
+        self.screen.open_from_black();
         self.last = Some(format!("{}: playing", plan.name));
         self.audio_serial = self.audio_serial.wrapping_add(1);
         self.play = Some(Playing {
@@ -251,6 +261,7 @@ impl NisPlayer {
             focus: plan.focus,
             camera: plan.camera,
             camera_key: None,
+            shot: None,
             run,
             cars,
             links: None,
@@ -263,6 +274,7 @@ impl NisPlayer {
             revs: None,
             motion: Default::default(),
             settle: SETTLE_SECS,
+            city: CityWait::default(),
         });
         Ok(())
     }
@@ -282,11 +294,15 @@ impl NisPlayer {
         // The camera key's simulation speed slows the scene's clock (the original's slow-motion shots).
         let speed = self.sample().map_or(1.0, |sample| sample.sim_speed);
         let Some(playing) = self.play.as_mut() else { return Vec::new() };
+        if playing.city.hold(dt) {
+            return Vec::new();
+        }
         let held = dt.min(playing.settle).max(0.0);
         playing.settle -= held;
         let dt = dt - held;
         let before = playing.run.elapsed();
         let finished = playing.run.advance(dt * speed) == PlaybackState::Finished;
+        self.cut |= playing.enters_shot();
         let step = playing.run.elapsed() - before;
         let mut events = playing.advance_events(step);
         events.retain(|event| {
@@ -393,33 +409,6 @@ impl NisPlayer {
         &mut self.screen
     }
 
-    /// The audio request of the playing scene: its name, while it plays. `None` when no scene plays.
-    pub fn audio_request(&self) -> Option<&NisAudioRequest> {
-        self.play.as_ref().map(|playing| &playing.audio).or(self.countdown_audio.as_ref())
-    }
-
-    /// Restarts and unavailable intros use the installed countdown-only take.
-    pub fn begin_countdown_audio(&mut self, scene: &str) {
-        let scene =
-            self.countdown_audio.as_ref().and_then(|request| request.scene.clone()).unwrap_or_else(|| scene.to_owned());
-        self.audio_serial = self.audio_serial.wrapping_add(1);
-        self.countdown_audio = Some(NisAudioRequest { scene: Some(scene), countdown: true, serial: self.audio_serial });
-    }
-
-    pub fn end_countdown_audio(&mut self) {
-        self.countdown_audio = None;
-    }
-
-    /// Records whether the playing scene's voice plays, as the audio plugin reports it each frame. A voice that stops
-    /// before the scene ends is logged.
-    pub fn note_voice(&mut self, playing: bool) {
-        let Some(scene) = self.play.as_mut() else { return };
-        if scene.voice && !playing {
-            log::debug!("NIS {}: the voice stopped at {:.1} s", scene.name, scene.run.elapsed());
-        }
-        scene.voice = playing;
-    }
-
     /// The playing scene's anchor: its scene space in render space. `None` when no scene plays.
     pub fn anchor(&self) -> Option<Anchor> {
         self.play.as_ref().map(|playing| playing.anchor)
@@ -451,7 +440,7 @@ impl NisPlayer {
         self.play.as_ref().map(|playing| playing.name.as_str())
     }
 
-    /// Whether the camera jumped since this was last called: a scene began or ended.
+    /// Whether the camera jumped since this was last called: a scene began, ended or cut to another shot.
     pub fn take_cut(&mut self) -> bool {
         std::mem::take(&mut self.cut)
     }
@@ -484,12 +473,16 @@ impl NisPlayer {
     }
 }
 
+#[path = "player_audio.rs"]
+mod audio_api;
 #[path = "player_camera.rs"]
 mod camera_api;
 #[path = "player_capture.rs"]
 pub mod capture_api;
 #[path = "player_cars.rs"]
 mod cars_api;
+#[path = "player_city.rs"]
+mod city_api;
 #[path = "player_events.rs"]
 mod player_events;
 #[cfg(test)]

@@ -17,8 +17,8 @@
   average cannot be presented as the original world-position behavior.
 - **Consumer implemented:** generic `blackbox-vehicle::vehicle::jump`, with
   caller-supplied coefficients and optional terrain reference. Defaults apply
-  no forces. The game adapter supplies original tuning and the preceding tick's
-  final-position cached body terrain reference; standalone unknown ground
+  no forces. The game adapter supplies original tuning and the cached body
+  terrain reference of the running tick's integrated position; standalone unknown ground
   disables terrain-dependent terms. Separate synthetic tests compare
   all eight recorded original force/torque vectors and neutral/unknown inputs.
 - **Query implementation:** see [ground reference](vehicle-ground-reference.md)

@@ -56,7 +56,7 @@ impl WorldScene {
             &interests,
             &actors,
         );
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         let night = self.street_night(&options);
         let rain = self.rain.visible_intensity();
         let weather = rain.max(self.atmosphere.intensity() * 0.5).max(self.city_weather.fog() * 0.35);
@@ -95,7 +95,10 @@ impl WorldScene {
         let night_optics = if options.street_optics && options.local_street_lights { night } else { 0.0 };
         // The volume already scales density with weather. Keep the F8 gain independent of lamp glare.
         let fog_strength = options.local_light_fog * (1.0 + 1.5 * fog);
-        let shelters = match fog_strength > 0.0 && weather > 0.0 {
+        let drops = rain > 0.0
+            && options.enhanced_wet_surfaces
+            && self.tuning.weather.rain_style == crate::settings::RainStyle::New;
+        let shelters = match (fog_strength > 0.0 && weather > 0.0) || drops {
             true => fog_shelters(
                 &self.camera_environment.regions,
                 position,
@@ -127,7 +130,9 @@ impl WorldScene {
         }
         let mut water_light =
             WaterLight::new(self.fog_colour(), night, &self.street_glows[..self.street_glows.len().min(12)]);
-        water_light.ambient += self.storm.ambient() * 0.7;
+        let flash = self.storm.ambient() * 0.7;
+        water_light.ambient += flash;
+        water_light.haze += flash;
         let leaf_light = LeafLight {
             to_sun: self.sun.visible(),
             sun: (1.0 - self.visible_overcast()).max(0.0) * (self.sun.preset_height() / 0.12).clamp(0.0, 1.0),
@@ -164,7 +169,7 @@ impl WorldScene {
             self.impact_fx.wall.draw(position, forward, glam::Vec3::ZERO, &mut layer);
             self.storm.draw(position, &mut layer.streaks);
             if let Some(traffic) = &self.traffic {
-                traffic.car_flares(flare_view, &mut layer.textured);
+                traffic.car_flares(flare_view, &mut layer);
                 traffic.cop_particles(position, forward, &mut layer.textured);
                 traffic.rain_particles(
                     position,
@@ -282,7 +287,7 @@ impl WorldScene {
         layer.particles.append(&mut leaves);
         if let Some(traffic) = &self.traffic {
             traffic.spike_geometry(&mut layer.streaks);
-            traffic.car_flares(flare_view, &mut layer.textured);
+            traffic.car_flares(flare_view, layer);
             traffic.cop_particles(position, forward, &mut layer.textured);
             traffic.rain_particles(position, forward, &self.residency.shared.materials, self.smoke_quality, layer);
             traffic.lamp_glows(position, forward, self.residency.props(), &mut layer.glows);

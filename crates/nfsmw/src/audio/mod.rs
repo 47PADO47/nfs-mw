@@ -57,6 +57,7 @@ pub mod preview;
 pub mod preview_play;
 mod radio;
 mod radio_static;
+mod record;
 mod refs;
 mod scene_sound;
 mod silent;

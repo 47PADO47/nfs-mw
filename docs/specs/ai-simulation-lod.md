@@ -112,6 +112,11 @@ orientation: forward = dir, right = unit(cross(up_axis, forward)), up from the g
 linear velocity = dir * v;  angular velocity = 0
 ```
 
+The nav cookie is the trail interpolated beside the car ([ai-road-nav-trail.md](ai-road-nav-trail.md) section 4),
+not the drive target **[exe]**. The straight line to a target 30 to 100 m ahead runs under a crest, and a car
+placed on the ground from there lands on whatever road passes below. **[ours]** `Trail::beside` gives the height
+at every tick instead of at every think.
+
 The drive target and drive speed are the ones the race action computed for a normal car (the road navigator
 keeps working because the road graph is always loaded). The speed governor and glue logic run as usual; in
 the race action the grade term is dropped (it is added only in `SIMULATED` mode) and the catch-up glue skill is
@@ -142,15 +147,22 @@ custom circuit the simulation mode changed one or two 60 Hz ticks after the
 flag changed. A distant field can switch in and out repeatedly, even on an
 otherwise uninterrupted lap.
 
-**[ours]** Use local collision residency as the availability signal. In solo races,
-also check that the road underneath is part of the current zone's normal loading
-set. The rewrite can keep additional off-camera packs for shadows and traffic.
-Their presence must not keep a distant opponent in full simulation. Probe the
-supporting drivable face near the car, keeping bridges separate. A missing hit
-over a jump or a pack outside the map's zone table does not override normal
-collision readiness. Dynamic maps and network sessions keep their own residency
-rules. While the
-car cannot use full physics, immediately carry its speed into the stand-in.
+**[PC live]** Only the road under the car counts. Compared with the recorded
+physics modes of two original races, "the road under the car is in the normal
+loading set" agrees on 92 and 99 percent of the samples and never puts a car
+within 250 m of the player off the world. Also asking for everything in the car's
+collision grid cell agrees on only 83 and 95 percent, and wrongly takes cars near
+the player off the world: a cell also lists pieces of neighbouring sections.
+
+**[ours]** In a solo race a rival drives on full physics while the road under it
+is loaded and part of the current zone's normal loading set. The rewrite can keep
+additional off-camera packs for shadows and traffic. Their presence must not keep
+a distant opponent in full simulation. Probe the supporting drivable face near
+the car, keeping bridges separate. With no road below (a jump), or with one more
+than 3 m down (it may run under a bridge that is still missing), everything
+within 30 m has to be loaded. A pack outside the map's zone table counts as
+normal. Dynamic maps and network sessions keep the 30 m rule only. While the car
+cannot use full physics, immediately carry its speed into the stand-in.
 Waiting for the edge to settle left the body frozen for up to 0.25 s at a time.
 When coverage returns, require an actual supporting collision face before
 giving the car back to the full simulation. The residency check is not an

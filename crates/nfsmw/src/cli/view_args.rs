@@ -47,7 +47,7 @@ pub struct ViewArgs {
     /// Borderless uses the desktop size; screenshots keep their fixed size.
     #[arg(long, value_name = "WIDTHxHEIGHT|native")]
     pub resolution: Option<Resolution>,
-    /// The scene's debug readout, bottom left: off, minimal (one line next to the original HUD) or full
+    /// The scene's debug readout, top left: off, minimal (one line next to the original HUD) or full
     /// [env NFSMW_SHOW_READOUT; config `show_readout`; default minimal].
     #[arg(long, value_name = "off|minimal|full")]
     pub show_readout: Option<ShowReadout>,

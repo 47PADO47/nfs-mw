@@ -55,7 +55,7 @@ impl RacerState {
 
 impl RaceRoads<'_> {
     fn reset_lane(&self, net: &RoadNetwork, index: &SegmentIndex, near: Vec3, heading: Vec3) -> Option<(Vec3, Vec3)> {
-        let filter = blackbox_roads::SegmentFilter { no_decision: true, open: true, ..Default::default() };
+        let filter = blackbox_roads::SegmentFilter { no_decision: true, ..Default::default() };
         let mut nav = RoadNav::new(NavKind::Direction, blackbox_roads::LaneType::Reset, filter);
         let road = closest_segment_among(net, index, near, heading, 1.0, |s| {
             filter.allows(net.segment(s)) && self.heading(net, s).is_some()
@@ -63,6 +63,7 @@ impl RaceRoads<'_> {
         let tangent = centre_line(net, road.segment, 1).tangent(road.t);
         let forward = if self.heading(net, road.segment)? == 1 { tangent } else { -tangent };
         nav.init_at_segment(net, road.segment, road.t, near, forward, false);
+        let _ = nav.snap_offset_at(net, near);
         ((nav.position.y - near.y).abs() <= 6.0).then_some((nav.position, nav.forward))
     }
 }

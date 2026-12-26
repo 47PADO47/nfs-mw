@@ -20,6 +20,7 @@ impl WorldScene {
     pub(super) fn race_loading(&mut self, session: &mut RaceSession, dt: f32) -> bool {
         let Stage::Loading { waited } = session.stage else { return true };
         session.stage = Stage::Loading { waited: waited + dt };
+        self.read_first_nis(session);
         if !self.players.lead().is_some_and(|d| d.has_sim() && d.waiting_for_road().is_none()) {
             return true;
         }

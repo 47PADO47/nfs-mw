@@ -22,3 +22,6 @@
   required to claim full image equivalence.
 - Profiles and textures are read from the user's install. No original game
   data, code, binaries or shader bytecode are included in the implementation.
+- 2026-12-26: PC target update (0x74C000) and brightness (0x74BC20) read again. The target is on for the Speedbreaker or for
+  the slow motion of the driving camera, and both outputs are zeroed during scripted cameras. Frame logs of the running
+  original confirm the rise after a moment shot.

@@ -125,6 +125,7 @@ pub struct Partial {
     pub exhaust_style: Option<super::ExhaustStyle>,
     pub enhanced_weather: Option<super::EnhancedWeather>,
     pub backfire_style: Option<super::BackfireStyle>,
+    pub modern_blur: Option<super::ModernBlur>,
     pub spark_tuning: Option<super::SparkTuning>,
     pub tail_trail_style: Option<super::TailTrailStyle>,
     /// Traffic cars signal their turns and lane changes (`[Gameplay] ShowTurnSignals`); off by default.
@@ -307,6 +308,7 @@ impl Partial {
             exhaust_style: self.exhaust_style.or(lower.exhaust_style),
             enhanced_weather: self.enhanced_weather.or(lower.enhanced_weather),
             backfire_style: self.backfire_style.or(lower.backfire_style),
+            modern_blur: self.modern_blur.or(lower.modern_blur),
             spark_tuning: self.spark_tuning.or(lower.spark_tuning),
             tail_trail_style: self.tail_trail_style.or(lower.tail_trail_style),
             turn_signals: self.turn_signals.or(lower.turn_signals),

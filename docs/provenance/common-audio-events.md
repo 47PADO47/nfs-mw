@@ -20,3 +20,5 @@
   its pause wrapper omitted the common-event forwarding method and inherited
   the trait's empty queue. This is a host integration correction, not a new
   original sound or a change to the authored gain, bank, IDs or mixer slots.
+- 2026-12-26: the PC executable has one sender of the visual pulse, the camera moment of a starting pursuit (0x469EC0). A
+  recorded chase confirms the rush at that point.

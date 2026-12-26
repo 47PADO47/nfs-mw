@@ -122,7 +122,7 @@ bevy_winit window ─► PreUpdate: input/ resolves devices into actions (Action
 - **Benchmark:** `--bench-seconds <s>` measures frame times once the scene is ready and prints p50/p95/p99 and the worst
   frame; add `--no-vsync`. `--offscreen` keeps its window hidden and unfocused, as a screenshot run does, so a measurement
   never takes focus from the desktop.
-- **Scene readout:** `Scene::readout(level)` gives the scene's debug lines, which the overlay draws bottom left
+- **Scene readout:** `Scene::readout(level)` gives the scene's debug lines, which the overlay draws clear of the HUD
   whatever the metrics level is. `--show-readout <off|minimal|full>` (env `NFSMW_SHOW_READOUT`, config
   `show_readout`, console `set readout full`) chooses how much. The original HUD already shows speed, rpm, gear and
   nitrous, so the default `minimal` is one line that adds to it (the car and where it is; "free camera" in the free
