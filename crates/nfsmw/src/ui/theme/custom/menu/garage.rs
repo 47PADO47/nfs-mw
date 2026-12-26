@@ -344,7 +344,11 @@ impl Parts<'_, '_> {
         let (sizing, pitch) = (frame.sizing(), frame.sizing().units(LINE_PITCH));
         // The words are measured at the size of the other pages' lines.
         let room = WIDTH * frame.scale() * rows::DESCRIPTION / LINE;
-        let why = card.refusal.iter().flat_map(|why| wrap(why, room, sizing)).map(|line| (line, keys::DANGER));
+        let why = card
+            .refusal
+            .iter()
+            .flat_map(|why| wrap(&why.replace(['^', '\n'], " "), room, sizing))
+            .map(|line| (line, keys::DANGER));
         let known = card.lines.iter().flat_map(|line| wrap(line, room, sizing)).map(|line| (line, keys::TEXT));
         let lines: Vec<_> = why.chain(known).collect();
         let come = ease_out(self.told("lines", (&card.refusal, &card.lines)), COME);
