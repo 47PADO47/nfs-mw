@@ -86,11 +86,6 @@ impl Windblown {
     pub fn scraps(&self) -> &[Scrap] {
         &self.scraps
     }
-
-    pub fn clear(&mut self) {
-        self.scraps.clear();
-    }
-
     /// How hard the gust at `at` blows, 0 to 1. Gusts come over with the wind.
     fn gust(&self, at: Vec3) -> f32 {
         let from = (at - self.blown) / GUST;
