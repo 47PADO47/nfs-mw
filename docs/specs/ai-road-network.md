@@ -162,11 +162,12 @@ side of the road it was on at its last reset (in practice its grid column for th
 a lane centre, and moves only as far as needed to stay inside a selectable lane and away from the road's edges.
 [decomp]
 
-**[ours]** The rewrite applies this to racers only: their seats (grid, restart after unstuck, off-path re-seat,
-the far-from-cursor re-seat and the join onto the race route, the last two being the rewrite's own) snap the
-offset, and a racing cursor seated that way snaps its carried offset again on each new segment. Police cursors and
-offsets kept as raw positions (the race grid layout walker, placements) carry their offset unchanged from segment
-to segment; the original would snap those too.
+**[ours]** Racers snap the offset at the grid, when recovering from a stuck or off-path position,
+and when the driver has strayed far from the cursor or joins the race route. The last two cases are
+specific to the rewrite. The racing cursor snaps its carried offset again on each new segment.
+The [roadblock search](ai-pursuit-roadblocks.md#21-finding-the-spot) starts at the target's actual offset
+and carries the previous endpoint into each new segment, snapping only the far end. Police drivers and
+placements that use a raw offset still carry it unchanged across segments.
 
 ### 3.3 Installed target-trace geometry checks **[ours]**
 

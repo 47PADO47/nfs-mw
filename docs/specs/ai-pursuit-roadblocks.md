@@ -76,6 +76,12 @@ race 1 to 7: 0/0/0 except race 8 (35/0/50), race 9 (40/0/50), race 10 (50/0/50);
 2. Make a road nav (path type *cop*, direction type, cookie trail on), initialise it at the target's position pointing the
    way the target faces, and advance it **250 m** along the road (`kRoadBlockAheadDistance`). Junction choices are made by
    the nav's usual direction rule (zero preferred direction).
+   **[PC]** Start with the closest road, with the traffic and police exclusion filters clear. A target can
+   be driving on a road where a roadblock cannot stand. Use the same chord-directed refinement as GPS
+   (one metre, then a quarter metre), without heading weight. Keep the initial lateral offset. At each forward join,
+   carry the ends of the driven line and the two bounds into the new segment. Fit the lateral offset to a
+   selectable lane at the far end of that segment ([navigation §4.4](ai-road-network.md#44-lane-snapping)).
+   Count the resulting chord against the distance budget. On reversal rebuild both ends instead.
 3. The segment under the nav must exist, allow traffic, not be a decision (junction) segment and be at least **40 m** long,
    and must have a lane profile with at least one zone. Otherwise fail (the request stays latched and retries on the next run,
    at a different spot as the target has moved).

@@ -84,3 +84,22 @@ fn installed_roadblock_width_uses_the_driving_bounds_at_the_destination() {
         assert_eq!(layout.cars, cars, "{site:?}");
     }
 }
+
+#[test]
+#[ignore = "requires installed road profiles"]
+fn installed_roadblock_walk_reaches_the_recorded_highway_sites() {
+    use blackbox_pursuit::roadblock::{NORMAL, SPIKES, centre};
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let track = nfsmw_data::world::WorldIndex::open(&dir, nfsmw_data::world::DEFAULT_TRACK).unwrap();
+    let mut world = TrafficWorld::new(track.road_network.clone().unwrap());
+    // Several short bends, a restricted origin, and two overlapping curves at a junction.
+    for (at, direction, layout, expected) in [
+        ([-4562.323, 253.754, 2417.041], [0.41826, 0.0, 0.90792], &SPIKES[8], [-4422.813, 265.390, 2608.016]),
+        ([-2118.073, 146.600, 1838.609], [0.95189, 0.0, -0.29667], &SPIKES[8], [-1920.946, 159.680, 1711.516]),
+        ([-2325.590, 240.551, -310.142], [-0.62979, 0.0, -0.77558], &NORMAL[14], [-2481.54, 244.21, -503.23]),
+    ] {
+        let site = world.roadblock_site(Vec3::from_array(at), Vec3::from_array(direction).normalize()).unwrap();
+        let actual = centre(layout, &site.corridor);
+        assert!(actual.distance(Vec3::from_array(expected)) < 0.25, "{at:?} -> {actual:?}");
+    }
+}

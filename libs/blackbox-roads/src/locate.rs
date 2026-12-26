@@ -4,7 +4,7 @@
 use glam::Vec3;
 
 use crate::lane::{centre_line, right_of, travel_profile};
-use crate::{RoadNetwork, SegmentIndex, flags};
+use crate::{Bezier, RoadNetwork, SegmentIndex, flags};
 
 /// Radius of the closest-segment search.
 pub const SEARCH_RADIUS: f32 = 32.0;
@@ -128,4 +128,34 @@ fn edges(net: &RoadNetwork, s: u16, t: f32) -> (f32, f32) {
     let (a, b) = at(false);
     let (c, d) = at(true);
     (a + (c - a) * t, b + (d - b) * t)
+}
+
+pub(crate) fn chord_projection(line: &Bezier, point: Vec3) -> f32 {
+    let chord = line.end() - line.start();
+    ((point - line.start()).dot(chord) / chord.length_squared().max(crate::MIN_CHORD.powi(2))).clamp(0.0, 1.0)
+}
+
+/// Each pass probes only the side suggested by the chord. Trying both sides can select a
+/// different road where two curves meet, changing the entire route out of a parking area.
+pub(crate) fn car_projection(line: &Bezier, point: Vec3, length: f32) -> f32 {
+    let mut t = chord_projection(line, point);
+    let chord = line.end() - line.start();
+    let mut delta = point - line.position(t);
+    for metres in [1.0, 0.25] {
+        let step = metres / length.max(1.0);
+        let step = if delta.dot(chord) < 0.0 { -step } else { step };
+        loop {
+            let next = t + step;
+            if next <= 0.0 || next >= 1.0 || next == t {
+                break;
+            }
+            let candidate = point - line.position(next);
+            if candidate.length_squared() > delta.length_squared() {
+                break;
+            }
+            t = next;
+            delta = candidate;
+        }
+    }
+    t
 }

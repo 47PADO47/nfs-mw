@@ -69,7 +69,8 @@ the end of `WRoadNav::GetNextOffset`; and the reset sites in `AI/Common/AIVehicl
 `AI/Actions/AIActionRace.cpp` (`BeginAction`) and `AI/Actions/AIActionGetUnstuck.cpp`. The private 2026-12-20 racer
 audit read the same routines on PC (`0x422610`, `0x777d30`, `0x777770`, `0x77ba80`). The rewrite now seats a racer's
 cursor at the car's lateral offset snapped into a selectable lane and snaps the carried offset again on each new
-segment; police cursors and raw offsets (the grid layout walker) are unchanged and remain a known difference.
+segment. Police drivers and raw offsets (the grid layout walker) remain a known difference.
+The [roadblock search](ai-pursuit-roadblocks.md#site-search) uses a separate rule for joining segments.
 
 - **Checked by:** `libs/blackbox-roads/src/tests/offset.rs` (seat keeps the offset, per-segment re-snap on a
   narrowing road, preserved offsets carried unchanged), `ai/racer/restart_tests.rs`, the existing police offset and
