@@ -418,6 +418,7 @@ const FLOWN_AWAY: f32 = 25.0;
 
 const CLEAR: [f32; 3] = [0.55, 0.63, 0.72];
 
+pub(crate) use race::base_skill;
 pub(crate) use race::scene_report::report_json as nis_report_json;
 /// The car `drive` picks when none was named.
 pub use race::{MAX_RACERS, RaceOptions, SplitSetup};

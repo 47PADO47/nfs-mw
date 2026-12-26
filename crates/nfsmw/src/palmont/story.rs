@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
+use super::drivers::Range;
 use super::progress::Progress;
 
 /// The story this build ships.
@@ -42,7 +43,7 @@ pub struct Pay {
 #[serde(deny_unknown_fields)]
 pub struct StreetRace {
     pub opponents: usize,
-    pub difficulty: i32,
+    pub skill: Range,
 }
 
 /// Seconds of quiet driving before a message.
@@ -85,7 +86,7 @@ pub struct Duel {
     pub name: String,
     /// The driver's car, by its folder.
     pub car: String,
-    pub difficulty: i32,
+    pub skill: Range,
     /// The heat level of the race, 0 (no police) to 3.
     pub heat: u8,
     pub cash: u32,
@@ -112,7 +113,13 @@ impl Story {
         let mut chapters = std::collections::BTreeSet::new();
         ensure!(story.chapters.iter().all(|c| chapters.insert(&c.id)), "two chapters have one id");
         ensure!(story.chapters.iter().all(|c| c.duel.is_some() || c.won.is_empty()), "nothing to win in a chapter");
+        let skills_fit = story.race.skill.is_valid() && story.duels().all(|duel| duel.skill.is_valid());
+        ensure!(skills_fit, "a skill is two numbers from 0 to 1, the lower one first");
         Ok(story)
+    }
+
+    pub fn duels(&self) -> impl Iterator<Item = &Duel> {
+        self.chapters.iter().filter_map(|chapter| chapter.duel.as_ref())
     }
 
     fn messages(&self) -> impl Iterator<Item = &Message> {
@@ -169,7 +176,7 @@ mod tests {
         for chapter in &story.chapters {
             let Some(duel) = &chapter.duel else { continue };
             assert!(super::super::track_name(&duel.race).is_some_and(|name| !name.starts_with("race-track")));
-            assert!((1..=100).contains(&duel.difficulty) && duel.heat <= 3 && duel.cash > 0, "{}", chapter.id);
+            assert!(duel.heat <= 3 && duel.cash > 0, "{}", chapter.id);
         }
     }
 
@@ -205,7 +212,7 @@ mod tests {
     #[test]
     fn a_story_with_a_mistake_is_refused() {
         let text = include_str!("story.toml");
-        assert!(Story::parse(&text.replace("id = \"arrival-win\"", "id = \"arrival-list\"")).is_err());
+        assert!(Story::parse(&text.replace("id = \"arrival-bets\"", "id = \"arrival-papers\"")).is_err());
         assert!(Story::parse(&text.replace("brandt = \"Todd Brandt\"", "")).is_err());
     }
 }

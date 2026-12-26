@@ -61,6 +61,7 @@ pub(in crate::scenes::world) use traffic::installed_tests::installed_race_traffi
 mod unattended;
 mod wrong_way;
 
+pub(crate) use adaptive::base_skill;
 pub(super) use command::race_command;
 pub use grid::MAX_RACERS;
 pub(super) use restart::Kit as RestartKit;

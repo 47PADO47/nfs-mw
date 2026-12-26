@@ -73,19 +73,19 @@ mod tests {
     #[test]
     fn the_inbox_lists_the_newest_first_and_leaves_out_what_is_deleted_or_no_longer_told() {
         let mut progress = Progress::default();
-        for id in ["arrival-list", "a message of an older story", "arrival-win", "pruitt-who"] {
+        for id in ["arrival-papers", "a message of an older story", "arrival-bets", "pruitt-next"] {
             progress.deliver(id);
         }
-        progress.message_mut("arrival-list").unwrap().read = true;
-        progress.message_mut("arrival-win").unwrap().deleted = true;
+        progress.message_mut("arrival-papers").unwrap().read = true;
+        progress.message_mut("arrival-bets").unwrap().deleted = true;
         let list: Vec<_> = entries(&progress).iter().map(|entry| (entry.id, entry.unread)).collect();
-        assert_eq!(list, [(number("pruitt-who").unwrap(), true), (number("arrival-list").unwrap(), false)]);
+        assert_eq!(list, [(number("pruitt-next").unwrap(), true), (number("arrival-papers").unwrap(), false)]);
     }
 
     #[test]
     fn the_games_own_messages_are_not_ours() {
         assert!((0..150).all(|id| body(id).is_none() && !nfsmw_career::phone::is_known(FIRST + id)));
-        let first = number("arrival-list").unwrap();
+        let first = number("arrival-papers").unwrap();
         assert!(sender(first).is_some() && subject(first).is_some() && body(first).is_some());
         assert!(!nfsmw_career::phone::is_story(first), "it has no voice");
     }
