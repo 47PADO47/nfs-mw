@@ -48,7 +48,7 @@ fn the_in_game_twins_have_the_objects_the_sheets_fill() {
 fn the_in_game_twins_show_the_career_instead_of_their_example_texts() {
     use std::sync::Arc;
 
-    use super::common::{TICKER_CASH, TITLE, game_text, title_label};
+    use super::common::{TICKER_CASH, game_text, title_label};
     use super::playtest::Harness;
     use crate::career::{Career, CareerData, CareerHandle};
     use crate::frontend::logic::Args;
@@ -76,7 +76,10 @@ fn the_in_game_twins_show_the_career_instead_of_their_example_texts() {
         };
         let title = game_text(title_label(kind));
         assert!(!title.is_empty());
-        assert_eq!(texts(TITLE), [title.clone(), title], "{package}");
+        // Race nests the two header strings inside another group. Their names are common to all three sheets.
+        let headers = tree.nodes.iter().filter(|n| n.name_hash == crate::frontend::ids::PAUSE_HEADER);
+        let titles: Vec<_> = headers.filter_map(|n| n.text.as_deref()).collect();
+        assert_eq!(titles, [title.as_str(); 2], "{package}");
         let names = texts(name);
         assert!(names.len() == 2 && names[0] == names[1] && !names[0].is_empty(), "{package}: {names:?}");
         assert!(texts(TICKER_CASH).iter().all(|t| t.starts_with(&game_text(0x073B_79E0))), "{package}");
