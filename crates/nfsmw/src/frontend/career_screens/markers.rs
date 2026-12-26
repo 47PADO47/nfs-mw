@@ -42,13 +42,13 @@ pub const PICKS: usize = 2;
 /// The number of leading cards that are shuffled (F-24: "the first three").
 pub const SHUFFLED: usize = 3;
 
-/// The label key of each part unlock, by part number minus one (`career-text.md` 7.1). The induction's label is
-/// `TURBO` here; the table lists `TURBO` and `SUPERCHARGER` for it. The last two have their own keys.
+/// The label key of each part unlock, by part number minus one (`career-text.md` 7.1).
+/// The revealed induction marker always uses the supercharger title.
 const PART_KEYS: [&str; 16] = [
     "MARKER_NAME_BRAKES",
     "MARKER_NAME_ENGINE",
     "MARKER_NAME_NOS",
-    "MARKER_NAME_TURBO",
+    "MARKER_NAME_SUPERCHARGER",
     "MARKER_NAME_CHASSI",
     "MARKER_NAME_TIRE",
     "MARKER_NAME_TRANSMISSION",
