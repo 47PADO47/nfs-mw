@@ -53,6 +53,7 @@ pub struct Rain {
     city: Option<f32>,
     exposed: bool,
     previous: Option<Vec3>,
+    forward: Vec3,
 }
 impl Default for Rain {
     fn default() -> Self {
@@ -80,6 +81,7 @@ impl Rain {
             city: None,
             exposed: true,
             previous: None,
+            forward: Vec3::ZERO,
         }
     }
     pub fn read(metadata: &[u8]) -> anyhow::Result<Self> {
@@ -208,6 +210,7 @@ impl Rain {
         self.breeze.step(dt, falling);
         let before = self.shower.camera_velocity();
         self.shower.update(dt, displacement, falling, self.breeze.velocity());
+        self.shower.turn(dt, forward.angle_between(std::mem::replace(&mut self.forward, forward)));
         self.step_lens_water(dt, before, forward, displacement.length() > CUT);
         let zone = self.zones.as_ref().and_then(|zones| {
             zones.zones.iter().find(|zone| {

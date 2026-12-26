@@ -55,8 +55,9 @@ const SHEET_PERIOD: f32 = 64.0;
 pub enum Kind {
     /// One drop, with a number from 0 to 1 that makes it differ from others.
     Drop(f32),
-    /// Many, with how far they have fallen in rows and a whole number that makes the sheet differ from others.
-    Sheet { fallen: f32, seed: f32 },
+    /// Many, with how far they have fallen in rows, a whole number that makes the sheet differ from others, and how far
+    /// its lines have run together, 0 to 1.
+    Sheet { fallen: f32, seed: f32, blur: f32 },
 }
 
 pub struct Streak {
@@ -86,6 +87,8 @@ pub struct Shower {
     sheets_moved: Vec3,
     sheets_fallen: f32,
     velocity: Vec3,
+    /// How fast the view turns, radians a second.
+    turn: f32,
     wind: Vec3,
     amount: f32,
 }
@@ -110,6 +113,7 @@ impl Default for Shower {
             sheets_moved: Vec3::ZERO,
             sheets_fallen: 0.0,
             velocity: Vec3::ZERO,
+            turn: 0.0,
             wind: Vec3::ZERO,
             amount: 0.0,
         }
@@ -136,6 +140,13 @@ impl Shower {
         self.sheets_moved = (self.sheets_moved + drift * dt).rem_euclid(SHEET_AREA);
         let rows = SHEET_FALL * SHEET_ROWS / SHEET_HALF_HEIGHT;
         self.sheets_fallen = (self.sheets_fallen + rows * dt).rem_euclid(SHEET_PERIOD);
+    }
+
+    /// The view turned by `angle` in this step.
+    pub fn turn(&mut self, dt: f32, angle: f32) {
+        // A look back is a cut.
+        let turn = if angle < 0.5 { angle / dt } else { 0.0 };
+        self.turn += (turn - self.turn) * (dt * 10.0).min(1.0);
     }
 
     /// How fast the camera goes, without its cuts.
@@ -216,13 +227,16 @@ impl Shower {
             if fade <= 0.0 || shelters.iter().any(|zone| covered(zone)) {
                 continue;
             }
+            // What is behind it goes past this fast, radians a second. Motion blur would tear fine lines into grains there.
+            let past = self.velocity.truncate().perp_dot(offset.truncate() / distance).abs() / distance + self.turn;
+            let blur = ((past - 0.12) / 0.35).clamp(0.0, 1.0);
             // It leans as its drops fall, but not so far that it would lie down.
             let up = up.with_z(0.0).clamp_length_max(0.7).with_z(1.0) * SHEET_HALF_HEIGHT;
             out(Streak {
                 corners: [at - up - side, at - up + side, at + up + side, at + up - side],
                 middle: at,
-                opacity: fade * much,
-                kind: Kind::Sheet { fallen: self.sheets_fallen, seed: index as f32 },
+                opacity: fade * much * (1.0 - 0.35 * blur),
+                kind: Kind::Sheet { fallen: self.sheets_fallen, seed: index as f32, blur },
             });
         }
     }

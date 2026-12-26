@@ -130,3 +130,26 @@ fn no_rain_falls_under_a_roof_but_it_does_above_and_beside_it() {
     assert!(all.iter().filter(inside).all(|s| s.middle.z > 3.0));
     assert!(all.iter().filter(inside).count() > 10 && all.iter().any(|s| !inside(&s)));
 }
+
+#[test]
+fn a_sheet_blurs_beside_a_fast_car_and_in_a_turn_but_not_before_a_standing_one() {
+    let blur = |shower: &Shower| {
+        let all = streaks(shower, Vec3::ZERO, &[]);
+        let blurs = all.iter().filter_map(|streak| match streak.kind {
+            Kind::Sheet { blur, .. } => Some(blur),
+            Kind::Drop(_) => None,
+        });
+        blurs.fold([1.0_f32, 0.0_f32], |[low, high], blur| [low.min(blur), high.max(blur)])
+    };
+    let mut shower = driven(Vec3::ZERO, Vec3::ZERO, 0.1);
+    assert_eq!(blur(&shower), [0.0; 2]);
+    let [ahead, beside] = blur(&driven(Vec3::X * 50.0, Vec3::ZERO, 3.0));
+    assert!(ahead < 0.3 && beside == 1.0, "{ahead} {beside}");
+    for _ in 0..60 {
+        shower.turn(STEP, 0.6 * STEP);
+    }
+    assert!(blur(&shower)[0] > 0.9);
+    let before = shower.turn;
+    shower.turn(STEP, std::f32::consts::PI);
+    assert!(shower.turn < before, "a look back does not turn the view");
+}
