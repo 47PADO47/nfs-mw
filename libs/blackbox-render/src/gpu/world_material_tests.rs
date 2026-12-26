@@ -88,6 +88,18 @@ fn capture(
     color: [u8; 4],
     normal: [f32; 3],
 ) -> RgbaImage {
+    capture_placed(renderer, frame, shading, blend, color, normal, Mat4::IDENTITY)
+}
+
+fn capture_placed(
+    renderer: &mut Renderer,
+    frame: &FrameParams,
+    shading: Shading,
+    blend: BlendMode,
+    color: [u8; 4],
+    normal: [f32; 3],
+    transform: Mat4,
+) -> RgbaImage {
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
         position,
         normal,
@@ -117,7 +129,7 @@ fn capture(
             two_sided: true,
         }],
     });
-    renderer.render(frame, &[Instance::new(mesh, Mat4::IDENTITY)]).unwrap();
+    renderer.render(frame, &[Instance::new(mesh, transform)]).unwrap();
     let image = renderer.read_output().expect("headless output").unwrap();
     renderer.destroy_mesh(mesh);
     renderer.destroy_texture(texture);
@@ -132,6 +144,32 @@ fn assert_rgb(image: &RgbaImage, at: (u32, u32), expected: [u8; 3], label: &str)
             actual[channel].abs_diff(expected) <= 2,
             "{label} at {at:?}: {actual:?}, expected channel {channel}={expected}"
         );
+    }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn world_marker_lights_faces_without_modulating_the_sun_by_the_pulse() {
+    let _gpu = test_support::serial();
+    let mut renderer = renderer();
+    let frame = frame();
+    // Independent World fixture below, with the marker's scale and its full pulse range.
+    for scale in [0.18, 0.20, 0.22] {
+        let mut read = |z| {
+            let transform = Mat4::from_scale(Vec3::splat(scale));
+            capture_placed(
+                &mut renderer,
+                &frame,
+                Shading::WorldMarker,
+                BlendMode::Opaque,
+                COLOR,
+                [0.0, 0.0, z],
+                transform,
+            )
+        };
+        assert_rgb(&read(1.0), (32, 32), [42, 77, 125], "sunlit");
+        assert_rgb(&read(0.5), (32, 32), [22, 51, 105], "authored short normal");
+        assert_rgb(&read(-1.0), (32, 32), [3, 26, 86], "ambient only");
     }
 }
 

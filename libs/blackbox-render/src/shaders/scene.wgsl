@@ -13,6 +13,8 @@ override CHARACTER: bool = false;
 // Off for the sky, which sits beyond the fog.
 override FOG: bool = true;
 override WORLD_KIND: u32 = 0u;
+// A camera marker uses just the original ambient, sun and atmospheric terms.
+override WORLD_MARKER: bool = false;
 // The surface stands for a cluster of leaves (trees, hedges); the enhanced skylight lights it as one.
 override LEAVES: bool = false;
 override DISTANT_SCENERY: bool = false;
@@ -118,6 +120,11 @@ fn vs_main(v: VsIn, placed: InstanceIn) -> VsOut {
     out.emission = instance_emission(placed);
     out.clip = globals.view_proj * world;
     out.normal = (model * vec4<f32>(v.normal, 0.0)).xyz;
+    if WORLD_MARKER {
+        // For a uniformly scaled rotation this is equivalent to normalizing the sun in model space.
+        // Preserve the authored normal length, but remove the animated marker scale.
+        out.normal /= max(length(model[0].xyz), 1e-6);
+    }
     out.color = v.color_bgra.zyxw;
     out.uv = v.uv;
     out.world = world.xyz;
@@ -185,6 +192,10 @@ fn shade(in: VsOut, receive_ao: bool) -> vec4<f32> {
     let source = sample_diffuse(in.uv + texture_scroll.xy, in.world);
     if GLOW_CARD { return glow_card(source, in); }
     let texel = vec4<f32>(source.rgb, select(source.a, 1.0, MASKED_EMISSIVE));
+    if WORLD_MARKER {
+        let rgb = 2.0 * texel.rgb * (in.world_ambient + in.world_diffuse) + in.world_scatter;
+        return extended_output(vec4(rgb, texel.a * in.color.a));
+    }
     if WORLD_KIND > 0u && globals.light_dir.w > 0.5 {
         return material_emission(world_pixel(in, texel, receive_ao), source, in);
     }
