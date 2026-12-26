@@ -139,8 +139,13 @@ impl RoadNav {
 
     /// The cross-section of the corridor at the cursor.
     pub fn cookie(&self, net: &RoadNetwork) -> Cookie {
-        let [left, right] = self.bound_lines(net).map(|line| xz(line.position(self.t)));
+        let [left, right] = self.corridor_edges(net).map(xz);
         Cookie::new(self.position, left, right, self.curvature, self.segment)
+    }
+
+    /// The two driving bounds at the cursor with their spline heights, including clearance and joins.
+    pub fn corridor_edges(&self, net: &RoadNetwork) -> [Vec3; 2] {
+        self.bound_lines(net).map(|line| line.position(self.t))
     }
 
     /// Uninset drivable road edges at this cursor, for placing objects across the road.

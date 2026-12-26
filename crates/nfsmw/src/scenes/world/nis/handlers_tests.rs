@@ -170,3 +170,14 @@ fn the_scene_panel_uses_its_script_times_and_never_holds_a_pulse() {
     screen.advance(1800.0 / ticks);
     assert!(!screen.is_showing());
 }
+
+#[test]
+fn road_noise_cue_is_cleared_on_release_or_scene_end() {
+    let mut screen = NisScreen::default();
+    for off in [true, false, true] {
+        assert_eq!(dispatch(NisEvent::RoadNoise(off), &mut screen), None);
+        assert_eq!(screen.road_noise_off(), off);
+    }
+    screen.end();
+    assert!(!screen.road_noise_off());
+}

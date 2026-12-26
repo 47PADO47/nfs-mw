@@ -54,6 +54,10 @@ pub struct Key {
     pub space_look: Space,
     /// 0x08: car-space points keep the car's orientation of the shot's start and follow its position alone.
     pub keeps_orientation: bool,
+    /// Keep the camera clear of scenery along the sight line (byte 7).
+    pub constrain_world: bool,
+    /// Displace the view against the followed car's acceleration (byte 9).
+    pub car_lag: bool,
     /// 0x0A: the overlay the key puts over the picture, 0 for none. Which picture each value is, is the caller's.
     pub overlay: u8,
     /// 0x10: where the key's interval starts, 0 to 1 along the track.
@@ -120,6 +124,8 @@ impl Key {
             space_eye: Space::from_byte(bytes[4])?,
             space_look: Space::from_byte(bytes[5])?,
             keeps_orientation: bytes[8] != 0,
+            constrain_world: bytes[7] != 0,
+            car_lag: bytes[9] != 0,
             overlay: bytes[0x0A],
             time: f(0x10)?,
             tangent_length: pair(0x14)?,
@@ -244,6 +250,10 @@ pub struct CameraSample {
     pub shot: usize,
     /// The key's car-space points keep the car's orientation of the shot's start (byte 0x08).
     pub keeps_orientation: bool,
+    /// Keep the camera clear of scenery along the sight line (byte 7).
+    pub constrain_world: bool,
+    /// Displace the view against the followed car's acceleration (byte 9).
+    pub car_lag: bool,
 }
 
 /// Interpolated lens and shake parameters. The shake clip belongs to the source key.
@@ -351,6 +361,8 @@ impl Track {
             overlay: key.overlay,
             shot: self.shot_of(index),
             keeps_orientation: key.keeps_orientation,
+            constrain_world: key.constrain_world,
+            car_lag: key.car_lag,
         })
     }
 }

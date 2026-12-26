@@ -1,10 +1,9 @@
 # Races in Palmont
 
 Part of [Carbon's city](carbon-world.md). A player who has NFS: Carbon finds three races of its city in Custom Race: two
-circuits and a sprint. They are open from the start, run with the options of any custom race, and neither pay nor count in a
-career. Without Carbon nothing of this is there.
+circuits and a sprint. They are open from the start and run with the options of any custom race. Without Carbon nothing of this is there.
 
-- **Code:** `crates/nfsmw-data/src/world/carbon/races.rs`, `walls.rs`; `crates/nfsmw/src/palmont.rs`;
+- **Code:** `crates/nfsmw-data/src/world/carbon/races.rs`, `walls.rs`; `crates/nfsmw/src/palmont/`;
   `crates/nfsmw/src/frontend/custom_race/` (`region.rs`, `tracks.rs`, `track_select.rs`).
 
 ## What is read
@@ -37,6 +36,10 @@ the group on ([race barriers](race-barriers.md)).
   its override indexes `0x8000`, as the overrides of the city have.
 - The groups are called `BARRIER_SPLINE_PALMONT_<n>` here. Only groups with a `BARRIER_SPLINE_` name join, so the gates round
   Carbon's closed districts stay off.
+- The places are Carbon's, the pieces are this game's: the models `XO_TRACKBARRIERPLAYER_1B_00` and `_1Z_00` with the flags of
+  Rockport's own placements, so a setting or mod that changes the walls there changes these too. A piece of either game is
+  8.02 m long and reaches from 0.23 to 6.04 m, so the chains stay closed and the collision of Carbon's walls fits what is seen.
+  Carbon's models and pictures of them are not read.
 - A group record of Carbon is `(2n + 0x18) & ~3` bytes, this game's `(2n + 0x17) & ~3`.
 
 ## The menu

@@ -2,33 +2,30 @@
 //! along the foot of the screen, the name large at the left and the bars at the right.
 //!
 //! Left and right step through the cars, so the arrows stand at the screen's sides and the name comes in from the side
-//! the player went. Up and down step through the lists, so those stand under each other below the title. The bars run
-//! from the last car's to this one's, which shows the difference without a word.
+//! the player went. The lists are the tabs under the title (`tabs.rs`). The bars run from the last car's to this one's,
+//! which shows the difference without a word.
 
 use blackbox_ui::Rect;
 use glam::Vec2;
 
-use super::bars::{BARS, PITCH};
+use super::bars::{self, BARS};
 use super::blacklist::status_text;
 use super::dialog::{tape, wrap};
 use super::layout::MenuFrame;
-use super::{Align, Parts};
+use super::{Align, Parts, tabs};
 use crate::i18n::t;
 use crate::ui::theme::custom::parts::edges;
-use crate::ui::theme::custom::shape::{Shape, clear, deep, ease_back, ease_out};
+use crate::ui::theme::custom::shape::{Shape, clear, ease_back, ease_out};
 use crate::ui::theme::custom::text::{Label, size};
 use crate::ui::theme::custom::tokens::{fade, keys};
 use crate::ui::theme::{CarCard, CarFact, HeatStep, MenuList, MenuValue, RivalStatus};
 
-/// What a press lands on: the arrow to the car before, to the car after, and from [`FIRST_TAB`] the lists.
+/// What a press lands on: the arrow to the car before and to the car after. The lists are tabs (`tabs.rs`).
 pub const BEFORE: usize = 0;
 pub const AFTER: usize = 1;
-pub const FIRST_TAB: usize = 2;
 
-/// The lists: how wide and how far apart their rows are.
-const TAB_WIDTH: f32 = 150.0;
-const TAB_PITCH: f32 = 25.0;
-const TAB_SIZE: f32 = 15.0;
+/// The room for the lists' tabs.
+pub(super) const TABS_WIDTH: f32 = 560.0;
 /// The arrows at the screen's sides: their distance from the safe area's edge, their height on screen, how large they
 /// are, and how far round one a click counts.
 const ARROW_IN: f32 = 14.0;
@@ -101,21 +98,10 @@ fn arrow(frame: &MenuFrame, way: f32) -> Vec2 {
     Vec2::new(way * (frame.safe().w / 2.0 - ARROW_IN * s) + frame.safe().x, ARROW_Y * s)
 }
 
-/// The row of list `i`.
-fn tab_rect(frame: &MenuFrame, i: usize) -> Rect {
-    let s = frame.scale();
-    let pitch = frame.sizing().units(TAB_PITCH);
-    let width = TAB_WIDTH * s;
-    Rect::new(frame.plate_left() + width / 2.0, frame.list_top() + pitch * (i as f32 + 0.5), width, pitch - 3.0 * s)
-}
-
-/// The part of a showroom under a point: [`BEFORE`], [`AFTER`] or a list.
+/// The part of a showroom under a point: [`BEFORE`] or [`AFTER`].
 pub fn row_at(point: Vec2, list: &MenuList, aspect: f32, text_size: f32) -> Option<usize> {
     let (_, card) = shown(list)?;
     let frame = MenuFrame::new(aspect, text_size);
-    if let Some(tab) = (0..tabs(card)).find(|&i| tab_rect(&frame, i).contains(point.x, point.y)) {
-        return Some(FIRST_TAB + tab);
-    }
     let reach = ARROW_REACH * frame.scale();
     let on = |way: f32| (point - arrow(&frame, way)).abs().max_element() <= reach;
     match (card.count > 1, on(-1.0), on(1.0)) {
@@ -125,28 +111,14 @@ pub fn row_at(point: Vec2, list: &MenuList, aspect: f32, text_size: f32) -> Opti
     }
 }
 
-/// How many lists there are to choose from. One is no choice.
-fn tabs(card: &CarCard) -> usize {
-    match card.tabs.len() {
-        1 => 0,
-        count => count,
-    }
-}
-
-/// Where the selection's slab goes: the open list's row.
-pub(super) fn tab_y(list: &MenuList, frame: &MenuFrame) -> Option<f32> {
-    let (_, card) = shown(list)?;
-    (card.tab < tabs(card)).then(|| tab_rect(frame, card.tab).y)
-}
-
 impl Parts<'_, '_> {
-    /// The showroom, its bars at `bars` and the open list's slab at `tab_y`.
-    pub(super) fn showroom(&mut self, list: &MenuList, bars: [f32; 3], tab_y: Option<f32>) {
+    /// The showroom, its bars at `bars`.
+    pub(super) fn showroom(&mut self, list: &MenuList, bars: [f32; 3]) {
         let Some((name, card)) = shown(list) else { return };
         let frame = self.frame();
-        self.showroom_shade(tabs(card) > 0);
-        self.heading(&list.title, frame.title_y());
-        self.lists(card, tab_y);
+        self.showroom_shade();
+        self.heading(&list.title, tabs::title_y(&list.hints, &frame));
+        self.tabs(&list.hints);
         if let Some(race) = &card.race {
             self.race_shade();
             self.race(race);
@@ -164,48 +136,20 @@ impl Parts<'_, '_> {
         self.footer(&list.hints);
     }
 
-    /// The dark along the foot and the head, and beside the lists. The middle of the picture is left alone.
-    fn showroom_shade(&mut self, lists: bool) {
+    /// The dark along the foot and the head. The middle of the picture is left alone.
+    fn showroom_shade(&mut self) {
         let frame = self.frame();
         let (s, window) = (frame.scale(), frame.window());
         let ink = self.colour(keys::INK, 1.0);
         let (left, right) = (window.min_x(), window.max_x());
         let foot = window.max_y() - FOOT * s;
         let middle = foot + 0.5 * FOOT * s;
-        let mut shade = Shape::new()
+        let shade = Shape::new()
             .upright()
             .down(edges(left, window.min_y(), right, window.min_y() + HEAD * s), fade(ink, 0.70), clear(ink))
             .down(edges(left, foot, right, middle), clear(ink), fade(ink, 0.62))
             .down(edges(left, middle, right, window.max_y()), fade(ink, 0.62), fade(ink, 0.95));
-        if lists {
-            let end = tab_rect(&frame, 0).max_x();
-            shade = shade.across(edges(left, window.min_y(), end, foot), fade(ink, 0.42), clear(ink));
-        }
         self.shape(shade);
-    }
-
-    /// The lists under the title, the open one on the slab.
-    fn lists(&mut self, card: &CarCard, tab_y: Option<f32>) {
-        let frame = self.frame();
-        let (s, sizing) = (frame.scale(), frame.sizing());
-        if let Some(y) = tab_y {
-            // The menus' own slab lands and glints on every move, which here is every car.
-            let row = Rect { y, ..tab_rect(&frame, card.tab) };
-            let accent = self.colour(keys::ACCENT, ease_out(self.pace().open, 0.2));
-            let lead = Rect::new(row.min_x() - 5.5 * s, y, 5.0 * s, row.h);
-            self.shape(Shape::new().slab(lead, accent).shaded(row, [accent, deep(accent)]));
-        }
-        for (i, name) in card.tabs.iter().enumerate().take(tabs(card)) {
-            let row = tab_rect(&frame, i);
-            let come = self.arrived(i);
-            let (colour, alpha) = match i == card.tab {
-                true => (keys::ON_ACCENT, 1.0),
-                false => (keys::TEXT, 0.78),
-            };
-            let label = Label::display(name.to_uppercase(), TAB_SIZE).colour(colour).opacity(alpha * come);
-            let room = row.w - 2.0 * (frame.text_left() - row.min_x());
-            self.text(label.fitted(room, sizing), (frame.text_left() - 14.0 * s * (1.0 - come), row.y), Align::Left);
-        }
     }
 
     /// The arrows at the screen's sides. The one that was pressed jumps.
@@ -248,14 +192,15 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
         let pace = self.pace();
-        let come = ease_out(pace.moved, COME_SECS).min(ease_out(pace.open, COME_SECS));
-        let slide = way(pace.left, card) * TRAVEL * s * (1.0 - come);
+        let come = ease_out(self.told("name", (name, card.locked.is_some())), COME_SECS);
+        let maker_come = ease_out(self.told("maker", &card.maker), COME_SECS);
+        let slide = |come: f32| way(pace.left, card) * TRAVEL * s * (1.0 - come);
         let line = |up: f32| frame.footer_y() - sizing.units(up);
         let left = frame.text_left();
 
         let x = left + self.place(card, (left, line(MAKER_UP)));
-        let maker = Label::heading(card.maker.to_uppercase(), MAKER_SIZE).colour(keys::TEXT).opacity(0.85 * come);
-        self.text(maker, (x + slide * 0.4, line(MAKER_UP)), Align::Left);
+        let maker = Label::heading(card.maker.to_uppercase(), MAKER_SIZE).colour(keys::TEXT).opacity(0.85 * maker_come);
+        self.text(maker, (x + slide(maker_come) * 0.4, line(MAKER_UP)), Align::Left);
 
         let room = frame.safe().max_x() - (BARS_WIDTH + 30.0) * s - left;
         let shown = match card.locked.is_some() {
@@ -263,8 +208,9 @@ impl Parts<'_, '_> {
             false => 1.0,
         };
         let label = Label::stencil(name.to_uppercase(), NAME_SIZE).fitted(room, sizing).opacity(shown * come);
-        self.text(label, (left + slide, line(NAME_UP)), Align::Left);
+        self.text(label, (left + slide(come), line(NAME_UP)), Align::Left);
         if let Some(why) = &card.locked {
+            let come = ease_out(self.told("lock", why), COME_SECS);
             self.lock(why, (left, line(LOCK_UP)), room, come);
         }
     }
@@ -389,9 +335,9 @@ impl Parts<'_, '_> {
         let (s, sizing) = (frame.scale(), frame.sizing());
         let left = frame.safe().max_x() - BARS_WIDTH * s;
         let last = frame.footer_y() - sizing.units(FACT_UP - FACT_DROP);
-        self.car_bars((left, last, BARS_WIDTH * s), bars, card.against.as_ref().map(|other| other.ratings));
+        self.car_bars((left, last, BARS_WIDTH * s), bars, card.against.as_ref().map(|other| other.ratings), bars::FULL);
         if let Some(other) = &card.against {
-            let y = last - sizing.units(PITCH * BARS.len() as f32 + 5.0);
+            let y = last - sizing.units(bars::FULL.pitch * BARS.len() as f32 + 5.0);
             let text = t!("car-select-against", car = other.name.clone());
             let line = Label::label(text, 11.0).colour(keys::TEXT_SECONDARY).fitted(BARS_WIDTH * s, sizing);
             self.text(line, (left, y), Align::Left);

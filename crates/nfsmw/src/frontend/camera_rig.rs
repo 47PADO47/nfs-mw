@@ -37,12 +37,14 @@ struct State {
     settled: bool,
     /// The screen that came up with the stage intro takes its own pose after that intro completes.
     deferred: Option<&'static str>,
-    /// Whether a list at the left wants room, and how much of it the camera has made, 0 to 1.
-    wants_room: bool,
+    /// How much room a list at the left wants, and how much of it the camera has made, 0 to 1.
+    wants_room: f32,
     room: f32,
     /// The walk to the board on the safe house's wall, and whether that board shows the career's own list.
     walk: BoardWalk,
     own_board: bool,
+    /// The board is still being chalked: the camera does not set out for it yet.
+    board_held: bool,
 }
 
 /// A handle on the camera. Clones share one camera.
@@ -165,12 +167,13 @@ impl CameraRig {
         state.shown.and_then(|screen| state.book.as_ref()?.screen(screen))
     }
 
-    /// Whether a list menu covers the left of the picture: the camera turns a little aside, which moves the car to the right.
-    pub(super) fn make_room(&self, wanted: bool) {
+    /// How much of the left of the picture a list menu covers, from 0 to 1: the camera turns a little aside by it, which
+    /// moves the car to the right.
+    pub(super) fn make_room(&self, wanted: f32) {
         let mut state = self.state();
         state.wants_room = wanted;
         if state.settled {
-            state.room = f32::from(u8::from(wanted));
+            state.room = wanted;
         }
     }
 
@@ -179,7 +182,13 @@ impl CameraRig {
         let mut state = self.state();
         state.own_board = own_board;
         let at_once = state.settled;
-        state.walk.want(own_board && wanted, at_once);
+        let there = !state.board_held;
+        state.walk.want(own_board && wanted && there, at_once);
+    }
+
+    /// Keeps the camera from the board while its list is not on it yet.
+    pub(super) fn hold_board(&self, held: bool) {
+        self.state().board_held = held;
     }
 
     /// Whether the board shows the career's own list ([`Self::face_board`]).
@@ -195,8 +204,7 @@ impl CameraRig {
     /// Lets `dt` seconds go by. Whether the camera has a pose to show.
     pub fn advance(&self, dt: f32) -> bool {
         let mut state = self.state();
-        let goal = f32::from(u8::from(state.wants_room));
-        state.room += (goal - state.room) * (1.0 - (-dt / ROOM_SECS).exp());
+        state.room += (state.wants_room - state.room) * (1.0 - (-dt / ROOM_SECS).exp());
         state.walk.advance(dt);
         let Some(motion) = &mut state.motion else { return false };
         motion.advance(dt);

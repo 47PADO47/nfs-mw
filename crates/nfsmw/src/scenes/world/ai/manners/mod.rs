@@ -17,6 +17,7 @@ mod crossing;
 mod follow;
 mod indicator;
 mod route;
+mod signalling;
 mod style;
 
 pub(super) use indicator::Signal;
@@ -24,6 +25,7 @@ pub(super) use indicator::Signal;
 use follow::{Pace, STANDING, braking_needed};
 use indicator::Indicator;
 use route::{Route, flat};
+use signalling::Signalling;
 use style::Style;
 
 /// How far ahead of the car a driver looks for the next junction, metres.
@@ -52,13 +54,6 @@ const HURRY: f32 = 1.0;
 const CLEARING: f32 = 6.0;
 /// Metres between a turn's entry and a car that has lost it (it was pushed off the road, or put elsewhere).
 const LOST: f32 = 130.0;
-/// Metres to a turn at which the indicator goes on at the latest and at the earliest.
-const SIGNAL_NEAR: f32 = 28.0;
-const SIGNAL_FAR: f32 = 65.0;
-/// A lane change: the lane ahead lies this far (metres) to the side of a car that drives straight, and the change is done
-/// within the second distance.
-const LANE_CHANGE: f32 = 1.6;
-const LANE_REACHED: f32 = 0.5;
 
 /// The junctions as the cars see them this step.
 #[derive(Debug, Clone, Copy)]
@@ -115,6 +110,9 @@ pub(super) struct Manners {
     /// The car's own draws for its exits: the shared stream stays as it is.
     exits: SplitMix,
     turn: Option<Turn>,
+    /// The turn after a `turn` that goes straight on, for the driver to signal in time. It becomes the `turn` when that one
+    /// is over.
+    coming: Option<Turn>,
     /// The car's front is past the stop line of `turn`.
     crossed: bool,
     /// The connector of the last finished turn, while the cursor may still be on it.
@@ -132,7 +130,7 @@ pub(super) struct Manners {
     waiting: bool,
     /// Stay in the lane, behind the car in front.
     in_lane: bool,
-    lane_change: Option<TurnSide>,
+    signalling: Signalling,
     indicator: Indicator,
 }
 
@@ -143,6 +141,7 @@ impl Manners {
             style: Style::new(entity, heavy),
             exits: SplitMix(u64::from(entity).wrapping_mul(0x9E37_79B9_7F4A_7C15)),
             turn: None,
+            coming: None,
             crossed: false,
             done: None,
             route: Route::default(),
@@ -152,15 +151,16 @@ impl Manners {
             stuck: 0.0,
             waiting: false,
             in_lane: false,
-            lane_change: None,
+            signalling: Signalling::default(),
             indicator: Indicator::default(),
         }
     }
 
     /// Forgets the junction: the car was given another road or another driver.
     pub fn reset(&mut self) {
-        self.turn = None;
+        (self.turn, self.coming) = (None, None);
         self.crossed = false;
+        self.signalling.clear();
         self.indicator.want(None);
         self.let_go();
     }
@@ -177,7 +177,8 @@ impl Manners {
     /// What the next steps depend on. A car that never met the extension adds nothing, so the hash of a run without it stays
     /// what it was.
     pub fn hash_into(&self, hash: &mut StateHasher) {
-        for connector in [self.turn.as_ref().map(|turn| turn.connector), self.done].into_iter().flatten() {
+        let [turn, coming] = [&self.turn, &self.coming].map(|turn| turn.as_ref().map(|turn| turn.connector));
+        for connector in [turn, coming, self.done].into_iter().flatten() {
             hash.u32(u32::from(connector));
             hash.bool(self.crossed);
             hash.u32(self.exits.0 as u32);
@@ -207,12 +208,23 @@ impl Manners {
 
     /// Keeps up with the turn the car is making and finds the next one, before the cursor moves on.
     pub fn look(&mut self, lights: &Lights<'_>, net: &RoadNetwork, nav: &mut RoadNav, body: &Body) {
+        self.signalling.look(net, nav, body);
         if self.turn.as_ref().is_some_and(|turn| is_over(turn, body)) {
+            // The cursor is through the junction behind it by now, so that one is not found a second time.
             self.done = self.turn.take().map(|turn| turn.connector);
+            self.turn = self.coming.take();
             self.crossed = false;
             self.stops = None;
         }
-        if self.turn.is_some() {
+        if self.coming.as_ref().is_some_and(|turn| is_over(turn, body)) {
+            self.coming = None;
+        }
+        if let Some(turn) = &self.turn {
+            // The next junction may be close behind one the car only drives through.
+            if lights.plan && self.coming.is_none() && turn.side.is_none() && nav.segment != turn.segment {
+                let next = nav.turn_ahead(net, REACH, &mut self.exits);
+                self.coming = next.filter(|next| next.connector != turn.connector);
+            }
             return;
         }
         let next = match lights.plan {
@@ -377,28 +389,31 @@ impl Manners {
     }
 
     /// Sets the indicator for the turn, the lane change or the crash (`crashed`) the car is in.
-    pub fn signal(&mut self, body: &Body, nav: &RoadNav, crashed: bool) {
+    pub fn signal(&mut self, body: &Body, crashed: bool) {
         if crashed {
             self.indicator.want(Some(Signal::Hazard));
             return;
         }
-        self.lane_change = lane_change(self.lane_change, body, nav);
-        let turn = self.turn.as_ref().filter(|turn| self.shows(turn, body)).and_then(|turn| turn.side);
-        self.indicator.want(turn.or(self.lane_change).map(Signal::from));
-    }
-
-    /// Whether the turn is near enough to signal and the car has not come round yet.
-    fn shows(&self, turn: &Turn, body: &Body) -> bool {
-        let from = flat(body.position) - flat(turn.entry());
-        if from.dot(flat(turn.heading_in)) > 0.0 {
-            return body.forward.dot(flat(turn.heading_out)) < 0.96;
-        }
-        let lead = body.velocity.length() * self.style.signal_lead;
-        from.length() - body.half_length < lead.clamp(SIGNAL_NEAR, SIGNAL_FAR)
+        let side = self.signalling.side(self.coming.as_ref().or(self.turn.as_ref()), body, &self.style);
+        self.indicator.want(side.map(Signal::from));
     }
 
     pub fn step_indicator(&mut self, dt: f32) {
         self.indicator.step(dt, self.style.blink);
+    }
+
+    /// What is signalled and why: the switch, the turn (connector, side, metres to its entry) and the lane change.
+    #[cfg(test)]
+    pub fn survey(&self) -> String {
+        let turn = self.turn.as_ref();
+        format!(
+            "{:?},{},{:?},{:?},{}",
+            self.indicator.shown(),
+            turn.map_or(-1, |turn| i32::from(turn.connector)),
+            turn.and_then(|turn| turn.side),
+            self.signalling.changes(),
+            self.waiting
+        )
     }
 
     /// How bright the left and the right indicators are, 0 to 1.
@@ -429,23 +444,4 @@ fn is_over(turn: &Turn, body: &Body) -> bool {
     let exit = flat(turn.path[turn.exit_from - 1]);
     let past = (at - flat(turn.entry())).dot(flat(turn.heading_in)) > 0.0;
     (past && (at - exit).dot(flat(turn.heading_out)) > 0.0) || at.distance(flat(turn.entry())) > LOST
-}
-
-/// The side the lane ahead lies on, for a car that drives straight and is not in that lane yet.
-fn lane_change(current: Option<TurnSide>, body: &Body, nav: &RoadNav) -> Option<TurnSide> {
-    if flat(nav.forward).dot(body.forward) < 0.99 {
-        return None;
-    }
-    // Measured across the lane, so that a slightly turned car does not see its own lane move.
-    let across = flat(blackbox_roads::right_of(nav.forward));
-    let side = (flat(nav.position) - flat(body.position)).dot(across);
-    let least = match current {
-        Some(_) => LANE_REACHED,
-        None => LANE_CHANGE,
-    };
-    let towards = match side > 0.0 {
-        true => TurnSide::Right,
-        false => TurnSide::Left,
-    };
-    (side.abs() > least && current.is_none_or(|c| c == towards)).then_some(towards)
 }

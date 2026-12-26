@@ -20,6 +20,8 @@ pub(super) struct Manager {
     first_row: usize,
     objects: Vec<ObjectRef>,
     done: bool,
+    /// The car Accept was pressed on while it was still loading.
+    wanted: Option<usize>,
     failure: u64,
     mode: Option<bool>,
     entry: Selection,
@@ -39,6 +41,7 @@ impl Manager {
             first_row: 0,
             objects: Vec::new(),
             done: false,
+            wanted: None,
             failure,
             mode: None,
             entry: model.draft,
@@ -76,6 +79,7 @@ impl Manager {
             return;
         }
         self.picked = index;
+        self.wanted = None;
         if self.page == Page::Manager
             && let Some((id, _)) = self.slot(index)
         {
@@ -214,7 +218,11 @@ impl Manager {
     }
 
     fn accept(&mut self) {
-        if self.done || self.handle.model().preview_loading {
+        if self.done {
+            return;
+        }
+        if self.handle.model().preview_loading {
+            self.wanted = Some(self.picked);
             return;
         }
         if self.page == Page::Manager {
@@ -326,13 +334,13 @@ impl ScreenLogic for Manager {
             PAD_UP if self.page == Page::Manager => self.shift(cx, -5),
             PAD_DOWN if self.page == Page::Manager => self.shift(cx, 5),
             PAD_ACCEPT | BUTTON_PRESSED => {
-                if self.handle.model().preview_loading {
-                    cx.rt.post_to_package(cx.package, crate::frontend::ids::INPUT_ENABLE);
-                    return;
-                }
                 self.accept();
+                if self.wanted.is_some() {
+                    cx.rt.post_to_package(cx.package, crate::frontend::ids::INPUT_ENABLE);
+                }
             }
             PAD_BACK => {
+                self.wanted = None;
                 self.done = true;
                 if self.page == Page::AddCar {
                     if let Some(id) = self.entry_slot.clone() {
@@ -392,7 +400,7 @@ impl ScreenLogic for Manager {
     }
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
         if self.handle.recover(cx, &mut self.failure) {
-            self.done = false;
+            (self.done, self.wanted) = (false, None);
             let model = self.handle.model();
             if self.page == Page::Manager {
                 self.picked = model
@@ -409,6 +417,10 @@ impl ScreenLogic for Manager {
                     .position(|car| car.folder == model.draft.car)
                     .unwrap_or(0);
             }
+        }
+        // The car has loaded: an Accept that waited for it goes on, unless the selection moved since.
+        if self.wanted.is_some() && !self.handle.model().preview_loading && self.wanted.take() == Some(self.picked) {
+            self.accept();
         }
         self.refresh(cx);
     }

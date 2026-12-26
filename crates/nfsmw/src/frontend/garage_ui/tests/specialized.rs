@@ -136,9 +136,8 @@ fn installed_garage_rim_size_keeps_selected_style_and_uses_native_diameter_capti
     assert!(h.saved.is_empty());
 }
 
-#[test]
-#[ignore = "requires installed original garage packages"]
-fn installed_garage_numbers_edit_and_remove_both_door_pairs_as_one_cart_item() {
+/// A car whose doors take a number of two digits.
+fn numbered() -> crate::garage::Model {
     let mut model = model();
     let catalog = model.cars[0].parts.as_mut().unwrap();
     catalog.stock[Part::Body as usize] = Some(1);
@@ -156,7 +155,44 @@ fn installed_garage_numbers_edit_and_remove_both_door_pairs_as_one_cart_item() {
             })
             .collect();
     }
-    let mut h = Harness::open(Page::Numbers, model);
+    model
+}
+
+/// The page as a look that lays it out itself gets it: its rows, the selected one's text and its tab.
+fn digits(h: &Harness) -> (usize, String, Option<(String, usize)>) {
+    let shown = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Keyboard);
+    let list = shown.last().unwrap().list.clone().expect("the look draws the page");
+    let entry = &list.entries[list.selected];
+    let crate::ui::theme::MenuValue::Part(row) = &entry.value else { panic!("a row of a page of parts") };
+    let card = row.card.as_ref().expect("the selected row has the card");
+    let tab = (!card.filters.is_empty()).then(|| (card.name.clone(), card.filter));
+    (list.entries.len(), entry.label.clone(), tab)
+}
+
+#[test]
+#[ignore = "requires installed original garage packages"]
+fn installed_garage_numbers_are_rows_and_tabs_in_a_look_that_draws_them_itself() {
+    let mut h = Harness::open_as(Page::Numbers, numbered(), crate::settings::UiStyle::Custom, false);
+    assert_eq!(digits(&h), (1, "No number".into(), None));
+    h.press(pad::UP);
+    assert_eq!(digits(&h), (10, "0".into(), Some(("00".into(), 0))), "the first step gives the car a number");
+    h.press(pad::UP);
+    h.press(pad::RTRIGGER);
+    h.press(pad::DOWN);
+    assert_eq!(digits(&h), (10, "9".into(), Some(("19".into(), 1))), "up counts up, down from 0 is 9");
+    h.press(pad::LEFT);
+    assert_eq!(digits(&h).1, "1");
+    h.press(pad::ACCEPT);
+    for zone in [2, 3] {
+        assert_eq!(h.model.draft.parts.decals[zone][6..8], [Some(2001), Some(2109)]);
+    }
+    assert_eq!(h.top(), "Numbers.fng", "Add stays in Numbers");
+}
+
+#[test]
+#[ignore = "requires installed original garage packages"]
+fn installed_garage_numbers_edit_and_remove_both_door_pairs_as_one_cart_item() {
+    let mut h = Harness::open(Page::Numbers, numbered());
     h.press(pad::UP);
     h.press(pad::RIGHT);
     h.press(pad::UP);

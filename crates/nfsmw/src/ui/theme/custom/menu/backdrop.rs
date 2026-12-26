@@ -45,9 +45,13 @@ const TITLE_SHADE: f32 = 0.66;
 const TITLE_UP: f32 = 34.0;
 const TITLE_DOWN: f32 = 30.0;
 const TITLE_CLEAR: f32 = 110.0;
+/// The same behind the small title of a garage page, which stands on the shade of its head.
+const SMALL_SHADE: f32 = 0.30;
 /// The small block that leads a selected slab, and the gap after it.
 const LEAD: f32 = 5.0;
 const LEAD_GAP: f32 = 3.0;
+/// How much of its length the slab has when a row's words count as on it: about where a word ends.
+const UNDER_WORDS: f32 = 0.6;
 /// The light that passes over a slab when it lands: how long it takes and how wide it is.
 const GLINT_SECS: f32 = 0.42;
 const GLINT: f32 = 30.0;
@@ -104,29 +108,36 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
         let open = self.pace().open;
-        let label = Label::stencil(title.to_uppercase(), size::MENU_TITLE).fitted(frame.safe().w * TITLE_ROOM, sizing);
+        let drawn = frame.drawn();
+        let label = Label::stencil(title.to_uppercase(), size::MENU_TITLE * drawn);
+        let label = label.fitted(frame.safe().w * TITLE_ROOM, sizing);
         let width = label.width(sizing);
         let left = frame.text_left();
         self.title_shade(left + width, y);
-        let drawn = ease_out(open - 0.04, 0.34);
-        let length = (width + STROKE_PAST * s) * drawn;
+        let along = ease_out(open - 0.04, 0.34);
+        let length = (width + STROKE_PAST * drawn * s) * along;
         let from = left - 10.0 * s;
-        let height = sizing.units(STROKE_HEIGHT);
-        let stroke = Rect::new(from + length / 2.0, y + sizing.units(STROKE_DROP), length, height);
+        let height = sizing.units(STROKE_HEIGHT * drawn);
+        let stroke = Rect::new(from + length / 2.0, y + sizing.units(STROKE_DROP * drawn), length, height);
         let accent = self.colour(keys::ACCENT, 1.0);
         let ends = [accent, deep(accent), deep(accent), accent];
-        self.shape(Shape::new().part_of(art::BRUSH, stroke, [0.0, 0.0, drawn, 1.0], ends));
+        self.shape(Shape::new().part_of(art::BRUSH, stroke, [0.0, 0.0, along, 1.0], ends));
         let shown = ease_out(open, 0.22);
         self.text(label.opacity(shown), (left - 26.0 * s * (1.0 - shown), y), Align::Left);
     }
 
     /// The shade behind a title that ends at `right`, clear at all its edges but the window's own.
-    fn title_shade(&mut self, right: f32, y: f32) {
+    pub(super) fn title_shade(&mut self, right: f32, y: f32) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let (left, open) = (frame.window().min_x(), right + TITLE_CLEAR * s);
-        let (top, bottom) = (y - sizing.units(TITLE_UP), y + sizing.units(TITLE_DOWN));
-        let ink = self.colour(keys::INK, TITLE_SHADE);
+        let drawn = frame.drawn();
+        let alpha = match drawn < 1.0 {
+            true => SMALL_SHADE,
+            false => TITLE_SHADE,
+        };
+        let (left, open) = (frame.window().min_x(), right + TITLE_CLEAR * drawn * s);
+        let (top, bottom) = (y - sizing.units(TITLE_UP * drawn), y + sizing.units(TITLE_DOWN * drawn));
+        let ink = self.colour(keys::INK, alpha);
         let none = clear(ink);
         // The corners of a blend: top left, top right, bottom right, bottom left.
         let shade = Shape::new()
@@ -141,11 +152,12 @@ impl Parts<'_, '_> {
     /// The selected row's slab over `row`: the light behind it, the lead block, the slab, and the glint that crosses it
     /// after it lands.
     pub(super) fn selection(&mut self, row: Rect) {
-        let s = self.frame().scale();
+        let s = self.frame().scale() * self.frame().drawn();
         let pace = self.pace();
         let accent = self.colour(keys::ACCENT, 1.0);
         let grown = ease_out(pace.open - 0.05, 0.24) * (0.95 + 0.05 * ease_back(pace.moved, 0.20));
         let width = row.w * grown;
+        self.slab = (grown > UNDER_WORDS).then_some(row);
         let slab = Rect::new(row.min_x() + width / 2.0, row.y, width, row.h);
         let lead = Rect::new(row.min_x() - (LEAD_GAP + LEAD / 2.0) * s, row.y, LEAD * s, row.h);
         let light = Shape::new()

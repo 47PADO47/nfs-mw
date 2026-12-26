@@ -13,7 +13,10 @@
   simulation and display positions during the same frame.
 * PC camera photo event, visual treatment pulse method and sound pause
   entry. The event passes zero duration, selecting the loaded duration.
-  The pulse uses the existing treatment profile. See nis-events-3.md for
+  In an installed PC two-car drag start, all four requests selected the
+  same timed effect. Matched its graph, threshold, duration and magnitude
+  to the unique `visuallookeffect` collection `camera_flash`. Its duration
+  field was 0.2 seconds on all four calls. See nis-events-3.md for
   the earlier live IntroNis04 event log.
 * PC racer loop and individual start transform save, and the installed
   race script's intro exit. Compared the final two channels of all 14

@@ -13,10 +13,10 @@ use nfsmw_career::story::{
 use nfsmw_data::gameplay::{RaceStory, RaceType};
 
 use super::{RaceSession, Stage};
+use crate::scenes::world::WorldScene;
 use crate::scenes::world::moment::heading_angle;
 use crate::scenes::world::road::Spawn;
 use crate::scenes::world::scene_space::Anchor;
-use crate::scenes::world::{WorldScene, space};
 
 /// Seconds the message card stays up: until the last of `SixDaysLater.fng`'s own scripts ends (`hud/message_card.rs`),
 /// 4700 ticks at the FEng runtime's 960 a second.
@@ -208,6 +208,15 @@ pub(super) fn intro_queue(session: &RaceSession) -> VecDeque<IntroStep> {
     intro_plan(&session.origin.race.story, session.options.career)
 }
 
+/// The finale enters through a challenge, so it has no grid-loading step to queue
+/// its story. Its movie belongs to the event, independent of the career completion flag.
+pub(super) fn challenge_stage(story: &RaceStory, career: bool, finale: bool) -> Stage {
+    if !career || !finale {
+        return Stage::Running;
+    }
+    Stage::Intro { steps: intro_plan(story, true), current: Playing::Idle }
+}
+
 /// The intro steps of a race with the story fields `race`, played in the career when `career` is set. Every step comes
 /// from the race's own fields: a message card only where the race sets `IntroMessageID` (`story-flow-2.md` F-04).
 pub(super) fn intro_plan(race: &RaceStory, career: bool) -> VecDeque<IntroStep> {
@@ -277,6 +286,11 @@ impl WorldScene {
         let Stage::Intro { steps, current } = &mut session.stage else { return true };
         let progress = drive(self, current, dt, &mut || next_intro_cue(steps, &env));
         if progress == Progress::Running {
+            return true;
+        }
+        // The pursuit has no grid engine. The next running frame starts the chase.
+        if session.challenge.is_some() {
+            session.stage = Stage::Running;
             return true;
         }
         self.after_intro(session, env.nis_shell);
@@ -393,9 +407,8 @@ impl WorldScene {
     /// The anchor of the race's start: the start placement, stood on the ground and facing the way the car faces.
     fn race_start_anchor(&mut self, spawn: Spawn) -> Anchor {
         let at = spawn.position;
-        let (collision, _) = self.residency.world_parts();
         let ground =
-            space::ground_below(collision, at.x, at.y, at.z + space::CAR_GROUND_ABOVE, at.z - 10.0).unwrap_or(at.z);
+            super::grid::intro_ground(self.traffic.as_ref(), self.residency.collision(), spawn).unwrap_or(at.z);
         let forward = Vec3::new(spawn.heading.cos(), spawn.heading.sin(), 0.0);
         Anchor::facing(Vec3::new(at.x, at.y, ground), heading_angle(forward))
     }

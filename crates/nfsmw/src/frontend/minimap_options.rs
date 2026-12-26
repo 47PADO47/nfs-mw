@@ -8,8 +8,10 @@ pub(super) fn next(mode: MinimapMode, forward: bool) -> MinimapMode {
     modes[cycle(at, modes.len(), forward)]
 }
 
-pub(super) fn data(mode: MinimapMode) -> Data {
+pub(super) fn data(mode: MinimapMode, style: UiStyle) -> Data {
     match mode {
+        MinimapMode::Fixed if style == UiStyle::Remastered => message("options-remastered-fixed"),
+        MinimapMode::Rotating if style == UiStyle::Remastered => message("options-remastered-rotating"),
         MinimapMode::Fixed => message("options-minimap-fixed"),
         MinimapMode::Rotating => message("options-minimap-rotating"),
         MinimapMode::Off => Data::Label(LABEL_OFF),

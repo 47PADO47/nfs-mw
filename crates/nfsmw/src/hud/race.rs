@@ -28,7 +28,7 @@ const COUNT_TEXT: [u32; 2] = [0xB969_E9EF, 0x2DA2_20AA];
 /// The language label of the countdown's last step (`HUD_GO`).
 const LABEL_GO: u32 = 0x6122_3AB5;
 /// HUD_TOO_SLOW, for a missed free-roam camera target.
-const LABEL_TOO_SLOW: u32 = 0x0FD7_F0B5;
+pub const LABEL_TOO_SLOW: u32 = 0x0FD7_F0B5;
 
 /// Where the countdown is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -30,6 +30,11 @@ impl super::CarSim {
             bike: None,
         };
         let mut sim = Self::new(physics, self.rest_height);
+        sim.vehicle.config = self.vehicle.config;
+        sim.vehicle.config.auto_reverse = false;
+        sim.vehicle.tunings = self.vehicle.tunings;
+        sim.vehicle.set_simple_chassis(self.vehicle.simple_chassis());
+        sim.vehicle.set_simple_tires(self.vehicle.simple_tires());
         sim.collision_role = self.collision_role;
         sim.collision_racer = self.collision_racer;
         sim

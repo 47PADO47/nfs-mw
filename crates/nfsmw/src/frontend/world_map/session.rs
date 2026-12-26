@@ -26,6 +26,8 @@ pub struct MapInput {
     pub zoom_all: bool,
     pub next_filter: bool,
     pub previous_filter: bool,
+    /// A tab that was clicked, by its place among [`Filter::ALL`].
+    pub filter: Option<usize>,
     /// A left click: asks for GPS on the blip the cursor is on (the hovered/attached blip).
     pub click: bool,
     /// Enter: asks for GPS on the attached blip.
@@ -165,7 +167,10 @@ impl WorldMap {
 
     /// A new tab unfocuses (it named a blip the tab may no longer show) and resets the list scroll.
     fn switch_filter(&mut self, input: &MapInput) {
-        let next = if input.next_filter {
+        let clicked = input.filter.and_then(|at| Filter::ALL.get(at)).filter(|filter| **filter != self.filter);
+        let next = if let Some(filter) = clicked {
+            *filter
+        } else if input.next_filter {
             self.filter.next()
         } else if input.previous_filter {
             self.filter.previous()

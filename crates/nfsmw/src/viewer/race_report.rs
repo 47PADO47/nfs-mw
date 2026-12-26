@@ -125,6 +125,16 @@ pub struct PhotoReport {
     pub bounty: u32,
 }
 
+/// What the page of a photo tells the world the photo is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhotoMoment {
+    /// The shutter went, on a page of the look's own: of a race that was `won` or of a speed trap, without a burst of light
+    /// when the player wants fewer flashes (`calm`).
+    Taken { won: bool, calm: bool },
+    /// The player is done with a speed trap's photo.
+    Dismissed,
+}
+
 /// Which rows `PostRace_Pursuit.fng` shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PursuitPage {

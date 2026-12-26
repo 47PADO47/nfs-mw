@@ -66,12 +66,34 @@ fn switching_the_variant_moves_the_pieces_to_its_tiles() {
     binding.apply(&mut rt, &hud, &at);
     assert_eq!(piece_texture(&rt, id, "TRACK_MAP1"), fe_hash_upper("MINI_MAP_UNLOCK_1_CHOP0"));
     assert_eq!(piece_texture(&rt, id, "TRACK_MAP4"), fe_hash_upper("MINI_MAP_UNLOCK_1_CHOP9"));
+    assert_eq!(binding.face((1.0, 0.0)).picture.stem(), "MINI_MAP_UNLOCK_1", "a look with its own frame follows");
 
     assert!(!binding.set_stem("MINI_MAP_UNLOCK_1"), "the same stem changes nothing");
 
     assert!(binding.set_stem(variant_stem(MapVariant::Full)), "back to the full map");
     binding.apply(&mut rt, &hud, &at);
     assert_eq!(piece_texture(&rt, id, "TRACK_MAP1"), fe_hash_upper("MINI_MAP_CHOP0"));
+}
+
+#[test]
+fn the_custom_zoom_moves_the_icons_and_leaves_with_the_look() {
+    use crate::settings::hud::HudSettings;
+
+    let mut rt = Runtime::new();
+    let id = rt.load(package());
+    let mut binding = MinimapBinding::new(&rt, id, MAP, "MINI_MAP").expect("the objects are found");
+    let (hud, at) = state([4000.0, 4000.0]);
+    let beside = |binding: &MinimapBinding| {
+        let view = binding.view(&hud, &at);
+        binding.blip(&view, Orientation::North, [4100.0, 4000.0], [0.0, 1.0]).offset[0]
+    };
+    let whole = beside(&binding);
+    let options = HudSettings { map_zoom: 2.0, ..HudSettings::default() };
+    binding.follow_zoom(Some(&options), 0.016);
+    assert!((beside(&binding) - 2.0 * whole).abs() < 1e-3, "an icon keeps its place on the zoomed picture");
+    assert_eq!(binding.face((1.0, 0.0)).zoom, 2.0);
+    binding.follow_zoom(None, 0.016);
+    assert!((beside(&binding) - whole).abs() < 1e-3, "the other looks have the game's own scale");
 }
 
 #[test]

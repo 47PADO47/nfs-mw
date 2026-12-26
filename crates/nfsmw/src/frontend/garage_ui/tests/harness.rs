@@ -56,6 +56,11 @@ pub(super) fn model() -> Model {
 
 impl Harness {
     pub fn open(page: Page, model: Model) -> Self {
+        Self::open_as(page, model, crate::settings::UiStyle::Original, false)
+    }
+
+    /// Opens a page under a look, whose packages are waited for when they are `waited_for` (`screens/quick.rs`).
+    pub fn open_as(page: Page, model: Model, style: crate::settings::UiStyle, waited_for: bool) -> Self {
         static ASSETS: OnceLock<Arc<UiAssets>> = OnceLock::new();
         let dir = install();
         let assets = ASSETS.get_or_init(|| Arc::new(UiAssets::load(&dir).unwrap())).clone();
@@ -77,6 +82,8 @@ impl Harness {
             settings: Settings::from(Partial::default()),
             changed: Partial::default(),
         };
+        h.settings.ui_style = style;
+        h.screens.wait_for_packages(waited_for);
         h.open_page(page, false);
         h.run(0, 120);
         h

@@ -4,8 +4,8 @@ use blackbox_roads::TurnSide;
 
 use crate::scenes::world::StateHasher;
 
-/// Once on, an indicator stays on at least this long, seconds: a tap on the stalk gives a few flashes.
-const SHORTEST: f32 = 2.0;
+/// Once on, an indicator stays on at least this long, seconds: a tap on the stalk gives two or three flashes.
+const SHORTEST: f32 = 1.3;
 /// A lamp's filament needs this long to light up and to go dark, seconds.
 const WARM_UP: f32 = 0.05;
 const COOL_DOWN: f32 = 0.10;
@@ -54,6 +54,11 @@ impl Indicator {
             Signal::Right => Some(TurnSide::Right),
             Signal::Hazard => None,
         }
+    }
+
+    #[cfg(test)]
+    pub fn shown(&self) -> Option<Signal> {
+        self.on
     }
 
     pub fn step(&mut self, dt: f32, blink: f32) {
@@ -116,12 +121,12 @@ mod tests {
     }
 
     #[test]
-    fn a_short_signal_still_gives_three_flashes_and_then_stops() {
+    fn a_short_signal_still_gives_two_flashes_and_then_stops() {
         let mut indicator = Indicator::default();
         indicator.want(Some(Signal::Left));
         indicator.step(DT, BLINK);
         indicator.want(None);
-        assert_eq!(flashes(&mut indicator, 10.0), 3);
+        assert_eq!(flashes(&mut indicator, 10.0), 2);
         assert_eq!(indicator.levels(BLINK), [0.0; 2]);
     }
 

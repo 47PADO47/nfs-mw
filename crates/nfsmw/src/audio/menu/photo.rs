@@ -6,6 +6,7 @@ use super::{Audio, EffectModule, Group, MenuPlayer, Running};
 thread_local! {
     static PENDING: Cell<bool> = const { Cell::new(false) };
     static TRANSITION: Cell<bool> = const { Cell::new(false) };
+    static ANSWERED: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn request_photo_transition() {
@@ -35,11 +36,21 @@ pub(super) fn start_transition(audio: &mut Audio) {
 
 /// Queue misc sound 2 once for the photo entrance. The normal audio frame services it while paused.
 pub fn request_photo_finish() {
+    ANSWERED.with(|answered| answered.set(false));
     PENDING.with(|pending| pending.set(true));
 }
 
+/// Whether the audio frame has taken the last [`request_photo_finish`]: the shutter plays from now on, or cannot be played.
+pub fn photo_finish_answered() -> bool {
+    ANSWERED.with(Cell::get)
+}
+
 pub(super) fn take() -> bool {
-    PENDING.with(|pending| pending.replace(false))
+    let asked = PENDING.with(|pending| pending.replace(false));
+    if asked {
+        ANSWERED.with(|answered| answered.set(true));
+    }
+    asked
 }
 
 impl MenuPlayer {
@@ -85,8 +96,12 @@ mod tests {
         take();
         request_photo_finish();
         request_photo_finish();
-        assert!(take());
+        assert!(!photo_finish_answered(), "the page waits for the sound");
+        assert!(take() && photo_finish_answered());
         assert!(!take());
+        request_photo_finish();
+        assert!(!photo_finish_answered(), "each photo has its own");
+        take();
     }
 
     #[test]
@@ -105,12 +120,16 @@ mod tests {
             assert_eq!(player.active.len(), 1, "authored camera class must load");
             let mut peak = 0.0_f32;
             let mut last_heard = 0;
+            let mut first_heard = None;
             for frame in 0..fps * 5 {
                 player.update(&mut audio, 1.0 / fps as f32);
                 let samples = (frame + 1) * 48000 / fps - frame * 48000 / fps;
                 for sample in audio.render_replay(samples) {
                     assert!(sample.is_finite());
                     peak = peak.max(sample.abs());
+                    if sample.abs() > 0.05 {
+                        first_heard = first_heard.or(Some(frame));
+                    }
                     if sample.abs() > 0.001 {
                         last_heard = frame;
                     }
@@ -120,6 +139,10 @@ mod tests {
             // stops it after about 17 ms.
             let heard = last_heard as f32 / fps as f32;
             assert!(heard > 1.2, "{fps} FPS: the shutter was cut after {heard:.3} s");
+            // The page's flash falls on the start of the sound (`frontend/photo.rs`).
+            let click = first_heard.map(|frame| frame as f32 / fps as f32);
+            println!("{fps} FPS: click at {click:?} s, heard until {heard:.3} s, peak {peak:.3}");
+            assert!(click.is_some_and(|click| click < 0.1), "{fps} FPS: the click comes at {click:?} s");
             assert!(peak > 0.0001, "{fps} FPS: no camera sound, peak={peak}");
             assert!(player.active.is_empty(), "{fps} FPS: camera sound did not complete");
         }

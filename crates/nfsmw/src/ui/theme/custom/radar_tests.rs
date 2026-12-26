@@ -14,13 +14,18 @@ use crate::ui::theme::custom::tokens::{CustomLook, skin};
 const SCREEN: Screen = Screen { width: 1920.0, height: 1080.0, pixels_per_point: 1.0 };
 
 fn cop(degrees_right: f32, distance: f32) -> HudState {
-    let radar = Some(RadarHud { angle: -degrees_right.to_radians(), distance });
+    let radar = Some(RadarHud::cop(-degrees_right.to_radians(), distance));
     HudState { visible: true, radar, ..HudState::default() }
 }
 
 fn feed(hud: HudState) -> CustomFeed {
     let settings = HudSettings { opacity: 1.0, scale: 1.0, ..HudSettings::default() };
     CustomFeed { hud: Arc::new(hud), settings, screen: SCREEN, ..CustomFeed::default() }
+}
+
+fn camera(degrees_right: f32, distance: f32) -> HudState {
+    let radar = Some(RadarHud::camera(-degrees_right.to_radians(), distance));
+    HudState { visible: true, radar, ..HudState::default() }
 }
 
 /// The nodes after the fan has faded in.
@@ -119,6 +124,40 @@ fn the_arrowhead_shows_only_with_a_cop() {
 }
 
 #[test]
+fn a_camera_has_its_sign_and_the_accent_even_close_by() {
+    // Straight ahead a light stands right at the bearing, so it has the whole colour.
+    let nodes = built(&feed(camera(0.0, 40.0)));
+    let accent = [255, 178, 30, 255];
+    assert!(nodes.iter().any(|node| node.z == LIGHT_Z && node.colour[..3] == accent[..3]), "no danger in a camera");
+    assert_eq!(arrowheads(&nodes), 2, "the small head and its edge");
+    let cop = built(&feed(cop(0.0, 40.0)));
+    assert!(nodes.len() > cop.len(), "the sign is more than a colour");
+    assert!(!cop.iter().any(|node| node.colour[..3] == accent[..3]));
+}
+
+#[test]
+fn it_makes_way_for_a_cameras_card_only_under_the_mirror() {
+    let events = vec![crate::hud::HudEvent::SpeedTrap { kmh: 300.0, passed: true }];
+    let shown = |mirror, elapsed_s| {
+        let cell = CustomFeedCell::new();
+        let skin = skin(CustomLook::default(), [255, 178, 30, 255]);
+        let mut radar = PoliceRadar::new(cell.clone(), None);
+        let quiet = camera(0.0, 100.0);
+        let shot = HudState { events: events.clone(), events_frame: 2, ..quiet.clone() };
+        for (now, hud) in [(8.0, &quiet), (10.0, &shot), (elapsed_s, &shot)] {
+            cell.set(CustomFeed { elapsed_s: now, mirror, ..feed(hud.clone()) });
+            radar.layout(&LayoutCx::new(&skin, now), Rect::SCREEN);
+        }
+        let mut out = DrawList::new();
+        radar.build(&mut out);
+        !out.is_empty()
+    };
+    assert!(shown(false, 11.0), "beside the card without the mirror");
+    assert!(!shown(true, 11.0), "the card has its place");
+    assert!(shown(true, 13.0), "and it is back after it");
+}
+
+#[test]
 fn it_goes_under_the_mirror_and_the_calls_go_under_it() {
     let feed = feed(cop(0.0, 200.0));
     let mirrored = CustomFeed { mirror: true, ..feed.clone() };
@@ -133,5 +172,7 @@ fn it_goes_under_the_mirror_and_the_calls_go_under_it() {
     assert!(taken(&mirrored) > taken(&feed));
     let chase = PursuitHud { secs: 3.0, ..PursuitHud::default() };
     let chased = HudState { pursuit: Some(chase), ..HudState::default() };
-    assert_eq!(taken(&CustomFeed { hud: Arc::new(chased), ..feed }), 0.0, "no room is kept in a chase");
+    let chased = CustomFeed { hud: Arc::new(chased), ..feed };
+    assert_eq!(taken(&chased), 0.0, "no room is kept in a chase");
+    assert!(taken(&CustomFeed { mirror: true, ..chased }) > 0.0, "but the mirror stays clear");
 }

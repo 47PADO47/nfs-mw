@@ -79,8 +79,12 @@ race 1 to 7: 0/0/0 except race 8 (35/0/50), race 9 (40/0/50), race 10 (50/0/50);
 3. The segment under the nav must exist, allow traffic, not be a decision (junction) segment and be at least **40 m** long,
    and must have a lane profile with at least one zone. Otherwise fail (the request stays latched and retries on the next run,
    at a different spot as the target has moved).
-4. Road width: the nav's left and right edge points (`GetLeftPosition`, `GetRightPosition`) give `crW = |left - right|`;
-   `cr_width = crW + 1`.
+4. **[PC]** Use the two navigator corridor bounds at the destination, evaluated on their own splines.
+   Keep the default half width of 1 m and the extra 1.5 m at each side. Apply the narrow-corridor
+   minimum at each endpoint before interpolation (see [corridor bounds](ai-road-nav-trail.md#2-corridor-bounds)).
+   These points give `crW = |left - right|` in three dimensions and `cr_width = crW + 1`.
+   Use the same pair and three-dimensional distances for placement and the nearer edge.
+   Keep the full pavement edges for the host clearance checks and the strip-end guard.
 5. Cars wanted: `widthIndex = min(int(cr_width / 4), 6)`; `MinCopsForWidth = {2, 2, 3, 3, 4, 4, 5}`;
    `cars_asked = MinCopsForWidth[widthIndex] + 1`.
 

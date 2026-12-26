@@ -7,6 +7,7 @@ use bevy_app::{App, Update};
 use bevy_ecs::prelude::*;
 use game_install::GameDir;
 
+use super::blackboard::look_ahead;
 use super::browse::Browse;
 use super::camera_rig::CameraRig;
 use super::flow::{Frontend, Start};
@@ -84,7 +85,8 @@ pub(super) fn install(app: &mut App, plugin: &FrontendPlugin) {
     let assets = crate::ui::ensure(app, &plugin.dir);
     app.world_mut().resource_mut::<UiLoading>().begin(PART);
     app.insert_resource(PendingFrontend::start(Setup::of(plugin), assets))
-        .add_systems(Update, poll.in_set(FrameSet::Prepare).run_if(resource_exists::<PendingFrontend>));
+        .add_systems(Update, poll.in_set(FrameSet::Prepare).run_if(resource_exists::<PendingFrontend>))
+        .add_systems(Update, look_ahead.in_set(FrameSet::Frontend).run_if(resource_exists::<Frontend>));
 }
 
 /// Puts the front end in place once it is built. Until then Escape belongs to the front end that is coming (it does not

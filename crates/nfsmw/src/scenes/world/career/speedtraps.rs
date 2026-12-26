@@ -169,18 +169,22 @@ impl WorldScene {
         }
     }
 
-    /// Appends the minimap icons of the traps that can be completed now (armed and not done).
-    pub(in crate::scenes::world) fn speed_trap_blips(&self, hud: &mut HudState) {
-        let Some(data) = self.gameplay.as_ref() else { return };
+    /// Where the traps that can be completed now (armed and not done) are, in render space.
+    pub(in crate::scenes::world) fn open_speed_traps(&self) -> Vec<glam::Vec3> {
+        let Some(data) = self.gameplay.as_ref() else { return Vec::new() };
         let active: Vec<u32> = self
             .career
             .handle
             .with(|career| career.traps.iter().filter(|t| t.is_active()).map(|t| t.key()).collect())
             .unwrap_or_default();
+        let open = data.speed_traps.iter().filter(|trap| active.contains(&trap.key));
+        open.filter_map(|trap| trap.position).map(|position| space::to_render(position.to_array())).collect()
+    }
+
+    /// Appends the minimap icons of the traps that can be completed now.
+    pub(in crate::scenes::world) fn speed_trap_blips(&self, hud: &mut HudState) {
         let first = hud.blips.len();
-        for trap in data.speed_traps.iter().filter(|trap| active.contains(&trap.key)) {
-            let Some(position) = trap.position else { continue };
-            let at = space::to_render(position.to_array());
+        for at in self.open_speed_traps() {
             hud.blips.push(MapBlip { style: SPEED_CAMERA, position: [at.x, at.y], active: false, heading: None });
         }
         if let Some(at) = hud.minimap {
@@ -282,7 +286,9 @@ mod tests {
         world.step_photo_shot(0.75);
         let held = world.photo_lens(1.7).unwrap();
         assert!(held.position.is_finite() && start.position.distance(held.position) > 0.01);
-        world.dismiss_trap_photo();
+        world.photo_moment(crate::viewer::PhotoMoment::Taken { won: false, calm: false });
+        assert!(world.advance_presentation(0.1), "the picture settles from the flash");
+        world.photo_moment(crate::viewer::PhotoMoment::Dismissed);
         assert!(world.photo_lens(1.7).is_none() && !world.photo_driving());
     }
 

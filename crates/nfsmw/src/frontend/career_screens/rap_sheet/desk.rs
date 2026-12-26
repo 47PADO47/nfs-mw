@@ -20,8 +20,11 @@ use crate::career::CareerHandle;
 use crate::frontend::logic::{Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::ui::UiAssets;
 use crate::ui::theme::MenuList;
-use crate::ui::theme::custom::menu::shop::FIRST_FILTER;
+use crate::ui::theme::custom::menu::tabs::FIRST_TAB;
 use crate::ui::theme::remastered::menu::layout::window_start;
+
+/// What goes to the other half of the rankings: left and right as on the package's page, and the keys of the tabs.
+const VIEWS: u32 = pad::LEFT | pad::RIGHT | pad::LTRIGGER | pad::RTRIGGER;
 
 /// Which list a screen is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,7 +209,7 @@ impl ScreenLogic for Desk<Box<dyn ScreenLogic>> {
             bits if bits & pad::ACCEPT != 0 => self.accept(cx),
             bits if bits & pad::UP != 0 => self.step(cx, -1),
             bits if bits & pad::DOWN != 0 => self.step(cx, 1),
-            bits if bits & (pad::LEFT | pad::RIGHT) != 0 => self.toggle(cx),
+            bits if bits & VIEWS != 0 => self.toggle(cx),
             _ => {}
         }
     }
@@ -231,7 +234,7 @@ impl ScreenLogic for Desk<Box<dyn ScreenLogic>> {
         if self.leaving {
             return;
         }
-        if row >= FIRST_FILTER {
+        if row >= FIRST_TAB {
             if pressed {
                 self.toggle(cx);
             }

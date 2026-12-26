@@ -333,35 +333,32 @@ impl Scene for Pausable {
     fn note_speech(&mut self, phase: Option<blackbox_pursuit::siren::Phase>, phone_call: bool) {
         self.inner.note_speech(phase, phone_call);
     }
-
     fn pursuit_ended(&self) -> blackbox_pursuit::EndReason {
         if self.concealed() {
             return blackbox_pursuit::EndReason::None;
         }
         self.inner.pursuit_ended()
     }
-
     fn take_bust_ticket(&mut self) -> Option<Vec<(blackbox_pursuit::Infraction, u32)>> {
         self.visible_scene()?.take_bust_ticket()
     }
-
     fn take_race_report(&mut self) -> Option<crate::viewer::RaceReport> {
         self.scene_race_report()
     }
-
     fn take_trap_photo(&mut self) -> Option<crate::viewer::PhotoReport> {
         self.visible_scene()?.take_trap_photo()
     }
-
-    fn dismiss_trap_photo(&mut self) {
-        self.inner.dismiss_trap_photo();
+    fn photo_moment(&mut self, moment: crate::viewer::PhotoMoment) {
+        self.inner.photo_moment(moment);
     }
     fn take_rewards_report(&mut self) -> Option<crate::viewer::RewardsReport> {
         self.visible_scene()?.take_rewards_report()
     }
-
     fn race_active(&self) -> bool {
         self.inner.race_active()
+    }
+    fn final_pursuit_active(&self) -> bool {
+        self.inner.final_pursuit_active()
     }
     fn prepare_safe_house(&mut self) -> bool {
         self.inner.prepare_safe_house()

@@ -65,8 +65,16 @@ Not modelled: right turn on red, give-way rules at junctions without lights, ped
 
 ## 4. Indicators
 
-- **When.** 28 to 65 m before a turn, depending on speed, until the car has come round. Also for a lane change of more than 1.6 m
-  on a straight road. At least three flashes. After a crash that stops the car: both sides.
+- **When: a turn.** The car takes another road at a junction: a bend of more than 40 degrees, or of more than 15 when another way
+  goes straighter. A road that closes to traffic still counts as another way; a corner without any other way is a bend of the
+  road and is not signalled. The signal starts 2.6 to 3.6 s (each driver's own) before the junction, counted with the car's
+  speed as it slows down, so it is nearer at low speed. A car that stands in the queue within 45 m of the junction signals from
+  there. It ends when the car points along the new road.
+- **When: a change of lane.** Only a lane that ends or that the car has to leave: the car comes in beside the start of its new lane
+  and also moves across the road by more than 2.2 m, on a road of at most 130 m. It ends at 70% of the way over. A bend, a lane that
+  drifts with its road and a road measured from another middle line are none (`RoadNav::lane_shift`).
+- **People.** 3% of the turns are not signalled, 10% are signalled 1.2 s late. Nobody signals and then goes straight on.
+- At least two flashes. After a crash that stops the car: both sides.
 - **Rate.** 0.62 to 0.76 s per flash, half of it lit, each car on its own clock.
 - **Where.** The models have no marker for them. `car_lights/indicators.rs` looks for an amber lens in the lamp art beside each head
   and tail lamp marker of a traffic model: an amber patch of at least 20 cm² that is not larger than 45 cm. A model
@@ -81,5 +89,9 @@ The player's car and racers do not signal.
 
 - `turn_ahead` and `signal` tests in `blackbox-roads`: the early choice is the turn the cursor then takes.
 - `ai/manners` tests: stops, gaps, giving way and the flasher as pure functions.
+- `turn_ahead` and `lane_shift` tests in `blackbox-roads`: a lone corner, a bend and a drifting lane are not signalled.
+- `ai/signal_survey.rs`: 14 minutes of traffic at junctions all over the installed map, Rockport and Palmont. Every signal is held
+  against what the car then did: at most one in twenty comes to nothing, and the typical one starts 2 to 4 s before the turn and
+  ends within about a second of it. Ignored by default (it needs the installed game); it runs on the CPU.
 - `traffic_steering::tests::lights`: a synthetic crossing with the real car simulation. A queue stops and leaves one by one, a
   chase releases it, and minutes of traffic from four sides pass without contact, without a red light run and without a jam.

@@ -10,7 +10,7 @@ use egui::{Align2, Color32, RichText};
 
 use super::HudScenario;
 use super::common::VIEWPORT;
-use crate::hud::{HudState, MapPosition};
+use crate::hud::{HudState, MapPosition, map_orientation};
 use crate::settings::hud::{HudSettings, NotificationLevel};
 use crate::settings::{MinimapMode, Settings, SpeedUnits};
 
@@ -64,7 +64,7 @@ pub fn apply(
     let mut fixture = scenario.0.state(*frame, viewport);
     *frame += 1;
     fixture.use_mph = settings.speed_units == SpeedUnits::Imperial;
-    let orientation = settings.minimap.orientation();
+    let orientation = map_orientation(settings.minimap, settings.ui_style);
     fixture.minimap = fixture.minimap.zip(orientation).map(|(at, orientation)| MapPosition { orientation, ..at });
     // The map and the roads come from the loaded world, not the fixture, so the real city lies around the fixture's car.
     fixture.map_picture = state.map_picture.clone();

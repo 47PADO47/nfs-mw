@@ -79,7 +79,7 @@ impl WorldScene {
     /// own results screen.
     pub(in crate::scenes::world) fn report_race_bust(&mut self) {
         let caught = self.traffic.as_mut().is_some_and(|traffic| traffic.take_race_bust());
-        if !caught || !self.race_in_progress() {
+        if !caught || !self.race_in_progress() || self.final_loss_camera().is_some() {
             return;
         }
         log::info!("busted in a race: the restart menu follows");
@@ -117,6 +117,10 @@ impl WorldScene {
         let line = self.begin_race(race, options, course)?;
         if let Some(started) = self.race.as_mut() {
             started.restarted = true;
+            // A challenge builds its intro immediately, before this restart flag is set.
+            if started.challenge.is_some() {
+                started.stage = super::Stage::Running;
+            }
         }
         // The original's restart also takes the skid marks off the road.
         if let Some(drive) = self.players.lead_mut() {
@@ -240,6 +244,18 @@ mod tests {
         assert_eq!(restart_kit(&plain).map(|kit| kit.2), Some(None), "a stock race builds its course from the data");
     }
 
+    #[test]
+    fn the_final_pursuit_restarts_until_it_has_entered_results() {
+        let options = RaceOptions { career: true, ..Default::default() };
+        let mut run = session(Stage::Running, options, None);
+        run.origin.race.name = "race_bin_01/epic_pursuit".into();
+        run.origin.race.race_type = Some(RaceType::Challenge);
+        let (race, kept, _) = restart_kit(&run).unwrap();
+        assert!(super::super::final_race::is_final_race(&race));
+        assert_eq!(kept, options);
+        run.stage = Stage::Results { left: 3.0 };
+        assert!(restart_kit(&run).is_none());
+    }
     #[test]
     fn a_restart_goes_back_past_the_intro() {
         // A career race plays its tutorial and messages before the grid; its restart enters the pre-race state of the

@@ -8,7 +8,7 @@ use super::RaceSession;
 use crate::scenes::world::WorldScene;
 
 /// The driver reads the character's skill and the profile bonus before the first catch-up sample.
-pub(super) fn base_skill(skill: f32, bonus: f32) -> f32 {
+pub(crate) fn base_skill(skill: f32, bonus: f32) -> f32 {
     let weight = match bonus.is_sign_positive() {
         true => 0.5 + 0.5 * skill,
         false => 0.5 - 0.25 * skill,

@@ -88,3 +88,16 @@ fn the_pool_keeps_its_size_and_brightness_over_the_usual_heights() {
     assert!((lit(20.0) - lit(50.0)).abs() < 0.01);
     assert!(lit(100.0) < lit(50.0));
 }
+
+#[test]
+fn a_roof_over_the_car_takes_the_light_but_not_the_lens() {
+    let (mut lamp, mut clock) = (Searchlight::default(), 0.0);
+    let car = Vec3::new(20.0, 0.0, 0.0);
+    assert!(run(&mut lamp, &mut clock, 2.0, |_| sight(car, true)).is_some());
+    lamp.cover(true);
+    assert!(run(&mut lamp, &mut clock, 0.1, |_| sight(car, true)).is_some(), "it fades, it does not snap");
+    assert!(run(&mut lamp, &mut clock, 0.3, |_| sight(car, true)).is_none());
+    assert!(lamp.lens().is_some());
+    lamp.cover(false);
+    assert!(run(&mut lamp, &mut clock, 0.5, |_| sight(car, true)).is_some());
+}

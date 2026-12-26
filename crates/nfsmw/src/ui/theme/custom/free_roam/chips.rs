@@ -8,6 +8,8 @@
 //!   enters or leaves it, the live binding's key cap and the action's word (`ui/prompts.rs`), so a remapped key or a
 //!   controller shows what the player has to press. A prompt that is only information (a locked race) shows the
 //!   world's line as it is. It fades with the world's own timing.
+//! - **New message**, in the prompt's place for the six seconds the original shows the phone's logo with its button: the
+//!   key that opens the inbox. The prompt of a place comes first.
 
 use blackbox_ui::{DEFAULT_Z, Rect};
 
@@ -27,6 +29,7 @@ use super::discovery::Chip;
 use super::extras;
 use crate::hud::{EntryAction, NavMarkerKind};
 use crate::i18n::t;
+use crate::ui::prompts::Prompt;
 
 /// A discovery chip at scale 1: its size, its icon's tile and the icon, and the sizes of the name and of the line under it.
 const CHIP: (f32, f32) = (168.0, 28.0);
@@ -89,14 +92,7 @@ pub fn caption(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: 
 pub fn entry(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Motion) {
     let Some(entry) = &feed.hud.context.entry else { return };
     parts.fade(frame.opacity(|mode| mode != HudMode::Hidden, motion) * entry.opacity);
-    let (s, t) = (parts.scale(), feed.settings.text_size);
-    let rect = parts.place(Anchor::BottomCentre, (0.0, -PROMPT_RAISE), (PROMPT.0, PROMPT.1 * t));
-    parts.band(rect, keys::ACCENT);
-    let split = rect.min_y() + 0.54 * rect.h;
-    let title = Label::display(entry.title.to_uppercase(), PROMPT_SIZE).justify(centred());
-    let title = parts.fitted(title, 0.8 * rect.w);
-    parts.text(title, edges(rect.min_x(), rect.min_y(), rect.max_x(), split));
-    let line = edges(rect.min_x(), split - s, rect.max_x(), rect.max_y() - 3.0 * s);
+    let line = prompt(parts, feed, &entry.title);
     let (Some(action), Some(key)) = (entry.action, feed.interact.as_ref()) else {
         let label = Label::label(entry.line.clone(), LINE_SIZE).colour(keys::TEXT_SECONDARY).justify(centred());
         parts.text(label, line);
@@ -106,6 +102,44 @@ pub fn entry(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &M
         EntryAction::GoIn => t!("hud-entry-action-go-in"),
         EntryAction::Leave => t!("hud-entry-action-leave"),
     };
+    press(parts, key, &word, line);
+}
+
+/// The message that has just arrived, where the entry prompt sits: what it is over the key that opens the inbox.
+pub fn letter(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Motion) {
+    let Some(letter) = frame.marks.letter.filter(|_| feed.hud.context.entry.is_none()) else { return };
+    let age = frame.age(letter.since);
+    let shown = match (letter.value, letter.previous) {
+        (true, _) => ramp(age, motion.fade_in),
+        (false, Some(true)) => 1.0 - ramp(age, motion.fade_out),
+        (false, _) => 0.0,
+    };
+    let shown = shown * frame.opacity(|mode| mode != HudMode::Hidden, motion);
+    if shown <= 0.0 {
+        return;
+    }
+    parts.fade(shown);
+    let line = prompt(parts, feed, &t!("hud-letter"));
+    if let Some(key) = &feed.inbox {
+        press(parts, key, &t!("hud-letter-read"), line);
+    }
+}
+
+/// The panel at the bottom centre with `title` on it. Returns the place of the line under the title.
+fn prompt(parts: &mut Parts<'_>, feed: &CustomFeed, title: &str) -> Rect {
+    let (s, t) = (parts.scale(), feed.settings.text_size);
+    let rect = parts.place(Anchor::BottomCentre, (0.0, -PROMPT_RAISE), (PROMPT.0, PROMPT.1 * t));
+    parts.band(rect, keys::ACCENT);
+    let split = rect.min_y() + 0.54 * rect.h;
+    let title = Label::display(title.to_uppercase(), PROMPT_SIZE).justify(centred());
+    let title = parts.fitted(title, 0.8 * rect.w);
+    parts.text(title, edges(rect.min_x(), rect.min_y(), rect.max_x(), split));
+    edges(rect.min_x(), split - s, rect.max_x(), rect.max_y() - 3.0 * s)
+}
+
+/// The cap of `key` and what it does, in the middle of `line`.
+fn press(parts: &mut Parts<'_>, key: &Prompt, word: &str, line: Rect) {
+    let s = parts.scale();
     let word = Label::label(word.to_uppercase(), LINE_SIZE).colour(keys::ACCENT).justify(left());
     // The key cap and the word are centred as one.
     let (cap, word_width) = (parts.key_width(key, KEY), parts.width(&word));

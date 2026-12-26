@@ -28,6 +28,7 @@ mod layers;
 mod load;
 mod pause_background;
 mod pose;
+mod quick;
 mod shown;
 #[cfg(test)]
 mod shown_tests;
@@ -65,6 +66,7 @@ pub struct Screens {
     memory: HashMap<String, usize>,
     /// A screen gaining control waits for release before accepting a new gesture.
     await_release: bool,
+    quick: quick::Quick,
     /// The key names of the controls list, set by the frame's bindings (`set_key_texts`).
     key_texts: Vec<[String; 2]>,
     /// The world map's frame while the map is open (`set_world_map`).
@@ -103,6 +105,7 @@ impl Screens {
             stack: Vec::new(),
             memory: HashMap::new(),
             await_release: false,
+            quick: quick::Quick::default(),
             key_texts: Vec::new(),
             world_map: None,
             aspect: DEFAULT_ASPECT,
@@ -136,6 +139,7 @@ impl Screens {
             self.runtime.unload(s.id);
         }
         self.in_game = false;
+        self.quick.closed();
         self.trace_stack("clear");
     }
 
@@ -145,7 +149,7 @@ impl Screens {
         let mod_rows = env.mods.is_some_and(crate::modding::Mods::has_mods_page);
         let slot = factory::slot_for(name, &args);
         let (look, pose) = (factory::look_for(name, &args), factory::pose_for(name, &args));
-        let logic = factory::make(name, args, mod_rows);
+        let logic = factory::make(name, args, mod_rows, env.settings.ui_style);
         self.open_as(name, logic, slot, (look, pose), replace, env)
     }
 
@@ -220,8 +224,11 @@ impl Screens {
         self.trace_stack("pop");
         self.await_release = true;
         self.give_control();
-        let Self { runtime, assets, stack, memory, key_texts, world_map, aspect, .. } = self;
-        let Some(top) = stack.last_mut() else { return Vec::new() };
+        let Self { runtime, assets, stack, memory, key_texts, world_map, aspect, quick, .. } = self;
+        let Some(top) = stack.last_mut() else {
+            quick.closed();
+            return Vec::new();
+        };
         runtime.set_input_enabled(top.id, true);
         let (settings, changed, caps, mods) = (&mut *env.settings, &mut *env.changed, env.caps, env.mods);
         let mut commands = Vec::new();
@@ -260,17 +267,11 @@ impl Screens {
     /// returns what the screens ask for that is not about the stack itself.
     pub fn update(&mut self, dt: f32, mask: u32, env: &mut Env) -> Vec<Command> {
         let host_pad = mask;
-        if self.await_release && mask == 0 {
-            self.await_release = false;
-            self.give_control();
-        }
-        // Host logic owns pending transitions as well as the package's authored input switches.
-        self.give_control();
+        let mask = self.gate_pad(dt, mask, env);
         let mask = match self.stack.last().filter(|top| top.logic.rotate_pad()) {
             Some(top) => vertical::vertical_pad(mask, top.logic.sideways_filters()),
             None => mask,
         };
-        let mask = if self.top_accepts_input() { mask } else { 0 };
         if let Some(trace) = self.trace.as_mut() {
             trace.begin_frame(dt, host_pad, mask, self.await_release);
         }
@@ -293,6 +294,7 @@ impl Screens {
         for id in ids {
             self.deliver_tick(id, dt, env, &mut commands);
         }
+        self.run_ahead(env, &mut commands);
         let commands = self.apply_stack_commands(commands, env);
         self.trace_sample();
         commands

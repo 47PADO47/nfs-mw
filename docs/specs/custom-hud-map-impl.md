@@ -8,6 +8,7 @@ Code:
 - `crates/nfsmw/src/hud/map_roads/`: the roads as simplified polylines in a uniform grid, built on the scene side.
 - `crates/nfsmw/src/ui/theme/custom/map/`: the map component (modes, place, backdrop, memory, view, picture, icons,
   roads, route, marks, draw, cue).
+- `crates/nfsmw/src/hud/map_face.rs`: the original's minimap window for the corner (section 9).
 - `crates/nfsmw/src/hud/map_picture.rs`: the game's map tiles and calibration for the picture (section 9).
 - `crates/nfsmw/src/hud/map_keys.rs`: the map's keys applied to the live settings.
 - `crates/nfsmw/src/input/bindings.rs` (`hud_map`): the default bindings.
@@ -62,8 +63,8 @@ and draw a plain crossing. The turning ones are dropped.
   (`scenes/world/hud.rs`): a reference count, never a copy of the roads. Two handles compare equal only when they
   share the same roads, so comparing HUD states never walks them.
 - **The car's place.** `HudState::minimap` is `None` when the `minimap` setting is off, so the HUD plugin copies it
-  to `HudState::map_car` in `sync` before applying the setting. The Custom map follows the car whatever `minimap`
-  says; `minimap`'s orientation still turns it.
+  to `HudState::map_car` in `sync` before applying the setting. GPS directions still use this position when the map is off.
+  The Custom feed hides the map for that context without changing the saved placement.
 - **The local set** (`custom/map/roads.rs`) is the roads of the grid cells under a circle round the car, 1.4 times the
   view radius. It is queried again only when the car has moved more than 25% of the view radius from where the set
   was taken, the view radius has changed by more than 10%, or the network is another one. The margin covers both
@@ -99,8 +100,8 @@ area's top; its half width is held back by `SIDE_RESERVE` (178 units at scale 1)
 
 - The view radius is the base over `map_zoom`; it is what the map's half width shows. The mark that must stay in view is
   held 10% inside the edge.
-- Orientation: `minimap` rotating is heading-up (the map turns under an upright arrow); fixed and off are north-up
-  (the arrow turns).
+- Orientation: `minimap` rotating is heading-up (the map turns under an upright arrow); fixed keeps north up.
+  Off hides both placements for that context.
 - A mode change blends the old mode's overlay into the new one's over `Motion::map_mode` (300 ms, eased): the shape
   and the scale glide. Between the corner and the screen the old one fades out before the new one fades in. A zoom step glides on a critically damped spring settling in
   `Motion::map_zoom` (250 ms).
@@ -186,15 +187,21 @@ reset when the map closes). This replaces the single `surface` ground at 0.92 of
 
 ## 9. The game's picture and icons
 
-The map draws the game's own map picture and the marks with the game's own icons. The road network drawn as lines is the
+The corner draws the original's minimap as it is; the on-screen map draws a redrawn copy of its picture, and its marks
+with the game's own icons. The road network drawn as lines is the
 fallback until the picture is ready, or without one ([map.md](custom-hud/map.md) section 4a).
 
-- **Handover.** The other HUD looks show the tiles of the minimap file in use (`<stem>_CHOP<n>`), a mod's or the joined
+- **The corner** (`map/game.rs`). `Minimap` moves the game's tiles, icons and arrow on the HUD tree every frame under any look
+  (`hud/minimap.rs`). `Minimap::face` says where that window lies: the picture, the car's place on the tree, the size of a
+  HUD unit and the zoom (`hud::MapFace`, `CustomFeed::map_face`). The component draws the picture round the car and copies
+  the icons' and the arrow's nodes (`FengSubtree`) from the tree to the face with one scale, so that placing, pinning at the
+  edge, fading and flickering are the original's code. `COMPACT_BASE_M` is the range of the original's window.
+- **Handover on the screen.** The other HUD looks show the tiles of the minimap file in use (`<stem>_CHOP<n>`), a mod's or the joined
   pictures of two cities included. `hud/map_ink` reads the same tiles on a worker thread and registers a redrawn copy of
   each: a light grey, so that the player's arrow and the route stand out on it, with the roads' strength as alpha.
-  `HudState::map_picture` holds their keys and the calibration, under the Custom style only; `None` until they are
-  ready. The stage's file is used in a race as well.
-- **On the panel** (`map/picture.rs`, `on_panel`) each tile the panel reaches is one image with `UiNode::clip` set to the
+  `HudState::map_picture` holds their keys and the calibration, under the Custom style only and from the first time the on-screen map is asked for;
+  `None` until they are ready. The stage's file is used in a race as well.
+- **In the corner** (`map/picture.rs`, `on_panel`) each tile the panel reaches is one image with `UiNode::clip` set to the
   panel's `Leaning`; the presenter cuts the turned quad along it (`ui/present/blackbox/cut.rs`), so the edge is exact at
   every heading.
 - **On the screen** (`on_screen`) the picture is drawn in blocks, and the ones the soft edge crosses in cells tinted by

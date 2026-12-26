@@ -31,7 +31,12 @@ fn page() -> LanPage {
             ],
             selected: 1,
             first: 0,
-            hints: vec![MenuHint { keys: vec![Prompt::Key("Enter".into())], label: "Select".into(), action: None }],
+            hints: vec![MenuHint {
+                keys: vec![Prompt::Key("Enter".into())],
+                label: "Select".into(),
+                action: None,
+                ..MenuHint::default()
+            }],
             style: MenuStyle::Sub,
             nudge: None,
             scroll: 0.0,

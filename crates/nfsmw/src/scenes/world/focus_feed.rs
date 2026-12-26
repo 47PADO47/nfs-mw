@@ -37,6 +37,9 @@ impl WorldScene {
         if let Some(look) = self.pursuit_look_frame(sim_dt, real_dt) {
             focus.radial_blur = focus.radial_blur.max(self.tuning.motion_blur.radial_blur(look.radial_blur));
             renderer.set_colour_look(look.look);
+            if let Some(shot) = &mut self.photo_shot {
+                shot.look = look.look;
+            }
         }
         // A scene's `ENISMotionBlur` 0 holds the blur off until the scene ends (`docs/specs/nis-events.md` section 2.2).
         if self.nis.is_playing() && self.nis.screen().motion_blur_off() {

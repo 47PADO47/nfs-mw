@@ -13,6 +13,7 @@ use super::modes::Spot;
 use super::place::Area;
 use crate::hud::HudState;
 use crate::settings::hud::HudSettings;
+use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::dial::{RING, RING_AT, TRACK, arc, shade};
 use crate::ui::theme::custom::layout::HudBox;
 use crate::ui::theme::custom::parts::{Parts, centred};
@@ -24,14 +25,18 @@ use crate::ui::theme::custom::tokens::{fade, keys};
 const CONTRAST_SHARE: f32 = 0.98;
 /// The depth of the ground, just behind the roads (`map::ROAD_Z`).
 pub const PLATE_Z: f32 = 61.0;
-/// The depth of the ring, over the map and its marks.
+/// The ground of the game's map, which is drawn as light: how dark the disc under it is, over the shade, and its depth.
+const GROUND: f32 = 0.5;
+const GROUND_Z: f32 = 60.5;
+/// The depth of the ring, over the map and under the game's icons (`game.rs`).
 const RING_Z: f32 = 56.0;
 /// How far the light the on-screen ground is painted with reaches, over the map's half size.
 const REACH: f32 = 1.3;
 /// Where the heat's ring ends on both sides of the foot, degrees from the top: the level stands between the ends.
 const HEAT_END: f32 = 158.0;
-/// The level's text at scale 1.
+/// The level's text at scale 1, and how far under the ring its middle is: an icon on the map's edge passes over it.
 const LEVEL: f32 = 13.0;
+const LEVEL_DOWN: f32 = 6.0;
 
 /// Pushes what lies under `area` at `alpha` onto `out`.
 pub fn ground(
@@ -46,6 +51,9 @@ pub fn ground(
         parts.fade(alpha);
         let unit = parts.scale();
         shade(&mut parts, area.centre, unit, PLATE_Z);
+        let ink = parts.colour(keys::INK, GROUND);
+        let disc = Rect::new(area.centre.x, area.centre.y, 2.0 * area.half.x, 2.0 * area.half.y);
+        parts.shape(Shape::new().upright().at_depth(GROUND_Z).texture(art::DISC, disc, ink));
         out.push(Box::new(parts.finish()));
         return;
     }
@@ -86,7 +94,7 @@ pub fn rim(
             let hot = parts.colour(keys::DANGER, 1.0);
             add(&mut parts, (-HEAT_END, HEAT_END * (2.0 * next - 1.0)), RING, hot, RING_Z);
             let size = LEVEL * u;
-            let foot = Rect::new(area.centre.x, area.centre.y + (RING_AT - 1.0) * u, 4.0 * size, 1.2 * size);
+            let foot = Rect::new(area.centre.x, area.centre.y + (RING_AT + LEVEL_DOWN) * u, 4.0 * size, 1.2 * size);
             parts.bare(Label::stencil(format!("×{level}"), LEVEL).justify(centred()), foot);
         }
         None => add(&mut parts, (-180.0, 180.0), RING, track, RING_Z),

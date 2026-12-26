@@ -95,7 +95,7 @@ impl PursuitLook {
 
     /// A scripted camera pulse runs independently of the pursuit and its heat threshold.
     pub fn photo_brightness(&self, elapsed: f32) -> f32 {
-        let Some(pulse) = self.profile.pulse.filter(|effect| elapsed < effect.length) else { return 1.0 };
+        let Some(pulse) = self.profile.camera_flash.filter(|effect| elapsed < effect.length) else { return 1.0 };
         (1.0 + pulse.value(elapsed)).max(0.0)
     }
 

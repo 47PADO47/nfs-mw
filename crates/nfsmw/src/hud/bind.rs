@@ -6,11 +6,13 @@ use blackbox_feng::{ObjectRef, PackageId, Runtime, fe_hash_upper};
 use super::blip_style::BlipStyle;
 use super::blips::BlipBinding;
 use super::elements::{BOUNTY_ROW, Layout, Shown};
+use super::map_face::MapFace;
 use super::minimap::MinimapBinding;
 use super::pursuit::timer_text;
 use super::skin::{drag_face_texture, fill_texture, needle_texture, tach_face_texture};
 use super::state::{HudState, redline_rotation, redline_rotation_drag};
 use crate::i18n::fmt::grouped;
+use crate::settings::{Settings, UiStyle};
 
 /// The script an object plays when its condition is on, and the one it rests in.
 const SCRIPT_GREEN: u32 = 0x02DDC8F0;
@@ -223,6 +225,22 @@ impl HudBinding {
 
     pub fn advance_blips(&mut self, dt: f32) {
         self.blips.advance(dt);
+    }
+
+    /// Moves the map on by `dt` seconds: the icons' looks and the player's zoom. The Custom look has options for both: its
+    /// zoom, and the motion reduction, which holds the police light bars at one colour.
+    pub fn advance_map(&mut self, settings: &Settings, dt: f32) {
+        let options = (settings.ui_style == UiStyle::Custom).then_some(&settings.hud_options);
+        let still = options.is_some_and(|options| options.motion_reduction);
+        self.advance_blips(if still { 0.0 } else { dt });
+        if let Some(minimap) = self.minimap.as_mut() {
+            minimap.follow_zoom(options, dt);
+        }
+    }
+
+    /// The minimap for a look with a frame of its own (see [`MinimapBinding::face`]).
+    pub fn map_face(&self, placement: (f32, f32)) -> Option<MapFace> {
+        self.minimap.as_ref().map(|minimap| minimap.face(placement))
     }
 
     pub fn apply(&mut self, rt: &mut Runtime, s: &HudState) {

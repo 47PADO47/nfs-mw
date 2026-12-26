@@ -12,8 +12,19 @@ and none of Carbon's career, characters' lines or texts is used.
 
 ## Races on the street
 
-Each race has its marker and map icon at its start, entered within 10 m. It runs with the opponents and difficulty the story
-file gives and none of the career's own race rules. A win pays the career that is played: more for the first win on a race, and
+Each race has its marker and map icon at its start, entered within 10 m. It runs with the opponents the story
+file gives and none of the career's own race rules but these two:
+
+- **Skill.** The drivers are as good as the career's racers are now: the skill of `race_bin_NN/character1` of the rival that is
+  next (none at the first), with the adaptive bonus of [career opponents](career-racer-matching.md). The story file gives the
+  street and each duel a range for it, so the drivers of the duels stay in order at both ends. Without a career it is that of a
+  medium quick race.
+- **Catch-up.** That of [a career race](ai-racers-catchup.md), with the same bonus.
+
+The bonus is read and never changed here. An opponent's car is still held to what the player's car can do. A race from the menu
+keeps the difficulty chosen there.
+
+A win pays the career that is played: more for the first win on a race, and
 more with each rival beaten. A race from the menu pays nothing, as in this game, but its win counts for the story. It does not
 use up the cash of the first win.
 

@@ -22,7 +22,8 @@ pub fn prepare(name: &str, career: &mut Career) {
         (_, true) => MARKER_STAGE,
         (..) => FIRST_RIVAL_STAGE,
     };
-    career.blacklist.enter_bin(stage);
+    let entered = career.blacklist.enter_bin(stage);
+    career.award_bins(&entered);
     career.blacklist.apply_to_settings(&mut career.settings);
     if !markers_shown {
         return;

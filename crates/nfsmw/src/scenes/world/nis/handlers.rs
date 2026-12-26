@@ -31,6 +31,7 @@ pub struct NisScreen {
     held_black: bool,
     /// The scene switched the motion blur off (`ENISMotionBlur` 0); the original's flag is on outside scenes.
     blur_off: bool,
+    road_noise_off: bool,
 }
 
 /// Short scripts of the black fade package, in its original tick units.
@@ -138,6 +139,11 @@ impl NisScreen {
     /// `ENISMotionBlur`: the frame's motion blur on or off for the rest of the scene.
     pub fn set_motion_blur(&mut self, on: bool) {
         self.blur_off = !on;
+    }
+
+    /// A road-noise cue gates only the road loops, including when a movie ends.
+    pub fn road_noise_off(&self) -> bool {
+        self.road_noise_off
     }
 
     /// Whether the scene has switched the motion blur off.
@@ -314,7 +320,7 @@ pub(super) fn dispatch(event: NisEvent, screen: &mut NisScreen) -> Option<Reques
         NisEvent::PhotoFinish => Some(Request::PhotoPulse),
         NisEvent::DDaySpeech => Some(Request::DDaySpeech),
         NisEvent::RoadNoise(off) => {
-            log::debug!("NIS road noise off {off}: the cars' road noise is not changed");
+            screen.road_noise_off = off;
             None
         }
         NisEvent::Inert(name) => {

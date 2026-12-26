@@ -281,14 +281,7 @@ fn update(
         let commands = fe.screens.scroll(notches, &mut env);
         fe.apply(commands, host, &mut env);
     }
-    fe.latch |= remapping;
-    if fe.latch {
-        if mask != 0 || remapping {
-            mask = 0;
-        } else {
-            fe.latch = false;
-        }
-    }
+    mask = super::plugin_keys::after_transition(fe, mask, remapping, env.custom_look());
     match fe.stage {
         Stage::Boot(Boot::Movie { bypass, .. }) => {
             let skip = bypass
@@ -351,14 +344,16 @@ fn update(
             let side = picture.side * window.height() / FENG_HEIGHT;
             let cursor = pointer.map(|point| picture.view_of(point));
             let map_input = control::input(&actions, &keys, script_key, &map.mouse, cursor, side, chrome);
-            control::step(fe, &mut map.overlay, map_input, dt, chrome, host, &mut env);
             let (custom, view) = (map.themes.custom_world_map(), map.themes.world_map_view());
+            let map_input = custom.take_click(map_input, pointer.filter(|_| env.custom_look()));
+            control::step(fe, &mut map.overlay, map_input, dt, chrome, host, &mut env);
             match (chrome, map.overlay.open) {
                 (Chrome::Drawn, true) => {
                     // Each theme reads its own cell; the one not active is never drawn, so both carry the same frame.
                     let (hints, aspect) = (control::hints(&bindings, device), window.width() / window.height());
                     let frame = map.overlay.frame(chrome);
-                    custom.set(FullMapSnapshot { frame: frame.clone(), hints: hints.clone(), aspect });
+                    let tabbed = control::with_tabs(hints.clone(), frame.session.filter, &bindings, device);
+                    custom.set(FullMapSnapshot { frame: frame.clone(), hints: tabbed, aspect });
                     view.set(MapSnapshot { frame, hints, aspect });
                 }
                 _ => {

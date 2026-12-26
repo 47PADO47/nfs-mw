@@ -66,7 +66,7 @@ size over the newly calculated fixed edge.
 | Feature | Status |
 |---|---|
 | Heat arcs / `0x862824c9`, `0x4b2cbe1b` | Bound: the two masks turn with the fractional heat (`hud/police/heat.rs`, installed test in `hud/police_install_tests.rs`). |
-| Radar audio/targets | Native ground selection, range, cone and per-update ramp and the click are bound. Speed-camera selection remains absent; roll-sensitive lateral orientation remains unverified. |
+| Radar audio/targets | Native ground selection, range, cone and per-update ramp and the click are bound. Speed cameras of free roam and of a speed trap race are targets as well; roll-sensitive lateral orientation remains unverified. |
 | View mode | The rear-view setting selects the detector layout. Original view-specific rear-view eligibility still needs comparison. |
 | Fades/sounds | Radar/meter transforms and transitions run from installed scripts; full HUD event and sound dispatch remains incomplete. |
 

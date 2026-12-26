@@ -25,6 +25,23 @@ fn the_same_list_is_written_the_same_way_and_two_lines_are_not() {
     assert_ne!(covered(&write(4)), covered(&write(5)), "each line has its own wobble");
 }
 
+/// What a board costs: run it with `--ignored --nocapture`.
+#[test]
+#[ignore = "requires the installed safe house; set NFSMW_GAME_DIR"]
+fn installed_board_is_drawn_in_a_moment() {
+    use crate::frontend::{room::RoomData, stage::Stage};
+    let dir = GameDir::open(std::path::PathBuf::from(std::env::var_os("NFSMW_GAME_DIR").unwrap())).unwrap();
+    let start = Instant::now();
+    let room = RoomData::read(&dir, Stage::SafeHouse).unwrap();
+    let read = start.elapsed();
+    let lines: Vec<Line> = (1..=15).map(|rank| line(rank, State::Beaten)).collect();
+    let start = Instant::now();
+    let Drawn(levels) = draw(&room, &lines).expect("the wall is in the room");
+    let (drawn, bytes) = (start.elapsed(), levels.iter().map(Vec::len).sum::<usize>());
+    println!("room read in {read:?}, board drawn in {drawn:?}, {} MiB", bytes >> 20);
+    assert!(drawn < Duration::from_secs(3));
+}
+
 #[test]
 fn a_rank_off_the_list_writes_nothing() {
     for rank in [0, 16] {

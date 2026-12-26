@@ -36,7 +36,7 @@ impl Style {
             gap: between(1.6, 3.0),
             short: between(0.3, 1.4),
             reaction: between(0.35, 1.2),
-            signal_lead: between(3.0, 4.6),
+            signal_lead: between(2.6, 3.6),
             blink: between(0.62, 0.76),
         }
     }

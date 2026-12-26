@@ -42,8 +42,12 @@ the leave scripts of its objects (about 600 ticks) and, from a script event, sen
 (`0xE1FDE1D1`) to the game. Only then does the screen act on what was pressed (set a category, queue the next
 package). `INIT_COMPLETE` (`0x35F8620B`) arrives the same way when a screen has finished appearing.
 
-**Last button [decomp].** The game remembers per package which button was current when the screen was left and
-selects it again when the screen returns (`FEngGetLastButton`); the icon menus store the option index.
+**Last button [decomp, verified in the PC game's code].** The game remembers per package and game mode which button was
+current when the screen was left and selects it again when the screen returns (`FEngGetLastButton`); the icon menus store the
+option index. The table lasts as long as the program runs: loading another profile, Resume Career or coming back from the road
+does not clear it. Two things put an icon menu back to its first option: **Back** out of the menu, and opening the **pause
+menu**, which forgets both of its rows. So a safe house left with Back opens on Resume the next time, and one left through
+the Blacklist opens on the Blacklist.
 
 ## 2. Icon menus (`MainMenu`, `MainMenu_Sub`, `Pause_Main`)
 

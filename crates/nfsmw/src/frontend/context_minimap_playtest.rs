@@ -5,10 +5,10 @@ use crate::settings::{MinimapContext, MinimapMode};
 fn batch18_main_and_pause_map_rows_apply_independently_and_request_a_save() {
     for (name, pause) in [(screen::OPTIONS, false), (screen::PAUSE_OPTIONS, true)] {
         for context in [MinimapContext::FreeRoam, MinimapContext::Race] {
-            let args = Args { pause, category: Category::Gameplay, ..Args::default() };
+            let args = Args { pause, category: Category::Player, ..Args::default() };
             let Some(mut h) = Harness::open(name, args) else { return };
             h.wait(1.0);
-            let rows = super::super::options::rows(Category::Gameplay, &crate::settings::test_caps::native());
+            let rows = super::super::options::rows(Category::Player, &crate::settings::test_caps::native());
             let row = rows
                 .iter()
                 .position(|row| row.setting == super::super::options::Setting::ContextMinimap(context))

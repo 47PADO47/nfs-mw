@@ -364,11 +364,9 @@ impl Scene for WorldScene {
             View::Fly => format!("free camera, the car waits (F to return)\n{lines}"),
         })
     }
-
     fn commands(&self) -> &'static [(&'static str, &'static str)] {
         commands::LIST
     }
-
     fn command(
         &mut self,
         renderer: &mut dyn RenderBackend,
@@ -445,8 +443,8 @@ impl Scene for WorldScene {
     fn take_trap_photo(&mut self) -> Option<crate::viewer::PhotoReport> {
         self.take_camera_report()
     }
-    fn dismiss_trap_photo(&mut self) {
-        self.end_photo_shot();
+    fn photo_moment(&mut self, moment: crate::viewer::PhotoMoment) {
+        self.photo_moment_now(moment);
     }
     fn take_rewards_report(&mut self) -> Option<crate::viewer::RewardsReport> {
         self.career.rewards.take()
@@ -456,6 +454,9 @@ impl Scene for WorldScene {
     }
     fn race_active(&self) -> bool {
         self.race_in_progress()
+    }
+    fn final_pursuit_active(&self) -> bool {
+        self.race.as_ref().is_some_and(|r| r.event == nfsmw_career::blacklist::FINAL_RACE_EVENT)
     }
     fn prepare_safe_house(&mut self) -> bool {
         self.prepare_safe_house_jump()
