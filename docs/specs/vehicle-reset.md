@@ -79,8 +79,10 @@ course. The rider exception still applies. Ordinary loss of speed and airborne t
 
 A successful reset puts an opponent at rest on its oldest valid spot, grants collision grace, clears its reverse request
 and asks for a fresh path towards the same gate. Preserve progress, equipment and race identity. In a
-race it lands on the race's own road (its route or a way through a fork of its leg) nearest that spot, facing the way the
-race runs, when the ground there is within 25 m of the spot and 3.5 m of its height. Otherwise use the existing road
-surface search and face the direction most consistent with the recorded heading. Use the remembered point when a snap
-fails. The original crosses no barrier line on the way to the road; the race's roads here are already the open ones. Never reuse the trail across an unloaded part of the world.
+race, search the race roads and branches, excluding junction connectors, then use a reset lane and race
+direction. Reject a road deck more than 6 m above or below the recorded point before testing the ground.
+Keep the ground within 25 m horizontally and strictly less than 3.5 m vertically. When that fails, use the
+recorded point and heading. Only a car without a race route uses the unrestricted surface search.
+The original additionally tests the crossing against barrier lines. The host checks road eligibility and
+does not yet test the line from the recorded point to the lane. Never reuse the trail in an unloaded area.
 The reference for these rules is in [the race path notes](../provenance/race-play-path-parity.md).

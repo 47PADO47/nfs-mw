@@ -2,6 +2,11 @@
 //! See `docs/specs/ai-driver-speed-skill.md` section 1.
 use glam::{Vec3, Vec3Swizzles};
 
+/// A newly acquired road gets the full look-ahead even when the car slides across it.
+pub(super) fn recovery(velocity: Vec3) -> f32 {
+    super::look_ahead(velocity.length())
+}
+
 pub(super) fn advance(offset: Vec3, tangent: Vec3, radius: f32) -> Option<f32> {
     let dir = tangent.try_normalize()?.xz();
     let delta = offset.xz();
@@ -35,6 +40,13 @@ pub(super) fn nearest_trap(traps: &[Vec3], car: Vec3, heading: Vec3, slope: f32)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovery_uses_speed_in_a_slide_and_in_reverse() {
+        for velocity in [Vec3::X * 40.0, -Vec3::Z * 40.0, Vec3::new(24.0, 0.0, 32.0)] {
+            assert_eq!(recovery(velocity), 58.0);
+        }
+    }
 
     #[test]
     fn only_a_trap_ahead_of_the_car_is_considered() {

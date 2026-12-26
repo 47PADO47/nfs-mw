@@ -209,3 +209,13 @@ and one higher than the entire car placement ray. Use the same height correction
 testing the scene anchor. Eight markers have stacked hits in the survey. Keep the first hit under the
 probe origin, without casting from above an overpass. This is a placement repair in the host, not a
 claim about the PC ray length. The diagnostic checks the camera and grid against the same surface.
+
+## Rival recovery and catch-up
+
+PC Black Edition 006B0932–006B0960 tries the oldest recorded reset point once with 006A46F0.
+That function compares the navigation height against ±6 m before testing the ground at 006A48D5.
+The original road lookup at 00785C1C–00785C47 filters connectors and roads outside the race.
+The separate barrier check at 006A4872 is still outstanding.
+
+004147D9 reads body speed for the off-path advance at 0041491A. At 00429627 the caller passes
+emulation mode to 005FF990. That mode uses the Hard result without the physical boss override.
