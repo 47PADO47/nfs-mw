@@ -55,6 +55,11 @@ car-select-rival = Blacklist { $rank }
 # Above the bars of a car for sale: the marks on them are the player's own car.
 car-select-against = Marked: your { $car }
 
+## The marker screen in the Custom look
+
+# After "New items unlocked in:", beside the shop's Parts, Performance and Visual.
+markers-new-cars = Cars
+
 ## The garage in the Custom look (ui/theme/custom/menu/shop.rs): all of it is shown in capitals.
 
 # How a part stands with the car.

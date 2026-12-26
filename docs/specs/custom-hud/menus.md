@@ -51,6 +51,8 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 - **Marker cards:** a row of cards, as the package has, dealt from the left after the congratulations. Nothing can be picked
   until they are all there, and a card turns over before the next pick (`story-flow-2.md`, "The marker screen's timing").
   The selected one rises and says under the row what it is; a turned one shows its marker and a check (`menu/cards.rs`).
+  At the right of the title stands where the shop has something new, from the congratulations on (`story-flow-2.md`, "The
+  marker screen's timing"). The package has four pictures and lights some; here only those places are named.
   Left and right choose, as in the original.
 - **Told pages:** a region that opens and the end of the career are the game's picture over the whole window with the words
   at its foot (`menu/story.rs`). The win screen's texts change when the package's do and end on the logo.
