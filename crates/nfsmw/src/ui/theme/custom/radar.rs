@@ -26,7 +26,7 @@ use super::mode::HudMode;
 use super::notify::icon::icon;
 use super::parts::{Drawn, Parts};
 use super::pursuit::end_card::end_kind;
-use super::shape::{Rgba, Shape, mix};
+use super::shape::{Rgba, Shape, clear, mix};
 use super::tokens::{Motion, keys, ramp};
 use crate::hud::{HudState, RadarHud, RadarTarget};
 use crate::ui::theme::original::{FengSubtree, FrameCell};
@@ -71,6 +71,9 @@ const NEAR: f32 = 0.22;
 /// In the mirror's edge: the size of the arrowhead, of a camera's and of its sign, and how far those two are apart.
 const ROW_ARROW: f32 = 10.0;
 const ROW_CAMERA: (f32, f32, f32) = (7.0, 10.0, 10.5);
+/// The strip under the row: how far it fades out past its ends, and how far its shadow goes under it.
+const LIP_END: f32 = 7.0;
+const LIP_SHADOW: f32 = 2.5;
 /// The depths: over the on-screen map, under the calls.
 const BAND_Z: f32 = 54.0;
 const EDGE_Z: f32 = 53.5;
@@ -252,6 +255,7 @@ fn fan(parts: &mut Parts<'_>, seen: &Seen) {
 /// The detector as a row of lights along the mirror's lower edge in `frame`.
 fn row(parts: &mut Parts<'_>, frame: &HudBox, seen: &Seen) {
     let unit = parts.scale();
+    lip(parts, mirror::lip(frame));
     let edge = parts.colour(keys::INK, EDGE.1);
     for at in lights() {
         let (colour, first) = seen.light(at);
@@ -276,6 +280,24 @@ fn row(parts: &mut Parts<'_>, frame: &HudBox, seen: &Seen) {
     }
 }
 
+/// The dark strip `at` the mirror's lower edge that the row stands on: it fades out past its ends and has a soft shadow under
+/// it. It is as dark as the fan's band.
+fn lip(parts: &mut Parts<'_>, at: Rect) {
+    let unit = parts.scale();
+    let ink = parts.colour(keys::INK, band_dark(parts));
+    let shadow = parts.colour(keys::INK, band_dark(parts) * BAND_SHADOW.1);
+    let end = LIP_END * unit;
+    let beside = |x: f32| Rect::new(x, at.y, end, at.h);
+    let under = Rect::new(at.x, at.max_y() + LIP_SHADOW * unit / 2.0, at.w, LIP_SHADOW * unit);
+    let strip = Shape::new().upright().at_depth(BAND_Z).slab(at, ink);
+    let ends = strip.across(beside(at.min_x() - end / 2.0), clear(ink), ink).across(
+        beside(at.max_x() + end / 2.0),
+        ink,
+        clear(ink),
+    );
+    parts.shape(ends.down(under, shadow, clear(shadow)));
+}
+
 /// The sign of a camera round `middle`, `side` units wide, over a copy of itself in the dark.
 fn sign(parts: &mut Parts<'_>, middle: Vec2, side: f32, hue: Rgba) {
     let unit = parts.scale();
@@ -287,14 +309,18 @@ fn sign(parts: &mut Parts<'_>, middle: Vec2, side: f32, hue: Rgba) {
     parts.push(icon("speed-trap", at, mix(hue, parts.colour(keys::TEXT, 1.0), 0.35), LIGHT_Z));
 }
 
-/// The dark band behind the lights round `hub`. It is solid with high contrast.
-fn band(parts: &mut Parts<'_>, hub: Vec2) {
-    let unit = parts.scale();
-    let dark = match parts.high_contrast() {
+/// How dark what the lights stand on is: solid with high contrast.
+fn band_dark(parts: &Parts<'_>) -> f32 {
+    match parts.high_contrast() {
         true => 1.0,
         false => BAND_DARK,
-    };
-    let ink = parts.colour(keys::INK, dark);
+    }
+}
+
+/// The dark band behind the lights round `hub`.
+fn band(parts: &mut Parts<'_>, hub: Vec2) {
+    let unit = parts.scale();
+    let ink = parts.colour(keys::INK, band_dark(parts));
     let middle = hub.y + (BAND_BOX.1 / 2.0 - BAND_TOP) * unit;
     let rect = Rect::new(hub.x, middle, BAND_BOX.0 * unit, BAND_BOX.1 * unit);
     parts.shape(Shape::new().upright().at_depth(BAND_Z).texture(art::FAN, rect, ink));

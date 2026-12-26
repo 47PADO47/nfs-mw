@@ -169,6 +169,9 @@ fn with_the_mirror_the_lights_are_a_row_in_its_edge_and_the_calls_go_under_it() 
     assert!(lights(&feed).iter().all(|at| at.y >= safe - 0.01 && at.y < safe + SIZE.1));
     let foot = mirror::glass(&mirrored.frame()).max_y();
     assert!(lights(&mirrored).iter().all(|at| at.y > foot && at.y < safe + taken(&mirrored)));
+    let lip = mirror::lip(&mirrored.frame());
+    let on_it = |at: &Vec2| (lip.min_x()..lip.max_x()).contains(&at.x) && (lip.min_y()..lip.max_y()).contains(&at.y);
+    assert!(lights(&mirrored).iter().all(on_it), "every light has the dark strip behind it");
     let heads =
         built(&mirrored).into_iter().filter(|n| matches!(n.kind, NodeKind::Image { texture: art::CHEVRON, .. }));
     assert!(heads.into_iter().all(|n| n.world.w_axis.x > 20.0), "the arrowhead is on the cop's side");

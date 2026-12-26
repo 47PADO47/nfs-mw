@@ -40,7 +40,9 @@ const RIM_Z: f32 = 54.4;
 /// Half the length of the row of lights, how far its middle is under the glass, and a light's width and height.
 const ROW: f32 = 74.0;
 const ROW_DOWN: f32 = 5.4;
-const LIGHT: (f32, f32) = (4.6, 1.9);
+const LIGHT: (f32, f32) = (4.6, 2.2);
+/// The strip the row stands on: how far it goes past the row's ends, and where it starts and ends under the glass.
+const LIP: (f32, f32, f32) = (3.5, RIM.1 - 0.25, 8.6);
 /// How far under the glass the arrowhead's middle is.
 const ARROW_DOWN: f32 = 13.6;
 /// How far under the glass everything of the detector ends.
@@ -175,6 +177,14 @@ pub fn light_place(frame: &HudBox, along: f32) -> (Vec2, Vec2) {
     let s = frame.scale();
     let x = glass.x + along * ROW * s;
     (Vec2::new(x, glass.max_y() + ROW_DOWN * s), Vec2::new(x, glass.max_y() + ARROW_DOWN * s))
+}
+
+/// The dark strip the row of lights stands on, which hangs from the rim.
+pub fn lip(frame: &HudBox) -> Rect {
+    let glass = glass(frame);
+    let s = frame.scale();
+    let (past, top, foot) = LIP;
+    Rect::new(glass.x, glass.max_y() + (top + foot) / 2.0 * s, 2.0 * (ROW + past) * s, (foot - top) * s)
 }
 
 /// The size of a light in the row, `longer` for the one at the target.
