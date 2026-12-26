@@ -11,6 +11,7 @@ use nfsmw_data::world::sequences::ObjectEffect;
 use super::events::NisEvent;
 use crate::scenes::world::WorldScene;
 use crate::scenes::world::prop_effects::{Command, Source};
+use crate::ui::TICKS_PER_SECOND;
 
 /// The particle source a NIS scene's named effects play under. It is not a sequence object's id.
 const NIS_EFFECT_SOURCE: u32 = 0x4E49_5345;
@@ -81,8 +82,8 @@ impl Fade {
 
 /// The fade a message of [`BLACK_FADE_PACKAGE`] starts: the black panel's opacity at the start and at the end, and the
 /// seconds it takes. From install data: each message starts one script of the package's panel, whose colour track runs
-/// the alpha from 0 to 255 (`_OUT`) or from 255 to 0 (`_IN`) over 300 (`15_`) or 600 (`30_`) ticks, at 960 ticks a
-/// second (`nfsmw dump-screen BLACK_FADE_OUT.fng`). `None` for any other message.
+/// the alpha from 0 to 255 (`_OUT`) or from 255 to 0 (`_IN`) over 300 (`15_`) or 600 (`30_`) ticks
+/// (`nfsmw dump-screen BLACK_FADE_OUT.fng`). `None` for any other message.
 pub fn black_fade(message: &str) -> Option<(f32, f32, f32)> {
     let (from, to, ticks) = match message.to_ascii_uppercase().as_str() {
         "15_OUT" => (0.0, 1.0, 300.0),
@@ -91,7 +92,7 @@ pub fn black_fade(message: &str) -> Option<(f32, f32, f32)> {
         "30_IN" => (1.0, 0.0, 600.0),
         _ => return None,
     };
-    Some((from, to, ticks / blackbox_feng::runtime::TICKS_PER_SECOND))
+    Some((from, to, ticks / TICKS_PER_SECOND))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -157,7 +158,7 @@ impl NisScreen {
             *age += dt.max(0.0);
         }
         if let Some(pulse) = self.pulse.as_mut() {
-            pulse.ticks += dt.max(0.0) * blackbox_feng::runtime::TICKS_PER_SECOND;
+            pulse.ticks += dt.max(0.0) * TICKS_PER_SECOND;
         }
         if let Some(fade) = self.fade.as_mut() {
             fade.elapsed += dt.max(0.0);

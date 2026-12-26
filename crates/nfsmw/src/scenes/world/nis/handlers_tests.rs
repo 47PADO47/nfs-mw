@@ -97,7 +97,7 @@ fn the_black_fade_message_fades_the_screen_to_black_and_the_end_holds_it() {
     let fade = NisEvent::Overlay { package: "BLACK_FADE_OUT.fng".into(), message: "15_OUT".into() };
     dispatch(fade, &mut screen);
     assert_eq!(screen.black_alpha(), 0.0, "the fade starts clear");
-    screen.advance(0.15625);
+    screen.advance(0.125);
     assert!((screen.black_alpha() - 0.5).abs() < 1e-4, "half way at half its 300 ticks");
     assert!(screen.is_showing());
     screen.advance(1.0);
@@ -117,7 +117,7 @@ fn a_scene_that_did_not_reach_black_holds_nothing_and_other_messages_fade_nothin
     assert!(!screen.take_held_black());
     dispatch(NisEvent::Overlay { package: "BUSTED_OVERLAY.fng".into(), message: "15_OUT".into() }, &mut screen);
     assert_eq!(screen.black_alpha(), 0.0, "only the black fade package fades");
-    assert_eq!(black_fade("30_IN"), Some((1.0, 0.0, 0.625)));
+    assert_eq!(black_fade("30_IN"), Some((1.0, 0.0, 0.5)));
     assert_eq!(black_fade("FLASHTRIGGER"), None);
 }
 
@@ -151,7 +151,7 @@ fn photo_pulses_only_in_duels_and_restarts_on_each_exposure() {
 
 #[test]
 fn the_scene_panel_uses_its_script_times_and_never_holds_a_pulse() {
-    let ticks = blackbox_feng::runtime::TICKS_PER_SECOND;
+    let ticks = crate::ui::TICKS_PER_SECOND;
     let mut screen = NisScreen::default();
     for message in ["FLASH", "WHITE_FLASH"] {
         screen.show_overlay(BLACK_FADE_PACKAGE.into(), message.into());

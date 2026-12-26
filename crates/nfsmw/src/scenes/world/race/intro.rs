@@ -19,8 +19,8 @@ use crate::scenes::world::road::Spawn;
 use crate::scenes::world::scene_space::Anchor;
 
 /// Seconds the message card stays up: until the last of `SixDaysLater.fng`'s own scripts ends (`hud/message_card.rs`),
-/// 4700 ticks at the FEng runtime's 960 a second.
-pub(super) const MESSAGE_SECS: f32 = crate::hud::CARD_TICKS / blackbox_feng::runtime::TICKS_PER_SECOND;
+/// 4700 ticks.
+pub(super) const MESSAGE_SECS: f32 = crate::hud::CARD_TICKS / crate::ui::TICKS_PER_SECOND;
 /// The language label of the message card's text, the one `SixDaysLater.fng` carries: "SIX DAYS LATER..."
 /// (`story-flow-2.md` F-04). The stand-in draws it when the install has no such package.
 pub(super) const MESSAGE_LABEL: u32 = 0x290C_9B44;
