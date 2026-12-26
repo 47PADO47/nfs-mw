@@ -13,3 +13,7 @@ the main screen entering again on each return from a section in a PC menu record
 stride is eight bytes. The counter at offset two serves the shop and backroom, six serves My Cars.
 On the fourth visit the corresponding NEW level clears and the counter starts over. The two
 halves are independent.
+
+007BC3C0 requests the ten rim brands after Stock and 007BC730 requests the eight vinyl groups.
+007BB560 applies the omission rule in the backroom. For ordinary lists, 007BAD10 delegates to
+007B60E0 and 007B6250. The entry stays locked if the search finds no unlocked part.

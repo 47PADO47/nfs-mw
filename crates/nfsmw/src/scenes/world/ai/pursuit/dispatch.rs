@@ -41,7 +41,7 @@ impl TrafficWorld {
         surfaces: &SurfaceTable,
     ) {
         self.refresh_wave();
-        self.cops.advance_dispatch();
+        self.cops.advance_dispatch(self.pursuit.is_some());
         if let Some(pursuit) = self.pursuit.as_mut()
             && let Some(elapsed) = pursuit.dispatch.advance(dt)
         {

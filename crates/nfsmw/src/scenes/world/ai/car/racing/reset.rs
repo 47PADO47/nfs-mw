@@ -1,7 +1,7 @@
 //! A physical opponent uses the same reset trail and tilt test as the player.
 //! See `docs/specs/vehicle-reset.md`.
 
-use blackbox_roads::RoadNetwork;
+use blackbox_roads::{RoadNetwork, SegmentIndex};
 
 use super::{AiCar, Role, Vec3};
 use crate::scenes::world::drive::{
@@ -20,7 +20,11 @@ impl AiCar {
         matches!(&self.role, Role::Racer(racer) if racer.reset.blink.hidden())
     }
 
-    pub(in crate::scenes::world::ai::car) fn check_racer_reset(&mut self, net: &RoadNetwork, ground: &WorldGround<'_>) {
+    pub(in crate::scenes::world::ai::car) fn check_racer_reset(
+        &mut self,
+        (net, index): (&RoadNetwork, &SegmentIndex),
+        ground: &WorldGround<'_>,
+    ) {
         let Role::Racer(racer) = &mut self.role else { return };
         if racer.human.is_some() || racer.held || self.stand_in.active {
             return;
@@ -39,21 +43,31 @@ impl AiCar {
         let Some(oldest) = reset.trail.oldest() else { return };
         let raw = Spawn { position: oldest.position, heading: oldest.heading };
         // In a race the car goes onto the race's own road, facing the way the race runs.
-        let race = racer.race_spot(net, Vec3::from(space::to_physics(raw.position))).and_then(|(at, forward)| {
-            let (at, facing) = (space::to_render(at.to_array()), space::to_render(forward.to_array()));
-            let top = at.z.max(raw.position.z) + GROUND_ABOVE;
-            let height = space::ground_below(ground.collision, at.x, at.y, top, top - 2.0 * GROUND_ABOVE - 1.0)?;
-            let position = Vec3::new(at.x, at.y, height);
-            reset_snap_holds(position, raw.position).then_some(Spawn { position, heading: facing.y.atan2(facing.x) })
+        let heading = Vec3::from(space::to_physics(Vec3::new(raw.heading.cos(), raw.heading.sin(), 0.0)));
+        let race = racer.race_spot(net, index, Vec3::from(space::to_physics(raw.position)), heading).and_then(
+            |(at, forward)| {
+                let (at, facing) = (space::to_render(at.to_array()), space::to_render(forward.to_array()));
+                let top = at.z.max(raw.position.z) + GROUND_ABOVE;
+                let height = space::ground_below(ground.collision, at.x, at.y, top, top - 2.0 * GROUND_ABOVE - 1.0)?;
+                let position = Vec3::new(at.x, at.y, height);
+                reset_snap_holds(position, raw.position)
+                    .then_some(Spawn { position, heading: facing.y.atan2(facing.x) })
+            },
+        );
+        // A failed race snap keeps the original breadcrumb. An unrestricted search
+        // here could place the opponent on an unrelated road or another deck.
+        let routed = racer.route.is_some();
+        let others = (!routed).then(|| {
+            reset_spots(ground.collision, raw).map(|mut spot| {
+                // The surface gives an axis. Use the direction the car was travelling along that road.
+                if (spot.heading - raw.heading).cos() < 0.0 {
+                    spot.heading += std::f32::consts::PI;
+                }
+                spot
+            })
         });
-        let others = reset_spots(ground.collision, raw).map(|mut spot| {
-            // The surface gives an axis. Use the direction the car was travelling along that road.
-            if (spot.heading - raw.heading).cos() < 0.0 {
-                spot.heading += std::f32::consts::PI;
-            }
-            spot
-        });
-        for spot in race.into_iter().chain(others) {
+        let race = routed.then_some(race.unwrap_or(raw));
+        for spot in race.into_iter().chain(others.into_iter().flatten()) {
             if !self.sim.place_moving(ground, spot, 0.0) {
                 continue;
             }

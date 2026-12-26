@@ -63,7 +63,10 @@ impl MenuPlayer {
         let class = "FX_Camera";
         self.seed = self.seed.wrapping_add(1);
         let module = EffectModule::load(audio, bank, class, self.seed)?;
-        let words = vec![0, 32767, 0, 0, 0, 0, 0, 0];
+        // The camera takes its full-volume input from the common SFX channel.
+        let master = blackbox_mixmap::db_from_q15(blackbox_mixmap::UNITY);
+        let gain = blackbox_mixmap::q15_from_db(-900 - 288 + master);
+        let words = vec![0, gain, 0, 0, 0, 0, 0, 0];
         audio.trace.record(crate::audio::trace::Record {
             event: "photo_finish_trigger",
             instance: module.trace_instance(),
@@ -111,6 +114,11 @@ mod tests {
             std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR"),
         ))
         .unwrap();
+        let mut mixer = blackbox_mixmap::Mixer::new(crate::audio::mixer::mix_map(&dir).unwrap(), &[1]);
+        let common = blackbox_mixmap::ObjectRef { state: 0, instance: 0, object: 4 };
+        mixer.attach(common, true);
+        mixer.process(1.0 / 60.0);
+        let expected = mixer.raw_slot(common, 0).unwrap();
         for fps in [30, 60, 144, 360, 1000] {
             let mut audio = Audio::replay(dir.clone(), 48000);
             let mut player = MenuPlayer::default();
@@ -118,6 +126,7 @@ mod tests {
             request_photo_finish();
             player.service(&mut audio, 0.0);
             assert_eq!(player.active.len(), 1, "authored camera class must load");
+            assert_eq!(player.active[0].words[1], i32::from(expected));
             let mut peak = 0.0_f32;
             let mut last_heard = 0;
             let mut first_heard = None;

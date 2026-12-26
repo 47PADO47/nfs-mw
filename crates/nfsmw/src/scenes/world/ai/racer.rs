@@ -367,7 +367,7 @@ impl RacerState {
             }
             self.repath_to(net, index, nav, car, goal);
             self.repath = REPATH_PERIOD;
-            nav.advance(net, look_ahead(car.forward_speed), heading, rng);
+            nav.advance(net, look::recovery(car.body.velocity), heading, rng);
         }
         // Staging on the grid: a walking-pace request at the plain road point (`ai-driver-speed-skill.md` section 1).
         let burning = tank.held && tank.tank > 0.0;

@@ -3,7 +3,7 @@
 
 use blackbox_collision::CollisionWorld;
 use blackbox_driver::{AiControls, DriveFlags, DriveRequest};
-use blackbox_roads::{RandomSource, RoadNetwork};
+use blackbox_roads::{RandomSource, RoadNetwork, SegmentIndex};
 use nfsmw_data::car::physics::SurfaceTable;
 
 use super::super::trailer::Brakes;
@@ -32,7 +32,7 @@ impl AiCar {
         self.finish_body(&start, collision, props, surfaces);
         self.resolve_articulation();
         self.sim.integration().run(&start.car, &WorldGround { collision, surfaces }, Some(collision));
-        self.finish_step(&start, ctx.net, collision, props, surfaces, false);
+        self.finish_step(&start, (ctx.net, ctx.index), collision, props, surfaces, false);
     }
 
     /// The goal that selects how the body answers a hit by a player or a racer (`vehicle-collision-reactions.md`). A race
@@ -215,7 +215,7 @@ impl AiCar {
     pub(in crate::scenes::world::ai) fn finish_step(
         &mut self,
         start: &AiStep,
-        net: &RoadNetwork,
+        roads: (&RoadNetwork, &SegmentIndex),
         collision: &CollisionWorld,
         props: &mut PropWorld,
         surfaces: &SurfaceTable,
@@ -231,7 +231,7 @@ impl AiCar {
         }
         self.previous = self.current;
         self.current = self.sim.pose();
-        self.check_racer_reset(net, &WorldGround { collision, surfaces });
+        self.check_racer_reset(roads, &WorldGround { collision, surfaces });
         let nitrous = self.sim.telemetry().nos_burning;
         self.tail_trails.step(self.current.transform(), nitrous, self.sim.velocity().length());
         self.wreck_step(self.step_delta, world_moment);

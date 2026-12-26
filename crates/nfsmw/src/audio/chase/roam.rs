@@ -38,6 +38,8 @@ pub struct RoamFeed {
     pub menu_race: bool,
     /// That race is a pursuit race, which has no scripted call.
     pub pursuit_race: bool,
+    /// A D-Day event has no automatic 911 reports.
+    pub dday: bool,
 }
 
 /// The machine's snapshot of a free-roam frame: no pursuit, the player, and the heat row's 911 figures.
@@ -67,8 +69,8 @@ pub fn snapshot(feed: &RoamFeed, level: &LevelSpeech) -> Snapshot {
         cops_enabled: true,
         roaming: !feed.menu_race,
         pursuit_race: feed.pursuit_race,
+        ddays: feed.dday,
         lockout_remaining: feed.lockout_remaining,
-        ..Level::default()
     };
     snap
 }
@@ -103,6 +105,8 @@ mod tests {
         assert_eq!(snap.level.lifetime_911, 45.0);
         assert_eq!(snap.level.lockout_remaining, 12.0);
         assert_eq!(snap.pursuit.heat, 3.0);
+        let story = snapshot(&RoamFeed { dday: true, ..Default::default() }, &level);
+        assert!(story.level.ddays);
         let raced = snapshot(&RoamFeed { menu_race: true, pursuit_race: true, ..feed }, &level);
         assert!(!raced.level.roaming && raced.level.pursuit_race, "a menu race is not free roam for the 911 rule");
     }

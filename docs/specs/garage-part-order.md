@@ -127,11 +127,9 @@ The button needs a marker, and an ordinary car. A turbo or supercharger marker w
 marker without nitrous, first brings a notice (`0x003B3E83`, one button OK). After it the backroom opens only when the
 player holds more markers than there are such unusable kinds **[decomp]**.
 
-## Not yet matched by the remake
+## Group lists
 
-- Vinyl groups and rim brands are listed only when the car has parts in them; the original lists all and locks the
-  empty ones.
-- The visit count is taken when the shop opens, not each time its main menu is shown again; My Cars does not count
-  visits.
-- The collector's-edition check of special vinyls is not modelled.
-- A missing unlock text falls back to the remake's own lock message.
+The ordinary shop and My Cars show Stock followed by all ten rim brands or all eight vinyl groups,
+in package order. A group with no choices stays locked. It cannot open an empty list. The backroom
+filters the groups for available rewards. Cars with custom lists keep their own groups. Extra vinyls
+remain available, including rival designs. See [garage markers](../provenance/garage-markers.md).

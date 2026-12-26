@@ -139,6 +139,7 @@ fn with_no_cards_continue_is_offered_at_once() {
 #[test]
 fn each_kind_has_its_label_key() {
     assert_eq!(label_key(&part(1)), Some("MARKER_NAME_BRAKES"));
+    assert_eq!(label_key(&part(4)), Some("MARKER_NAME_SUPERCHARGER"));
     assert_eq!(label_key(&part(15)), Some("CB_MARKERS_DECAL"));
     assert_eq!(label_key(&part(16)), Some("CB_MARKERS_PAINT"));
     assert_eq!(label_key(&part(17)), None);

@@ -174,8 +174,9 @@ impl CarMotion {
         if !self.attached {
             return;
         }
-        let automatic = if local.truncate().length_squared() > 1.0 {
-            let angle = local.y.atan2(local.x.abs()) * local.x.signum();
+        let automatic = if local.length() > 1.0 {
+            let angle = local.y.atan2(local.x.abs());
+            let angle = if local.x < 0.0 { -angle } else { angle };
             angle * (1.0 - 0.016 * local.x.abs())
         } else {
             0.0

@@ -243,3 +243,10 @@ list. In the installed tables, one rival's spoiler does not have a usable
 attachment and another rival's windshield decal has no available position.
 Assembly tests exercise the fourteen claimable rival records against the
 installed geometry and the same catalog used for the shop. See garage-records.
+
+## First drive after the scripted car lot
+
+In two original PC runs the stationary car first appears at game coordinates (981.9, 2148.4)
+after the first purchase. This matches the installed career start marker in section 6 of the flow
+specification. The exit of the nearby drive-in car lot is about five metres away. These observations
+establish the horizontal position, without measuring the suspension or camera angle.

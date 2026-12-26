@@ -248,6 +248,9 @@ pause menu's "Jump to Safe House", and by the zone entry handler for `safehouse`
 maps the position to engine axes as (-y, z, x). The exe looks the collection up by the stored hash, builds
 `career_start_%s` when the stored hash has no collection, and falls back to the manager's explicit override.
 
+The first drive after buying the prologue car starts on this career marker. The scripted lot has no visited
+world zone. A later exit from a car lot entered while driving still uses that lot's exit marker.
+
 ## 7. The safe house front end
 
 ### 7.1 Entering **[exe + verified]**

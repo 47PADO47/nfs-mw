@@ -201,6 +201,23 @@ fn steering_cues_blend_the_front_pair_within_the_vehicle_limit() {
 }
 
 #[test]
+fn spline_steering_uses_full_speed_but_turns_in_the_wheel_plane() {
+    use glam::Vec3;
+    let motion = super::super::car_events::CarMotion::default();
+    let mut wheels = [nfsmw_data::car::WheelPose::default(); 4];
+    for (velocity, expected) in [
+        (Vec3::new(0.8, 0.6, 0.0), 0.0),
+        (Vec3::new(0.6, 0.1, 0.0), 0.0),
+        (Vec3::new(0.6, 0.1, 1.0), 0.16351),
+        (Vec3::new(-0.6, 0.1, 1.0), -0.16351),
+        (Vec3::new(-0.0, 0.1, 1.0), 0.5),
+    ] {
+        motion.steer(&mut wheels, 0.5, velocity);
+        assert!((wheels[0].steer - expected).abs() < 0.0002, "{velocity:?}");
+    }
+}
+
+#[test]
 fn spline_front_wheels_follow_travel_in_both_directions_until_detached() {
     use glam::Vec3;
     let mut motion = super::super::car_events::CarMotion::default();

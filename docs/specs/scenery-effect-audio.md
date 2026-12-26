@@ -99,15 +99,16 @@ including a queued one, does not inherit the previous target. **[decomp]**
 The rewrite gets these positions from traffic and racer sound snapshots
 using the physics sound identity, independent of engine voice selection.
 
-The final pursuit (career event 1.8.1) starts with an empty intro request.
-When the chase actually begins, play `fly_in_camera` once without a place on
-the shared moment stream. Starting the event load is too early. There is no
-new request on the next driving frame. **[verified]** One modded PC capture
-at the final pursuit only. The visual camera and other challenge starts are
-outside this observation.
+Pursuit challenges, including the final pursuit (career event 1.8.1), request
+the Challenge camera at the end of pre-race. When the chase begins, play
+`fly_in_camera` once without a place on the shared moment stream. Starting
+the event load is too early. The following driving frames make no new request.
+The finale has one PC recording. Other pursuit challenges share the same
+installed action. Tollbooth events use a different start.
 
 The player's engine has two moments of its own. A sabotaged engine streams
-`engine_breakdown` and a blown one `blownengine`, with no place. Only the first
+`engine_breakdown` and a blown one `blownengine`, with no place.
+This includes an engine blown by overrevving during a drag race. Only the first
 of the two is sent for a car: an engine that blows after it was sabotaged adds
 nothing. When the player's car is totalled, `totalled` streams at the car's
 place.

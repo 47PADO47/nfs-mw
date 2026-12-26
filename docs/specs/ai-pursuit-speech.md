@@ -129,7 +129,7 @@ tables are generated; the **parameter names** are facts): **[decomp]**
 | Event family | Parameters |
 |---|---|
 | attempt vehicle stop | `pursuit_type` (generic speeder, possible wanted, reckless, hit and run, unit rammed), `num_suspects` (one / multiple), `speaker_battalion`, `speaker_call_sign_id` |
-| vehicle report | `car_type` (the car's `pvehicle.VerbalType`), `car_color` (from the paint's speech colour), `speed` (steps of 20 from 100 to 300 in the player's unit; below 100: "over the speed limit"), `measurement` (imperial / metric / generic) |
+| vehicle report | `car_type` (the car's `pvehicle.VerbalType`), `car_color` (from the paint's speech colour), `speed` (steps of 20 from 100 to 300 in the player's unit, using 1.60931 km/h per mph in the metric report; below 100: "over the speed limit"), `measurement` (imperial / metric / generic) |
 | location report, 911 report, break-away | `direction` (N, S, E, W bits from the smoothed heading), `location_region`, `location` (from the road's speech id), `encounter` (first / subsequent), `address_group_type` |
 | backup | `code` (10-code, usually none), `backup_type` (all units, air support, Rhino units), `disp_backup_eta` (15 s, 30 s, 1 min, 1:30, 2 min, over 2) |
 | strategy | `self_strategy_type` (pit, self pit, side ram, ram, rolling roadblock, herding), strategy formation number |

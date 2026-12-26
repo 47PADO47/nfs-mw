@@ -9,6 +9,7 @@ pub(super) fn context_of(race: &Race, options: &super::RaceOptions) -> PursuitCo
         racing: true,
         race_heat_active: false,
         pursuit_event: race.params.pursuit_race,
+        dday: race.story.dday,
         career_event: options.career,
         challenge: race.race_type == Some(RaceType::Challenge),
         final_pursuit: super::final_race::is_final_race(race),

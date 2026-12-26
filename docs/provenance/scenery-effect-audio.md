@@ -100,3 +100,15 @@ This identifies the sound edge independently of the visible camera.
 An installed headless test checks one such post on the first successful
 chase step. The two-second stereo signature matched the recorded cue
 72.5 ms after the commit. This lag includes the audio output path.
+
+## Pursuit openings, engine failures and the camera
+
+The installed pre-race exit for pursuit challenges requests the same Challenge camera
+as the final pursuit. Checked the inherited handler on 35 Challenge Series entries and
+the finale. PC 00604A50 and 00604B29 request the fly-in cue. At 004BC610–004BC682
+the engine-failure sound has a zero position, while the wreck has a world point.
+
+The shutter at 004EBE9A and 004EC106 reads slot zero of the common SFX object. The
+installed mixer maps agree on a base of −900 and preset of −288 hundredths of a dB.
+At 007181DE the pursuit radio uses the float at 008A0298 to convert speed before
+testing the first report threshold. This applies only to the spoken speed report.

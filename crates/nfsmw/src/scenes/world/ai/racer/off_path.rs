@@ -39,13 +39,31 @@ impl<'a> RaceRoads<'a> {
 }
 
 impl RacerState {
-    /// Where the racer goes back onto its race's roads near `near`, and the way the race runs there (physics space).
-    /// `None` outside a race.
-    pub fn race_spot(&self, net: &RoadNetwork, near: Vec3) -> Option<(Vec3, Vec3)> {
+    /// Look up the road near the recorded point across the whole race, including branches.
+    /// Use the old heading to break nearby-road ties and the race's direction for placement.
+    pub fn race_spot(
+        &self,
+        net: &RoadNetwork,
+        index: &SegmentIndex,
+        near: Vec3,
+        heading: Vec3,
+    ) -> Option<(Vec3, Vec3)> {
         let race = RaceRoads::of(self.route.as_deref(), self.leg, &self.alternatives)?;
-        let branches = race.alternatives.iter().filter(|(leg, _)| *leg == race.leg).map(|(_, path)| path.clone());
-        let branches: Vec<LegPath> = branches.collect();
-        crate::scenes::world::race::reset::reset_spot(net, race.route, race.leg, &branches, near)
+        race.reset_lane(net, index, near, heading)
+    }
+}
+
+impl RaceRoads<'_> {
+    fn reset_lane(&self, net: &RoadNetwork, index: &SegmentIndex, near: Vec3, heading: Vec3) -> Option<(Vec3, Vec3)> {
+        let filter = blackbox_roads::SegmentFilter { no_decision: true, open: true, ..Default::default() };
+        let mut nav = RoadNav::new(NavKind::Direction, blackbox_roads::LaneType::Reset, filter);
+        let road = closest_segment_among(net, index, near, heading, 1.0, |s| {
+            filter.allows(net.segment(s)) && self.heading(net, s).is_some()
+        })?;
+        let tangent = centre_line(net, road.segment, 1).tangent(road.t);
+        let forward = if self.heading(net, road.segment)? == 1 { tangent } else { -tangent };
+        nav.init_at_segment(net, road.segment, road.t, near, forward, false);
+        ((nav.position.y - near.y).abs() <= 6.0).then_some((nav.position, nav.forward))
     }
 }
 
@@ -144,6 +162,22 @@ mod tests {
         nav.path = vec![1];
         assert!(nav.trail().unwrap().cookies().iter().any(|cookie| cookie.segment == 0));
         assert!(candidate(&net, &index, &nav, &car(Vec3::new(12.0, 0.0, 80.0)), None).is_none());
+    }
+
+    #[test]
+    fn a_reset_can_find_a_different_race_leg_but_never_the_nearby_side_street() {
+        let net = network();
+        let index = SegmentIndex::build(&net);
+        let route = route(&net, &index);
+        let roads = RaceRoads { route: &route, leg: 1, alternatives: &[] };
+        for y in [-6.0, 0.0, 6.0] {
+            let (at, forward) = roads.reset_lane(&net, &index, Vec3::new(1.0, y, 20.0), -Vec3::Z).unwrap();
+            assert!(forward.z > 0.99 && (at.z - 20.0).abs() < 1.0);
+        }
+        for y in [-6.1, 6.1] {
+            assert!(roads.reset_lane(&net, &index, Vec3::new(1.0, y, 20.0), -Vec3::Z).is_none());
+        }
+        assert!(roads.reset_lane(&net, &index, Vec3::new(60.0, 0.0, 100.0), Vec3::X).is_none());
     }
 
     #[test]

@@ -94,7 +94,12 @@ fn the_brand_of_the_fitted_rim_and_the_brand_in_the_cart_carry_their_markers() {
     let markers = |installed: Option<u32>, cart: Option<u32>| -> Vec<(bool, bool)> {
         items(page, &model).iter().map(|item| fitted(page, item, &model, &with(installed), &with(cart))).collect()
     };
-    // The entries are Stock, 5Zigen (rim 100) and ADR (rim 101).
+    // Only the first three entries (Stock, 5Zigen, ADR) have choices for this car.
+    let markers = |a, b| {
+        let all = markers(a, b);
+        assert!(all[3..].iter().all(|&m| m == (false, false)));
+        [all[0], all[1], all[2]]
+    };
     let (none, installed, cart) = ((false, false), (true, false), (false, true));
     assert_eq!(markers(None, None), [installed, none, none]);
     assert_eq!(markers(Some(100), Some(100)), [none, installed, none]);
@@ -131,4 +136,24 @@ fn gauge_new_uses_the_installed_skin_index_instead_of_the_menu_position() {
     catalog.upgrade_levels.insert(222, 2);
     assert!(unlock_of(&model, Row::Gauge, 0).is_none());
     assert_eq!(part(&model, Row::Gauge, 2), Some(Mark::New));
+}
+
+#[test]
+fn empty_stock_groups_stay_locked_and_extra_vinyl_groups_survive() {
+    let mut model = model(&[(RIMS, 1)]);
+    let catalog = model.cars[0].parts.as_mut().unwrap();
+    catalog.choices[Part::Vinyl as usize] = vec![choice(111), choice(112)];
+    catalog.part_groups.extend([(111, 5), (112, 8)]);
+    let rims = items(Page::RimBrands { backroom: false }, &model);
+    assert_eq!(rims.len(), 11);
+    assert!(rims[3..].iter().all(|item| !item.enabled && mark(item, &model) == Some(Mark::Locked)));
+    let groups = items(Page::VinylGroups { backroom: false }, &model);
+    assert_eq!(groups.len(), 10);
+    for (i, item) in groups.iter().enumerate() {
+        let available = matches!(i, 0 | 6 | 9);
+        assert_eq!(item.enabled, available);
+        assert_eq!(mark(item, &model) == Some(Mark::Locked), !available);
+    }
+    model.shop = false;
+    assert_eq!(items(Page::VinylGroups { backroom: true }, &model).len(), 3);
 }

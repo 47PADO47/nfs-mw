@@ -299,10 +299,8 @@ impl WorldScene {
                     return false;
                 }
             }
-            if challenge.final_run.is_some() {
-                // The finale's empty intro hands the sound to the challenge camera at the start of the chase.
-                self.post_moment("fly_in_camera", None);
-            }
+            // The Challenge camera starts once as the pre-race state hands over to the chase.
+            self.post_moment("fly_in_camera", None);
             return true;
         }
         let Some(traffic) = self.traffic.as_ref() else { return false };

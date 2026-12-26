@@ -96,7 +96,7 @@ fn check_feedback(
             &WorldGround { collision: &collision, surfaces: &surfaces },
             Some(&collision),
         );
-        car.finish_step(&start, &net, &collision, &mut props, &surfaces, false);
+        car.finish_step(&start, (&net, &index), &collision, &mut props, &surfaces, false);
     }
     assert!(changed, "the fixture must distinguish the two readings");
 }
@@ -147,6 +147,7 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
     use crate::scenes::world::drive::reset_trail::Crumb;
     let (mut car, _, collision, surfaces) = fixture(false, 20.0);
     let net = crate::scenes::world::race::test_roads::network();
+    let index = SegmentIndex::build(&net);
     let ground = WorldGround { collision: &collision, surfaces: &surfaces };
     let limits = Performance { top_speed: 60.0, acceleration: [4.0; TABLE_SIZE], start_grip: 1.0, end_grip: 1.0 };
     let mut racer = RacerState::new(1, limits, Default::default(), limits, [1.0; 3], 0.5, 20.0);
@@ -158,7 +159,7 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
     car.step_delta = 0.125;
     assert!(car.sim.telemetry().wheels_on_ground < 4);
     for _ in 0..33 {
-        car.check_racer_reset(&net, &ground);
+        car.check_racer_reset((&net, &index), &ground);
     }
     assert!(!car.sim.reset_collision_active(), "no trail yet");
     let racer = car.racer_mut().unwrap();
@@ -167,11 +168,11 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
     racer.reset.trail.record(first);
     racer.reset.trail.record(Crumb { position: Vec3::new(9.0, 0.0, 0.0), heading: 0.0 });
     for _ in 0..32 {
-        car.check_racer_reset(&net, &ground);
+        car.check_racer_reset((&net, &index), &ground);
     }
     assert!(!car.sim.reset_collision_active(), "exactly four seconds");
     car.driver.start_reverse_override(2.0, false);
-    car.check_racer_reset(&net, &ground);
+    car.check_racer_reset((&net, &index), &ground);
     assert!(car.sim.reset_collision_active());
     assert_eq!(car.driver.reverse_override_left(), 0.0);
     assert!(car.sim.up().y > 0.99);
@@ -184,14 +185,29 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
 
 #[test]
 fn an_overturned_opponent_in_a_race_lands_on_the_race_road_facing_along_it() {
-    use blackbox_roads::SegmentIndex;
+    let (landed, nose) = race_rollover(0.0);
+    assert!(landed.x.abs() < 8.0 && (landed.z - 20.0).abs() < 1.0, "on the road beside it: {landed}");
+    assert!(nose.z > 0.99, "facing along the race: {nose}");
+}
 
+#[test]
+fn an_overturned_opponent_keeps_its_breadcrumb_when_the_road_is_on_another_deck() {
+    let (landed, nose) = race_rollover(-7.0);
+    assert!((landed.x - 12.0).abs() < 1.0 && (landed.z - 20.0).abs() < 1.0, "keeps the breadcrumb: {landed}");
+    assert!(nose.z < -0.99, "keeps the recorded heading: {nose}");
+}
+
+fn race_rollover(deck: f32) -> (Vec3, Vec3) {
     use crate::scenes::world::drive::reset_trail::Crumb;
     use crate::scenes::world::race::test_roads;
     let (mut car, _, collision, surfaces) = fixture(false, 20.0);
     let ground = WorldGround { collision: &collision, surfaces: &surfaces };
-    let net = test_roads::network();
-    let route = test_roads::route(&net, &SegmentIndex::build(&net));
+    let mut net = test_roads::network();
+    for node in &mut net.nodes {
+        node.position.y = deck;
+    }
+    let index = SegmentIndex::build(&net);
+    let route = test_roads::route(&net, &index);
     let limits = Performance { top_speed: 60.0, acceleration: [4.0; TABLE_SIZE], start_grip: 1.0, end_grip: 1.0 };
     let mut racer = RacerState::new(1, limits, Default::default(), limits, [1.0; 3], 0.5, 20.0);
     racer.held = false;
@@ -206,10 +222,9 @@ fn an_overturned_opponent_in_a_race_lands_on_the_race_road_facing_along_it() {
     car.sim.body_mut().set_orientation(glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2));
     car.step_delta = 0.125;
     for _ in 0..33 {
-        car.check_racer_reset(&net, &ground);
+        car.check_racer_reset((&net, &index), &ground);
     }
     let landed = Vec3::from(space::to_physics(car.current.position));
-    assert!(landed.x.abs() < 8.0 && (landed.z - 20.0).abs() < 1.0, "on the road beside it: {landed}");
     let nose = Vec3::from(space::to_physics(car.current.rotation * Vec3::X));
-    assert!(nose.z > 0.99, "facing along the race: {nose}");
+    (landed, nose)
 }

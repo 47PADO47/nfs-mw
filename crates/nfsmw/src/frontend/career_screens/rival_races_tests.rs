@@ -9,21 +9,29 @@ fn ids(list: &[&str]) -> Vec<String> {
 #[test]
 fn the_page_follows_a_won_race_while_the_rival_has_another() {
     let races = ids(&["15.b1", "15.b2"]);
-    assert!(race_left(&races, &[], "15.b1"));
-    assert!(race_left(&races, &ids(&["15.b1"]), "15.b1"), "the win is in the career by now");
-    assert!(!race_left(&races, &[], "15.w1"), "a free race has no rival");
+    assert!(show_after_photo(15, &races, &[], "15.b1"));
+    assert!(show_after_photo(15, &races, &ids(&["15.b1"]), "15.b1"), "the win is in the career by now");
+    assert!(!show_after_photo(15, &races, &[], "15.w1"), "a free race has no rival");
 }
 
 #[test]
 fn the_page_stays_away_after_the_last_race() {
-    assert!(!race_left(&ids(&["15.b1", "15.b2"]), &ids(&["15.b1", "15.b2"]), "15.b2"));
+    assert!(!show_after_photo(15, &ids(&["15.b1", "15.b2"]), &ids(&["15.b1", "15.b2"]), "15.b2"));
+}
+
+#[test]
+fn the_completed_replay_shows_the_page_after_each_duel_including_the_last() {
+    let races = ids(&["1.b1", "1.b2", FINAL_RACE_EVENT]);
+    assert!(show_after_photo(1, &races, &races, "1.b1"));
+    assert!(show_after_photo(1, &races, &races, "1.b2"));
+    assert!(!show_after_photo(1, &races, &races, FINAL_RACE_EVENT));
 }
 
 #[test]
 fn the_final_pursuit_starts_without_the_page() {
     let races = ids(&["1.b1", "1.b2", FINAL_RACE_EVENT]);
-    assert!(race_left(&races, &ids(&["1.b1"]), "1.b1"), "one duel left");
-    assert!(!race_left(&races, &ids(&["1.b1", "1.b2"]), "1.b2"));
+    assert!(show_after_photo(1, &races, &ids(&["1.b1"]), "1.b1"), "one duel left");
+    assert!(!show_after_photo(1, &races, &ids(&["1.b1", "1.b2"]), "1.b2"));
 }
 
 #[test]
