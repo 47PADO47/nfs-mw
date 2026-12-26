@@ -1,5 +1,5 @@
 use super::*;
-use crate::settings::{Partial, Percent, RenderScale, VisualStyle};
+use crate::settings::{Partial, Percent, RenderScale, VisualStyle, VisualTreatment};
 
 #[test]
 fn enhanced_high_keeps_quality_controls_and_calibrated_indirect_balance() {
