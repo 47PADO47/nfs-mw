@@ -1,10 +1,11 @@
 //! The `race` console command: list the races, start one, see the state, stop it.
 
 use super::setup::RaceOptions;
+use crate::career::race_event_id;
 use crate::scenes::world::entry_zones::race_entry_sphere;
 use crate::scenes::world::{WorldScene, space};
 
-const USAGE: &str = "usage: race list [filter] | race start <race> [laps=N] [opponents=N] [difficulty=N] [traffic=N] [heat=0-3] [split=CAR] | race enter <race> | race status | race stop | race mod [demo]";
+const USAGE: &str = "usage: race list [filter] | race start <race> [laps=N] [opponents=N] [difficulty=N] [traffic=N] [heat=0-3] [split=CAR] | race enter <race> | race preview <race> | race status | race stop | race mod [demo]";
 
 /// Runs `race ...`.
 pub(in crate::scenes::world) fn race_command(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
@@ -19,6 +20,15 @@ pub(in crate::scenes::world) fn race_command(scene: &mut WorldScene, args: &[&st
             let name = super::start::resolve(&data, query)?.name.clone();
             scene.enter_stock_zone(crate::scenes::world::entry_zones::ZoneKind::Race, &name);
             Ok(scene.race_status())
+        }
+        // What Interact at its marker does: the page with the race's details, for an open career race.
+        ["preview", query] => {
+            let data = scene.gameplay.clone().ok_or("the race data could not be read from the install")?;
+            let name = super::start::resolve(&data, query)?.name.clone();
+            match scene.offer_road_event(&name) {
+                true => Ok(format!("the details of {name}")),
+                false => Err(format!("{name} is not a race of the career that is open now")),
+            }
         }
         ["stop"] => match scene.abandon_race() {
             true => Ok("the race is over".into()),
@@ -86,15 +96,19 @@ fn list(scene: &WorldScene, filter: &str) -> Result<String, String> {
     let lines: Vec<String> = data
         .races
         .iter()
-        .filter(|r| super::startable::can_start(r) && r.name.to_ascii_lowercase().contains(&filter))
+        .filter(|r| {
+            let named = r.name.to_ascii_lowercase().contains(&filter) || race_event_id(r).starts_with(&filter);
+            super::startable::can_start(r) && named
+        })
         .map(|r| {
             let plural = |n: usize| if n == 1 { "" } else { "s" };
             // Where its marker is, as `tp` takes it.
             let marker = race_entry_sphere(data, r).map(|(at, _)| space::to_render(at.to_array()));
             let marker = marker.map(|at| format!(", marker at {:.0} {:.0}", at.x, at.y)).unwrap_or_default();
             format!(
-                "{} ({}, {} lap{}, {} checkpoint{}{marker})",
+                "{} {} ({}, {} lap{}, {} checkpoint{}{marker})",
                 r.name,
+                race_event_id(r),
                 r.event_icon,
                 r.laps,
                 plural(r.laps.max(0) as usize),
