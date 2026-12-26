@@ -211,7 +211,8 @@ impl WorldScene {
         let car = drive.position();
         let layer = drive.effects.build(position, forward);
         if show_route && let Some(traffic) = self.traffic.as_ref() {
-            self.guide.draw_trail(car, traffic, self.residency.collision(), &mut layer.surfaces);
+            let sun = self.sun.visible() * (1.0 - night) * (1.0 - 2.0 * weather).max(0.0);
+            self.guide.draw_trail(car, traffic, self.residency.collision(), sun, &mut layer.surfaces);
         }
         layer.light_fog = [fog_strength, weather];
         layer.night_optics = night_optics;

@@ -39,6 +39,7 @@ impl Guide {
         car: Vec3,
         traffic: &ai::TrafficWorld,
         collision: &CollisionWorld,
+        sun: Vec3,
         out: &mut Vec<EffectVertex>,
     ) {
         let Some(route) = self.route.as_ref() else { return };
@@ -47,7 +48,7 @@ impl Guide {
         }
         let (net, _) = traffic.road_graph();
         self.trail.prepare(net, route);
-        self.trail.draw(route, car, collision, ICE, out);
+        self.trail.draw(route, car, collision, sun, out);
     }
 }
 
@@ -140,13 +141,19 @@ impl Trail {
         self.points.clear();
     }
 
-    fn draw(&self, route: &Gps, car: Vec3, collision: &CollisionWorld, rgb: [u8; 3], out: &mut Vec<EffectVertex>) {
+    fn draw(&mut self, route: &Gps, car: Vec3, collision: &CollisionWorld, sun: Vec3, out: &mut Vec<EffectVertex>) {
         let i = self.path.len() - route.path().len();
         let current = self.segments[i].clone();
-        let Some((near, here)) = nearest(&self.points[current.clone()], car) else { return };
+        let Some((near, here)) = nearest(&self.points[current.clone()], car) else {
+            // Restart the fade when the route reaches a lane we can show again.
+            self.opacity = 0.0;
+            return;
+        };
         // A missing driving lane breaks the cue, even across a very short segment.
         let end = self.segments[i..].iter().take_while(|r| !r.is_empty()).last().map_or(current.end, |r| r.end);
+        let stop = self.points[end - 1].distance;
         let mut last: Option<Section> = None;
+        let mut daylight = 0.0;
         for k in current.start + near..end {
             let p = self.points[k];
             let ahead = p.distance - here;
@@ -158,21 +165,22 @@ impl Trail {
             }
             let tangent = self.points[k + 1].at - self.points[k.saturating_sub(1)].at;
             let turn = turn_strength(&self.points[..end], k);
-            let fade = self.opacity * smooth(3.0, 14.0, ahead) * (1.0 - smooth(87.0, RANGE, ahead));
+            let fade = self.opacity * visibility(ahead, stop - p.distance);
             let wave = ((p.distance - self.phase) * std::f32::consts::TAU / PERIOD).cos();
-            let strength = fade * (0.42 + 0.38 * turn + 0.14 * wave);
-            let section = contact(collision, p.at, tangent).map(|(centre, side)| Section {
-                centre,
-                side,
-                strength,
-                width: 0.175 + 0.0015 * ahead,
+            let section = contact(collision, p.at, tangent).map(|(centre, side)| {
+                // Sample along fixed route intervals, not every vertex of the strip.
+                if last.is_none() || k % 5 == 0 {
+                    daylight = direct_sun(collision, centre, sun);
+                }
+                let strength = fade * intensity(turn, wave, daylight);
+                Section { centre, side, strength, width: 0.175 + 0.0015 * ahead }
             });
             if let (Some(a), Some(b)) = (last, section)
                 && connected(a.centre, b.centre)
             {
-                ribbon(out, a, b, rgb);
+                ribbon(out, a, b, ICE);
                 if k % 5 == 0 && turn > 0.05 {
-                    chevron(out, a, b, rgb, turn * fade);
+                    chevron(out, a, b, ICE, turn * fade);
                 }
             }
             last = section;
@@ -197,6 +205,30 @@ fn nearest(points: &[Sample], car: Vec3) -> Option<(usize, f32)> {
 fn smooth(lo: f32, hi: f32, x: f32) -> f32 {
     let v = ((x - lo) / (hi - lo)).clamp(0.0, 1.0);
     v * v * (3.0 - 2.0 * v)
+}
+
+fn visibility(ahead: f32, remaining: f32) -> f32 {
+    smooth(3.0, 14.0, ahead) * (1.0 - smooth(87.0, RANGE, ahead)) * smooth(1.0, 16.0, remaining)
+}
+
+fn intensity(turn: f32, wave: f32, daylight: f32) -> f32 {
+    0.42 + 0.38 * turn + 0.14 * wave + 0.18 * daylight * (1.0 - turn)
+}
+
+/// The sun vector is attenuated by overcast and night before the visibility query.
+/// The local shadow check keeps the day boost out of tunnels and under bridges.
+fn direct_sun(collision: &CollisionWorld, at: Vec3, sun: Vec3) -> f32 {
+    let light = smooth(0.25, 0.7, sun.z);
+    if light == 0.0 {
+        return 0.0;
+    }
+    let from = at + Vec3::Z * 0.25;
+    let to = from + sun.normalize() * 48.0;
+    let options = blackbox_collision::RayOptions { skip_groups: true, ..Default::default() };
+    match collision.ray_cast(space::to_physics(from), space::to_physics(to), &options) {
+        Some(_) => 0.0,
+        None => light,
+    }
 }
 
 fn turn_strength(points: &[Sample], k: usize) -> f32 {
@@ -268,6 +300,23 @@ fn chevron(out: &mut Vec<EffectVertex>, a: Section, b: Section, rgb: [u8; 3], st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_line_eases_out_before_a_missing_lane() {
+        assert_eq!(visibility(25.0, 20.0), 1.0);
+        assert!(visibility(25.0, 10.0) < 1.0);
+        assert!(visibility(25.0, 10.0) > visibility(25.0, 4.0));
+        assert_eq!(visibility(25.0, 0.5), 0.0);
+        assert_eq!(visibility(1.0, 50.0), 0.0);
+        assert_eq!(visibility(RANGE, 50.0), 0.0);
+    }
+
+    #[test]
+    fn only_a_sunlit_straight_needs_the_extra_contrast() {
+        assert_eq!(intensity(0.0, 0.0, 0.0), 0.42);
+        assert!(intensity(0.0, 0.0, 1.0) > intensity(0.0, 0.0, 0.0));
+        assert_eq!(intensity(1.0, 1.0, 1.0), intensity(1.0, 1.0, 0.0));
+    }
 
     #[test]
     fn short_lane_changes_keep_the_route_and_rerouting_waits_for_the_fade() {

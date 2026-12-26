@@ -102,7 +102,10 @@ GPS route in a driving view can draw guidance.
 - A sustained search fades the cue before trying a new route to the same point.
   The original arrow mode keeps the game's ordinary route loss behaviour.
 - The core stays the same width on straights and turns at a given distance.
-  Larger chevrons precede turns. The minimap still reads the GPS route as before.
+  Larger chevrons precede turns. Use direct sunlight as an estimate of bright pavement.
+  Raise the contrast on exposed straights while leaving night and sheltered roads unchanged.
+  Fade over the last 16 m before an unavailable lane and fade in when a lane returns.
+  The minimap still reads the GPS route as before.
 
 ## Open items
 
