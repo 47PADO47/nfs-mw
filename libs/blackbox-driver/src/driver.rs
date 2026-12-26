@@ -146,7 +146,7 @@ impl Driver {
         if request.flags == DriveFlags::NONE {
             return controls;
         }
-        controls.gear = self.update_override(view, dt);
+        controls.gear = self.run_reverse_override(view.gear_is_reverse, dt);
         if request.flags.has(DriveFlags::REVERSE) && self.reverse_override <= 0.0 {
             controls.gear = controls.gear.or(self.reverse_logic(view, request));
         }
@@ -163,7 +163,9 @@ impl Driver {
         controls
     }
 
-    fn update_override(&mut self, view: &VehicleView, dt: f32) -> Option<GearRequest> {
+    /// Runs the clock of a forced reverse; [`Self::step`] does this for a car that is driven. Returns the gear to select
+    /// when it ends.
+    pub fn run_reverse_override(&mut self, gear_is_reverse: bool, dt: f32) -> Option<GearRequest> {
         if self.reverse_override <= 0.0 {
             return None;
         }
@@ -172,7 +174,7 @@ impl Driver {
             return None;
         }
         self.reverse_override = 0.0;
-        view.gear_is_reverse.then_some(GearRequest::First)
+        gear_is_reverse.then_some(GearRequest::First)
     }
 
     fn reverse_logic(&mut self, view: &VehicleView, request: &DriveRequest) -> Option<GearRequest> {
