@@ -21,3 +21,10 @@ sprint shows 0.00 and zero speeds. The original shows one lap even for a sprint.
 Release temporary map resources on either exit.
 
 See [PC observations](../provenance/career-engage-event.md).
+
+## Initial selection and input
+
+Decline is initially selected. Wait for the opening press to be released. The buttons
+shared with driving stay consumed through the closing frame and until each is released,
+without disabling steering or throttle. If the event has no available sheet row or
+the package is absent, use the existing marker launch directly, without pausing.

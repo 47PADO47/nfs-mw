@@ -1,4 +1,5 @@
 //! Race details shown after Interact at a career marker. See docs/specs/career-engage-event.md.
+use bevy_ecs::prelude::{Local, Res, ResMut};
 use blackbox_feng::ids::PAD_BACK;
 
 use super::race::{self, RacePage, RaceRow, game_text};
@@ -6,6 +7,7 @@ use super::{MAP, Maps};
 use crate::frontend::custom_race::records;
 use crate::frontend::logic::{Command, Cx, ScreenLogic};
 use crate::frontend::quick_play::text;
+use crate::input::{Action, ActionState};
 use crate::settings::SpeedUnits;
 
 pub(crate) const PACKAGE: &str = "EngageEventDialog.fng";
@@ -22,6 +24,26 @@ const AVERAGE: u32 = 0x35D1_AB83;
 const TOP: u32 = 0xDE91_45FB;
 const CASH: u32 = 0x4527_6F1F;
 
+/// Run before frontend commands can close the page. The world updates later in the same frame.
+/// The pad's South and East buttons also drive the handbrake and nitrous, respectively.
+pub(crate) fn guard_input(
+    frontend: Res<crate::frontend::Frontend>,
+    mut actions: ResMut<ActionState>,
+    mut held: Local<[bool; 3]>,
+) {
+    let showing = frontend.screens.top().is_some_and(|name| name.eq_ignore_ascii_case(PACKAGE));
+    guard_buttons(showing, &mut actions, &mut held);
+}
+
+fn guard_buttons(showing: bool, input: &mut ActionState, held: &mut [bool; 3]) {
+    for (blocked, action) in held.iter_mut().zip([Action::Interact, Action::Handbrake, Action::Nos]) {
+        *blocked = (showing || *blocked) && input.pressed(action);
+        if *blocked {
+            input.consume(action);
+        }
+    }
+}
+
 pub(crate) struct Dialog {
     row: RaceRow,
     zone: Option<String>,
@@ -29,9 +51,10 @@ pub(crate) struct Dialog {
 }
 
 impl Dialog {
-    pub(crate) fn read(bin: u8, event: &str, zone: String) -> Option<Self> {
-        let row = RacePage::event(bin, event)?;
-        Some(Self { row, zone: Some(zone), maps: Maps::default() })
+    /// If either the screen or the row is missing, keep the exact zone for normal direct entry.
+    pub(crate) fn read(bin: u8, event: &str, zone: String, installed: bool) -> Result<Box<Self>, String> {
+        let Some(row) = installed.then(|| RacePage::event(bin, event)).flatten() else { return Err(zone) };
+        Ok(Box::new(Self { row, zone: Some(zone), maps: Maps::default() }))
     }
 
     fn finish(&mut self, cx: &mut Cx, accept: bool) {

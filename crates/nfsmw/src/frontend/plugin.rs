@@ -70,6 +70,13 @@ impl Plugin for FrontendPlugin {
             .init_resource::<Assets<Image>>()
             .init_resource::<TypedKeys>()
             .add_systems(Update, collect_typed.before(update).run_if(ready))
+            .add_systems(
+                Update,
+                super::career_screens::rep_sheets::engage::guard_input
+                    .before(update)
+                    .in_set(FrameSet::Frontend)
+                    .run_if(ready),
+            )
             .add_systems(Update, (update, career_settings::follow).chain().in_set(FrameSet::Frontend).run_if(ready))
             .add_systems(Update, present.in_set(FrameSet::Hud).before(HudPresent).run_if(ready).run_if(assets))
             .add_systems(Update, pointer::apply.run_if(assets));

@@ -10,3 +10,9 @@ the event screen over the in-game background. The sprint icon, track map, one la
 
 Object names and button identifiers come from the installed package. The screen uses
 the existing host race-sheet data and map loader. No package or artwork is included.
+
+Two settled frames of the same original PC interaction, 1.519 and 3.539 seconds
+after the page appeared, show the Decline highlight (0x694B896E) running its pulse
+0x03826A28 at alpha 232 and 222. The Accept highlight (0xD72F002A) is at zero
+alpha with script 0x0016A259 in both. The labels themselves are both visible.
+The constructor fills the event fields without overriding this initial selection.

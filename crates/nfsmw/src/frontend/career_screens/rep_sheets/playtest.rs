@@ -78,10 +78,14 @@ impl Harness {
     }
 
     pub fn open(&mut self, name: &str, logic: Box<dyn ScreenLogic>) {
+        self.open_held(name, logic, 0);
+    }
+
+    pub fn open_held(&mut self, name: &str, logic: Box<dyn ScreenLogic>, mask: u32) {
         let mut env =
             Env { settings: &mut self.settings, changed: &mut self.changed, caps: test_caps::native(), mods: None };
         self.commands = self.screens.open_with(name, logic, true, &mut env);
-        self.run(0, 100);
+        self.run(mask, 100);
     }
 
     pub fn run(&mut self, mask: u32, frames: usize) {

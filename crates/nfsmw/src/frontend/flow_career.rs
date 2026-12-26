@@ -173,8 +173,11 @@ impl Frontend {
             CareerRequest::Sms { id } => return self.open_sms(id, host, env),
             CareerRequest::EngageEvent { bin, event, zone } => {
                 use crate::frontend::career_screens::rep_sheets::engage;
-                let Some(dialog) = engage::Dialog::read(bin, &event, zone) else { return };
-                return self.open_over_game(engage::PACKAGE, Box::new(dialog), host, env);
+                match engage::Dialog::read(bin, &event, zone, self.screens.has_package(engage::PACKAGE)) {
+                    Ok(dialog) => self.open_over_game(engage::PACKAGE, dialog, host, env),
+                    Err(zone) => host.scene.accept_race_marker(&zone),
+                }
+                return;
             }
             CareerRequest::RivalRaces { bin } => return self.show_rival_races(bin, Place::StartPoint, host, env),
             CareerRequest::RaceBusted => return self.open_restart_menu(host, env),
