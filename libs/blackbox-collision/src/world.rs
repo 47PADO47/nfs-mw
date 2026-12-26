@@ -271,6 +271,20 @@ impl CollisionWorld {
         })
     }
 
+    /// The sections [`Self::resident_near`] misses near `point`, one for each reference to them.
+    pub fn missing_near(&self, point: Vec3, radius: f32) -> impl Iterator<Item = u32> + '_ {
+        let near = self.grid.as_ref().filter(|_| point.into_iter().all(f32::is_finite) && radius.is_finite());
+        near.into_iter().flat_map(move |grid| {
+            let (r0, c0) = grid.cell_of(point[0] - radius, point[2] - radius);
+            let (r1, c1) = grid.cell_of(point[0] + radius, point[2] + radius);
+            let cells = (r0..=r1).flat_map(move |row| (c0..=c1).map(move |col| (row, col)));
+            cells
+                .filter_map(|(row, col)| grid.node(grid.node_index(row, col)))
+                .flat_map(|node| node.instances.iter().map(|reference| reference.section()))
+                .filter(|&section| self.slot_of(section).is_none())
+        })
+    }
+
     /// The nearest hit along the segment from `from` to `to` (physics space: x right, y up,
     /// z forward), or `None`. Instances whose pack is not loaded are ignored.
     pub fn ray_cast(&self, from: Vec3, to: Vec3, opts: &RayOptions) -> Option<Hit> {

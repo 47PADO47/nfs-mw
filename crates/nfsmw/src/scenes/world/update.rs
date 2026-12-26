@@ -133,6 +133,7 @@ impl WorldScene {
         });
         self.residency.world_parts().1.set_streaming_reset_locked(racing);
         let centres = self.foci();
+        self.residency.look_ahead(&centres, dt);
         self.residency.update_centres(renderer, &centres);
         if self.residency.take_shared_change() {
             super::ai::take_shared_props(self);
