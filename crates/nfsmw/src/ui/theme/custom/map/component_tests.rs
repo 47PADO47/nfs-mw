@@ -15,6 +15,7 @@ use crate::hud::{
 };
 use crate::settings::hud::{HudSettings, MapMode};
 use crate::ui::present::Screen;
+use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::feed::{CustomFeed, CustomFeedCell};
 use crate::ui::theme::custom::tokens::{CustomLook, skin};
 use crate::ui::theme::original::{FengSource, FrameCell};
@@ -283,4 +284,22 @@ fn a_races_own_map_has_its_route_and_another_map_gets_it_drawn() {
     let count = |route: Option<RaceRouteHandle>, stem| built_with_icons(game_feed(hud(route), stem), Vec::new()).len();
     assert_eq!(count(Some(lap.clone()), "MINI_MAP_10_2_1"), count(None, "MINI_MAP_10_2_1"));
     assert!(count(Some(lap), "MINI_MAP") > count(None, "MINI_MAP"), "until the race's tiles are read");
+}
+
+/// A race of Palmont has no picture of its own, so its line is drawn: like the line on a race's own picture it is all that
+/// is drawn, with no dot on the way that would read as a checkpoint.
+#[test]
+fn a_race_of_palmont_shows_its_line_and_nothing_at_its_checkpoints() {
+    let samples = vec![([-100.0, 0.0], 0.0), ([0.0, 0.0], 100.0), ([0.0, 60.0], 160.0), ([60.0, 60.0], 220.0)];
+    for (event, lap_race) in [("palmont.2.1.1", true), ("palmont.3.3.1", true), ("palmont.4.2.2", false)] {
+        let lap = RaceRoute::from_samples(samples.clone(), 220.0, 220.0, lap_race).unwrap();
+        let hud = |race_route| HudState { race_route, map_source: MapSource::Event(event.into()), ..on_map(None) };
+        let nodes = |route| built_with_icons(game_feed(hud(route), "MINI_MAP"), Vec::new());
+        let of = |nodes: &[UiNode], name: u32| {
+            nodes.iter().filter(|n| matches!(n.kind, NodeKind::Image { texture, .. } if texture == name)).count()
+        };
+        let (with, without) = (nodes(Some(RaceRouteHandle::new(lap))), nodes(None));
+        assert!(with.len() > without.len(), "{event}: the line is there");
+        assert_eq!(of(&with, art::DISC), of(&without, art::DISC), "{event}: and no dots");
+    }
 }

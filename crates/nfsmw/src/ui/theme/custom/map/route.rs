@@ -1,5 +1,6 @@
-//! The routes on the map: the GPS route and the race's, a bold line in the guide colour with a dot at every bend, the
-//! stretch already driven dimmer.
+//! The routes on the map: the GPS route, a bold line in the guide colour with a dot at every bend, and the race's, the plain
+//! line it is on the game's own pictures of a race: a dot on it would read as a checkpoint. The stretch already driven is
+//! dimmer.
 //!
 //! The bends are the points a coarse simplification of the whole route keeps ([`bends`]), so a dot stays at its corner
 //! while the car drives towards it.
@@ -109,7 +110,7 @@ pub fn route_lines(
     dots(&route.path, to_go.len(), stage, look, z)
 }
 
-/// Pushes the race route's strokes onto `lines` and returns its dots: split `along` metres into the lap when the player's
+/// Pushes the race route's strokes onto `lines`: split `along` metres into the lap when the player's
 /// place on it is known, the whole lap ahead otherwise. A lap race's line is already closed
 /// (`hud/map_roads/race_route.rs`).
 pub fn race_route_lines(
@@ -119,13 +120,12 @@ pub fn race_route_lines(
     look: RouteLook,
     z: f32,
     lines: &mut Polylines,
-) -> Shape {
+) {
     let (behind, to_go) = match along {
         Some(along) => route.split(along),
         None => (Vec::new(), route.points().to_vec()),
     };
     push_route([(&behind, look.behind), (&to_go, look.ahead)], stage, (look.edge, z), lines);
-    dots(route.points(), to_go.len(), stage, look, z)
 }
 
 /// Pushes route stretches (render-space points and a colour) as [`ROUTE_WIDTH`] strokes on a dark line in `edge`; a

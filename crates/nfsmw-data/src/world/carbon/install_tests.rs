@@ -130,6 +130,10 @@ fn every_race_of_the_city_has_its_gates_and_its_walls() {
         println!("{} {:?} {} laps, {} gates", race.name, race.race_type, race.laps, race.checkpoints.len());
         assert!(race.checkpoints.iter().all(|key| gate(*key).dimensions[1] > 20.0) && !race.checkpoints.is_empty());
         assert!(race.barriers.len() >= 12, "{:?}", race.barriers);
+        // As in the game's own circuits and sprints: flares at the finish, nothing at a checkpoint.
+        let shows = |key: u32| gate(key).particle_effect.as_deref().filter(|name| !name.is_empty());
+        assert_eq!(race.finish.and_then(shows), Some("fxgame_flare_red"), "{}", race.name);
+        assert!(race.checkpoints.iter().all(|key| shows(*key).is_none() && gate(*key).time_bonus == 0.0));
         for entry in &race.barriers {
             let hash = blackbox_hash::bstring_hash(entry.trim_start_matches('*'));
             let wall = city.walls.iter().find(|w| w.hash == hash).expect("a wall has its group");
