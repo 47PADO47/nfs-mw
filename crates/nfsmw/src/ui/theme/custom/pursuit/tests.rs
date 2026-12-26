@@ -237,9 +237,9 @@ fn a_race_shows_nothing_of_the_chase_and_free_roam_and_a_pursuit_event_all_of_it
         let raced = HudState { race: Some(race), ..free.clone() };
         let event = HudState { pursuit_event: true, ..raced.clone() };
         let shown = |states: &[HudState]| words_after(states).iter().any(|word| word == bar);
-        assert!(shown(&[free.clone()]), "{phase:?} {bar} in free roam");
+        assert!(shown(std::slice::from_ref(&free)), "{phase:?} {bar} in free roam");
         assert!(shown(&[event]), "{phase:?} {bar} in a pursuit event");
-        assert_eq!(words_after(&[raced.clone()]), Vec::<String>::new(), "{phase:?} in a race");
+        assert_eq!(words_after(std::slice::from_ref(&raced)), Vec::<String>::new(), "{phase:?} in a race");
         assert_eq!(words_after(&[free.clone(), raced.clone()]), Vec::<String>::new(), "a chase taken into a race");
         assert!(shown(&[raced, free]), "{phase:?} {bar} is back when the chase outlives the race");
     }

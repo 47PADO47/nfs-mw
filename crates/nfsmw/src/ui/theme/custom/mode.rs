@@ -13,7 +13,7 @@
 //!
 //! The menus and the world map do not show the HUD at all (the plugin draws nothing then), so they need no rule here.
 
-use crate::hud::{HudState, PursuitPhase, RaceHud, RaceStage};
+use crate::hud::{HudState, PursuitPhase, RaceStage};
 use crate::settings::hud::{HudPreset, HudSettings};
 
 use super::tokens::ramp;
