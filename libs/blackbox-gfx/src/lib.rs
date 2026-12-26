@@ -17,7 +17,7 @@ pub use latency::{LatencySettings, LatencyStatus, ReflexMode};
 pub use local_light::{BeamCutoff, LocalLight};
 pub mod distortion;
 pub mod effects;
-pub use distortion::{DistortionRegion, ScreenDistortion};
+pub use distortion::{DistortionRegion, ScreenDistortion, WaterDrop};
 pub mod error;
 pub mod fireball;
 pub use fireball::Fireball;

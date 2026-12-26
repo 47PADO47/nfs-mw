@@ -3,10 +3,12 @@
 //! The model is pure. Callers pass the frame time, the zone samples and the base roll; nothing here
 //! reads the game or the GPU. Values the spec has not measured yet are parameters, not constants.
 
+pub mod breeze;
 mod curtain;
 pub mod drops;
 pub mod front;
 pub mod lens;
+pub mod lens_water;
 pub mod lightning;
 pub mod rain;
 pub mod shower;

@@ -5,10 +5,12 @@ use blackbox_gpu_passes::BindCache;
 use std::collections::HashMap;
 
 pub(super) const NAME: &str = "screen displacement";
+/// Numbers in a vertex.
+const FLOATS: usize = 13;
 struct DistortionPass {
     copy: Resolve,
     view: wgpu::TextureView,
-    vertices: Vec<[f32; 10]>,
+    vertices: Vec<[f32; FLOATS]>,
     buffer: wgpu::Buffer,
     capacity: usize,
     layout: wgpu::BindGroupLayout,
@@ -22,7 +24,7 @@ struct DistortionPass {
 fn buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(NAME),
-        size: (capacity * 40) as u64,
+        size: (capacity * FLOATS * 4) as u64,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
@@ -109,6 +111,8 @@ impl PostPass for DistortionPass {
             }
             let [a, b, c, d] = region.sample_transform;
             let [ux, uy, uw, uh] = region.uv_rect;
+            // A stretch of zero is no water: it is never below one.
+            let water = region.water.map_or([0.0; 3], |drop| [drop.shape, drop.stretch.max(1.0), drop.angle]);
             for [u, v] in [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0], [1.0, 1.0], [0.0, 1.0]] {
                 self.vertices.push([
                     (x + w * u) * 2.0 - 1.0,
@@ -121,6 +125,9 @@ impl PostPass for DistortionPass {
                     d,
                     region.opacity,
                     region.brightness,
+                    water[0],
+                    water[1],
+                    water[2],
                 ]);
             }
         }
@@ -144,9 +151,9 @@ impl PostPass for DistortionPass {
                     entry_point: Some("vs_main"),
                     compilation_options: Default::default(),
                     buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 40,
+                        array_stride: (FLOATS * 4) as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x2,2=>Float32x4,3=>Float32x2],
+                        attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x2,2=>Float32x4,3=>Float32x2,4=>Float32x3],
                     })],
                 },
                 fragment: Some(wgpu::FragmentState {

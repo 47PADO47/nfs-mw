@@ -1,7 +1,11 @@
 //! Runtime-installed PC precipitation textures; no generated replacement sprites.
 use super::super::WorldScene;
 use super::body_rain::WaterLight;
-use blackbox_gfx::{BlendMode, DistortionRegion, EffectLayer, EffectVertex, ScreenDistortion, TexturedEffect};
+use crate::weather::lens_water::LensDrop;
+use crate::weather::shower::Kind;
+use blackbox_gfx::{
+    BlendMode, DistortionRegion, EffectLayer, EffectVertex, ScreenDistortion, TexturedEffect, WaterDrop,
+};
 use blackbox_hash::bstring_hash;
 use glam::Vec3;
 use std::cell::RefCell;
@@ -12,8 +16,11 @@ thread_local! {
     /// The enhanced rain of the frame being built.
     static SHOWER: RefCell<Vec<EffectVertex>> = const { RefCell::new(Vec::new()) };
 }
-/// Marks a falling streak for `body_rain.wgsl`.
+/// These mark a falling streak and a sheet of rain for `body_rain.wgsl`.
 const FALLING_SEED: f32 = 2000.0;
+const SHEET_SEED: f32 = 3000.0;
+/// What a sheet covers where its drops are, by day and at night, when there is little behind it to hide it.
+const SHEET_COVER: [f32; 2] = [0.8, 0.6];
 
 /// What the falling rain is drawn for.
 pub(super) struct RainView<'a> {
@@ -74,13 +81,18 @@ impl WorldScene {
         let lens = textures
             .get(&bstring_hash("RAINDROPPC"))
             .map(|&(texture, _)| {
-                let regions = self
-                    .rain
-                    .lens()
-                    .iter()
-                    .filter(|d| d.remaining > 0.0 && d.size > 0.0 && self.tuning.rain_droplet_scale > 0.0)
-                    .map(|d| lens_region(d, self.tuning.rain_droplet_scale))
-                    .collect();
+                let scale = self.tuning.rain_droplet_scale;
+                let regions = match view.enhanced {
+                    _ if scale <= 0.0 => Vec::new(),
+                    Some(_) => {
+                        let water = self.rain.lens_water();
+                        water.drops().iter().map(|drop| water_region(drop, water.aspect(), scale)).collect()
+                    }
+                    None => {
+                        let lens = self.rain.lens().iter().filter(|d| d.remaining > 0.0 && d.size > 0.0);
+                        lens.map(|d| lens_region(d, scale)).collect()
+                    }
+                };
                 ScreenDistortion { texture, regions }
             })
             .filter(|effect| !effect.regions.is_empty());
@@ -89,12 +101,19 @@ impl WorldScene {
 
     fn shower(&self, light: &WaterLight<'_>, view: &RainView<'_>) {
         let car = self.players.lead().map(|drive| drive.render_pose().transform());
+        let sheet_cover = SHEET_COVER[0] + (SHEET_COVER[1] - SHEET_COVER[0]) * light.night;
         SHOWER.with_borrow_mut(|out| {
             self.rain.streaks(view.camera, view.pixel, |streak| {
                 let (colour, gain) = light.falling(streak.middle, car);
-                let colour = colour.min(Vec3::ONE).extend((streak.opacity * gain).min(1.0));
+                let (cover, detail) = match streak.kind {
+                    // Rain is hardly seen against a bright sky, but it is against a night's: the shader takes the
+                    // whole number for that. One drop after another changes over at dusk.
+                    Kind::Drop(own) => (gain, [own + f32::from(u8::from(own < light.night)), -FALLING_SEED]),
+                    Kind::Sheet { fallen, seed } => (gain * sheet_cover, [fallen, -SHEET_SEED - seed]),
+                };
+                let colour = colour.min(Vec3::ONE).extend((streak.opacity * cover).min(1.0));
                 let colour = (colour * 255.0).to_array().map(|channel| channel as u8);
-                EffectLayer::particle_quad_uv(out, streak.corners, colour, [0.0, -FALLING_SEED], [[-1.0; 2], [1.0; 2]]);
+                EffectLayer::particle_quad_uv(out, streak.corners, colour, detail, [[-1.0; 2], [1.0; 2]]);
             });
         });
     }
@@ -147,6 +166,24 @@ fn lens_region(d: &crate::weather::lens::Droplet, scale: f32) -> DistortionRegio
         ],
         opacity: 3.0 * d.remaining / d.lifetime,
         brightness: 1.2,
+        water: None,
+    }
+}
+
+/// The size of [`crate::weather::lens_water`] is that of the default setting.
+fn water_region(drop: &LensDrop, aspect: f32, scale: f32) -> DistortionRegion {
+    // Runs draw a drop out, and it needs room for its longer side.
+    let stretch = 1.0 + (drop.velocity.length() * 2.0).min(0.5);
+    let half = drop.radius() * (scale / 0.5) * stretch.sqrt();
+    let (x, y) = (drop.at.x / aspect, drop.at.y);
+    let (wide, high) = (half / aspect, half);
+    DistortionRegion {
+        rect: [x - wide, y - high, wide * 2.0, high * 2.0],
+        uv_rect: [-1.0, -1.0, 2.0, 2.0],
+        sample_transform: [x, y, wide, high],
+        opacity: drop.opacity(),
+        brightness: 1.0,
+        water: Some(WaterDrop { shape: drop.shape, stretch, angle: (-drop.velocity.x).atan2(drop.velocity.y) }),
     }
 }
 
