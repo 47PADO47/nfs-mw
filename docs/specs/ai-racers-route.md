@@ -134,7 +134,10 @@ engine side of those two calls is not read.
   channel. Rolling starts and the NIS shell retain their separate rules.
 
 **The planned grid** (before any intro handoff). **[PC code]** A direction navigator starts at the race
-marker facing backwards, retaining the lateral offset of the marker on its road. For each opponent with
+marker facing backwards, weighting the road choice by that heading. Project the start onto the road with the
+vehicle projection and measure its sideways offset along the horizontal components of the sampled 3D tangent.
+Use the packed horizontal endpoint directions without a corridor inset. At a join keep the previous endpoint
+and fit the far end of the next segment to a selectable lane. For each opponent with
 no own marker advance that navigator by 7 m, using the original reverse heading to choose the next road.
 The car faces back along the cursor's tangent. Add 1.5 m along world up crossed with the car's forward
 axis for the first opponent, then alternate sides after every opponent, including those with a marker.
@@ -142,6 +145,13 @@ A marker does not advance the navigator. The PC looks up each listed character b
 When the remake repeats characters to fill extra slots, leave a forced marker with its first
 occurrence. Copying that location can stack cars or put an extra car ahead of the start. **[ours]** The spline parameter advances by distance divided by chord,
 so successive car centres need not be exactly seven metres apart.
+
+[PC captures] In seven-car starts the original keeps the car at its planned road position
+even on three bends where a vertical tyre ray misses in the remake.
+[Ours] Keep the strict ground requirement. When the planned point has no support, try the
+higher placement ray there first, then check the cross-section towards the opposite side
+in steps of about a quarter metre. Use the first supported point on this deck. This avoids
+a full lane change for a small gap in the collision data.
 
 **[ours]** Apply this layout to single-player standing starts with up to six opponents. Use the existing
 two-column layout for the extended field, shared grids, rolling starts or a search that cannot complete.
