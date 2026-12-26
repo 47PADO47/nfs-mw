@@ -23,11 +23,10 @@ use crate::viewer::camera::Lens;
 /// The original's arrow model: `MARKER_DIRECTION_AID` in `GLOBAL/InGameA.bun`, loaded with the shared models.
 const ARROW_MODEL: &str = "MARKER_DIRECTION_AID";
 
-/// The marker has its own baked face, bevel and edge colours. The vertex-lit
-/// pass multiplies them by the texture once, without scenery or car lights.
+/// The camera marker takes the world's ambient and sun without the car's local lights.
 pub(super) fn arrow_material(name: &str, groups: &mut [Option<Shading>]) {
     if name == ARROW_MODEL {
-        groups.fill(Some(Shading::Character));
+        groups.fill(Some(Shading::WorldMarker));
     }
 }
 
@@ -252,12 +251,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_camera_marker_uses_its_baked_colours() {
+    fn only_the_camera_marker_uses_isolated_world_light() {
         let mut groups = [None, Some(Shading::World)];
         arrow_material("CHECKPOINT", &mut groups);
         assert!(groups[0].is_none() && matches!(groups[1], Some(Shading::World)));
         arrow_material(ARROW_MODEL, &mut groups);
-        assert!(groups.iter().all(|m| matches!(m, Some(Shading::Character))));
+        assert!(groups.iter().all(|m| matches!(m, Some(Shading::WorldMarker))));
     }
 
     #[test]

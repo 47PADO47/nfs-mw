@@ -51,9 +51,14 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
     for every seat without clearing its route or restarting its turn animation.
   - **[verified]** Under daylight the original's underside has a stable dark gold face even by the car's lit
     tail lamps. Its wide face, bevel and side use the same texture with three vertex brightnesses.
-    **[ours]** Use the vertex-lit material for this camera marker only. Apply the authored vertex colour
-    once and exclude it from shadow casting and receiving. This avoids illuminating it as a building or
-    tinting it red from the car's lights. Post-processing still affects the result.
+    **[verified]** The PC arrow is a [World](world-material-routing.md) group (effect 0). Its draw
+    supplies no separate lighting rig. The time-of-day ambient multiplies the authored vertex colour.
+    Sunlight adds a directional contribution independent of that colour, before the texture multiply.
+    The shader setup normalizes the light direction in model space. On this uniformly scaled marker
+    that cancels both the model scale and its animated pulse while preserving authored normal lengths.
+    **[ours]** Use the World vertex terms alone on the marker. Exclude scenery occlusion, projected
+    shadows, weather enhancements to surface materials and local lamps, including the car's brake lights.
+    The scene's post-processing still affects it. See [provenance](../provenance/world-material-routing.md).
   - **[verified]** At rest in a Punto outside the safe house the original camera reported 77.98Â°.
     The widescreen projection of that view gives an optical vertical FOV of about 67.27Â°. Inferring the
     native angle from this vertical angle and 4:3 gives about 83Â°, moving the marker too high.
