@@ -101,7 +101,7 @@ fn lamps(p: vec3<f32>) -> vec3<f32> {
 }
 
 fn lit(p: vec3<f32>) -> vec3<f32> {
-    return rain.light.rgb + lamps(p) * 1.5;
+    return rain.light.rgb * mix(1.0, 2.3, rain.weather.y) + lamps(p) * 1.5;
 }
 
 fn pixel(p: vec4<f32>) -> vec2<f32> {
@@ -145,7 +145,7 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     let pace = length(speed);
     let storm = rain.weather.x;
     // Nearer than this a drop is out of focus. At speed the nearest would be bars across the picture.
-    let clear = array<f32, 4>(1.4, 5.0, 14.0, 26.0)[layer] * (1.0 + rain.air.z / array<f32, 4>(22.0, 120.0, 120.0, 400.0)[layer]);
+    let clear = array<f32, 4>(1.4, 5.0, 14.0, 26.0)[layer] * (1.0 + rain.air.z / array<f32, 4>(38.0, 160.0, 160.0, 400.0)[layer]);
     shown *= smoothstep(clear * 0.6, clear * 1.5, away);
     if shown <= 0.0 { return out; }
 
@@ -167,7 +167,7 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
         shown *= smoothstep(0.10, 0.5, long * w / (rain.screen.z * length(trail)));
         let low = exp(-max(offset.z - rain.ahead.z, 0.0) / 2.5);
         line(vertex, a, b, wide, &out);
-        out.colour = vec4(rain.light.rgb + lamps(offset) * 0.35, shown * gust(offset.xy) * mix(0.03, 0.15, storm * storm) * (1.0 + 0.9 * low));
+        out.colour = vec4(rain.light.rgb + lamps(offset) * 0.35, shown * gust(offset.xy) * mix(0.03, 0.12, storm * storm) * (1.0 + 0.4 * low));
         out.kind = vec4(PATCH, own_look.z * 97.0, 0.0, 0.0);
         return out;
     }
@@ -177,13 +177,16 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     let real = 2.0 * thick * rain.screen.z / w;
     let blur = select(0.0, 9.0 * scale * saturate(4.5 / w), layer == 0u);
     let drawn = max(real, max(1.15 * scale, 1.0)) + blur;
-    if layer == 0u && own_look.z > 0.45 { return out; }
+    let fast = saturate(rain.air.z / 26.0);
+    if layer == 0u && own_look.z > 0.45 + 0.4 * fast { return out; }
     // A streak that comes straight at the camera would be a speck, and rain has none.
-    shown *= smoothstep(14.0, 44.0, long / drawn);
+    shown *= smoothstep(10.0, 34.0, long / drawn);
     // What is finer than a pixel is as much fainter.
-    shown *= pow(real / drawn, 0.62);
+    shown *= pow(real / drawn, mix(0.62, 0.48, storm));
     // Few drops catch the light well.
-    shown *= mix(0.25, 1.0, own_look.y * own_look.y);
+    shown *= mix(0.35, 1.0, own_look.y * own_look.y);
+    // A fast car meets more drops in the same moment.
+    shown *= 1.0 + 0.9 * fast * storm;
     if shown < 0.004 { return out; }
     out.colour = vec4(lit(offset), 0.0);
     line(vertex, a, b, drawn * 0.5 + 0.75, &out);
@@ -233,7 +236,7 @@ fn scene(at: vec2<f32>) -> f32 {
     line(vertex, foot, top, high * 0.85, &out);
     let rim = 1.0 - length(ground - middle) / (side * 0.5);
     out.kind = vec4(SPLASH, hit.z * 57.0, age, high);
-    out.colour = vec4(lit(vec3(ground, z + 0.1)), saturate(rim * 3.0) * smoothstep(2.0, 5.0, high) * (0.16 + 0.22 * own.z));
+    out.colour = vec4(lit(vec3(ground, z + 0.1)), saturate(rim * 3.0) * smoothstep(2.0, 5.0, high) * (0.26 + 0.30 * own.z));
     return out;
 }
 
