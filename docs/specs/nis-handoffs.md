@@ -80,8 +80,10 @@ car sound input. Return to driving telemetry when the scene ends.
 ## Wheel, ramp and object cues
 
 [PC handlers, installation] Steering belongs to one channel. Convert the
-event angle from degrees to turns and then to model radians. Above 1 m/s
-steer toward local travel, reversing the sign in reverse. Scale the angle
+event angle from degrees to turns and then to model radians. Use the
+full three-dimensional speed for the strict 1 m/s threshold. Above it,
+steer toward local travel in the wheel plane. Reverse the sign only for
+negative forward velocity. Scale the angle
 by 1 minus 0.016 times the absolute forward speed in m/s. Blend toward
 the authored angle with a unit weight, then clamp to the vehicle limit.
 Compute sideways slip at each wheel in its rolling frame, including yaw,
