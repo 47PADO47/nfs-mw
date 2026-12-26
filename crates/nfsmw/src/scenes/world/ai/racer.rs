@@ -341,7 +341,7 @@ impl RacerState {
         let offset = nav.position - car.body.position;
         if let Some(distance) = look::advance(offset, nav.forward, look) {
             nav.advance_with_lookahead(net, distance, toward, look, rng);
-        } else if !self.on_route
+        } else if self.route.is_none()
             && offset.length() > 2.5 * look
             && nav.seat_in_valid_lane(net, index, car.body.position, heading)
         {
@@ -431,7 +431,7 @@ impl RacerState {
     fn repath_to(&mut self, net: &RoadNetwork, index: &SegmentIndex, nav: &mut RoadNav, car: &CarState, goal: Vec3) {
         let at = car.body.position;
         let follow = match (&self.route, self.leg) {
-            (Some(route), Some(leg)) => follow_route((net, index), route, leg, nav, at),
+            (Some(route), Some(leg)) => follow_route((net, index), route, leg, nav, at, self.grid_aim),
             _ => None,
         };
         self.on_route = follow.is_some();

@@ -150,6 +150,7 @@ pub struct TrafficWorld {
     index: SegmentIndex,
     /// The track barrier lines (`road_barriers.rs`).
     track_barriers: Vec<blackbox_roads::TrackBarrier>,
+    active_barriers: Vec<blackbox_roads::ActiveBarrier>,
     /// The traffic lights, their lamps and whether cars stop for them.
     junctions: junctions::Junctions,
     step_delta: f32,
@@ -297,6 +298,7 @@ impl TrafficWorld {
             network,
             index,
             track_barriers: Vec::new(),
+            active_barriers: Vec::new(),
             models: Vec::new(),
             cop_models: Vec::new(),
             model_loader: None,

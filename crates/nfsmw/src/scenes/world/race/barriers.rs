@@ -80,7 +80,8 @@ impl WorldScene {
             self.switch_scenery_group(group, state);
         }
         if let Some(traffic) = self.traffic.as_mut() {
-            traffic.mark_road_barriers(&[]);
+            let active = self.scenery_groups.active_barriers(traffic.track_barriers());
+            traffic.mark_road_barriers(active, true);
         }
         if !walls.is_empty() {
             log::info!("race: {} scenery group(s) of walls switched on", walls.len());

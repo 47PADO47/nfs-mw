@@ -32,7 +32,7 @@ impl AiCar {
         self.finish_body(&start, collision, props, surfaces);
         self.resolve_articulation();
         self.sim.integration().run(&start.car, &WorldGround { collision, surfaces }, Some(collision));
-        self.finish_step(&start, (ctx.net, ctx.index), collision, props, surfaces, false);
+        self.finish_step(&start, (ctx.net, ctx.index, &[]), collision, props, surfaces, false);
     }
 
     /// The goal that selects how the body answers a hit by a player or a racer (`vehicle-collision-reactions.md`). A race
@@ -215,7 +215,7 @@ impl AiCar {
     pub(in crate::scenes::world::ai) fn finish_step(
         &mut self,
         start: &AiStep,
-        roads: (&RoadNetwork, &SegmentIndex),
+        roads: (&RoadNetwork, &SegmentIndex, &[blackbox_roads::ActiveBarrier]),
         collision: &CollisionWorld,
         props: &mut PropWorld,
         surfaces: &SurfaceTable,

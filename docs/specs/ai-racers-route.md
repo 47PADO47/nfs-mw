@@ -74,10 +74,11 @@ converted from map to physics space.
   Per-leg seeding, the precomputed alternatives and reuse during recovery are local choices.
 - **Following the route [ours].** When a racer searches again (every second, at a dead end, and when it reaches a
   gate) its navigator follows its route instead of the shortest road (`ai/racer_route.rs`): from the navigator's own
-  segment when that is on the current or the next leg; else from the nearest point of those legs when the car is within
-  12 m of it on the ground and 3 m up or down (so not on a bridge over the route); else along a racer path to the point
-  80 m further along the route. A leg with no road keeps the plain search to the gate. A racer on its route is not
-  snapped back to the road nearest it when its look-ahead falls far behind (that cut corners and dropped its trail).
+  segment when that is on the current or the next leg. At initial grid setup only, a navigator on a different road
+  can start at the nearest point within 12 m horizontally and 3 m vertically. In motion, plan a return from the
+  current road to a point 80 m ahead on the route. A missing leg keeps a plain path search to the gate.
+  Changing the cursor's road during recovery requires more than 2 m outside the corridor and a better candidate
+  on a race road. This applies even when the current leg has a gap. See [recovery](../provenance/racer-recovery.md).
 - **[exe]** The course distance is the total of the main road leg lengths. In a circuit the
   first lap starts on the grid, later laps start at the finish. The next-gate distance comes
   from the navigator's remaining segment lengths, adjusted for position along the tangent.

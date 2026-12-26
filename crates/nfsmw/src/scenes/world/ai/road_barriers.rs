@@ -21,14 +21,15 @@ impl TrafficWorld {
         &self.track_barriers
     }
 
-    /// Clears the barrier flags of every segment and sets them again for `active` lines, sparing the road at the
-    /// free-roam exemption point. Returns how many segments carry a flag.
-    pub fn mark_road_barriers(&mut self, active: &[ActiveBarrier]) -> usize {
+    /// Resets need the active lines even in a race, where the road flags stay clear.
+    pub fn mark_road_barriers(&mut self, active: Vec<ActiveBarrier>, racing: bool) -> usize {
+        self.active_barriers = active;
+        let lines = if racing { &[][..] } else { &self.active_barriers };
         let (at, heading) = FREE_ROAM_EXEMPTION;
         let exempt: Vec<u16> = closest_segment(&self.network, &self.index, at, heading, 1.0, SegmentFilter::default())
             .and_then(|located| self.network.segment(located.segment).road)
             .into_iter()
             .collect();
-        mark_barrier_crossings(&mut self.network, &self.index, active, &exempt)
+        mark_barrier_crossings(&mut self.network, &self.index, lines, &exempt)
     }
 }
