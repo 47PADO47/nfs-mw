@@ -80,11 +80,11 @@ pub use material::{
     DirectionalLight, Environment, GlossyMaterial, GlossyModel, GlossySurface, LightingRig, SkyGradient, SurfaceKind,
 };
 pub use mesh::{BlendMode, DrawRange, MeshDesc, Shading, Vertex};
-pub use rainfall::{RAIN_GROUPS, Rainfall};
 pub use normal::{
     MAX_ROAD_LOOKS, MAX_SHELTERED_ROADS, NormalMaterialDesc, NormalModel, RoadLook, RoadSurface, RoadTraits,
     ShelteredRoad, SurfaceDetail,
 };
+pub use rainfall::{RAIN_GROUPS, Rainfall};
 pub use reflection::{ReflectionQuality, ReflectionScene};
 pub use settings::{
     Antialiasing, AoMethod, AoQuality, AoSettings, DEFAULT_BLOOM_THRESHOLD, DEFAULT_RENDER_SCALE,
