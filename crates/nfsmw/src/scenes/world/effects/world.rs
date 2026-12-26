@@ -215,9 +215,12 @@ impl WorldScene {
         };
         let braking = drive.visible_brake() > 0.1;
         let car = drive.position();
-        let layer = drive.effects.build(position, forward);
+        let lamps_near = &self.street_glows[..self.street_glows.len().min(12)];
+        let smoke_light = super::smoke_body::SmokeLight { night, lamps: lamps_near };
+        let layer = drive.effects.build(position, forward, &smoke_light);
         if show_route && let Some(traffic) = self.traffic.as_ref() {
-            self.guide.draw_trail(car, traffic, self.residency.collision(), &mut layer.surfaces);
+            let sun = self.sun.visible() * (1.0 - night) * (1.0 - 2.0 * weather).max(0.0);
+            self.guide.draw_trail(car, traffic, self.residency.collision(), sun, &mut layer.surfaces);
         }
         layer.light_fog = [fog_strength, haze];
         layer.night_optics = night_optics;

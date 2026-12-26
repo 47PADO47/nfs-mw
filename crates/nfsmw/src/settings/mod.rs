@@ -64,6 +64,8 @@ mod graphics_tests;
 pub mod hd_content;
 pub mod helicopter;
 pub mod helicopter_lists;
+mod navigation;
+pub use navigation::GpsGuidance;
 pub mod hud;
 mod hud_layout;
 #[cfg(test)]
@@ -284,6 +286,7 @@ pub struct Settings {
     pub enhanced_event_rings: bool,
     /// Show the next race gate on the map.
     pub race_checkpoints: bool,
+    pub gps_guidance: GpsGuidance,
     /// Use the authored camera focus range during in-engine scenes.
     pub scene_depth_of_field: bool,
     /// Enhanced lamp surfaces and marker glow in custom car shading.

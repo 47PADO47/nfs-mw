@@ -50,6 +50,14 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
     });
     tail_trails(ui, &mut settings.tail_trail_style, &d.tail_trail_style, preview);
     kit::heading(ui, "World");
+    kit::pick(
+        ui,
+        "GPS guidance",
+        &mut settings.gps_guidance,
+        &crate::settings::GpsGuidance::ALL,
+        d.gps_guidance,
+        "Choose the driving cues. Off keeps your destination on the map.",
+    );
     kit::toggle(
         ui,
         "Race checkpoints on map",
@@ -81,6 +89,7 @@ pub(super) fn reset(settings: &mut Settings, d: &Settings) {
     settings.tail_trail_style = d.tail_trail_style;
     settings.enhanced_event_rings = d.enhanced_event_rings;
     settings.race_checkpoints = d.race_checkpoints;
+    settings.gps_guidance = d.gps_guidance;
     settings.scene_depth_of_field = d.scene_depth_of_field;
 }
 

@@ -132,7 +132,7 @@ pub fn make(name: &str, args: Args, mod_rows: bool, style: crate::settings::UiSt
 }
 
 /// The packages of the garage's pages of parts, in lower case, without the ending of the backroom's.
-const GARAGE_PAGES: [&str; 13] = [
+const GARAGE_PAGES: [&str; 14] = [
     "pause_performance_tuning",
     "shoppingcart",
     "shoppingcart_qr",
@@ -146,6 +146,7 @@ const GARAGE_PAGES: [&str; 13] = [
     "rims",
     "spoilers",
     "decals",
+    "numbers",
 ];
 
 /// The menu slot the package called `name` is drawn for, or `None` when no slot takes it (split screen's Press Start). It
@@ -179,7 +180,7 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     if is(screen::QUICK_RACE_BRIEF) {
         return Some(ElementId::CarLot);
     }
-    if is(screen::DIALOG) {
+    if is(screen::DIALOG) || is(screen::IN_GAME_DIALOG) {
         return Some(ElementId::Dialog);
     }
     if is(screen::CONTROLS) || is(screen::PAUSE_CONTROLS) {

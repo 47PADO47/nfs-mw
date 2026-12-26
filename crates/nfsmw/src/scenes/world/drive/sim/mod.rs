@@ -298,7 +298,7 @@ impl CarSim {
             if self.ride.is_some() && (i == 1 || i == 3) {
                 return None;
             }
-            let mut wheel = self.wheel_state(i);
+            let mut wheel = self.smoking_wheel(i);
             let (sin, cos) = wheel.steer_angle.sin_cos();
             let forward = self.vehicle.rotation() * Vec3::new(sin, 0.0, cos);
             // The rear-wheel permutation is its own inverse: physics order -> model order.

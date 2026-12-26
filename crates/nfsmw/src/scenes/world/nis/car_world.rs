@@ -209,6 +209,7 @@ impl WorldScene {
             self.step_opening_crash(&channels, &mut spots, &mut travels, dt);
         }
         if let Some(player) = self.players.lead_mut() {
+            player.part_smoke(self.traffic.as_ref());
             player.effects.age(dt);
         }
         self.follow_camera_car(&spots);

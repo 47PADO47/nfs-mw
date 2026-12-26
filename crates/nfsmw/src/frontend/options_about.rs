@@ -158,6 +158,7 @@ fn about_hud(setting: HudSetting) -> String {
         HudSetting::Scale => t!("options-about-hud-scale"),
         HudSetting::Opacity => t!("options-about-hud-opacity"),
         HudSetting::TextSize => t!("options-about-hud-text-size"),
+        HudSetting::Guidance => t!("options-about-hud-gps-guidance"),
         HudSetting::MapMode => t!("options-about-hud-map-mode"),
         HudSetting::MapOpacity => t!("options-about-hud-map-opacity"),
         HudSetting::MapZoom => t!("options-about-hud-map-zoom"),

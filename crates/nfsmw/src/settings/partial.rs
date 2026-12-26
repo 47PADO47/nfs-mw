@@ -118,6 +118,7 @@ pub struct Partial {
     pub enhanced_exhaust: Option<bool>,
     pub enhanced_event_rings: Option<bool>,
     pub race_checkpoints: Option<bool>,
+    pub gps_guidance: Option<super::GpsGuidance>,
     /// Use the authored camera focus range during in-engine scenes.
     pub scene_depth_of_field: Option<bool>,
     pub enhanced_lamps: Option<bool>,
@@ -300,6 +301,7 @@ impl Partial {
             enhanced_exhaust: self.enhanced_exhaust.or(lower.enhanced_exhaust),
             enhanced_event_rings: self.enhanced_event_rings.or(lower.enhanced_event_rings),
             race_checkpoints: self.race_checkpoints.or(lower.race_checkpoints),
+            gps_guidance: self.gps_guidance.or(lower.gps_guidance),
             scene_depth_of_field: self.scene_depth_of_field.or(lower.scene_depth_of_field),
             enhanced_lamps: self.enhanced_lamps.or(lower.enhanced_lamps),
             exhaust_style: self.exhaust_style.or(lower.exhaust_style),

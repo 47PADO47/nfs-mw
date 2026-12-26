@@ -95,8 +95,10 @@ fn particle_color(in: VsOut) -> vec4<f32> {
     let mask = density(p, in.detail.x, in.detail.y);
     let distance = length(in.world - globals.camera_pos.xyz);
     let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
+    // Old, wide puffs meet the scene over a longer distance, so no hard line shows there.
+    let fade = parameters.fade.x * mix(1.0, 2.33, smoothstep(0.0, 0.8, in.detail.x));
     let shade = 0.88 + 0.12 * noise(p * 3.0 + vec2<f32>(in.detail.y));
-    return hazed(in.color.rgb * shade, in.color.a * mask * intersection(in), fog);
+    return hazed(in.color.rgb * shade, in.color.a * mask * intersection_over(in, fade), fog);
 }
 
 @fragment

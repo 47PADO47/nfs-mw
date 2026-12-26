@@ -27,6 +27,7 @@ mod spacing;
 mod state;
 mod steal;
 mod strip_fit;
+mod supply;
 
 pub use build::Cause;
 pub use state::Roadblocks;

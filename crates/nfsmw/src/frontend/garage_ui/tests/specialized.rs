@@ -161,7 +161,9 @@ fn numbered() -> crate::garage::Model {
 /// The page as a look that lays it out itself gets it: its rows, the selected one's text and its tab.
 fn digits(h: &Harness) -> (usize, String, Option<(String, usize)>) {
     let shown = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Keyboard);
-    let list = shown.last().unwrap().list.clone().expect("the look draws the page");
+    let page = shown.last().unwrap();
+    assert_eq!(page.slot, Some(crate::ui::theme::ElementId::Garage), "a page without a slot shows its package");
+    let list = page.list.clone().expect("the look draws the page");
     let entry = &list.entries[list.selected];
     let crate::ui::theme::MenuValue::Part(row) = &entry.value else { panic!("a row of a page of parts") };
     let card = row.card.as_ref().expect("the selected row has the card");
@@ -241,6 +243,35 @@ fn installed_garage_tuning_help_and_discard_use_native_packages_and_do_not_save(
     h.press(pad::ACCEPT);
     assert!(h.events.iter().any(|event| matches!(event, crate::garage::MenuEvent::Cancel)));
     assert!(h.saved.is_empty());
+}
+
+#[test]
+#[ignore = "requires installed original garage packages"]
+fn installed_garage_tuning_questions_are_drawn_by_a_look_that_draws_the_garage() {
+    use crate::settings::UiStyle;
+    for (style, drawn) in [(UiStyle::Custom, true), (UiStyle::Remastered, false), (UiStyle::Original, false)] {
+        let mut model = model();
+        model.draft.performance.levels.fill(1);
+        let mut h = Harness::open_as(Page::Tuning, model, style, false);
+        h.press(pad::RIGHT);
+        h.press(pad::BACK);
+        assert_eq!(h.top(), "InGameDialog.fng", "{style:?}");
+        let shown = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Keyboard);
+        let page = shown.last().unwrap();
+        assert_eq!((page.slot.is_some(), page.list.is_some()), (drawn, drawn), "{style:?}");
+        if !drawn {
+            continue;
+        }
+        let list = page.list.as_ref().unwrap();
+        assert!(!list.message.is_empty());
+        assert_eq!((list.entries.len(), list.selected), (2, 1), "it starts on No");
+        h.press(pad::ACCEPT);
+        assert_eq!(h.top(), "Pause_Performance_Tuning.fng", "No keeps the changes");
+        h.press(pad::BACK);
+        h.press(pad::UP);
+        h.press(pad::ACCEPT);
+        assert!(h.events.iter().any(|event| matches!(event, crate::garage::MenuEvent::Cancel)));
+    }
 }
 
 #[test]

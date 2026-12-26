@@ -290,7 +290,11 @@ impl TrafficWorld {
             }
             car.note_views(dt, |p, radius| views().any(|v| v.sees(p, radius)));
             if car.is_police() {
-                return cops::keeps(car, &view, &base, MAX_AIRBORNE);
+                let keep = cops::keeps(car, &view, &base, MAX_AIRBORNE);
+                if !keep && self.pursuit.is_some() && !car.is_wrecked() && car.is_finite() {
+                    self.roadblocks.reserve.retire(car.name.clone());
+                }
+                return keep;
             }
             if car.loose_trailer().is_some_and(|t| !views().any(|v| Vitals::of_trailer(t).valid(v, limits))) {
                 car.drop_trailer();

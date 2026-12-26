@@ -2,9 +2,7 @@
 //!
 //! The original asks its pool of inactive cop cars first. For the cars the pool cannot give it takes active cop cars
 //! that are out of view: off screen for more than 5 s and more than 100 m from the view, the farthest first **[decomp]**.
-//! The rewrite has no pool yet (the cop manager's pool is a separate piece of work), so every car of a lottery
-//! roadblock is first sought here and the rest are created. Only roaming cops are taken: a cop of the chase is part of
-//! its budget, and a roadblock car already stands in a block.
+//! Only roaming cops are taken. Chase cops belong to the pursuit budget and standing cars belong to their block.
 
 use glam::Vec3;
 

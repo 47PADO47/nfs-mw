@@ -121,6 +121,17 @@ pause) that points along the route to a destination marker.
   place a GPS-type, path-type, racing-lane navigator at the player's car, force the centre lane, and
   `find_path_now` to the target (no goal direction). Fails if the car cannot be placed or no path exists;
   on success state is **tracking** and the look-ahead distance is 20 m.
+- **Car placement:** start at the clamped projection onto the segment chord. Refine on the centre
+  curve in two passes, first in 1 m steps and then in 0.25 m steps, divided by segment length
+  (minimum 1 m). Each pass walks in only one direction. Walk backwards if the vector from the
+  current curve point to the car projects negatively onto the chord, forwards otherwise. Stop
+  before the first increase in squared distance or a step reaching or crossing either endpoint.
+  Use the resulting point for the usual weighted road search. The GPS travels at zero lateral offset.
+- **Searching:** compare the squared distances to the clamped projections on the route's straight
+  chords, using the winning chord fraction on its centre curve. Follow the route even if the car
+  faces away. Reverse the stored tangent if the next segment touches the start node or the previous
+  segment touches the end node. **[measured]** At the safehouse exit the car can face away from the
+  route while parked. The first look-ahead then goes back along the route towards the next segment.
 - **Update (every frame):** re-place the navigator at the car (centre lane, direction weight 1). If it is not
   on the path, state becomes **searching** and the navigator is placed on the closest point of the path
   instead; if that fails, raise a "GPS lost" event and go down. Look-ahead target =

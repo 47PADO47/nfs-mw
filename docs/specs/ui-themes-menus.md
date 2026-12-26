@@ -67,6 +67,7 @@ The first matching row wins. "Name" is the package file name, any case.
 | `PauseMenu` (22) | `Pause_Main.fng` | not `options` | `IconMenu` `Kind::Pause` |
 | `OptionTable` (23) | `Options.fng`, `Pause_Options.fng` | none | `WidgetMenu` |
 | `TrackSelect` (24) | `Track_Select.fng`, `Track_Options.fng`, `ChallengeSeries.fng`, and the pages about one rival (`factory::REPUTATION_PAGES`) | a page that publishes a list | `TrackSelect`, `TrackOptions`, `ChallengeSeries`, `reputation_overview`, `rep_sheets`, `rival_races` |
+| `Dialog` (27) | `InGameDialog.fng` (`Dialog.fng` is in confirmation-dialogs.md) | a page that publishes a list | `garage_ui::table::Dialog` |
 
 - **Shared packages.** `MainMenu_Sub.fng` serves `SafeHouseMenu` (with `safehouse`) and `Categories`. `Pause_Main.fng`
   serves `PauseMenu` and `Categories` (with `options`). The `Args` test is the only thing that tells them apart, so T12
@@ -77,7 +78,7 @@ The first matching row wins. "Name" is the package file name, any case.
 - **Fallbacks.** `safehouse_menu::make` returns `Plain` when no career is loaded, and `rap_sheet::make` returns `None`
   when the rap sheet is locked (`unlocked()`). The screen then runs as a plain package. Map by name and `Args` (the
   table), not by the logic type, so the slot is the same either way. The screen still has a tree to store.
-- **Not in any slot.** `WorldMapMain.fng`, `Showcase.fng`, `CustomHUD.fng`, `Numbers.fng` and split screen's Press
+- **Not in any slot.** `WorldMapMain.fng`, `Showcase.fng`, `CustomHUD.fng` and split screen's Press
   Start. They get no slot (ui-themes.md section 6), so the cell never holds their trees.
 
 ## 4. Fill procedure (frontend plugin, as built in T12)

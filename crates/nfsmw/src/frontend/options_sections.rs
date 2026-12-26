@@ -96,7 +96,7 @@ impl Group {
 pub(super) fn group_of(category: Category, setting: Setting) -> Option<Group> {
     use HudSetting::*;
     match (category, setting) {
-        (Category::Hud, Setting::CustomHud(MapMode | MapOpacity | MapZoom) | Setting::ContextMinimap(_)) => {
+        (Category::Hud, Setting::CustomHud(MapMode | MapOpacity | MapZoom | Guidance) | Setting::ContextMinimap(_)) => {
             Some(Group::Map)
         }
         (Category::Hud, Setting::CustomHud(Palette | HighContrast | MotionReduction)) => Some(Group::Accessibility),

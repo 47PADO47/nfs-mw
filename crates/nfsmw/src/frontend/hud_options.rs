@@ -9,7 +9,7 @@ use crate::settings::hud::{
     HudLayer, HudPalette, HudPreset, HudSettings, MAP_OPACITY_RANGE, MAP_ZOOM_RANGE, MapMode, NotificationLevel,
     OPACITY_RANGE, SCALE_RANGE, TEXT_SIZE_RANGE, UNIT_RANGE,
 };
-use crate::settings::{MinimapMode, Partial, Settings, UiStyle};
+use crate::settings::{GpsGuidance, MinimapMode, Partial, Settings, UiStyle};
 
 use super::steps::cycle;
 use super::{Control, Data, Title, message, on_off};
@@ -24,6 +24,7 @@ pub enum HudSetting {
     MapMode,
     MapOpacity,
     MapZoom,
+    Guidance,
     /// The map's orientation: the `minimap` setting, North up (`fixed`) or Heading up (`rotating`).
     MapOrientation,
     AdvancedTelemetry,
@@ -115,6 +116,7 @@ impl HudSetting {
             Self::MapMode => "options-hud-map-mode",
             Self::MapOpacity => "options-hud-map-opacity",
             Self::MapZoom => "options-hud-map-zoom",
+            Self::Guidance => "options-hud-gps-guidance",
             Self::MapOrientation => "options-hud-map-orientation",
             Self::AdvancedTelemetry => "options-hud-advanced-telemetry",
             Self::WorldMarkers => "options-hud-world-markers",
@@ -245,6 +247,12 @@ impl HudSetting {
                 MapMode::Compact => message("options-hud-map-compact"),
                 MapMode::Centered | MapMode::Expanded => message("options-hud-map-centered"),
             },
+            Self::Guidance => match s.gps_guidance {
+                GpsGuidance::Arrow => message("options-hud-gps-arrow"),
+                GpsGuidance::RoadTrail => message("options-hud-gps-trail"),
+                GpsGuidance::Both => message("options-hud-gps-both"),
+                GpsGuidance::Off => Data::Label(LABEL_OFF),
+            },
             Self::MapOrientation => match s.minimap {
                 MinimapMode::Rotating => message("options-hud-map-heading-up"),
                 MinimapMode::Fixed | MinimapMode::Off => message("options-hud-map-north-up"),
@@ -343,6 +351,11 @@ impl HudSetting {
             Self::Palette => {
                 h.palette = PALETTES[cycle(position(&PALETTES, h.palette), PALETTES.len(), forward)];
                 layer.palette = Some(h.palette);
+            }
+            Self::Guidance => {
+                let modes = GpsGuidance::ALL;
+                s.gps_guidance = modes[cycle(position(&modes, s.gps_guidance), modes.len(), forward)];
+                changed.gps_guidance = Some(s.gps_guidance);
             }
             Self::MapOrientation => {
                 s.set_global_minimap(
