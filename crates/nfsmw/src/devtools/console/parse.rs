@@ -47,7 +47,7 @@ pub enum Command {
 }
 
 /// Names of the built-in commands, for `help` and tab completion.
-pub const BUILT_IN: [(&str, &str); 84] = [
+pub const BUILT_IN: [(&str, &str); 86] = [
     ("trace start [seconds]|stop|mark [label]|status", "performance trace; F9 record/stop, F10 bookmark"),
     ("bind <action> <input>", "replace one device family's action assignments; keys lists action names"),
     ("addbind <action> <input>", "add another physical input to an action"),
@@ -103,6 +103,8 @@ pub const BUILT_IN: [(&str, &str); 84] = [
     ("ray_tracing <off|low|medium|high>", "ray-traced lighting (bevy renderer; off to on needs a restart)"),
     ("post_aa <off|fxaa|smaa|taa>", "anti-aliasing of the 3D scene (smaa, taa: bevy renderer)"),
     ("motion_blur <on|off>", "motion blur at high speed"),
+    ("motion_blur_style <off|original|modern>", "the original's blur at the edges, or the modern one of what moves"),
+    ("motion_blur_modern <0-1>", "strength of the modern motion blur"),
     ("motion_blur_strength <0-2>", "strength of the high-speed motion blur; 1 is the default"),
     ("grading_strength <0-1>", "how far a mod's colour grading goes from the frame's own colour; 1 is the default"),
     ("visual_treatment <off|low|high>", "installed midday colour look (native renderer)"),

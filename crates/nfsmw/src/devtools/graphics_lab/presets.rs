@@ -173,6 +173,7 @@ pub(super) fn restore_graphics(settings: &mut Settings, snapshot: &Settings) {
     settings.fe_shadows = snapshot.fe_shadows;
     settings.motion_blur = snapshot.motion_blur;
     settings.motion_blur_strength = snapshot.motion_blur_strength;
+    settings.modern_blur = snapshot.modern_blur;
     settings.render_scale = snapshot.render_scale;
     settings.upscaler = snapshot.upscaler;
     settings.upscale_sharpness = snapshot.upscale_sharpness;

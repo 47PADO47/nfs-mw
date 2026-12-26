@@ -43,6 +43,8 @@ pub fn force_settings(settings: &mut Settings) {
     // The original has no traffic lights.
     settings.traffic_lights = false;
     settings.scene_depth_of_field = false;
+    // Its motion blur is the radial one.
+    settings.modern_blur.enabled = false;
     // Nor does its traffic signal; a driver that does chooses its exits early.
     settings.turn_signals = false;
     // It pays the Underground 2 bonus only to a player who has a save of that game.

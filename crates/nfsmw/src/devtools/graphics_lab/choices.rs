@@ -14,17 +14,13 @@ pub(super) fn simple(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Se
     }
     if !kit::searching(ui.ctx()) {
         let d = super::profiles::defaults(settings);
-        let mut blur = match settings.motion_blur {
-            true => settings.motion_blur_strength,
-            false => 0.0,
-        };
-        let help = "At high speed. 0 is off.";
-        if kit::slider(ui, "Motion blur", &mut blur, 0.0..=1.0, d.motion_blur_strength, Fmt::NUMBER, help) {
-            settings.motion_blur = blur > 0.0;
-            if settings.motion_blur {
-                settings.motion_blur_strength = blur;
+        super::effects::blur_style(ui, settings, &d);
+        kit::needs(ui, settings.motion_blur, "Motion blur is off.", |ui| {
+            let mut strength = settings.blur_strength();
+            if kit::slider(ui, "Blur strength", &mut strength, 0.0..=1.0, d.blur_strength(), Fmt::NUMBER, "") {
+                settings.set_blur_strength(strength);
             }
-        }
+        });
         if native {
             super::look::colours(ui, settings, &d);
         }

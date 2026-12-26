@@ -41,11 +41,11 @@ fn a_running_scene_follows_the_motion_blur_switch_and_strength() {
 
     settings_cmd::set(&mut app.world_mut().resource_mut::<Settings>(), "motion_blur", "off").unwrap();
     app.update();
-    assert_eq!(seen.lock().unwrap().last(), Some(&MotionBlur { enabled: false, strength: 1.0 }));
+    assert_eq!(seen.lock().unwrap().last(), Some(&MotionBlur { enabled: false, strength: 1.0, modern: None }));
 
     settings_cmd::set(&mut app.world_mut().resource_mut::<Settings>(), "motion_blur_strength", "0.5").unwrap();
     app.update();
-    assert_eq!(seen.lock().unwrap().last(), Some(&MotionBlur { enabled: false, strength: 0.5 }));
+    assert_eq!(seen.lock().unwrap().last(), Some(&MotionBlur { enabled: false, strength: 0.5, modern: None }));
     let count = seen.lock().unwrap().len();
 
     settings_cmd::set(&mut app.world_mut().resource_mut::<Settings>(), "hud", "off").unwrap();

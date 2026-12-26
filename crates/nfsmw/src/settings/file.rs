@@ -145,6 +145,7 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         exhaust_style: super::exhaust_style::parse(&table),
         enhanced_weather: super::enhanced_weather::parse(&table),
         backfire_style: table.get("backfire_style").and_then(super::backfire_style::parse),
+        modern_blur: table.get(super::modern_blur::TABLE).and_then(|v| super::ModernBlur::read(v, origin)),
         spark_tuning: table.get("spark_tuning").and_then(super::spark_tuning::parse),
         tail_trail_style: table.get("tail_trail_style").and_then(super::tail_trail_style::parse),
         turn_signals: field(&table, origin, "turn_signals", boolean),

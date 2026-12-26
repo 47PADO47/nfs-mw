@@ -3,7 +3,10 @@
 
 use blackbox_gfx::RenderBackend;
 
-use super::WorldScene;
+use super::{View, WorldScene};
+
+/// Wings, bumpers and a rider reach past the body's own box, metres.
+const SHARP_MARGIN: glam::Vec3 = glam::Vec3::new(0.35, 0.25, 0.6);
 
 impl WorldScene {
     /// Says once, at init, when the renderer does not draw the high-speed radial blur.
@@ -49,6 +52,32 @@ impl WorldScene {
             focus.depth_of_field = self.nis.depth_of_field();
         }
         renderer.set_focus_filter(focus);
+        renderer.set_motion_blur(self.motion_blur_frame(sim_dt, real_dt));
+    }
+
+    /// The velocity blur of this frame, when the player chose it. The shutter only opens while a car is driven: menus,
+    /// scenes with their own cameras, the free camera and a held world stay sharp.
+    fn motion_blur_frame(&self, sim_dt: f32, real_dt: f32) -> Option<blackbox_gfx::MotionBlur> {
+        let modern = self.tuning.motion_blur.modern?;
+        let driven = self.view == View::Chase && !self.extra.freecam && !self.garage_open && sim_dt > 0.0;
+        let open = driven && !self.nis.is_playing() && !self.story_movie.is_playing();
+        let car = self.players.lead().map(|drive| {
+            let pose = drive.pose();
+            let (width, length) = drive.half_extents();
+            blackbox_gfx::SharpCar {
+                to_world: glam::Mat4::from_rotation_translation(pose.rotation, pose.position),
+                half: glam::Vec3::new(length, width, drive.half_height()) * self.tuning.car_scale + SHARP_MARGIN,
+            }
+        });
+        Some(blackbox_gfx::MotionBlur {
+            exposure: match open {
+                true => modern.exposure(),
+                false => 0.0,
+            },
+            frame_time: real_dt,
+            camera_turns: modern.camera_turns,
+            car,
+        })
     }
 
     /// A jump's chase started. The original starts it with the jump, inside the reset that never starts the look; the

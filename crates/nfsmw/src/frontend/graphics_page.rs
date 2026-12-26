@@ -17,7 +17,7 @@ use crate::settings::appearance::colour::Look;
 use crate::settings::appearance::{DlssModel, display::DisplayMode};
 use crate::settings::levels::{Group, Level, RayMode};
 use crate::settings::{
-    GraphicsQuality as Quality, Monitor, Partial, Resolution, Settings, UpscaleMode, VisualStyle, WindowMode,
+    BlurStyle, GraphicsQuality as Quality, Monitor, Partial, Resolution, Settings, UpscaleMode, VisualStyle, WindowMode,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +27,7 @@ pub enum PageSetting {
     Level(Group),
     RayTracing,
     MotionBlur,
+    MotionBlurStrength,
     NightBrightness,
     Colours,
     ColourStrength,
@@ -85,6 +86,7 @@ impl PageSetting {
             },
             Self::RayTracing => "options-ray-tracing",
             Self::MotionBlur => "options-motion-blur",
+            Self::MotionBlurStrength => "options-motion-blur-strength",
             Self::NightBrightness => "options-night-brightness",
             Self::Colours => "options-visual-treatment",
             Self::ColourStrength => "options-treatment-strength",
@@ -135,6 +137,7 @@ impl PageSetting {
             Self::NightBrightness => s.has_levels() && s.appearance.lighting.full_day_night,
             Self::Glow | Self::Wear => s.has_levels(),
             Self::ColourStrength => s.colour_strength().is_some(),
+            Self::MotionBlurStrength => s.motion_blur,
             Self::Resolution => s.window_mode != WindowMode::Borderless,
             Self::DlssModel => s.upscaler == UpscaleMode::Dlss,
             Self::Reflex => s.frame_generation.0 == 0,
@@ -153,8 +156,12 @@ impl PageSetting {
             }),
             Self::Level(group) => level(group, s),
             Self::RayTracing => rays(s, blackbox_render::ray_session()),
-            Self::MotionBlur if !s.motion_blur => Data::Label(LABEL_OFF),
-            Self::MotionBlur => percent(s.motion_blur_strength),
+            Self::MotionBlur => match s.blur_style() {
+                BlurStyle::Off => Data::Label(LABEL_OFF),
+                BlurStyle::Original => message("options-original"),
+                BlurStyle::Modern => message("options-blur-modern"),
+            },
+            Self::MotionBlurStrength => percent(s.blur_strength()),
             Self::NightBrightness => s.night_brightness().map_or_else(|| message("options-custom"), percent),
             Self::Colours => message(match s.colour_look() {
                 Look::Original => "options-original",
@@ -227,17 +234,12 @@ impl PageSetting {
                 changed.appearance = Some(s.appearance);
             }
             Self::MotionBlur => {
-                let now = match s.motion_blur {
-                    true => s.motion_blur_strength,
-                    false => 0.0,
-                };
-                let next = nudge(now, 0.1, forward, (0.0, 1.0));
-                s.motion_blur = next > 0.0;
-                if s.motion_blur {
-                    s.motion_blur_strength = next;
-                }
-                changed.motion_blur = Some(s.motion_blur);
-                changed.motion_blur_strength = Some(s.motion_blur_strength);
+                s.set_blur_style(pick(&BlurStyle::ALL, s.blur_style(), forward));
+                record_blur(s, changed);
+            }
+            Self::MotionBlurStrength => {
+                s.set_blur_strength(nudge(s.blur_strength(), 0.1, forward, (0.1, 1.0)));
+                record_blur(s, changed);
             }
             Self::NightBrightness => {
                 s.set_night_brightness(nudge(s.night_brightness().unwrap_or(1.0), 0.1, forward, (0.2, 1.6)));
@@ -304,6 +306,12 @@ impl PageSetting {
         }
         before != *s
     }
+}
+
+fn record_blur(s: &Settings, changed: &mut Partial) {
+    changed.motion_blur = Some(s.motion_blur);
+    changed.motion_blur_strength = Some(s.motion_blur_strength);
+    changed.modern_blur = Some(s.modern_blur);
 }
 
 /// Go to the other look. The Enhanced one comes back as it was tuned.

@@ -68,6 +68,8 @@ options-upscale-ultra-performance = Ultra Performance
 options-anti-aliasing = Anti-Aliasing
 options-motion-blur = Motion Blur
 options-motion-blur-strength = Motion Blur Strength
+# A choice of Motion Blur, beside Off and Original.
+options-blur-modern = Modern
 # The colour grading a mod offers (a Video row, shown only while a mod offers one): how far it goes from the plain colour.
 options-grading-strength = Color Grading Strength
 options-tonemap = SDR Tone Mapping

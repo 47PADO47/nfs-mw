@@ -23,6 +23,7 @@ fn every_row_saves_what_it_changed() {
         PageSetting::Level(Group::World),
         PageSetting::Level(Group::Car),
         PageSetting::MotionBlur,
+        PageSetting::MotionBlurStrength,
         PageSetting::NightBrightness,
         PageSetting::Colours,
         PageSetting::ColourStrength,
@@ -44,18 +45,21 @@ fn every_row_saves_what_it_changed() {
 }
 
 #[test]
-fn motion_blur_is_one_row_from_off_to_full() {
+fn the_motion_blur_row_steps_through_the_styles_and_each_has_its_own_strength() {
     let (mut s, mut changed) = fresh();
-    let row = PageSetting::MotionBlur;
-    assert_eq!(row.data(&s), shown("20%"));
-    row.step(&mut s, &mut changed, false);
-    row.step(&mut s, &mut changed, false);
-    assert_eq!((row.data(&s), s.motion_blur), (shown("Off"), false));
-    assert!(!row.step(&mut s, &mut changed, false), "it stops at off");
+    let (row, strength) = (PageSetting::MotionBlur, PageSetting::MotionBlurStrength);
+    assert_eq!((row.data(&s), strength.data(&s)), (shown("Original"), shown("20%")));
     row.step(&mut s, &mut changed, true);
-    assert_eq!((row.data(&s), s.motion_blur), (shown("10%"), true));
+    assert_eq!((row.data(&s), strength.data(&s)), (shown("Modern"), shown("50%")));
+    strength.step(&mut s, &mut changed, true);
+    assert_eq!((s.modern_blur.strength, s.motion_blur_strength), (0.6, 0.2));
+    assert_eq!(reread(&changed), s);
+    row.step(&mut s, &mut changed, true);
+    assert_eq!((row.data(&s), strength.enabled(&s)), (shown("Off"), false));
+    row.step(&mut s, &mut changed, true);
+    assert_eq!((row.data(&s), strength.data(&s)), (shown("Original"), shown("20%")));
     s.motion_blur_strength = 2.0;
-    row.step(&mut s, &mut changed, true);
+    strength.step(&mut s, &mut changed, true);
     assert_eq!(s.motion_blur_strength, 2.0, "a stronger blur from F8 is not cut by a step up");
 }
 

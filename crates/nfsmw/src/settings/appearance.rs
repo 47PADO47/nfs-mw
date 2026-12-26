@@ -413,6 +413,7 @@ impl Settings {
             fe_shadows: self.fe_shadows.into(),
             motion_blur: Some(self.motion_blur),
             motion_blur_strength: Some(self.motion_blur_strength),
+            modern_blur: Some(self.modern_blur),
             render_scale: Some(self.render_scale),
             upscaler: Some(self.upscaler),
             upscale_sharpness: Some(self.upscale_sharpness),
