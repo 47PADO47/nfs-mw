@@ -124,3 +124,24 @@ fn the_console_goes_to_a_page_or_a_mod() {
     assert_eq!((bench.state.page, bench.state.chosen.as_deref()), (ONE, Some("canyon")));
     assert!(bench.state.go_to("nothing", &bench.view.rows).is_none());
 }
+
+#[test]
+fn filters_keep_manager_indices_and_the_dependency_button_targets_the_needed_mod() {
+    let mut bench = Bench::new();
+    bench.state.filters.status = nfsmw_config::modding::catalog::Filter::Off;
+    assert!(!bench.reads("The walls") && bench.reads("The trees"));
+    bench.click("The trees");
+    bench.click("On");
+    assert_eq!(bench.asked, [Ask::Switch(2)]);
+    bench.state.back();
+    bench.state.go_to("problems", &bench.view.rows).unwrap();
+    assert!(bench.reads("The canyon") && !bench.reads("The trees"));
+    bench.click("The canyon");
+    bench.view.needs.push(Need {
+        text: "Needs trees".into(),
+        met: false,
+        fix: Some(crate::modding::manager::Fix { id: "trees".into(), enable: true }),
+    });
+    bench.click("Turn on");
+    assert_eq!(bench.asked, [Ask::Switch(2), Ask::Switch(2)]);
+}

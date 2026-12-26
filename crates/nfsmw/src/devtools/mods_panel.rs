@@ -23,6 +23,8 @@ const LISTED: usize = 200;
 #[derive(Default)]
 pub(super) struct State {
     pub page: usize,
+    filters: browser::Filters,
+    preview: browser::Preview,
     /// The mod on the page of one mod.
     pub chosen: Option<String>,
     /// Where the page of one mod was opened from, and what was searched there: back returns to it.
@@ -40,6 +42,7 @@ pub(super) struct State {
 pub(super) struct View {
     /// The mods, in the order the mod manager has them.
     pub rows: Vec<Row>,
+    pub broken: Vec<String>,
     pub settings: Vec<RowInfo>,
     pub games: Vec<Place>,
     /// What the chosen mod needs, and how many models and textures of the game it replaces.
@@ -55,6 +58,7 @@ pub(super) struct View {
 pub(super) enum Ask {
     /// Flip the switch of the mod at this place of the manager's list.
     Switch(usize),
+    Prefer(String),
     /// Give a setting of a mod this value (a button is pressed).
     Set(u64, f32),
     Folder(&'static OtherGame, String),
@@ -80,7 +84,7 @@ pub(super) fn show(ctx: &egui::Context, state: &mut State, view: &View) -> Vec<A
         &mut page,
         |_| {},
         |ui, at| {
-            if view.rows.is_empty() {
+            if view.rows.is_empty() && view.broken.is_empty() {
                 kit::note(ui, "No mods were found, or the game was started without them.");
             }
             if kit::searching(ui.ctx()) {
@@ -111,69 +115,9 @@ pub(super) fn show(ctx: &egui::Context, state: &mut State, view: &View) -> Vec<A
     asks
 }
 
-const STUCK: &str = "Not running";
-
-/// Where a mod stands: in the list's groups, and in a few words beside its switch.
-fn standing(row: &Row) -> (&'static str, String) {
-    match (row.enabled, row.loaded) {
-        (true, false) => match &row.reason {
-            Some(reason) => (STUCK, reason.clone()),
-            None => ("Mods", "after a restart".to_owned()),
-        },
-        (false, true) => ("Mods", "after a restart".to_owned()),
-        _ => ("Mods", String::new()),
-    }
-}
-
-/// What stands beside a mod in the list: its switch, and what there is to know about it.
-fn detail(view: &View, row: &Row, group: &str, words: &str) -> String {
-    let on = if row.enabled { "On" } else { "Off" };
-    if group == STUCK {
-        return format!("{words}, {}", on.to_lowercase());
-    }
-    if !words.is_empty() {
-        return format!("{on} {words}");
-    }
-    match view.settings.iter().any(|setting| setting.owner == row.id) {
-        true => format!("has settings, {}", on.to_lowercase()),
-        false => on.to_owned(),
-    }
-}
-
-/// Every mod with its switch, those that are on but not running first. A mod keeps its place when it is switched. Gives the one
-/// that was picked.
-fn list(ui: &mut egui::Ui, state: &State, view: &View, asks: &mut Vec<Ask>) -> Option<String> {
-    let mut rows: Vec<(usize, &Row, &'static str, String)> = view
-        .rows
-        .iter()
-        .enumerate()
-        .map(|(at, row)| {
-            let (group, words) = standing(row);
-            (at, row, group, words)
-        })
-        .collect();
-    rows.sort_by_key(|(_, row, group, _)| (*group != STUCK, row.title.to_lowercase()));
-    let entries: Vec<Entry> = rows
-        .iter()
-        .map(|(_, row, group, words)| Entry {
-            name: row.title.clone(),
-            detail: detail(view, row, group, words),
-            chosen: state.chosen.as_deref() == Some(row.id.as_str()),
-            varies: true,
-            tag: group,
-            words: format!("{} {}", row.id, row.about),
-            ..Entry::default()
-        })
-        .collect();
-    let help = "Opens the mod: its settings and what it changes. Left and right switch it on and off.";
-    match kit::list(ui, "mods", &entries, help)? {
-        Asked::Vary { at, .. } => {
-            asks.push(Ask::Switch(rows[at].0));
-            None
-        }
-        Asked::Take(at) | Asked::Remove(at) => Some(rows[at].1.id.clone()),
-    }
-}
+#[path = "mods_browser.rs"]
+mod browser;
+use browser::{list, standing};
 
 fn one(ui: &mut egui::Ui, state: &mut State, view: &View, asks: &mut Vec<Ask>) {
     let chosen = state.chosen.as_deref();
@@ -204,12 +148,25 @@ fn one(ui: &mut egui::Ui, state: &mut State, view: &View, asks: &mut Vec<Ask>) {
     if !row.about.is_empty() {
         kit::note(ui, &row.about);
     }
+    browser::summary(ui, row, &mut state.preview);
     settings(ui, view, row, asks);
-    needs(ui, view);
+    needs(ui, view, asks);
+    if state.changes.as_ref().is_some_and(|c| c.shadowed(&row.id))
+        && kit::action(
+            ui,
+            "File priority",
+            "Move to top",
+            "Give this mod priority over every other mod after a restart.",
+        )
+    {
+        asks.push(Ask::Prefer(row.id.clone()));
+    }
+    browser::contents(ui, row);
+
     changes(ui, state.changes.as_ref(), view, row);
     kit::heading(ui, "About");
     kit::stat(ui, "Id", &row.id);
-    kit::stat(ui, "Version", &row.version);
+    browser::credits(ui, row);
     let whose = if row.ordered { "yours" } else { "its own" };
     kit::stat(ui, "Priority", &format!("{} ({whose})", row.priority));
 }
@@ -249,7 +206,7 @@ fn setting_row(ui: &mut egui::Ui, setting: &RowInfo) -> Option<f32> {
     }
 }
 
-fn needs(ui: &mut egui::Ui, view: &View) {
+fn needs(ui: &mut egui::Ui, view: &View, asks: &mut Vec<Ask>) {
     if view.needs.is_empty() {
         return;
     }
@@ -258,6 +215,12 @@ fn needs(ui: &mut egui::Ui, view: &View) {
         match need.met {
             true => kit::note(ui, &need.text),
             false => kit::warn(ui, &need.text),
+        }
+        if let Some(fix) = &need.fix
+            && let Some(at) = view.rows.iter().position(|row| row.id == fix.id && row.enabled != fix.enable)
+            && kit::action(ui, &view.rows[at].title, fix.label(), &need.text)
+        {
+            asks.push(Ask::Switch(at));
         }
     }
 }
@@ -272,32 +235,32 @@ fn changes(ui: &mut egui::Ui, changes: Option<&Changes>, view: &View, row: &Row)
     }
     let files = changes.map(|changes| changes.of(&row.id)).unwrap_or_default();
     let of = |pick: &dyn Fn(&FileChange) -> bool| files.iter().filter(|file| pick(file)).collect::<Vec<_>>();
-    let unused = of(&|file| file.loses_to.is_some());
-    let replaced = of(&|file| file.stock && file.loses_to.is_none());
-    let added = of(&|file| !file.stock && file.loses_to.is_none());
-    if !unused.is_empty() {
-        kit::warn(ui, "Another mod's copy is used instead of some of its files, so what they change is not there.");
-    }
-    let instead = |file: &FileChange| file.loses_to.clone().unwrap_or_default();
-    let over = |file: &FileChange| match file.wins_over.len() {
-        0 => String::new(),
-        _ => format!("over {}", file.wins_over.join(", ")),
+    let shared = of(&|file| !file.shared_with.is_empty());
+    let replaced = of(&|file| file.stock && file.shared_with.is_empty());
+    let added = of(&|file| !file.stock && file.shared_with.is_empty());
+    let list = |ui: &mut egui::Ui| {
+        for file in shared.iter().take(LISTED) {
+            kit::note(ui, &file.sharing());
+        }
     };
-    group(ui, "Files not used", &unused, &instead);
-    group(ui, "Files of the game it replaces", &replaced, &over);
-    group(ui, "Files it adds", &added, &over);
+    match shared.len() {
+        0..=3 => list(ui),
+        n => kit::group(ui, &format!("Shared files ({n})"), list),
+    }
+    group(ui, "Original files replaced", &replaced);
+    group(ui, "Files added", &added);
     if files.is_empty() && models + textures == 0 {
         kit::note(ui, "No files or models of the game.");
     }
 }
 
-fn group(ui: &mut egui::Ui, title: &str, files: &[&FileChange], detail: &dyn Fn(&FileChange) -> String) {
+fn group(ui: &mut egui::Ui, title: &str, files: &[&FileChange]) {
     if files.is_empty() {
         return;
     }
     kit::group(ui, &format!("{title}: {}", files.len()), |ui| {
         for file in files.iter().take(LISTED) {
-            kit::stat(ui, &file.path.to_ascii_uppercase(), &detail(file));
+            kit::note(ui, &file.path.to_ascii_uppercase());
         }
         if files.len() > LISTED {
             kit::note(ui, &format!("And {} more.", files.len() - LISTED));
@@ -309,15 +272,12 @@ fn group(ui: &mut egui::Ui, title: &str, files: &[&FileChange], detail: &dyn Fn(
 fn overlaps(ui: &mut egui::Ui, state: &State, view: &View) -> Option<String> {
     let shared = state.changes.as_ref().map(Changes::shared).unwrap_or_default();
     let title = |id: &str| view.rows.iter().find(|row| row.id == id).map_or(id, |row| row.title.as_str()).to_owned();
-    kit::note(
-        ui,
-        "The game uses one copy of a file. Named is the mod whose copy it uses; the others' copies do nothing.",
-    );
+    kit::note(ui, "The game reads one copy of each file. A shared file can include changes from several mods.");
     let entries: Vec<Entry> = shared
         .iter()
         .map(|file| Entry {
             name: file.path.to_ascii_uppercase(),
-            detail: format!("{}, over {}", title(&file.winner), file.losers.len()),
+            detail: format!("From {}", title(&file.winner)),
             words: file.losers.join(" "),
             ..Entry::default()
         })
@@ -379,6 +339,12 @@ impl State {
             return Some(());
         }
         let word = name.to_lowercase();
+        if name.eq_ignore_ascii_case("problems") {
+            self.page = LIST;
+            self.filters =
+                browser::Filters { status: nfsmw_config::modding::catalog::Filter::Problems, ..Default::default() };
+            return Some(());
+        }
         let row = rows.iter().find(|row| row.id.contains(&word) || row.title.to_lowercase().contains(&word))?;
         self.chosen = Some(row.id.clone());
         self.page = ONE;

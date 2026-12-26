@@ -113,6 +113,7 @@ impl Panels<'_> {
                 let chosen = state.chosen.as_deref().unwrap_or_default();
                 mods_panel::View {
                     rows: mods.manager().rows(),
+                    broken: mods.rejected().iter().filter(|r| r.id.is_none()).map(|r| r.summary()).collect(),
                     settings: crate::modding::menu_rows(mods.bridge()),
                     games: mods.other_games().clone(),
                     needs: mods.needs(chosen),
@@ -126,6 +127,9 @@ impl Panels<'_> {
         let Some(mods) = self.mods else { return };
         for ask in asks {
             let said = match ask {
+                mods_panel::Ask::Prefer(id) => {
+                    mods.manager().prefer(&id).map(|()| "Priority saved. Restart to use the new order.".to_owned())
+                }
                 mods_panel::Ask::Switch(at) => mods.switch(at).map(|on| {
                     let live = view.rows.get(at).is_some_and(|row| row.live);
                     let word = if on { "On" } else { "Off" };
