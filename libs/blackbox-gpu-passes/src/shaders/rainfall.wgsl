@@ -93,7 +93,8 @@ fn lamps(p: vec3<f32>) -> vec3<f32> {
         let dir = ray / sqrt(max(square, 0.01));
         let cone = smoothstep(lamp.direction.w, lamp.colour.w, dot(dir, lamp.direction.xyz));
         if cone <= 0.0 { continue; }
-        let edge = 1.0 - square / (range * range);
+        // Right beside a lamp a single drop would light up as a line of its own.
+        let edge = (1.0 - square / (range * range)) * smoothstep(0.4, 5.0, square);
         let toward = max(-dot(view, dir), 0.0);
         sum += lamp.colour.rgb * (cone * edge * edge * (0.22 + 2.2 * pow(toward, 5.0)) / (1.0 + square * 0.02));
     }
