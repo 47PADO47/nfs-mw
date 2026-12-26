@@ -13,7 +13,7 @@ use blackbox_feng::{NodeKind, ObjectRef, PackageId, Runtime, UiNode, UiTree};
 use glam::{Vec2, Vec3};
 
 use super::{HintArea, legacy};
-use crate::frontend::{ids::screen, logic::Footer};
+use crate::frontend::{captions::order_caption, ids::screen, logic::Footer};
 use crate::i18n;
 use crate::input::{Action, Bindings, InputDevice};
 use crate::ui::input_icons::ATLAS;
@@ -169,16 +169,6 @@ fn areas(tree: &UiTree, buttons: &[Button], pad: bool) -> Vec<HintArea> {
             area(tree, group).map(|(min, max)| HintArea { action: b.action, min, max })
         })
         .collect()
-}
-
-/// The two strings have identical depth. Their one-pixel offset is the shadow.
-fn order_caption(tree: &mut UiTree, caption: u32, shadow: u32) {
-    let position = |guid| tree.draw_order.iter().position(|&i| tree.nodes[i].guid == guid);
-    if let (Some(face), Some(offset)) = (position(caption), position(shadow))
-        && face < offset
-    {
-        tree.draw_order.swap(face, offset);
-    }
 }
 
 /// The buttons the screen's state rules out, and the captions it names.

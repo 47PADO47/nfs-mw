@@ -138,3 +138,24 @@ fn installed_package_buttons_follow_changes_without_reopening_the_screen() {
         assert_eq!(sample(&defaults, InputDevice::Keyboard), original, "{name} restores its own pictures");
     }
 }
+
+#[test]
+#[ignore = "needs installed menus and fonts"]
+fn installed_blacklist_paragraph_draws_the_colour_over_the_shadow() {
+    for name in [screen::SAFE_HOUSE_REPUTATION_OVERVIEW, screen::IN_GAME_REPUTATION_OVERVIEW] {
+        let mut rig = Rig::open(name).expect("installed overview");
+        rig.frames(0, 158);
+        let frame = rig.screens.presented(&Bindings::default(), InputDevice::Keyboard).pop().unwrap();
+        let tree = &frame.tree;
+        let mut lines = tree
+            .draw_order
+            .iter()
+            .map(|&i| &tree.nodes[i])
+            .filter(|n| matches!(n.name_hash, 0x5289_84C7 | 0xEF0D_EB6C));
+        let shadow = lines.next().expect("black challenge shadow");
+        let face = lines.next().expect("coloured challenge paragraph");
+        assert_eq!(shadow.text, face.text);
+        assert_eq!(&shadow.world_colour[..3], &[0; 3], "{name}");
+        assert!(face.world_colour[..3].iter().all(|&channel| channel > 128), "{name}");
+    }
+}

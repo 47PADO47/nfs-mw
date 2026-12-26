@@ -120,6 +120,7 @@ impl Screens {
         }
         let tree = Arc::get_mut(&mut cache.tree).expect("a tree nobody else holds");
         self.runtime.tree_into(screen.id, tree);
+        crate::frontend::captions::challenge_text(tree, &screen.name);
         if screen.name.eq_ignore_ascii_case(super::pause_background::NAME) {
             super::pause_background::stretch_to_window(tree, self.aspect);
         }
