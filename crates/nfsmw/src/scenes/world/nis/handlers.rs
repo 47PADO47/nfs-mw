@@ -11,12 +11,16 @@ use nfsmw_data::world::sequences::ObjectEffect;
 use super::events::NisEvent;
 use crate::scenes::world::WorldScene;
 use crate::scenes::world::prop_effects::{Command, Source};
+use crate::ui::TICKS_PER_SECOND;
 
 /// The particle source a NIS scene's named effects play under. It is not a sequence object's id.
 const NIS_EFFECT_SOURCE: u32 = 0x4E49_5345;
 
 /// The overlay package whose messages fade the screen to black and back (`EndingNis03` sends it `15_OUT`).
 pub const BLACK_FADE_PACKAGE: &str = "BLACK_FADE_OUT.fng";
+
+/// Ticks the black over a scene's start takes to clear: the fade-out script of the install's `FadeScreen.fng`.
+const OPENING_TICKS: f32 = 600.0;
 
 /// What a NIS scene puts over the frame: a full-screen flash, a black fade, and the last overlay message it sent. They
 /// end with the scene, except a fade that reached black: the screen stays black ([`NisScreen::take_held_black`]).
@@ -26,6 +30,8 @@ pub struct NisScreen {
     photo_age: Option<f32>,
     overlay: Option<Overlay>,
     fade: Option<Fade>,
+    /// The black every scene opens under. It is no fade of the scene's own, so it is never held after one.
+    opening: Option<Fade>,
     pulse: Option<PanelPulse>,
     /// The scene ended black, and the world has not taken the black over yet.
     held_black: bool,
@@ -81,8 +87,8 @@ impl Fade {
 
 /// The fade a message of [`BLACK_FADE_PACKAGE`] starts: the black panel's opacity at the start and at the end, and the
 /// seconds it takes. From install data: each message starts one script of the package's panel, whose colour track runs
-/// the alpha from 0 to 255 (`_OUT`) or from 255 to 0 (`_IN`) over 300 (`15_`) or 600 (`30_`) ticks, at 960 ticks a
-/// second (`nfsmw dump-screen BLACK_FADE_OUT.fng`). `None` for any other message.
+/// the alpha from 0 to 255 (`_OUT`) or from 255 to 0 (`_IN`) over 300 (`15_`) or 600 (`30_`) ticks
+/// (`nfsmw dump-screen BLACK_FADE_OUT.fng`). `None` for any other message.
 pub fn black_fade(message: &str) -> Option<(f32, f32, f32)> {
     let (from, to, ticks) = match message.to_ascii_uppercase().as_str() {
         "15_OUT" => (0.0, 1.0, 300.0),
@@ -91,7 +97,7 @@ pub fn black_fade(message: &str) -> Option<(f32, f32, f32)> {
         "30_IN" => (1.0, 0.0, 600.0),
         _ => return None,
     };
-    Some((from, to, ticks / blackbox_feng::runtime::TICKS_PER_SECOND))
+    Some((from, to, ticks / TICKS_PER_SECOND))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -157,9 +163,9 @@ impl NisScreen {
             *age += dt.max(0.0);
         }
         if let Some(pulse) = self.pulse.as_mut() {
-            pulse.ticks += dt.max(0.0) * blackbox_feng::runtime::TICKS_PER_SECOND;
+            pulse.ticks += dt.max(0.0) * TICKS_PER_SECOND;
         }
-        if let Some(fade) = self.fade.as_mut() {
+        for fade in [&mut self.fade, &mut self.opening].into_iter().flatten() {
             fade.elapsed += dt.max(0.0);
         }
         let Some(flash) = self.flash.as_mut() else { return };
@@ -198,8 +204,22 @@ impl NisScreen {
         Some((fe_hash_upper(&overlay.message), overlay.serial))
     }
 
-    /// The black fade's opacity now, 0 when no fade runs.
+    /// Puts the screen in black for a scene that starts. The black holds while the scene's clock stands (its settle), and
+    /// opens over the first [`OPENING_TICKS`] of its clock, so the pose that waits for the clock is never seen.
+    pub fn open_from_black(&mut self) {
+        let length = OPENING_TICKS / TICKS_PER_SECOND;
+        self.opening = Some(Fade { from: 1.0, to: 0.0, length, elapsed: 0.0 });
+    }
+
+    /// The black's opacity now, 0 when no fade runs.
     pub fn black_alpha(&self) -> f32 {
+        // Two panels of the package open together, one over the other, so the picture comes up slowly first.
+        let seen = self.opening.as_ref().map_or(1.0, |fade| (1.0 - fade.alpha()).powi(2));
+        self.scene_black().max(1.0 - seen)
+    }
+
+    /// The black of the scene's own fade.
+    fn scene_black(&self) -> f32 {
         self.fade.as_ref().map_or(0.0, Fade::alpha)
     }
 
@@ -216,7 +236,7 @@ impl NisScreen {
 
     /// The scene has ended: everything clears, and a fade that had reached black is held for the world to take.
     pub fn end(&mut self) {
-        let black = self.black_alpha() >= 1.0;
+        let black = self.scene_black() >= 1.0;
         *self = Self { held_black: black, ..Self::default() };
     }
 

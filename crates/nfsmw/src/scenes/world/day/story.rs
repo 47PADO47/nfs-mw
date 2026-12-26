@@ -105,14 +105,18 @@ impl WorldScene {
 
     pub(in crate::scenes::world) fn nis_lighting(&mut self, light: SceneLighting) {
         let career = self.career.handle.is_active();
+        let before = self.day.has_story_overcast();
         self.day.apply_scene_lighting(light, career);
+        self.city_weather.scene_cut |= before != self.day.has_story_overcast();
         self.update_day(0.0, true);
         self.reflection_last = None;
     }
 
     /// Called wherever a scene ends: played out, skipped or stopped.
     pub(in crate::scenes::world) fn end_nis_lighting(&mut self) {
+        let before = self.day.has_story_overcast();
         self.day.end_scene_lighting();
+        self.city_weather.scene_cut |= before != self.day.has_story_overcast();
         self.update_day(0.0, true);
         self.reflection_last = None;
     }
@@ -191,8 +195,11 @@ mod tests {
             assert_eq!((day.sun_phase(), day.azimuth), (CUE.phase, CUE.azimuth));
         }
         day.end_scene_lighting();
-        assert!(day.cycle_hour(true, false, None).is_some());
+        let shown = day.hour();
+        assert_eq!(day.cycle_hour(true, false, None), Some(shown), "the light does not jump after the scene");
         assert_eq!(day.environment().sun_mode, SunMode::CustomClock);
+        day.set_story_phase(0.9);
+        assert_eq!(day.cycle_hour(true, false, None), Some(shown), "a race without a scene leaves the clock alone");
         day.configure(Environment { hour: 5.0, ..day.environment() });
         day.apply_scene_lighting(CUE, true);
         assert_eq!(day.cycle_hour(true, true, Some(1.0)), Some(5.0));

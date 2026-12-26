@@ -28,6 +28,11 @@
   decomp's `eLight` and `WorldModel` sources (CC0) gave the names. The characters' light materials were read from the
   install's `GLOBAL/GlobalB.lzc` and the arrest bundles by a Python reader in the scratchpad. No addresses, decompiler
   output or shader text are kept here.
+- The start of a scene (section 4.2 of the spec: the black, the camera and the opening) was read from `speed.exe` 1.3 in
+  Ghidra, read only: the scene activity's load, tick and play routines and the camera director's choice of an action.
+  It was then checked on pictures of every presented frame of three scene starts of the original, with the scene's own
+  clock beside each picture. The opening's length and its two panels come from the install's `FadeScreen.fng`; the
+  measured brightness follows the square of the time to within 3 % of white.
 
 ## Sources read
 

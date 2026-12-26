@@ -18,6 +18,8 @@ pub(crate) struct DayClock {
     azimuth: f32,
     /// The lighting a scene outside the career took over, until it releases the car.
     before_scene: Option<story::BeforeScene>,
+    /// A scene showed the hour of the daylight orbit while the full cycle was on: the clock goes on from there.
+    scene_hour: bool,
     cfg: DayNightConfig,
     /// Simulated seconds since the world started.
     seconds: f64,
@@ -39,6 +41,7 @@ impl DayClock {
             overcast: None,
             azimuth: cfg.sun_azimuth,
             before_scene: None,
+            scene_hour: false,
             cfg,
             seconds: 0.0,
             sun_mode: Default::default(),
@@ -159,6 +162,7 @@ impl DayClock {
                 self.set_story_phase(phase);
             }
             if self.story_orbit {
+                self.scene_hour = true;
                 return None;
             }
         }
@@ -167,8 +171,13 @@ impl DayClock {
     }
 
     /// The full day/night cycle runs on the custom clock; the other modes would hold a phase it ignores. It also
-    /// leaves the career's daylight orbit, until the next event or scene asks for it again.
+    /// leaves the career's daylight orbit, until the next event or scene asks for it again. After a scene the clock
+    /// goes on from the hour the scene showed, so the light does not jump as the player takes over.
     pub(super) fn follow_custom_clock(&mut self) {
+        if std::mem::take(&mut self.scene_hour) && self.story_orbit {
+            self.cfg.start_hour = self.hour();
+            self.seconds = 0.0;
+        }
         self.story_orbit = false;
         self.sun_mode = crate::viewer::SunMode::CustomClock;
     }

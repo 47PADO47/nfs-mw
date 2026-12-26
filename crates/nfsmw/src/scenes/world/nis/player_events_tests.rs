@@ -17,6 +17,26 @@ fn crossing_several_keys_selects_only_the_destination_cut() {
     assert!(nis.advance(0.25).is_empty(), "the skipped key does not play later");
 }
 
+#[test]
+fn only_a_key_that_starts_another_shot_cuts_the_picture() {
+    let mut camera = track(3.0, 0);
+    let first = camera.keys[0].clone();
+    let joined = Key { time: 0.25, eye: [first.eye[1]; 2], look: [first.look[1]; 2], ..first.clone() };
+    let mut away = Key { time: 0.5, ..joined.clone() };
+    away.eye = away.eye.map(|[x, y, z]| [x + 50.0, y, z]);
+    camera.keys.extend([joined, away]);
+    let mut nis = NisPlayer::default();
+    nis.start(Plan { camera: Some(camera), ..plan("IntroNis05", NisKind::Intro) }).unwrap();
+    nis.advance(0.1);
+    assert!(nis.take_cut(), "the scene begins");
+    nis.advance(1.0);
+    assert!(!nis.take_cut(), "the next key goes on with the shot");
+    nis.advance(0.5);
+    assert!(nis.take_cut(), "the third key is another shot");
+    nis.advance(0.5);
+    assert!(!nis.take_cut(), "a cut is one frame");
+}
+
 fn three_camera_cuts() -> NisPlayer {
     let mut plan = plan("IntroNis05", NisKind::Intro);
     let mut camera = track(3.0, 0);
@@ -66,7 +86,7 @@ fn installed_nis_lighting_follows_the_authored_camera_cuts() {
         let end = plan.clock.duration();
         let mut nis = NisPlayer::default();
         nis.start_with_cars(plan, Vec::new(), bundle.sequence.clone(), Characters::default()).unwrap();
-
+    
         let mut lighting = Vec::new();
         for _ in 0..18000 {
             let events = nis.advance(1.0 / 120.0);
