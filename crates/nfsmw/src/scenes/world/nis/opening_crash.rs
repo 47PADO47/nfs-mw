@@ -2,7 +2,7 @@
 use glam::{Mat3, Quat, Vec3};
 
 use super::cars::{CarSpot, Target};
-use crate::scenes::world::drive::{DriveInput, FixedClock, STEP, WorldGround};
+use crate::scenes::world::drive::{CarPose, DriveInput, FixedClock, STEP, WorldGround};
 use crate::scenes::world::{WorldScene, space};
 
 use crate::scenes::world::{ai::TrafficWorld, drive::CarSim};
@@ -54,6 +54,7 @@ struct Actor {
     velocity: Vec3,
     yaw_rate: f32,
     released: bool,
+    previous: Option<CarPose>,
     ground: Option<f32>,
 }
 
@@ -69,6 +70,12 @@ fn physical(v: Vec3) -> Vec3 {
 
 fn orientation(q: Quat) -> Quat {
     Quat::from_mat3(&Mat3::from_cols(physical(q * Vec3::NEG_Y), physical(q * Vec3::Z), physical(q * Vec3::X)))
+}
+
+/// Between ticks the render override bypasses the normal driving interpolator. Use the scene
+/// clock here because the driving clock is frozen. A newly released body has no history yet.
+fn released_pose(previous: Option<&CarPose>, current: CarPose, alpha: f32) -> CarPose {
+    previous.map_or(current, |pose| pose.lerp(&current, alpha))
 }
 
 /// The attached spline's half throttle does not carry into the free chassis.
@@ -127,6 +134,7 @@ impl WorldScene {
                         velocity: Vec3::ZERO,
                         yaw_rate: 0.0,
                         released: false,
+                        previous: None,
                     });
                     crash.actors.len() - 1
                 }
@@ -158,6 +166,9 @@ impl WorldScene {
                 sim.body_mut().angular_velocity.y = actor.yaw_rate;
                 sim.prepare_scene_wheels(STEP, &ground);
             }
+            if motion.attached {
+                actor.previous = None;
+            }
             actor.released = !motion.attached;
             let start = if continuous { actor.last } else { spot };
             actor.last = spot;
@@ -183,6 +194,10 @@ impl WorldScene {
                 let actor = &mut crash.actors[at];
                 let Some(sim) = actor.body.sim(traffic) else { continue };
                 if actor.released {
+                    // Capture before the final step, including when a slow frame ran several.
+                    if step + 1 == periods.len() {
+                        actor.previous = Some(sim.pose());
+                    }
                     let state = sim.begin_step_with_delta(delta, &input, true, Some(props));
                     sim.begin_body(&state, Some(collision));
                     running.push((at, state));
@@ -225,7 +240,7 @@ impl WorldScene {
             if actor.released
                 && let Some(sim) = actor.body.sim(traffic)
             {
-                let pose = sim.pose();
+                let pose = released_pose(actor.previous.as_ref(), sim.pose(), crash.clock.alpha());
                 travel[slot] = pose.wheels.map(|w| w.travel);
                 let mut spot = CarSpot { position: pose.position, rotation: pose.rotation };
                 let footprint = match actor.target {
@@ -251,6 +266,35 @@ impl WorldScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_cars_move_between_steps_at_normal_and_slow_scene_speeds() {
+        use nfsmw_data::car::WheelPose;
+        let pose = |time: f32| CarPose {
+            position: Vec3::X * (48.0 * time),
+            rotation: Quat::from_rotation_z(time),
+            wheels: [WheelPose { travel: 0.1 * time, steer: 0.0, spin: 0.0 }; 4],
+        };
+        for fps in [30, 60, 110, 116] {
+            for rate in [1.0, 0.7, 0.3] {
+                let mut clock = FixedClock::default();
+                let mut previous = None;
+                let mut time = 0.0;
+                let dt = rate / fps as f32;
+                for frame in 1..=fps {
+                    for step in clock.advance_real(dt) {
+                        previous = Some(pose(time));
+                        time += step;
+                    }
+                    let drawn = released_pose(previous.as_ref(), pose(time), clock.alpha());
+                    let expected = pose((frame as f32 * dt - STEP).max(0.0));
+                    assert!(drawn.position.distance(expected.position) < 0.0001, "{fps}, {rate}, {frame}");
+                    assert!(drawn.rotation.abs_diff_eq(expected.rotation, 1e-5));
+                    assert!((drawn.wheels[0].travel - expected.wheels[0].travel).abs() < 1e-5);
+                }
+            }
+        }
+    }
 
     #[test]
     fn release_restores_driver_pedals_instead_of_spline_throttle() {

@@ -124,3 +124,11 @@ Its vertical lag limits in the PC image are asymmetric. World constraint
 0x470FE0 uses 0x470BF0 for its pair of wall rays. Among installed NIS
 tracks only one opening key requests a world constraint. Four more keys
 in IntroNisBL09 request lag.
+
+## Motion between release steps
+
+Two retail PC opening captures show the first two released racers moving on successive
+camera updates during the slow-motion collision. In the first straight stretch after
+release, the samples advance about 0.0117 scene seconds per update. The remake advances its
+collision bodies at 60 steps per scene second, even in slow motion. Interpolating completed
+steps for display follows the existing driving renderer. It is a host presentation choice.
