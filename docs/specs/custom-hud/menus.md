@@ -28,6 +28,10 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   the last key when the tabs reach that far. A click opens a tab, or presses the key. The tabs travel with the page's
   hints (`ui/theme/tabs.rs`, `HintPlace`), and the foot does not say the same keys again. The keys are the shoulder
   buttons the original goes through its views with; the map keeps left and right.
+- **Foot:** the keys stand in one order on every page and on the map: what the selected row does, the page's other keys,
+  and the way out at the end of the line (`frontend/screens/legend.rs`). Over two or more answers the accept key says
+  Select, since "Accept" beside a selected Decline or No would say the opposite of what it does. The other looks keep the
+  order of the original's packages.
 - **Rows:** a menu of places to go is set large in the display face, a page of settings in the label face on dark
   slats with the values in a column. The selected row is the one solid slab of the accent on the page; the slab glides
   from row to row, leaves an afterglow, and a light crosses it once as it lands. A row's words are dark only while

@@ -50,7 +50,8 @@ the race beside the car (`CarCard::race`, `ListScreen::Brief`, `frontend/quick_p
 - **Under the title:** the picture of the kind of race, its name, the track's name, and the length, the laps and the
   opponents.
 - **The foot** as above, without a place: there is no list to step through, and no arrows.
-- Another draw brings the race and the car in again. The hints are the original's: Back, Accept, Randomize.
+- Another draw brings the race and the car in again. The hints are the original's, in the order of every
+  Custom page: Accept, Randomize, Back.
 
 ## 4. The pointer
 
