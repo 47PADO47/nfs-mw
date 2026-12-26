@@ -25,7 +25,9 @@ impl super::super::TrafficWorld {
     pub(in crate::scenes::world::ai) fn update_911(&mut self, dt: f32) {
         let chasing = self.is_pursuing() || self.police.bust.active();
         let heat = self.police.patrol_heat();
-        self.cops.roam.set_speech(self.police.speech_enabled());
+        let context = self.police.pursuit_context();
+        let blocked = self.police.speech_enabled() || !context.roaming() || context.dday;
+        self.cops.roam.set_fallback_blocked(blocked);
         if let Some(lifetime) = self.cops.roam.tick(dt, chasing, heat) {
             log::info!("911: no speech can say the report, so the call is made without it");
             self.start_911_call(lifetime);
@@ -99,7 +101,7 @@ impl super::super::TrafficWorld {
         let menu_race = !context.roaming();
         let pursuit_race = context.racing && context.pursuit_event;
         // In a race started from a menu the last seconds of the lockout make the call: the machine is stepped for them.
-        let scripted = menu_race && !pursuit_race && lockout > 0.0 && lockout < SCRIPTED_WINDOW;
+        let scripted = menu_race && !pursuit_race && !context.dday && lockout > 0.0 && lockout < SCRIPTED_WINDOW;
         Some(RoamFeed {
             player,
             speed_mph: view.speed.abs() / super::super::traffic::MPH,
@@ -110,6 +112,7 @@ impl super::super::TrafficWorld {
             armed: self.cops.roam.armed() || scripted,
             menu_race,
             pursuit_race,
+            dday: context.dday,
         })
     }
 

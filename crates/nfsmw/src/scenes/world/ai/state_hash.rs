@@ -28,6 +28,7 @@ impl TrafficWorld {
         hash.f32(self.hit_timer);
         hash.bool(self.seen_by_cops);
         hash.bool(self.cops.dispatch_due());
+        hash.u32(u32::from(self.cops.zone_wait()));
         self.cops.requests.hash_into(hash);
         hash.bool(self.pursuit.is_some());
         self.target_road.hash_into(hash);

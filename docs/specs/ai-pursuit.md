@@ -65,8 +65,10 @@ A pursuit comes into being in one of three ways:
 2. **Forced start** (`PursueAtHeatLevel`, message `MForcePursuitStart`): used by scripted events and by the
    *pursuit start* path zones (a perpetrator with no pursuit that drives into a zone of type `PURSUIT_START` clears the
    cop lockout and posts the message with its current heat). It raises the heat to the requested minimum, creates
-   the pursuit, and spawns a first cop. The zones are tested every 11th update, only while no race is current and cops
-   may spawn, so not during the lockout **[exe]**. The installed track has three, one in each district.
+   the pursuit, and spawns a first cop. The player task runs every second physics tick. On the first update without a chase, then
+   every 11th such update, it checks the zones only if no race is current and cops may spawn **[exe]**.
+   A chase pauses this count. Lockout and race suppression skip the query but do not pause the count.
+   The installed track has three zones, one in each district.
 3. **Pursuit race** events and the final pursuit are scripted through the same call.
 
 When the player's pursuit is created (target attached) the game clears the previous pursuit's post-race data, calls the

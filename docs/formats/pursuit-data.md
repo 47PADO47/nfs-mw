@@ -213,7 +213,7 @@ type: 3 TUNNEL 70, 4 OVERPASS 143, 5 OVERPASS_SMALL 178, 6 STREAMER_PREDICTION 2
   from both"; in the install every hidden zone is the third case. A target is *in* a zone when it is inside the polygon and
   `|feet height - Elevation| < 1.25 m`.
 - **NO_COP_SPAWN (13)**: `AISpawnManager::CheckSpawnPosition` rejects any cop spawn point inside such a zone.
-- **PURSUIT_START (14)**: while not pursued, in free roam, with spawning allowed, every 11th perpetrator update (0.5 s each)
+- **PURSUIT_START (14)**: while not pursued, in free roam, with spawning allowed, on the first unpursued update and every 11th such update thereafter (22 physics ticks apart)
   the code checks whether the vehicle is inside such a zone; if so it clears the cop lockout and forces a pursuit at the
   vehicle's current heat (`MForcePursuitStart`). It is the "cops start chasing here" trigger of fixed locations.
 
