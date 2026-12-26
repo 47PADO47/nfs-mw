@@ -232,6 +232,10 @@ impl Gpu {
 
     /// Paint a scene image of `size` with `body`, run `chain` into an output of the same size and read it back.
     fn run(&self, chain: &mut PostChain, size: (u32, u32), body: &str) -> Vec<[u8; 4]> {
+        self.run_with_lightning(chain, size, body, 0.0)
+    }
+
+    fn run_with_lightning(&self, chain: &mut PostChain, size: (u32, u32), body: &str, level: f32) -> Vec<[u8; 4]> {
         let device = &self.device;
         let scene = FrameTargets::new(device, HDR_FORMAT, size);
         let target = device.create_texture(&wgpu::TextureDescriptor {
@@ -256,6 +260,7 @@ impl Gpu {
             guides: None,
             frame_generation: false,
             secondary_view: false,
+            flash: chain.exposure_flash(level),
             dlss_model: 0,
             reconstruction_preset: 0,
             warming: false,

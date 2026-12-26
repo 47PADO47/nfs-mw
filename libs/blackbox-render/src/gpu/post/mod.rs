@@ -84,6 +84,8 @@ pub(super) struct PassContext<'a> {
     pub frame_generation: bool,
     /// A secondary view such as the rear-view mirror, not a capture of the main view.
     pub secondary_view: bool,
+    /// Transient lighting in the scene and in the subsequent colour treatment.
+    pub flash: auto_exposure::Flash,
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
     pub dlss_model: u32,
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
