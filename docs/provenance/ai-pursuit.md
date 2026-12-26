@@ -150,3 +150,12 @@ stands still during cool-down was seen in a private recording of a stock-install
 in any of its cool-downs. Rewrite: `Police::tick_support` (`ai/police/roll.rs`). Headless checks:
 `police::roll::tests`. Not checked: the support request times of that recording against the rewrite's rolls (the sample
 holds too few requests).
+
+## Pursuit start zone cadence
+
+The PC player vehicle constructor at 0043CFF0 passes a fixed task rate of 0.5 and initializes the
+zone counter to zero. The fixed task runner at 006ECD90 treats the rate as a fraction of physics
+steps. At 004297DA the player counts down only outside a chase, reloads ten on underflow and
+tests the spawn and race gates before the zone lookup. Isolated PC runs with zero initial stagger
+gave checks on steps 2, 24, 46 and 68 at both full and quarter speed. The host uses the player's
+zero-stagger phase. Other vehicle creation orders can shift the first lookup by one or two steps.
