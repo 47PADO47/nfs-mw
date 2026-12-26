@@ -264,7 +264,6 @@ impl<'a> Standings<'a> {
     }
 }
 
-/// The one mark a row has room for: what is on the car says more than that the shop would not sell it now.
 /// What there is to say of the gauges while the HUD in use draws its own: where a set that is bought now shows.
 fn unseen(item: Option<&choices::Item>, model: &Model) -> Vec<String> {
     let gauges = item.is_some_and(|item| matches!(item.next, Some(Page::Choices { row: Row::Gauge, .. })));
@@ -274,7 +273,8 @@ fn unseen(item: Option<&choices::Item>, model: &Model) -> Vec<String> {
     }
 }
 
-fn part_mark(standing: details::Standing) -> PartMark {
+/// The one mark a row has room for: what is on the car says more than that the shop would not sell it now.
+pub(in crate::frontend::garage_ui) fn part_mark(standing: details::Standing) -> PartMark {
     match standing {
         details::Standing { installed: true, .. } => PartMark::Installed,
         details::Standing { in_cart: true, .. } => PartMark::InCart,

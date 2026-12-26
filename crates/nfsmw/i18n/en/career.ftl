@@ -82,5 +82,9 @@ garage-price = Price
 garage-trade-in = Trade-in
 # The markers that pay for a part in the backroom.
 garage-markers = Markers
+# The two digits of the race number on the doors, and what stands there while the car has none.
+garage-number-first = First digit
+garage-number-second = Second digit
+garage-number-none = No number
 # Below the custom gauges, while the HUD in use draws its own.
 garage-gauges-elsewhere = Seen with the Original UI
