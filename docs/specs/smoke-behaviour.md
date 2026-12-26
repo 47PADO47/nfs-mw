@@ -17,7 +17,8 @@ it hangs over, and the windows stay clear. These are observations, not measured 
   dimensions. A puff keeps three quarters of its radius away from it. It is pushed to the
   nearest side or end, at most 3 m/s, never up through the roof. A puff that would still
   hang in the cabin fades out until it is clear.
-- By day the colour is unchanged. At night it takes the share the world keeps, plus nearby
+- By day the colour is unchanged. At night it keeps half to two thirds of it, bluer
+  than by day and a little lighter than the road, plus nearby
   street lamps, red behind a car's tail lamps and warm white ahead of its head lamps,
   never above the day colour. Smoke colour options are lit the same way.
 - High fades old puffs over a longer distance where they meet the scene (0.3 m when born

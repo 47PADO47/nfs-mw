@@ -7,8 +7,9 @@ use super::super::local_lights::StreetGlow;
 use super::super::{drive::CarPose, space};
 use super::rain::lamp_light;
 
-/// The night share the renderer leaves of the world's own colours; smoke darkens with the road it hangs over.
-const NIGHT: Vec3 = Vec3::new(0.30, 0.35, 0.45);
+/// The share of its day colour smoke keeps at night away from lamps: grey-blue, a little lighter than the road so it
+/// stays visible, far below white. A modelling choice.
+const NIGHT: Vec3 = Vec3::new(0.50, 0.57, 0.70);
 /// How much of its radius a puff keeps between its middle and the bodywork.
 const CLEARANCE: f32 = 0.75;
 /// The fastest a car pushes a puff aside, metres a second.
@@ -155,6 +156,6 @@ mod tests {
         assert_eq!(DAYLIGHT.at(behind, &[body]), Vec3::ONE);
         assert_eq!(NIGHT_SKY.at(behind, &[]), NIGHT);
         let red = NIGHT_SKY.at(behind, &[body]);
-        assert!(red.x > NIGHT.x + 0.1 && red.x < 0.7 && red.z < NIGHT.z + 0.05, "{red}");
+        assert!(red.x > NIGHT.x + 0.1 && red.x < 0.9 && red.z < NIGHT.z + 0.05, "{red}");
     }
 }
