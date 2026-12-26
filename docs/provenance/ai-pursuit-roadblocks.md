@@ -104,3 +104,8 @@ bound positions, takes the three-component distance and adds one metre before
 asking for cars and a layout. The [road navigation notes](../specs/ai-road-nav-trail.md)
 describe the endpoint clearance and minimum width. Checked against a narrow bend
 and a wide approach in the installed road network.
+
+A stock PC chase recorded three failed spike requests at 5.96 m followed by a
+successful plain layout at the same width. All 22 failed requests with a recorded
+width were spike requests below 8 m. The two tables are independent. The manager
+does not automatically switch to a plain roadblock when a spike layout cannot fit.
