@@ -161,6 +161,7 @@ fn a_spawn_request_waits_out_the_lockout_and_is_placed_where_it_was_asked() {
     let car = &world.cars[0];
     assert!(car.is_patrol());
     assert!(horizontal(car.physics_position(), Vec3::new(2.0, 0.0, 120.0)) < 0.5);
+    assert!(car.avoidable().velocity.length() < 0.01, "a requested patrol starts at rest on its marker");
 }
 
 #[test]

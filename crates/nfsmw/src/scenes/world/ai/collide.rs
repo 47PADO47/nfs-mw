@@ -312,7 +312,7 @@ impl TrafficWorld {
         std::mem::take(&mut self.strikes)
     }
 
-    /// Patrols keep their shared detection schedule. Pursuit visibility follows each car's actual staggered AI task.
+    /// In races with opponents each patrol checks both players and rivals on its own staggered task.
     /// The pursuit receives the minimum active unit's observation age, not a repeatedly refreshed held boolean.
     pub fn update_sight(&mut self, dt: f32, cast: Cast<'_>) {
         if !(dt > 0.0 && dt.is_finite()) {
@@ -338,12 +338,14 @@ impl TrafficWorld {
         let roadblock_sees = !hidden && self.roadblocks.sees_player();
         let pursuit_sight_allowed = self.police.sight_allowed();
         let pursuing = self.pursuit.is_some();
+        let racing = self.rival.has_opponents();
+        self.rival.watchers.clear();
         let mut seen = roadblock_sees;
         let mut observation_age = match roadblock_sees {
             true => 0.0,
             false => f32::INFINITY,
         };
-        for car in &mut self.cars {
+        for (index, car) in self.cars.iter_mut().enumerate() {
             if !car.is_live_police() || car.is_roadblock() || car.rival_unit {
                 continue;
             }
@@ -374,18 +376,22 @@ impl TrafficWorld {
                 seen |= car.sees_player();
                 continue;
             }
+            let check = if racing { car.sight_task_pending() } else { patrol_due };
             car.forget_sight_target();
             if !car.is_patrol() {
                 continue;
             }
-            if patrol_due {
+            if check {
                 test(car, false);
+                if racing {
+                    self.rival.watchers.push(index);
+                }
             }
             seen |= car.sees_player();
         }
         self.seen_by_cops = seen;
         self.police.set_ground_sight_age(observation_age);
-        self.watch_rivals(dt, patrol_due, cast);
+        self.watch_rivals(dt, cast);
     }
 }
 

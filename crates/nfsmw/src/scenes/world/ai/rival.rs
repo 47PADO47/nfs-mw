@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default)]
 pub(super) struct RivalPursuit {
     active: Vec<usize>,
+    /// Indices valid only during the current sight pass, in player-check order.
+    pub(super) watchers: Vec<usize>,
     busted: BTreeSet<usize>,
     recent: BTreeMap<usize, f32>,
     chase: Option<Chase>,
@@ -31,6 +33,10 @@ struct Chase {
 }
 
 impl RivalPursuit {
+    pub(super) fn has_opponents(&self) -> bool {
+        !self.active.is_empty()
+    }
+
     pub(super) fn target(&self) -> Option<Body> {
         self.chase.as_ref().map(|c| c.body)
     }
@@ -93,14 +99,9 @@ impl TrafficWorld {
         let mut player = self.sighting(self.police.patrol_heat());
         player.seen = true;
         let priority = self.is_pursuing() || starts_pursuit(&self.events, &player);
-        for (i, cop) in self.cars.iter().enumerate() {
-            if !cop.is_patrol()
-                || !cop.is_live_police()
-                || !cop.sight_active()
-                || cop.is_fleeing()
-                || cop.is_roadblock()
-                || (priority && cop.sees_player())
-            {
+        for &i in &self.rival.watchers {
+            let cop = &self.cars[i];
+            if cop.is_fleeing() || (priority && cop.sees_player()) {
                 continue;
             }
             let Some(model) = self.cop_models.iter().find(|m| m.model.name.eq_ignore_ascii_case(&cop.name)) else {
@@ -141,7 +142,7 @@ impl TrafficWorld {
         }
     }
 
-    pub(super) fn watch_rivals(&mut self, dt: f32, due: bool, cast: Cast<'_>) {
+    pub(super) fn watch_rivals(&mut self, dt: f32, cast: Cast<'_>) {
         if self.rival.active.is_empty() {
             return;
         }
@@ -152,7 +153,10 @@ impl TrafficWorld {
         if self.world_moment || !self.police.can_begin() {
             return;
         }
-        if self.rival.chase.is_none() && due && self.cops.active_cops_allowed() && !self.cops.new_pursuits_suppressed()
+        if self.rival.chase.is_none()
+            && !self.rival.watchers.is_empty()
+            && self.cops.active_cops_allowed()
+            && !self.cops.new_pursuits_suppressed()
         {
             self.acquire_rival(cast);
         }

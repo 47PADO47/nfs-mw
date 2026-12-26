@@ -234,7 +234,8 @@ impl TrafficWorld {
             RequestRole::Patrol => {
                 let cruise = self.patrol.as_ref()?.cruise;
                 let nav = RoadNav::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default());
-                (nav, cruise, cruise.street.min(cruise.highway))
+                // A scripted marker places the car at rest. The patrol driver supplies its cruise speed.
+                (nav, cruise, 0.0)
             }
         };
         if !nav.init_at_point(&self.network, &self.index, request.at, request.forward, false) {

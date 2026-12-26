@@ -30,7 +30,9 @@ A singleton activity, ticked at 0.5 of the sim rate with twice the current simul
 6. **update roadblocks** (remove empty ones, mark dodged ones);
 7. **service queued spawn requests** (`SpawnCop` requests from scripts: a car is placed only if its spot does not overlap
    another vehicle's radius + 2 m; failed requests stay queued; the road under the spot is no condition, so a patrol
-   may stand in a crossing or on a road without traffic and joins the nearest traffic road from there);
+   may stand in a crossing or on a road without traffic and joins the nearest traffic road from there).
+   A scripted patrol starts at rest on its marker and accelerates toward its normal cruise speed. Ordinary
+   patrols placed directly in a traffic lane have a separate rolling start. **[exe + verified]**
 8. decrement the heavy-support delay.
 
 State and limits: **[decomp]**
