@@ -1,7 +1,7 @@
 //! The cursor's look-ahead trail: recording cookies as it moves.
 //! Spec: `docs/specs/ai-road-nav-trail.md` (§1, §2).
 
-use super::{LaneType, NavKind, RoadNav};
+use super::{LaneType, NavKind, OffsetMode, RoadNav};
 use crate::lane::{lane_line_at_offsets, lane_line_from_endpoints};
 use crate::trail::{Body, Cookie, DEFAULT_GAP, Neighbour, Occlusion, Trail, update_occluded_position, xz};
 use crate::{Bezier, RoadNetwork, lane_line, travel_profile};
@@ -127,14 +127,31 @@ impl RoadNav {
             let endpoint = self.endpoint(net, end, margin);
             endpoint.offset.clamp(endpoint.left + CENTRE_INSET, endpoint.right - CENTRE_INSET)
         };
-        lane_line_at_offsets(net, self.segment, self.node_ind, offset(false), offset(true))
+        self.offset_line(net, offset(false), offset(true))
+    }
+
+    /// Road-position walks keep the packed directions' scale, even on a straight or a slope.
+    fn offset_line(&self, net: &RoadNetwork, a: f32, b: f32) -> Bezier {
+        let segment = net.segment(self.segment);
+        if self.offset_mode == OffsetMode::Join
+            && let Some(directions) = segment.packed_xz
+        {
+            let from = 1 - self.node_ind;
+            let right = |i: usize| {
+                let [x, z] = directions[i];
+                Vec3::new(f32::from(z), 0.0, -f32::from(x)) / 127.0
+            };
+            let start = net.node(segment.nodes[from]).position + right(from) * a;
+            let end = net.node(segment.nodes[self.node_ind]).position - right(self.node_ind) * b;
+            return lane_line_from_endpoints(net, self.segment, self.node_ind, start, end);
+        }
+        lane_line_at_offsets(net, self.segment, self.node_ind, a, b)
     }
 
     fn corridor_lines(&self, net: &RoadNetwork, margin: f32) -> [Bezier; 2] {
         let start = self.endpoint(net, false, margin);
         let end = self.endpoint(net, true, margin);
-        [(start.left, end.left), (start.right, end.right)]
-            .map(|(a, b)| lane_line_at_offsets(net, self.segment, self.node_ind, a, b))
+        [(start.left, end.left), (start.right, end.right)].map(|(a, b)| self.offset_line(net, a, b))
     }
 
     /// The cross-section of the corridor at the cursor.

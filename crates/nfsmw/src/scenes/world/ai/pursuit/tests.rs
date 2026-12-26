@@ -90,6 +90,7 @@ fn straight_road(half: f32) -> RoadNetwork {
     RoadNetwork {
         nodes: vec![node(-half), node(half)],
         segments: vec![RoadSegment {
+            packed_xz: None,
             nodes: [0, 1],
             length: 2.0 * half,
             road: Some(0),

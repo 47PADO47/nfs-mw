@@ -69,6 +69,7 @@ mod tests {
     fn row() -> RoadNetwork {
         let node = |x: f32, segments: Vec<u16>| RoadNode { position: Vec3::new(x, 0.0, 0.0), profile: 0, segments };
         let segment = |a: u16, b: u16| RoadSegment {
+            packed_xz: None,
             nodes: [a, b],
             length: 10.0,
             road: Some(0),

@@ -206,3 +206,26 @@ fn forward_join_moves_only_the_far_endpoint_into_the_new_lane() {
     assert!((nav.lane_line().end().x - 6.0).abs() < 1e-4);
     assert!((nav.position.distance(end) - 50.0).abs() < 1e-3);
 }
+
+#[test]
+fn road_position_bounds_keep_the_packed_horizontal_scale_in_both_directions() {
+    let mut net = chain_road();
+    let index = crate::SegmentIndex::build(&net);
+    let at = Vec3::Z * 50.0;
+    let width = |net: &crate::RoadNetwork, heading| {
+        let nav = RoadNav::from_road_position(net, &index, at, heading).unwrap();
+        let [left, right] = nav.corridor_edges(net);
+        assert!((right.x - left.x) * heading.z > 0.0);
+        left.distance(right)
+    };
+    let full = width(&net, Vec3::Z);
+    net.segments[0].packed_xz = Some([[0, 120], [0, -120]]);
+    for heading in [Vec3::Z, Vec3::NEG_Z] {
+        assert!((width(&net, heading) - full * (120.0 / 127.0)).abs() < 1e-4);
+    }
+    let mut ordinary = RoadNav::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default());
+    ordinary.init_at_segment(&net, 0, 0.5, at, Vec3::Z, false);
+    ordinary.enable_trail(&net);
+    let [left, right] = ordinary.corridor_edges(&net);
+    assert!((left.distance(right) - full).abs() < 1e-4);
+}

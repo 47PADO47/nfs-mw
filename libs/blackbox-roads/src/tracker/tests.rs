@@ -19,6 +19,7 @@ fn network(points: &[[f32; 3]], edges: &[[u16; 2]]) -> RoadNetwork {
     let segments = edges
         .iter()
         .map(|ends| RoadSegment {
+            packed_xz: None,
             nodes: *ends,
             length: Vec3::from_array(points[usize::from(ends[0])])
                 .distance(Vec3::from_array(points[usize::from(ends[1])])),

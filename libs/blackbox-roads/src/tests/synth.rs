@@ -25,7 +25,15 @@ pub fn two_way_profile() -> RoadProfile {
 }
 
 pub fn segment(nodes: [u16; 2], length: f32, flags: u16) -> RoadSegment {
-    RoadSegment { nodes, length, road: Some(0), flags, start_handle: Vec3::ZERO, end_handle: Vec3::ZERO }
+    RoadSegment {
+        packed_xz: None,
+        nodes,
+        length,
+        road: Some(0),
+        flags,
+        start_handle: Vec3::ZERO,
+        end_handle: Vec3::ZERO,
+    }
 }
 
 /// A straight 100 m road along +z from the origin, one segment, `two_way_profile` at both ends.

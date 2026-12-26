@@ -42,6 +42,7 @@ fn fixture_with_tires(
     let net = RoadNetwork {
         nodes: vec![node(-100.0), node(300.0)],
         segments: vec![RoadSegment {
+            packed_xz: None,
             nodes: [0, 1],
             length: 400.0,
             road: Some(0),

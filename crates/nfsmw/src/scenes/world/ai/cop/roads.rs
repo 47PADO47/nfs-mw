@@ -177,6 +177,7 @@ mod tests {
         RoadNetwork {
             nodes: vec![node(-100.0), node(100.0)],
             segments: vec![RoadSegment {
+                packed_xz: None,
                 nodes: [0, 1],
                 length: 200.0,
                 road: Some(0),
