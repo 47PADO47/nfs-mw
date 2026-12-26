@@ -40,14 +40,17 @@ impl Irradiance {
                 label: Some("diffuse environment projection"),
                 source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/irradiance.wgsl").into()),
             });
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("diffuse environment projection"),
-                layout: None,
-                module: &shader,
-                entry_point: Some("project"),
-                compilation_options: Default::default(),
-                cache: self.cache.as_ref(),
-            })
+            blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some("diffuse environment projection"),
+                    layout: None,
+                    module: &shader,
+                    entry_point: Some("project"),
+                    compilation_options: Default::default(),
+                    cache: self.cache.as_ref(),
+                },
+            )
         });
         let current = self.inputs.as_ref().is_some_and(|(view, made, _)| view == cube && made == sampler);
         if !current {

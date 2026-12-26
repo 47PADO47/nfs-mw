@@ -1,7 +1,10 @@
 //! A story race can temporarily require its own player car and equipment.
 use anyhow::{Context, Result};
 use blackbox_gfx::RenderBackend;
-use nfsmw_data::car::CarTables;
+use nfsmw_data::{
+    car::{CarTables, customization::Selection},
+    gameplay::{GameplayData, Race},
+};
 
 use crate::scenes::world::start::PresetEquipment;
 use crate::scenes::world::{WorldScene, car_loader};
@@ -23,11 +26,7 @@ impl WorldScene {
     ) -> Result<()> {
         let data = self.gameplay.as_ref().context("race data unavailable")?;
         let race = super::start::resolve(data, query).map_err(anyhow::Error::msg)?;
-        // The pursuit owns the award decision, including replays after the car was given.
-        if super::final_race::is_final_race(race) {
-            return Ok(());
-        }
-        let Some(preset_name) = race.story.player_car_type.clone() else { return Ok(()) };
+        let Some(preset_name) = story_preset(race) else { return Ok(()) };
         self.drive_story_preset(renderer, &preset_name).map(|_| ())
     }
 
@@ -40,7 +39,12 @@ impl WorldScene {
         let tables = CarTables::load(&self.dir)?;
         let ride = tables.preset(preset_name).context("forced player preset missing")?;
         let wanted = format!("{}:{}", ride.car_type_name, ride.preset_name);
-        let (folder, model) = car_loader::load_named_car(&self.dir, &wanted)?;
+        let stock = Selection::default();
+        let prepared = self.prepared_cars.take(&ride.car_type_name, Some(&ride.preset_name), &stock);
+        let (folder, model) = match prepared {
+            Some(model) => (model.name.clone(), model),
+            None => car_loader::load_named_car(&self.dir, &wanted)?,
+        };
         let equipment = PresetEquipment::read(&mut self.physics, ride)?;
         let levels = equipment.package.levels;
         self.start_driving_setup(renderer, folder, model, None, false)?;
@@ -48,5 +52,26 @@ impl WorldScene {
             equipment.fit(drive);
         }
         Ok(levels)
+    }
+}
+
+/// The preset of the car the race `query` puts the player in, as `CAR:PRESET`.
+pub(in crate::scenes::world) fn story_car(
+    dir: &game_install::GameDir,
+    data: &GameplayData,
+    query: &str,
+) -> Option<String> {
+    let preset = story_preset(super::start::resolve(data, query).ok()?)?;
+    let tables = CarTables::load(dir).ok()?;
+    let ride = tables.preset(&preset)?;
+    Some(format!("{}:{}", ride.car_type_name, ride.preset_name))
+}
+
+/// The car a story race puts the player in. In the final race the pursuit owns the award decision, including replays after
+/// the car was given.
+fn story_preset(race: &Race) -> Option<String> {
+    match super::final_race::is_final_race(race) {
+        true => None,
+        false => race.story.player_car_type.clone(),
     }
 }

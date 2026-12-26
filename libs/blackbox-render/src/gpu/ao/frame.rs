@@ -16,7 +16,10 @@ impl Renderer {
                     glossy.rebind_shadows(&self.device, &self.shared.shadows);
                 }
             }
-            self.ao = None;
+            // A screen without a camera (a loading screen, a movie) keeps the pass for the frame after it.
+            if !self.graphics.ao.active() {
+                self.ao = None;
+            }
             return;
         }
         let jittered = self.jittered();

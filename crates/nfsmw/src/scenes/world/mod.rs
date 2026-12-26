@@ -90,12 +90,14 @@ mod object_geometry;
 mod open;
 mod open_packs;
 pub use open::WorldLoad;
+pub use prepared::StartCars;
 mod damage_effects;
 mod environment_lights;
 mod impact_effects;
 mod local_lights;
 #[cfg(test)]
 mod performance_tests;
+mod prepared;
 #[cfg(test)]
 mod prologue_scene_tests;
 mod prop_effects;
@@ -267,6 +269,8 @@ pub struct WorldScene {
     speedbreaker_clock: drive::SpeedbreakerClock,
     view: View,
     pending_car: Option<start::PendingCar>,
+    /// Models read behind the loading screen for the cars this start puts on the road (`prepared.rs`).
+    prepared_cars: prepared::PreparedCars,
     /// The players' cars; the lead (player 1) is the only one outside co-op (`players/`, ADR 0010).
     players: players::Players,
     /// The world's car render keys, shared with the traffic models it uploads (keys.rs).

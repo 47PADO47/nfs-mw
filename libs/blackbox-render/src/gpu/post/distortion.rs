@@ -143,7 +143,7 @@ impl PostPass for DistortionPass {
         }
         ctx.queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&self.vertices));
         let pipeline = self.pipelines.entry(io.output_format).or_insert_with(|| {
-            ctx.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            blackbox_gpu_passes::compile::render(ctx.device, &wgpu::RenderPipelineDescriptor {
                 label: Some(NAME),
                 layout: Some(&self.pipeline_layout),
                 vertex: wgpu::VertexState {

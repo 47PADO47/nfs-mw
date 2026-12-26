@@ -42,14 +42,17 @@ impl Pipelines {
         let denoise = include_str!("../../shaders/bounce_denoise.wgsl");
         let denoising = module("bounce light smoothing", format!("{COMMON}\n{OPEN}\n{denoise}"));
         let pipeline = |module, entry, layout: Option<&wgpu::PipelineLayout>, constants: &[(&str, f64)]| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(entry),
-                layout,
-                module,
-                entry_point: Some(entry),
-                compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
-                cache,
-            })
+            blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some(entry),
+                    layout,
+                    module,
+                    entry_point: Some(entry),
+                    compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
+                    cache,
+                },
+            )
         };
         let [rays, uniforms] = ray_reflections::layouts(device);
         let own = own_layout(device);

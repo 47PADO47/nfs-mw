@@ -1659,6 +1659,7 @@ name = "blackbox-gpu-passes"
 version = "0.1.0"
 dependencies = [
  "blackbox-gfx",
+ "blackbox-trace",
  "bytemuck",
  "glam 0.34.1",
  "log",
@@ -4579,6 +4580,7 @@ dependencies = [
  "blackbox-gauge-skin",
  "blackbox-gfx",
  "blackbox-ginsu",
+ "blackbox-gpu-passes",
  "blackbox-hash",
  "blackbox-i18n",
  "blackbox-minimap",

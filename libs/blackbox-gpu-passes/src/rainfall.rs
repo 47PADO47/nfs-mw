@@ -270,7 +270,8 @@ impl RainPass {
         }
     }
 
-    fn use_format(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
+    /// Makes the pipelines for pictures of `format`, if there are none yet.
+    pub fn use_format(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
         if self.pipelines.contains_key(&format) {
             return;
         }
@@ -279,35 +280,38 @@ impl RainPass {
             false => "fs_main",
         };
         let pipelines = ["vs_drop", "vs_splash"].map(|vertex| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("falling rain"),
-                layout: Some(&self.pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &self.shader,
-                    entry_point: Some(vertex),
-                    compilation_options: Default::default(),
-                    buffers: &[],
+            crate::compile::render(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some("falling rain"),
+                    layout: Some(&self.pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &self.shader,
+                        entry_point: Some(vertex),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleStrip,
+                        cull_mode: None,
+                        ..Default::default()
+                    },
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &self.shader,
+                        entry_point: Some(fragment),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format,
+                            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                            write_mask: write_mask(format),
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: self.cache.as_ref(),
                 },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    cull_mode: None,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &self.shader,
-                    entry_point: Some(fragment),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask: write_mask(format),
-                    })],
-                }),
-                multiview_mask: None,
-                cache: self.cache.as_ref(),
-            })
+            )
         });
         self.pipelines.insert(format, pipelines);
     }

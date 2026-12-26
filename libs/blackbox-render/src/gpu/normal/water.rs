@@ -2,6 +2,7 @@
 use super::*;
 use crate::gpu::{
     glossy::{screen::Screen, screen_draw::resume},
+    pipelines::BLEND_ORDER,
     ray_reflections,
 };
 

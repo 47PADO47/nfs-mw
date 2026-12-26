@@ -1,5 +1,6 @@
 //! Opening the world scene: the start of a track, its streaming, cars and traffic from the install.
 
+use super::prepared::PreparedCars;
 use super::*;
 use crate::modding::content::worlds::World;
 
@@ -8,13 +9,18 @@ use crate::modding::content::worlds::World;
 /// on the thread that owns the scene (the scene holds `Rc`s, so it cannot move between threads).
 ///
 /// [`build`]: WorldLoad::build
-pub struct WorldLoad(Box<dyn FnOnce() -> WorldScene + Send>);
+pub struct WorldLoad {
+    build: Box<dyn FnOnce(garage::Model, PreparedCars) -> WorldScene + Send>,
+    /// The cars of the install, and those of them that are read already ([`WorldLoad::with_cars`]).
+    pub(super) garage: garage::Model,
+    pub(super) cars: PreparedCars,
+}
 
 impl WorldLoad {
     /// Puts the world together: starts its streaming threads and makes the scene.
     pub fn build(self) -> WorldScene {
         let _trace = blackbox_trace::scope("World: build on the frame thread");
-        (self.0)()
+        (self.build)(self.garage, self.cars)
     }
 }
 
@@ -179,7 +185,7 @@ impl WorldScene {
         let world_grid = standalone.map(|_| world_collision_grid(&map_packs));
         let second_world = standalone.is_some();
         let dir = dir.clone();
-        Ok(WorldLoad(Box::new(move || {
+        let build = Box::new(move |garage, prepared_cars| {
             let mut traffic = road_network.map(ai::TrafficWorld::new);
             if let Some(world) = traffic.as_mut() {
                 world.load_data(physics.database(), index.track_zones.clone());
@@ -208,7 +214,7 @@ impl WorldScene {
             log::info!("camera starts at ({:.0}, {:.0}), {:.0} m above the ground", start[0], start[1], options.height);
             let mut scene = Self {
                 detail: Default::default(),
-                garage: garage_catalog,
+                garage,
                 garage_open: false,
                 overlay_open: false,
                 garage_backdrop: None,
@@ -283,6 +289,7 @@ impl WorldScene {
                 last_car: pending_car.as_ref().map_or_else(|| DEFAULT_CAR.to_owned(), |c| c.name.clone()),
                 speech_look: Default::default(),
                 pending_car,
+                prepared_cars,
                 players: players::Players::default(),
                 car_keys: Default::default(),
                 rules: Default::default(),
@@ -391,7 +398,8 @@ impl WorldScene {
                 scene.apply_world_environment(environment);
             }
             scene
-        })))
+        });
+        Ok(WorldLoad { build, garage: garage_catalog, cars: Default::default() })
     }
 }
 

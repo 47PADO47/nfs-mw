@@ -54,6 +54,7 @@ fn main() -> anyhow::Result<()> {
     if notice::run_if_asked() {
         return Ok(());
     }
+    devtools::trace_from_start();
     #[cfg(feature = "mimalloc")]
     memory_purge::start();
     let cli = cli::Cli::parse();

@@ -5,7 +5,12 @@ mod tests;
 
 use super::draw_list::{instance_store, instance_view};
 use super::{
-    Renderer, cull::Face, draw_list::LayerCmd, meshes::GpuMesh, normal::pipeline, pipelines::BLEND_ORDER, slots::Slots,
+    Renderer,
+    draw_list::LayerCmd,
+    meshes::GpuMesh,
+    normal::pipeline,
+    slots::Slots,
+    variants::{self, Builder, Kind, SLOTS, Variants, When},
 };
 use blackbox_gfx::{BlendMode, Shading, WindowMaterialDesc, WindowMaterialHandle};
 use std::collections::HashMap;
@@ -24,7 +29,7 @@ pub(super) struct Window {
     environment: Option<wgpu::TextureView>,
     materials: Slots<Material>,
     /// Per target format and whether the variant discards fragments behind the clip plane (`(format, clip)`).
-    pipelines: HashMap<(wgpu::TextureFormat, bool), pipeline::FaceSets>,
+    pipelines: HashMap<(wgpu::TextureFormat, bool), Variants>,
     /// Pick and build the clip-plane variants (a planar-reflection capture); the main view leaves it off.
     clip: bool,
     /// Instances are read from the instance store, bound at group 3.
@@ -108,12 +113,19 @@ impl Window {
     pub(super) fn prepare(
         &mut self,
         device: &wgpu::Device,
-        (format, culled): (wgpu::TextureFormat, bool),
+        format: wgpu::TextureFormat,
+        builder: &mut Builder,
         cache: Option<&wgpu::PipelineCache>,
     ) {
-        let (store, shader, layout, clip) = (self.store, &self.shader, &self.layout, self.clip);
-        pipeline::fill_faces(self.pipelines.entry((format, clip)).or_default(), culled, &BLEND_ORDER, |mode, face| {
-            pipeline::create(device, shader, layout, format, (mode, face), false, store, clip, cache)
+        let (store, clip) = (self.store, self.clip);
+        self.pipelines.entry((format, clip)).or_insert_with(|| {
+            let (shader, layout) = (self.shader.clone(), self.layout.clone());
+            let (device, cache) = (device.clone(), cache.cloned());
+            let when = if clip { When::Later } else { When::Now };
+            builder.table((Kind::Window, when), (SLOTS, variants::used_slot), move |slot| {
+                let key = variants::key(slot);
+                pipeline::create(&device, &shader, &layout, format, key, false, store, clip, cache.as_ref())
+            })
         });
     }
 
@@ -133,7 +145,7 @@ impl Window {
         }
     }
 
-    /// Pick (and from the next [`Self::prepare`] on, build) the variants that discard fragments behind the clip plane.
+    /// Pick the variants that discard fragments behind the clip plane.
     pub(super) fn use_clip(&mut self, clip: bool) {
         self.clip = clip;
     }
@@ -156,10 +168,7 @@ impl Window {
             return;
         }
         let Some(pipelines) = self.pipelines.get(&(format, self.clip)) else { return };
-        let index = BLEND_ORDER.iter().position(|m| *m == mode).expect("known blend mode");
-        let Some(two_sided) = pipeline::pick(pipelines, index, Face::Both) else { return };
-        pass.set_pipeline(two_sided);
-        let mut bound_face = Face::Both;
+        let mut bound_face = None;
         pass.set_bind_group(2, shadows, &[]);
         if let Some(instances) = instances.filter(|_| self.store) {
             pass.set_bind_group(3, instances, &[]);
@@ -177,11 +186,9 @@ impl Window {
                 bound_material = Some(handle.raw());
             }
             let face = cmd.face.seen(mirrored_view);
-            if face != bound_face
-                && let Some(p) = pipeline::pick(pipelines, index, face)
-            {
-                pass.set_pipeline(p);
-                bound_face = face;
+            if bound_face != Some(face) {
+                pass.set_pipeline(pipelines.get(variants::slot(mode, face)));
+                bound_face = Some(face);
             }
             if bound_mesh != Some(cmd.mesh) {
                 pass.set_vertex_buffer(0, mesh.vertices.slice(..));

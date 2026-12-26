@@ -78,14 +78,17 @@ impl Grid {
             source: wgpu::ShaderSource::Wgsl(super::GRID_SHADER.into()),
         });
         let pipeline = |entry| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(entry),
-                layout: Some(&pipeline_layout),
-                module: &shader,
-                entry_point: Some(entry),
-                compilation_options: Default::default(),
-                cache,
-            })
+            crate::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some(entry),
+                    layout: Some(&pipeline_layout),
+                    module: &shader,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache,
+                },
+            )
         };
         let fallback_data = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("disabled fog shadows"),

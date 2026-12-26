@@ -27,7 +27,11 @@ impl Applied {
         if !world_camera {
             request.post.sun_glare = 0.0;
         }
-        self.apply_with(request, |request| renderer.apply_graphics(request))
+        self.apply_with(request, |request| {
+            // What is built for the request depends on these too.
+            renderer.set_render_experiments(settings.appearance.lighting);
+            renderer.apply_graphics(request)
+        })
     }
 
     fn apply_with(&mut self, request: GraphicsSettings, send: impl FnOnce(&GraphicsSettings) -> Resolved) -> bool {

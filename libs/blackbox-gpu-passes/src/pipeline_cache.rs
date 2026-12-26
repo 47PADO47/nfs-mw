@@ -10,11 +10,30 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 /// The largest file a cache starts from, in bytes. The pipelines of one build take 20 to 30 MB with everything on, so
 /// this keeps those of a few builds and settings.
 const LARGEST_FILE: u64 = 128 << 20;
+
+/// How often a long build is saved while it runs.
+const SAVE_EVERY: Duration = Duration::from_secs(15);
+
+/// The cache in use, so that a program that ends in the middle of a long build keeps what was built.
+struct Open {
+    cache: wgpu::PipelineCache,
+    path: PathBuf,
+    /// When it was opened or last saved during a build.
+    saved: Instant,
+}
+
+static OPEN: Mutex<Option<Open>> = Mutex::new(None);
+
+fn open_cache() -> MutexGuard<'static, Option<Open>> {
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The file the cache for `info` lives in, under `dir`. `None` when the adapter has no cache key (only Vulkan has one).
 pub fn file_for(dir: &Path, info: &wgpu::AdapterInfo) -> Option<PathBuf> {
@@ -33,7 +52,34 @@ pub fn open(
         return None;
     }
     let data = read_up_to(&path, LARGEST_FILE);
-    Some((create(device, data.as_deref()), path))
+    let cache = create(device, data.as_deref());
+    *open_cache() = Some(Open { cache: cache.clone(), path: path.clone(), saved: Instant::now() });
+    Some((cache, path))
+}
+
+/// Saves the cache in use now, on the calling thread. For a program that is about to end without its renderer.
+pub fn save_open() {
+    let open = open_cache().as_ref().map(|open| (open.cache.clone(), open.path.clone()));
+    if let Some((cache, path)) = open {
+        save(&cache, &path);
+    }
+}
+
+/// The renderer that opened the cache of `path` is going: nothing keeps its device alive after this.
+pub fn close(path: &Path) {
+    let mut open = open_cache();
+    if open.as_ref().is_some_and(|open| open.path == path) {
+        *open = None;
+    }
+}
+
+/// A pipeline was made. During a long build the cache is saved now and then, so a program that is ended halfway does not
+/// begin again from nothing.
+pub(crate) fn made_one() {
+    let Ok(mut open) = OPEN.try_lock() else { return };
+    let Some(open) = open.as_mut().filter(|open| open.saved.elapsed() >= SAVE_EVERY) else { return };
+    open.saved = Instant::now();
+    save_in_background(&open.cache, &open.path);
 }
 
 /// The data in `path`, unless there is more than `largest` bytes of it. A file that cannot be read starts the cache

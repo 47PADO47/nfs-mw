@@ -27,6 +27,8 @@ mod ui_gate;
 mod vehicle;
 mod world_panel;
 
+pub(crate) use trace::start_with_process as trace_from_start;
+
 use bevy_app::{App, Last, Plugin, Update};
 use bevy_ecs::prelude::*;
 use bevy_time::{Real, Time};

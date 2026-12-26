@@ -1,7 +1,7 @@
 //! Bounded spotlights sharing the material-identical raster caster path, without an RT scene.
 use super::{Shadows, draw::Part, maps, upload};
 use crate::gpu::Renderer;
-use blackbox_gfx::{ExperimentStats, FrameParams, Instance, LocalLight, Projection, RenderBackend};
+use blackbox_gfx::{ExperimentStats, FrameParams, Instance, LocalLight, Projection, RenderBackend, RenderExperiments};
 use bytemuck::Zeroable;
 use glam::{Mat4, Vec3};
 
@@ -59,6 +59,44 @@ impl Renderer {
         self.local_lights.clear();
         self.local_lights.extend(lights.iter().filter(|l| l.valid()).take(LIGHTS).copied());
     }
+    /// Makes the lamps' shadow maps before the first lamp shines: their images and pipelines take several frames' time.
+    pub(in crate::gpu) fn prepare_lamp_maps(&mut self) {
+        let options = self.render_experiments().sanitized();
+        if options.local_shadow_count > 0 {
+            self.local_shadows = Some(self.take_lamp_maps(&options));
+        }
+    }
+
+    /// The lamps' shadow maps, made again when `options` ask for others than the last frame's.
+    fn take_lamp_maps(&mut self, options: &RenderExperiments) -> Local {
+        let capacity = options.local_shadow_count.max(1) as usize;
+        let resolution = match options.local_shadow_count {
+            0 => 1,
+            _ => options.local_shadow_resolution,
+        };
+        let kept = self.local_shadows.take().filter(|l| l.resolution == resolution && l.layers.len() == capacity);
+        if let Some(kept) = kept {
+            return kept;
+        }
+        let (view, layers) = maps::atlas(&self.device, resolution, capacity as u32);
+        Local {
+            resolution,
+            depth: Shadows::with_layers(
+                &self.device,
+                &self.shared.bindings.texture_layout,
+                [1.0, 1.5],
+                self.pipeline_cache.as_ref(),
+                capacity,
+            ),
+            cache: Default::default(),
+            restore: restore::Restore::new(&self.device, self.pipeline_cache.as_ref()),
+            reused: 0,
+            redraws: 0,
+            view,
+            layers,
+        }
+    }
+
     pub(in crate::gpu) fn encode_local_shadows(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -87,35 +125,9 @@ impl Renderer {
         }
         let _trace = blackbox_trace::scope("Renderer CPU: local lamp shadows");
         let resolution = options.local_shadow_resolution;
-        let capacity = options.local_shadow_count.max(1) as usize;
-        let texture_resolution = match options.local_shadow_count {
-            0 => 1,
-            _ => resolution,
-        };
         let shadow_count = (options.local_shadow_count as usize).min(self.local_lights.len());
-        let mut local = self
-            .local_shadows
-            .take()
-            .filter(|l| l.resolution == texture_resolution && l.layers.len() == capacity)
-            .unwrap_or_else(|| {
-                let (view, layers) = maps::atlas(&self.device, texture_resolution, capacity as u32);
-                Local {
-                    resolution: texture_resolution,
-                    depth: Shadows::with_layers(
-                        &self.device,
-                        &self.shared.bindings.texture_layout,
-                        [1.0, 1.5],
-                        self.pipeline_cache.as_ref(),
-                        capacity,
-                    ),
-                    cache: Default::default(),
-                    restore: restore::Restore::new(&self.device, self.pipeline_cache.as_ref()),
-                    reused: 0,
-                    redraws: 0,
-                    view,
-                    layers,
-                }
-            });
+        let mut local = self.take_lamp_maps(&options);
+        let (texture_resolution, capacity) = (local.resolution, local.layers.len());
         if self.shared.shadows.local != local.view {
             self.shared.shadows.local = local.view.clone();
             self.shared.shadows.fallback = self.shared.shadows.material_group(

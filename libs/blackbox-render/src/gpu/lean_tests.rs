@@ -1,11 +1,12 @@
 //! What is built and allocated when the optional costs are off (GPU checks on a real backend):
 //! the pass list, the post chain's images and the scene pipelines.
 
-use super::pipelines::{BLEND_ORDER, SHADINGS};
+use super::cull::Face;
 use super::post::{PassContext, PostChain};
 use super::resources::Shared;
 use super::targets::{FrameTargets, HDR_FORMAT};
-use crate::{Antialiasing, PostSettings, Tonemap};
+use super::variants::Kind;
+use crate::{Antialiasing, BlendMode, GlossyMaterialHandle, PostSettings, Shading, Tonemap};
 
 #[test]
 #[ignore = "needs a Vulkan GPU"]
@@ -115,14 +116,22 @@ fn check(backend: wgpu::Backends) {
     let shared = Shared::new(&device);
     let (surface, hdr) = (wgpu::TextureFormat::Rgba8Unorm, HDR_FORMAT);
     let mut pipelines = super::pipelines::Pipelines::new(&device, surface, &shared, None);
-    let all_pipelines = BLEND_ORDER.len() * SHADINGS.len();
-    let plain = all_pipelines - BLEND_ORDER.len();
-    assert_eq!(pipelines.count(surface), plain, "each blend mode starts with only the non-glossy shadings");
-    assert_eq!(pipelines.count(hdr), 0, "the HDR set is not built until HDR is used");
-    assert!(!pipelines.has_glossy(), "the glossy shader is not compiled");
-    pipelines.use_format(&device, hdr, false);
-    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (plain, plain));
-    pipelines.use_format(&device, surface, true);
-    assert!(pipelines.has_glossy());
-    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (all_pipelines, plain), "only surface gains glossy");
+    let mut builder = super::variants::Builder::default();
+    let get = |p: &super::pipelines::Pipelines, blend, shading| p.get(blend, shading, false, Face::Both).is_some();
+    let glossy = Shading::Glossy(GlossyMaterialHandle::ANY);
+    pipelines.use_format(&mut builder, surface, false);
+    builder.build_marked();
+    assert_eq!(pipelines.count(surface), 0, "nothing is built before a mesh wants it");
+    assert!(
+        get(&pipelines, BlendMode::AlphaBlend, Shading::Lit) && get(&pipelines, BlendMode::AlphaOverlay, Shading::Lit)
+    );
+    assert_eq!(pipelines.count(surface), 1, "an overlay shares the pipeline of the other see-through draws");
+    assert!(!get(&pipelines, BlendMode::Opaque, glossy) && !pipelines.has_glossy(), "no glossy shader is compiled");
+    pipelines.use_format(&mut builder, hdr, false);
+    builder.mark(Kind::Scene, super::pipelines::index(BlendMode::Opaque, Shading::Prelit, Face::Front));
+    builder.build_marked();
+    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (2, 1), "a mark counts for every format");
+    pipelines.use_format(&mut builder, surface, true);
+    assert!(pipelines.has_glossy() && get(&pipelines, BlendMode::Opaque, glossy));
+    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (3, 1), "only surface gains glossy");
 }

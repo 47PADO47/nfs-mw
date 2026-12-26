@@ -10,7 +10,8 @@ use nfsmw_data::world::{GlobalTextures, PropCatalog, SectionData, Streamer, Stre
 use super::keys;
 use super::props::PropWorld;
 use super::resident::{
-    Placed, SectionResources, model_spans, resolve_placed, resolve_reflections, take_prepared, take_spans,
+    Placed, SectionResources, keep_prepared, model_spans, resolve_placed, resolve_reflections, take_prepared,
+    take_spans,
 };
 use super::zone::Zones;
 mod ahead;
@@ -28,6 +29,7 @@ mod shared_upload;
 pub(super) mod start;
 mod texture_detail;
 mod textures;
+mod tile_upload;
 mod traffic_support;
 mod upload;
 use crate::modding::content::scenery::MapPack;
@@ -107,6 +109,8 @@ pub struct Residency {
     pub shared: SectionResources,
     pub sky: super::sky::Sky,
     pub shared_placed: Vec<Placed>,
+    /// Whether all shared sets had arrived in an earlier frame.
+    shared_arrived: bool,
     shared_ready: bool,
     /// The shared sets while they go to the GPU over several frames.
     shared_upload: Option<shared_upload::SharedUpload>,
@@ -119,6 +123,8 @@ pub struct Residency {
     tiles: HashMap<usize, TileState>,
     /// Loaded sections waiting for the render thread, oldest first.
     arrived: VecDeque<SectionData>,
+    /// The tile that is part way to the GPU (`residency/tile_upload.rs`).
+    begun: Option<tile_upload::TileUpload>,
     zones: Zones,
     /// Whether the camera has been in a zone yet. A zone is never left once entered, so this stays true.
     has_zone: bool,
@@ -232,6 +238,7 @@ impl Residency {
             shared: SectionResources::default(),
             sky: super::sky::Sky::default(),
             shared_placed: Vec::new(),
+            shared_arrived: false,
             shared_ready: false,
             shared_upload: None,
             shared_textures: Default::default(),
@@ -239,6 +246,7 @@ impl Residency {
             settled: false,
             tiles,
             arrived: VecDeque::new(),
+            begun: None,
             has_zone: false,
             wanted: Vec::new(),
             wanted_set: HashSet::new(),

@@ -234,6 +234,7 @@ impl RenderBackend for Renderer {
         let mut live_edit = self.graphics;
         live_edit.post.physical_bloom = effective.post.physical_bloom;
         live_edit.post.film = effective.post.film;
+        live_edit.post.sun_glare = effective.post.sun_glare;
         live_edit.post.picture = effective.post.picture;
         if effective == live_edit && effective != self.graphics {
             // A live strength edit needs no fake warmup frames or upscaler reconfiguration.
@@ -282,6 +283,10 @@ impl RenderBackend for Renderer {
 
     fn prewarm(&mut self) {
         Renderer::prewarm(self);
+    }
+
+    fn pipelines_ready(&mut self) -> bool {
+        Renderer::pipelines_ready(self)
     }
 
     fn graphics(&self) -> &GraphicsSettings {
@@ -479,13 +484,7 @@ impl RenderBackend for Renderer {
     }
 
     fn frame_performance(&self) -> blackbox_gfx::FramePerformance {
-        let mut performance = self.performance;
-        performance.activity = self.activity.sample();
-        if let Some(timing) = &self.timing {
-            performance.gpu_render_ms = timing.latest.map(|sample| sample[0]);
-            performance.gpu_sample = timing.completed;
-        }
-        performance
+        self.measured()
     }
 
     fn stats(&self) -> RenderStats {

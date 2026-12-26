@@ -29,14 +29,17 @@ impl Guides {
             label: Some("ray reconstruction guides"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/reconstruction_guides.wgsl").into()),
         });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("ray reconstruction guides"),
-            layout: None,
-            module: &module,
-            entry_point: Some("guides"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
+        let pipeline = blackbox_gpu_passes::compile::compute(
+            device,
+            &wgpu::ComputePipelineDescriptor {
+                label: Some("ray reconstruction guides"),
+                layout: None,
+                module: &module,
+                entry_point: Some("guides"),
+                compilation_options: Default::default(),
+                cache: None,
+            },
+        );
         let params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("ray reconstruction guides"),
             size: size_of::<Params>() as u64,

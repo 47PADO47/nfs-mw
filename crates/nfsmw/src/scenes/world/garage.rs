@@ -11,7 +11,8 @@ use nfsmw_data::car::{
 };
 
 use super::WorldScene;
-use crate::garage::{Car, Category, Model, Selection};
+pub(super) use crate::garage::Model;
+use crate::garage::{Car, Category, Selection};
 
 mod camera;
 mod checkout;
@@ -21,6 +22,7 @@ mod options;
 use crate::car_names as names;
 mod pause_tuning;
 mod persistence;
+pub(super) use persistence::current_career_car;
 pub(super) mod plate_command;
 mod quote;
 mod records;
@@ -149,6 +151,18 @@ pub(crate) fn career_preview_selection(
     Ok(saved)
 }
 
+/// Finds the parts that fit the car in `folder`, once.
+pub(super) fn discover_parts(dir: &GameDir, garage: &mut Model, folder: &str) -> Result<()> {
+    let Some(car) = garage.cars.iter_mut().find(|car| car.folder == folder) else { return Ok(()) };
+    if car.parts.is_some() {
+        return Ok(());
+    }
+    let mut catalog = customization::Inventory::shared(dir)?.catalog(dir, folder)?;
+    crate::garage::listing::arrange(&mut catalog, &crate::i18n::game);
+    car.parts = Some(catalog.into());
+    Ok(())
+}
+
 #[cfg(test)]
 mod checkout_tests;
 #[cfg(test)]
@@ -162,14 +176,7 @@ mod tests;
 
 impl WorldScene {
     pub(super) fn discover_garage_parts(&mut self, folder: &str) -> Result<()> {
-        let Some(car) = self.garage.cars.iter_mut().find(|car| car.folder == folder) else { return Ok(()) };
-        if car.parts.is_some() {
-            return Ok(());
-        }
-        let mut catalog = customization::Inventory::shared(&self.dir)?.catalog(&self.dir, folder)?;
-        crate::garage::listing::arrange(&mut catalog, &crate::i18n::game);
-        car.parts = Some(catalog.into());
-        Ok(())
+        discover_parts(&self.dir, &mut self.garage, folder)
     }
 
     pub(super) fn apply_garage_selection(
@@ -206,9 +213,12 @@ impl WorldScene {
         let folder = selection.car.clone();
         let options = nfsmw_data::car::LoadOptions { lod: 'A', all_parts: false, preset: None };
         let rebuild = blackbox_trace::scope("Garage: car rebuild");
-        let mut model = match self.career.garage.as_ref().map(|session| &session.previews) {
-            Some(previews) => previews.load_driving(&self.dir, &folder, &options, &selection.parts)?,
-            None => nfsmw_data::car::load_customized_driving(&self.dir, &folder, &options, &selection.parts)?,
+        let prepared = self.prepared_cars.take(&folder, None, &selection.parts);
+        let previews = self.career.garage.as_ref().map(|session| &session.previews);
+        let mut model = match (prepared, previews) {
+            (Some(model), _) => model,
+            (None, Some(previews)) => previews.load_driving(&self.dir, &folder, &options, &selection.parts)?,
+            (None, None) => nfsmw_data::car::load_customized_driving(&self.dir, &folder, &options, &selection.parts)?,
         };
         if let Some(color) = selection.color {
             model.set_body_color(color)?;

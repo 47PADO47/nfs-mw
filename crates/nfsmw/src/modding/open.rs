@@ -19,6 +19,7 @@ use crate::settings::mods_load;
 /// The mods start first, and the layers are in place before the install is returned, so every scene that clones the
 /// install sees them. A mod that fails does not stop the game.
 pub fn open_install(game_dir: Option<&Path>, view: &ViewArgs) -> Result<(GameDir, Mods)> {
+    let _trace = blackbox_trace::scope("Start: open the install and the mods");
     let mut dir = nfsmw_data::game::open_install(game_dir)?;
     let settings = mods_load::load(view.settings_layer());
     let asked = policy::policy(&settings);

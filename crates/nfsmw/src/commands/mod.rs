@@ -174,6 +174,9 @@ pub fn run(cli: Cli) -> Result<()> {
             crate::app::run(Box::new(scene), &Settings::load(view.settings_layer()), run_options)
         }
         Command::Play { skip_boot, drive, aliases, ui_script, boot_flow, career_run, view, .. } => {
+            // Before the install and the mods are read: that takes seconds, and the shaders of a new version far more.
+            let hidden = view.screenshot.is_some() || view.offscreen || view.bench_seconds.is_some();
+            crate::app::start_screen::open(&Settings::load(view.settings_layer()), hidden);
             let (dir, mods) = crate::modding::open_install(game_dir, &view)?;
             let settings = Settings::load(view.settings_layer());
             let scripted = skip_boot || ((ui_script.is_some() || settings.boot_to_menu) && !boot_flow);

@@ -17,7 +17,7 @@ mod reflections;
 mod shadow_policy;
 mod streamed;
 pub(super) use cull::{CullEntry, CullTile, TileCull};
-pub(super) use prepare::{model_spans, resolve_placed, take_prepared, take_spans, worker_hook};
+pub(super) use prepare::{keep_prepared, model_spans, resolve_placed, take_prepared, take_spans, worker_hook};
 pub(super) use reflections::{ReflectionPlaced, resolve_reflections};
 #[cfg(test)]
 mod group_tests;

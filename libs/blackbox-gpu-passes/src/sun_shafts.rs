@@ -215,27 +215,30 @@ impl Shafts {
         entry: &str,
         blend: Option<wgpu::BlendState>,
     ) -> wgpu::RenderPipeline {
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("sun shafts"),
-            layout: Some(&self.layout),
-            vertex: wgpu::VertexState {
-                module: &self.shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[],
+        crate::compile::render(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("sun shafts"),
+                layout: Some(&self.layout),
+                vertex: wgpu::VertexState {
+                    module: &self.shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &self.shader,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
+                }),
+                multiview_mask: None,
+                cache: self.cache.as_ref(),
             },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &self.shader,
-                entry_point: Some(entry),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
-            }),
-            multiview_mask: None,
-            cache: self.cache.as_ref(),
-        })
+        )
     }
 
     /// Put the view that draws against `depth` last, building what its inputs changed.

@@ -20,6 +20,7 @@ pub mod pacing;
 pub(crate) mod render;
 mod screenshot;
 mod split;
+pub mod start_screen;
 mod streaks;
 #[cfg(test)]
 pub(crate) use null_backend as test_backend;
@@ -175,6 +176,7 @@ pub fn run(scene: Box<dyn Scene>, settings: &Settings, options: RunOptions) -> R
         window.position = bevy_window::WindowPosition::At([-32768, -32768].into());
         window.resolution = WindowResolution::new(w, h).with_scale_factor_override(1.0);
     }
+    start_screen::hide_behind(&mut window);
 
     // The renderer is fixed here, before the App exists: a bevy request this build or PC cannot satisfy falls back
     // to the native renderer, because Bevy panics when it finds no adapter once the app is built.
@@ -242,7 +244,10 @@ pub fn run(scene: Box<dyn Scene>, settings: &Settings, options: RunOptions) -> R
     .add_systems(Update, render::draw.in_set(FrameSet::Draw))
     .add_systems(bevy_app::First, latency::begin.before(bevy_time::TimeSystems).after(crate::devtools::trace::begin))
     .add_systems(bevy_app::PreUpdate, latency::input.after(bevy_input::InputSystems))
-    .add_systems(Last, pacing::end_of_frame);
+    // Before `Last`, where the change reaches the window: one update later there is none, because the loop then waits
+    // for the redraw of a window that is still hidden.
+    .add_systems(bevy_app::PostUpdate, start_screen::hand_over)
+    .add_systems(Last, (start_screen::hide_ended, pacing::end_of_frame));
     if bench_seconds.is_some() {
         // An unfocused window would otherwise be updated at 60 Hz, and the numbers would be the cap's.
         app.insert_resource(WinitSettings::continuous());

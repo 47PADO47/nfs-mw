@@ -25,14 +25,17 @@ impl PicturePass {
             label: Some("UI picture"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/ui_picture.wgsl").into()),
         });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("UI picture"),
-            layout: None,
-            module: &shader,
-            entry_point: Some("compose"),
-            compilation_options: Default::default(),
-            cache,
-        });
+        let pipeline = crate::compile::compute(
+            device,
+            &wgpu::ComputePipelineDescriptor {
+                label: Some("UI picture"),
+                layout: None,
+                module: &shader,
+                entry_point: Some("compose"),
+                compilation_options: Default::default(),
+                cache,
+            },
+        );
         let layout = pipeline.get_bind_group_layout(0);
         Self { pipeline, layout }
     }

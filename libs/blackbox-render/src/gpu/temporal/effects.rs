@@ -58,6 +58,12 @@ impl Renderer {
         frame: &FrameParams,
         instances: &[Instance],
     ) {
+        if !self.screen_lighting_active(frame) {
+            if let Some(effect) = &mut self.effect_motion {
+                effect.previous = None;
+            }
+            return;
+        }
         let sun_history = self.ray_shadows_active(frame)
             && self.experiments.ray_soft_shadows
             && self.experiments.ray_shadow_temporal

@@ -113,6 +113,13 @@ pub fn take_prepared(data: &mut SectionData, props: &PropCatalog, groups: &HashM
     }
 }
 
+/// Prepares `data` now if its loader did not, before its models go up: the preparation may move their vertices.
+pub fn keep_prepared(data: &mut SectionData, props: &PropCatalog, groups: &HashMap<u16, u16>) {
+    let _trace = blackbox_trace::scope("World: prepare tile");
+    let prepared = take_prepared(data, props, groups);
+    data.prepared = Some(Box::new(prepared));
+}
+
 fn prepare_placed(data: &SectionData, props: &PropCatalog, groups: &HashMap<u16, u16>) -> Vec<PreparedInstance> {
     let instances: usize = data.scenery.iter().map(|s| s.instances.len()).sum();
     let mut prepared = Vec::with_capacity(instances);

@@ -71,27 +71,33 @@ impl Pipelines {
         let depth_pipeline_layout = layout("AO depth prefilter", &depth_layout);
         let generate_pipeline_layout = layout("AO horizons", &generate_layout);
         let depth_pipeline = |first: bool| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("AO depth prefilter"),
-                layout: Some(&depth_pipeline_layout),
-                module: &shaders[3],
-                entry_point: Some("reduce_depth"),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[("FROM_SCENE", f64::from(u8::from(first)))],
-                    ..Default::default()
+            blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some("AO depth prefilter"),
+                    layout: Some(&depth_pipeline_layout),
+                    module: &shaders[3],
+                    entry_point: Some("reduce_depth"),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &[("FROM_SCENE", f64::from(u8::from(first)))],
+                        ..Default::default()
+                    },
+                    cache,
                 },
-                cache,
-            })
+            )
         };
         let compute = |index: usize, entry, layout: &wgpu::PipelineLayout| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(entry),
-                layout: Some(layout),
-                module: &shaders[index],
-                entry_point: Some(entry),
-                compilation_options: Default::default(),
-                cache,
-            })
+            blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some(entry),
+                    layout: Some(layout),
+                    module: &shaders[index],
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache,
+                },
+            )
         };
         let fragment_texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -108,65 +114,77 @@ impl Pipelines {
         });
         let resolve_layout = layout("AO resolve", &resolve_group);
         Self {
-            xe_intermediate: device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("XeGTAO intermediate spatial denoise"),
-                layout: Some(&filter_pipeline_layout),
-                module: &shaders[4],
-                entry_point: Some("denoise_xe"),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[("FINAL_PASS", 0.0)],
-                    ..Default::default()
+            xe_intermediate: blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some("XeGTAO intermediate spatial denoise"),
+                    layout: Some(&filter_pipeline_layout),
+                    module: &shaders[4],
+                    entry_point: Some("denoise_xe"),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &[("FINAL_PASS", 0.0)],
+                        ..Default::default()
+                    },
+                    cache,
                 },
-                cache,
-            }),
+            ),
             xegtao: compute(0, "generate_xegtao", &generate_pipeline_layout),
             xe_filter: compute(4, "denoise_xe", &filter_pipeline_layout),
-            ssao: device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("AO hemisphere kernel"),
-                layout: Some(&generate_pipeline_layout),
-                module: &shaders[0],
-                entry_point: Some("generate_ssao"),
-                compilation_options: Default::default(),
-                cache,
-            }),
-            generate: device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("AO horizons"),
-                layout: Some(&generate_pipeline_layout),
-                module: &shaders[0],
-                entry_point: Some("generate"),
-                compilation_options: Default::default(),
-                cache,
-            }),
+            ssao: blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some("AO hemisphere kernel"),
+                    layout: Some(&generate_pipeline_layout),
+                    module: &shaders[0],
+                    entry_point: Some("generate_ssao"),
+                    compilation_options: Default::default(),
+                    cache,
+                },
+            ),
+            generate: blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some("AO horizons"),
+                    layout: Some(&generate_pipeline_layout),
+                    module: &shaders[0],
+                    entry_point: Some("generate"),
+                    compilation_options: Default::default(),
+                    cache,
+                },
+            ),
             depth_first: depth_pipeline(true),
             depth_reduce: depth_pipeline(false),
             depth_layout,
             filter: compute(1, "denoise", &filter_pipeline_layout),
             resolve: [wgpu::TextureFormat::R8Unorm, wgpu::TextureFormat::Rgba8Unorm].map(|format| {
-                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("ambient visibility resolve"),
-                    layout: Some(&resolve_layout),
-                    vertex: wgpu::VertexState {
-                        module: &shaders[2],
-                        entry_point: Some("vs_main"),
-                        compilation_options: Default::default(),
-                        buffers: &[],
+                blackbox_gpu_passes::compile::render(
+                    device,
+                    &wgpu::RenderPipelineDescriptor {
+                        label: Some("ambient visibility resolve"),
+                        layout: Some(&resolve_layout),
+                        vertex: wgpu::VertexState {
+                            module: &shaders[2],
+                            entry_point: Some("vs_main"),
+                            compilation_options: Default::default(),
+                            buffers: &[],
+                        },
+                        fragment: Some(wgpu::FragmentState {
+                            module: &shaders[2],
+                            entry_point: Some("fs_main"),
+                            compilation_options: Default::default(),
+                            targets: &[Some(wgpu::ColorTargetState {
+                                format,
+                                blend: None,
+                                write_mask: wgpu::ColorWrites::ALL,
+                            })],
+                        }),
+                        primitive: Default::default(),
+                        depth_stencil: None,
+                        multisample: Default::default(),
+                        multiview_mask: None,
+                        cache,
                     },
-                    fragment: Some(wgpu::FragmentState {
-                        module: &shaders[2],
-                        entry_point: Some("fs_main"),
-                        compilation_options: Default::default(),
-                        targets: &[Some(wgpu::ColorTargetState {
-                            format,
-                            blend: None,
-                            write_mask: wgpu::ColorWrites::ALL,
-                        })],
-                    }),
-                    primitive: Default::default(),
-                    depth_stencil: None,
-                    multisample: Default::default(),
-                    multiview_mask: None,
-                    cache,
-                })
+                )
             }),
         }
     }

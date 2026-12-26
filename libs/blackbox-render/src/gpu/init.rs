@@ -30,6 +30,7 @@ fn create_instance(desc: wgpu::InstanceDescriptor, backend: Backend) -> (wgpu::I
 fn attach_dlss(renderer: &mut Renderer, runtime: DlssRuntime) {
     #[cfg(all(windows, feature = "streamline", streamline_sdk))]
     {
+        let _trace = blackbox_trace::scope("Start: DLSS");
         renderer.dlss = runtime;
         if let Some(runtime) = &mut renderer.dlss {
             runtime.check(&renderer.device, &renderer.queue);
@@ -103,7 +104,10 @@ where
         raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
         _ => None,
     });
-    let (instance, dlss) = create_instance(desc, options.backend);
+    let (instance, dlss) = {
+        let _trace = blackbox_trace::scope("Start: graphics instance");
+        create_instance(desc, options.backend)
+    };
     #[cfg(all(windows, feature = "streamline", streamline_sdk))]
     let mut dlss = dlss;
     let surface = instance.create_surface(window).map_err(|e| RenderError::Surface(e.to_string()))?;
@@ -128,6 +132,7 @@ where
     #[cfg(all(windows, feature = "streamline", streamline_sdk))]
     let dx12 = {
         if let Some(runtime) = &mut dlss {
+            let _trace = blackbox_trace::scope("Start: DLSS");
             runtime.check(&device, &queue);
         }
         match (options.backend, dlss.as_ref().is_some_and(|r| r.supported), hwnd) {
@@ -146,6 +151,7 @@ where
         if caps.usages.contains(super::output::COPY_USAGES) {
             config.usage |= super::output::COPY_USAGES;
         }
+        let _trace = blackbox_trace::scope("Start: swapchain");
         surface.configure(&device, &config);
     }
 
@@ -187,6 +193,7 @@ fn request_adapter(
     surface: Option<&wgpu::Surface<'_>>,
     options: &RendererOptions,
 ) -> Result<wgpu::Adapter, RenderError> {
+    let _trace = blackbox_trace::scope("Start: graphics adapter");
     pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
         force_fallback_adapter: options.force_fallback_adapter,
@@ -197,6 +204,7 @@ fn request_adapter(
 }
 
 fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), RenderError> {
+    let _trace = blackbox_trace::scope("Start: graphics device");
     let info = adapter.get_info();
     log::info!("GPU: {} ({:?}, driver {})", info.name, info.backend, info.driver);
     let supports_bc = adapter.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
@@ -307,6 +315,7 @@ fn assemble(
     queue: wgpu::Queue,
     cache: Option<(wgpu::PipelineCache, std::path::PathBuf)>,
 ) -> Renderer {
+    let _trace = blackbox_trace::scope("Start: renderer passes");
     let adapter_info = adapter.get_info();
     let (pipeline_cache, pipeline_cache_path) = cache.unzip();
     let supports_bc = device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
@@ -413,6 +422,7 @@ fn assemble(
         sun_glare: None,
         sun_glare_state: None,
         surfaces: None,
+        resting_surfaces: None,
         reuse_prepass_depth: true,
         timing,
         performance: Default::default(),
@@ -422,6 +432,7 @@ fn assemble(
         temporal: Default::default(),
         shared,
         pipelines,
+        builder: Default::default(),
         textures: Slots::new(),
         texture_views: Default::default(),
         texture_scrolls: Default::default(),
