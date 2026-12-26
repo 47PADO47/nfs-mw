@@ -72,9 +72,12 @@ fn film_vulkan() {
     let mut chain = gpu.chain_with(with(grain));
     let grey = gpu.run(&mut chain, SIZE, GREY);
     assert!((mean(&grey) - 127.5).abs() < 2.0, "mean {}", mean(&grey));
-    assert!((15.0..40.0).contains(&spread(&grey)), "spread {}", spread(&grey));
+    let sky = gpu.run(&mut chain, SIZE, "return vec4<f32>(0.7,0.7,0.7,1.0);");
+    let road = gpu.run(&mut chain, SIZE, "return vec4<f32>(0.25,0.25,0.25,1.0);");
+    assert!((15.0..40.0).contains(&spread(&road)), "road {}", spread(&road));
+    assert!(spread(&sky) < spread(&road) * 0.55, "sky {}", spread(&sky));
     let dark = gpu.run(&mut chain, SIZE, "return vec4<f32>(0.08,0.08,0.08,1.0);");
-    assert!(spread(&dark) > 0.5 && spread(&dark) < spread(&grey) * 0.35, "dark {}", spread(&dark));
+    assert!(spread(&dark) > 0.5 && spread(&dark) < spread(&road) * 0.35, "dark {}", spread(&dark));
     let black = gpu.run(&mut chain, SIZE, "return vec4<f32>(0.0,0.0,0.0,1.0);");
     assert!(black.iter().all(|p| near(*p, [0, 0, 0, 255], 0)));
 

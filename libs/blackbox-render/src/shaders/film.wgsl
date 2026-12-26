@@ -91,8 +91,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
     if params.a.z > 0.0 {
         let light = max(dot(colour.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0);
-        // Black stays black, the middle tones carry the grain, and it fades in lamps and sky, further so in HDR.
-        let amount = smoothstep(0.0, 0.3, light) * mix(1.0, 0.45, smoothstep(0.5, 1.0, light)) / (1.0 + 3.0 * max(light - 1.0, 0.0));
+        // Black stays black, the darker middle tones carry the grain, and a bright flat sky gets less than half of it;
+        // lamps in HDR get less again.
+        let amount = smoothstep(0.0, 0.3, light) * mix(1.0, 0.4, smoothstep(0.25, 0.7, light)) / (1.0 + 3.0 * max(light - 1.0, 0.0));
         let noise = grain(in.clip.xy, u32(params.b.x)) * params.a.z * amount;
         colour = vec4<f32>(max(colour.rgb + noise, min(colour.rgb, vec3<f32>(0.0))), colour.a);
     }

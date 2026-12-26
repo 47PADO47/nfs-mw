@@ -5,7 +5,7 @@ rear-view mirror never get them.
 
 | Effect | Config (`[appearance.film]`) | Console | What it does |
 |---|---|---|---|
-| Film grain | `grain` | `film_grain` | Fine moving noise. Strongest in the middle tones, little in the dark, none in black, less in lamps and sky. |
+| Film grain | `grain` | `film_grain` | Fine moving noise. Strongest in the darker middle tones, little in the dark, none in black, less than half in a bright sky and in lamps. |
 | Lens distortion | `lens` | `lens_bend` | Bends the picture outward a little, as a wide lens does. The corners stay, so there is no border. |
 | Colour fringes | `fringe` | `colour_fringe` | Red and blue drift apart near the edge of the picture; the middle stays clean. |
 

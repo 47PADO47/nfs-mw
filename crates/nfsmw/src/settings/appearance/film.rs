@@ -16,7 +16,7 @@ pub struct Film {
 
 impl Film {
     /// What the Cinematic shortcut sets: enough to notice, never in the way of driving.
-    pub const CINEMATIC: Self = Self { grain: 0.35, lens: 0.35, fringe: 0.4 };
+    pub const CINEMATIC: Self = Self { grain: 0.3, lens: 0.35, fringe: 0.15 };
 
     pub fn is_on(self) -> bool {
         self != Self::default()
