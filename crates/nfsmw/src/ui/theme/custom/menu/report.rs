@@ -33,7 +33,7 @@ const FOOTER_GAP: f32 = 20.0;
 /// The text sizes: the figure, what follows it, a fact, a line and its number.
 const FIGURE: f32 = 70.0;
 const OF: f32 = 30.0;
-const FACT: f32 = 22.0;
+pub(super) const FACT: f32 = 22.0;
 const LINE: f32 = 15.5;
 const LEAD: f32 = 17.0;
 /// The space after the figure and between two facts.
@@ -166,6 +166,8 @@ impl Parts<'_, '_> {
             None => (PITCH, LINE),
         };
         let page = Page::of(&frame, lines.len(), answers.len(), pitch);
+        // Many lines stand closer together, and their text goes with them.
+        let size = size * (page.pitch / frame.sizing().units(pitch)).max(LINE / EARNED_LINE);
         self.backdrop(list.style, page.right, true);
         self.heading(&list.title, tabs::title_y(&list.hints, &frame));
         self.tabs(&list.hints);
@@ -256,11 +258,11 @@ impl Parts<'_, '_> {
         let whole = figure(headline.figure.clone()).fitted((page.right - page.left) * 0.48, sizing);
         let left = frame.text_left() - 34.0 * s * (1.0 - come);
         let mut x = left + whole.width(sizing);
-        // What was earned is counted up. Everything beside it has its place from the start.
+        // What was earned is counted up. What stands beside it only gives way to the hit.
         match &headline.count {
             Some(count) => {
                 let size = whole.size();
-                self.total(count, (size, x - left), (left, y));
+                x += self.total(count, (size, x - left), (left, y), come);
             }
             None => {
                 let counted = counted(&headline.figure, ease_out(open - COUNT_FROM, COUNT_SECS));

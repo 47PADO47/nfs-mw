@@ -2,9 +2,11 @@
 
 use blackbox_ui::NodeKind;
 
-use super::report::row_at;
+use super::layout::MenuFrame;
+use super::report::{FACT, row_at};
 use super::tabs::FIRST_TAB;
 use super::tests::{ASPECT, accent, built, list, tab_hints, text_at, texts};
+use crate::ui::theme::custom::text::Label;
 use crate::ui::theme::{
     Count, ElementId, EntryFlags, Headline, MenuEntry, MenuIcon, MenuList, MenuStyle, MenuValue, ResultLine,
     ResultMark, Tabs, Tally,
@@ -143,4 +145,36 @@ fn a_page_that_is_counted_out_shows_a_line_once_it_landed_and_the_figure_so_far(
     assert!(["Duration", "Milestone", "5000", "TOP SPEED"].iter().all(|text| texts(&end).contains(text)));
     let picture = |node: &&blackbox_ui::UiNode| matches!(node.kind, NodeKind::Image { texture: 0x51 | 0x52, .. });
     assert_eq!(end.iter().filter(picture).count(), 2, "each with its picture");
+}
+
+/// The most a chase can pay for: its two own lines and nine milestones, with a total of seven digits.
+#[test]
+fn a_full_count_keeps_clear_of_the_facts_and_of_the_footer_even_when_it_is_hit() {
+    let line = |i: usize| {
+        let icon = MenuIcon { texture: 0x51, uv: [0.0, 0.0, 1.0, 1.0] };
+        let paid = ResultLine { value: "125,000".into(), mine: i > 1, ..Default::default() };
+        MenuEntry { icon: Some(icon), ..line(&format!("Line {i}"), paid) }
+    };
+    let shown = |after: f32| {
+        let mut tally = Tally::new((0..11).map(|i| i > 1));
+        let hit = -tally.total_age();
+        assert!(hit < 2.6, "told in time: {hit}");
+        tally.advance(hit + after);
+        let mut page = page((0..11).map(line).collect());
+        let MenuValue::Headline(headline) = &mut page.entries[0].value else { panic!("the headline") };
+        (headline.figure, headline.of) = ("1,250,000".into(), String::new());
+        headline.facts = vec![("Duration".into(), "12:35.50".into()), ("Cost to state".into(), "1,125,000".into())];
+        headline.count = Some(Count { figure: "1,250,000".into(), tally });
+        built(ElementId::RaceResults, page)
+    };
+    let frame = MenuFrame::new(ASPECT, 1.0);
+    for after in [0.0, 0.05, 2.0] {
+        let nodes = shown(after);
+        let place = |text| text_at(&nodes, text).world.w_axis;
+        let cost = Label::numeric("1,125,000", FACT).width(frame.sizing());
+        assert!(place("1,125,000").x + cost < frame.safe().max_x(), "{after}: {} {cost}", place("1,125,000").x);
+        let pitch = place("Line 10").y - place("Line 9").y;
+        assert!(pitch > frame.sizing().units(18.0), "readable: {pitch}");
+        assert!(place("Line 10").y + pitch < frame.footer_y(), "{} {pitch}", place("Line 10").y);
+    }
 }

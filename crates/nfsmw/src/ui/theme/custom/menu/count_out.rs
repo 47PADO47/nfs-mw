@@ -1,6 +1,7 @@
 //! A results page that is counted out (`docs/specs/custom-hud/menus.md`, "Counting out"): each line lands with the picture
 //! of what it pays for and a short light, a milestone's in the accent with a light that runs along it, and the figure takes a
-//! small kick from each. When all of it is in, the figure is hit: it falls to its size and the brush draws its stroke under it.
+//! small kick from each. When all of it is in, the figure is hit: it falls to its size in the accent, and the brush draws its
+//! stroke under it.
 //! The page's logic keeps the time ([`Tally`](crate::ui::theme::Tally)).
 
 use blackbox_ui::{Component, Image, Rect};
@@ -28,8 +29,9 @@ const ICON: f32 = 0.92;
 const POP: f32 = 0.9;
 
 impl Parts<'_, '_> {
-    /// The figure as far as it is counted, its left edge at `(left, y)`. `size` and `width` are those of the whole one.
-    pub(super) fn total(&mut self, count: &Count, (size, width): (f32, f32), (left, y): (f32, f32)) {
+    /// The figure as far as it is counted and has `come`, its left edge at `(left, y)`. `size` and `width` are those of the
+    /// whole one. Returns how much wider the hit makes it, which what stands beside it gives way to.
+    pub(super) fn total(&mut self, count: &Count, (size, width): (f32, f32), (left, y): (f32, f32), come: f32) -> f32 {
         let (s, sizing) = (self.frame().scale(), self.frame().sizing());
         let hit = count.tally.total_age();
         if hit >= 0.0 {
@@ -48,12 +50,20 @@ impl Parts<'_, '_> {
             let glow = self.colour(keys::ACCENT, bright * (1.0 - ease_out(hit, 2.0 * LIGHT)));
             self.shape(Shape::new().light((left + width / 2.0, y), (0.8 * width, sizing.units(52.0)), glow));
         }
+        let key = match hit >= 0.0 {
+            true => keys::ACCENT,
+            false => keys::TEXT,
+        };
         let large = match hit >= 0.0 {
             true => HIT * (1.0 - ease_out(hit, FALL)),
             false => KICK * (1.0 - ease_out(count.tally.last_landed(), FALL)),
         };
-        let figure = Label::stencil(count.figure.clone(), size * (1.0 + large)).colour(keys::TEXT);
+        let figure = Label::stencil(count.figure.clone(), size * (1.0 + large)).colour(key).opacity(come);
         self.text(figure, (left, y), Align::Left);
+        match hit >= 0.0 {
+            true => width * large,
+            false => 0.0,
+        }
     }
 
     /// The light on a line that landed `age` seconds ago; it runs along a milestone's.

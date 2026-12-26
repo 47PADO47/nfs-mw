@@ -144,8 +144,11 @@ What an escape paid (`PostRace_MilestoneRewards.fng`) is told in beats, as the o
 |---|---|---|---|
 | a line | the first after 0.28 s, then one each 0.34 s; many lines share 1.8 s | it lands with the picture of what it pays for and a short light, and its amount runs into the total within 0.24 s | the one the package plays for a line |
 | a milestone or a record | the next line waits 0.20 s longer | its picture starts larger, and a light runs along the line in the accent | the same, and the one of the picture's move |
-| the total | 0.42 s after the last line | the figure is hit: it falls to its size and the brush draws its stroke under it | both |
+| the total | 0.42 s after the last line | the figure is hit: it turns to the accent as it falls to its size, and the brush draws its stroke under it. The facts beside it give way | both |
 
+- Up to eleven lines fit over the footer: many stand closer together, and their text goes with them. With all of them the
+  total still comes 2.5 s after the page.
+- The total keeps the accent. The page behind it says the chase's duration in white: it is a fact, not what was won.
 - One press finishes the count at once: what is left lands together with the hit on the total. The next press continues.
 - It is told once. Back from the statistics page everything stands, and there is no sound.
 - With motion reduced it is not counted out: everything stands at once, with the total's sound.
