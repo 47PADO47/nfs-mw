@@ -185,6 +185,8 @@ pub struct Renderer {
     meshes: slots::Slots<meshes::GpuMesh>,
     instances: instances::InstanceBuffer,
     effects: effects::Effects,
+    /// The falling rain, drawn over the upscaled picture.
+    rain: blackbox_gpu_passes::RainPass,
     /// Whose light-fog state the colour view being recorded uses; `None` draws no light fog (the GPU mirror).
     fog_view: Option<blackbox_gpu_passes::FogView>,
     /// Created by the first glossy call, so a renderer that never shades anything glossy pays nothing.

@@ -76,6 +76,8 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
         "exhaust_flames" => on_off(settings.exhaust_flames).to_owned(),
         "enhanced_exhaust" => on_off(settings.enhanced_exhaust).to_owned(),
         "weather" => settings.enhanced_weather.mode.to_string(),
+        "rain_style" => settings.enhanced_weather.rain_style.to_string(),
+        "lens_drops" => on_off(settings.enhanced_weather.lens_drops).to_owned(),
         "car_rain" => on_off(settings.enhanced_weather.car_rain).to_owned(),
         "lightning" => on_off(settings.enhanced_weather.lightning).to_owned(),
         "reduced_flashes" => on_off(settings.enhanced_weather.reduced_flashes).to_owned(),
@@ -234,6 +236,8 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
             settings.always_rain = false;
             settings.rain_amount.0 = 100;
         }
+        "rain_style" => settings.enhanced_weather.rain_style = value.parse()?,
+        "lens_drops" => settings.enhanced_weather.lens_drops = parse_bool(value)?,
         "car_rain" => settings.enhanced_weather.car_rain = parse_bool(value)?,
         "lightning" => settings.enhanced_weather.lightning = parse_bool(value)?,
         "reduced_flashes" => settings.enhanced_weather.reduced_flashes = parse_bool(value)?,
@@ -334,6 +338,7 @@ fn switch<'a>(settings: &'a mut Settings, key: &str) -> Option<&'a mut bool> {
         "speed_trails" => Some(&mut settings.speed_trails),
         "exhaust_flames" => Some(&mut settings.exhaust_flames),
         "enhanced_exhaust" => Some(&mut settings.enhanced_exhaust),
+        "lens_drops" => Some(&mut settings.enhanced_weather.lens_drops),
         "car_rain" => Some(&mut settings.enhanced_weather.car_rain),
         "lightning" => Some(&mut settings.enhanced_weather.lightning),
         "reduced_flashes" => Some(&mut settings.enhanced_weather.reduced_flashes),

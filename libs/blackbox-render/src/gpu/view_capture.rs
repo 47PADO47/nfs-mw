@@ -179,7 +179,7 @@ impl Renderer {
         let main_fog = std::mem::replace(&mut self.fog_view, fog);
         self.encode_scene_mode(&mut encoder, Some(&capture.scene), &capture.view, frame, instances, true, None);
         self.fog_view = main_fog;
-        self.encode_post(&mut encoder, Some(&capture.scene), &capture.view, (width, height), true);
+        self.encode_post(&mut encoder, (Some(&capture.scene), frame), &capture.view, (width, height), true);
         let composed = match ui {
             Some(target) => self.ui.compose_picture(
                 &self.device,

@@ -32,6 +32,7 @@ pub mod material;
 pub mod mesh;
 pub mod normal;
 pub mod projected;
+pub mod rainfall;
 pub mod reflection;
 pub use projected::{PlanarReflectionScene, ProjectedReflectionScene};
 pub mod settings;
@@ -79,6 +80,7 @@ pub use material::{
     DirectionalLight, Environment, GlossyMaterial, GlossyModel, GlossySurface, LightingRig, SkyGradient, SurfaceKind,
 };
 pub use mesh::{BlendMode, DrawRange, MeshDesc, Shading, Vertex};
+pub use rainfall::{RAIN_GROUPS, Rainfall};
 pub use normal::{
     MAX_ROAD_LOOKS, MAX_SHELTERED_ROADS, NormalMaterialDesc, NormalModel, RoadLook, RoadSurface, RoadTraits,
     ShelteredRoad, SurfaceDetail,

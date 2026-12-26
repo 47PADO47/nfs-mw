@@ -1,10 +1,11 @@
 //! Runtime-installed PC precipitation textures; no generated replacement sprites.
 use super::super::WorldScene;
 use super::body_rain::WaterLight;
+use crate::settings::RainStyle;
 use crate::weather::lens_water::LensDrop;
 use crate::weather::shower::Kind;
 use blackbox_gfx::{
-    BlendMode, DistortionRegion, EffectLayer, EffectVertex, ScreenDistortion, TexturedEffect, WaterDrop,
+    BlendMode, DistortionRegion, EffectLayer, EffectVertex, Rainfall, ScreenDistortion, TexturedEffect, WaterDrop,
 };
 use blackbox_hash::bstring_hash;
 use glam::Vec3;
@@ -37,6 +38,8 @@ pub(super) struct RainView<'a> {
 
 pub(super) struct RainEffects {
     falling: Option<TexturedEffect>,
+    /// Drawn by the renderer, drop by drop.
+    rainfall: Option<Rainfall>,
     lens: Option<ScreenDistortion>,
 }
 impl RainEffects {
@@ -45,6 +48,7 @@ impl RainEffects {
             layer.textured.push(batch);
         }
         SHOWER.with_borrow_mut(|shower| layer.particles.append(shower));
+        layer.rainfall = self.rainfall;
         layer.distortion = self.lens;
     }
 }
@@ -52,16 +56,21 @@ impl WorldScene {
     pub(super) fn rain_effects(&self, view: &RainView<'_>) -> RainEffects {
         let (camera, night) = (view.camera, view.night);
         SHOWER.with_borrow_mut(Vec::clear);
-        if let Some(light) = view.enhanced {
+        let style = view.enhanced.map_or(RainStyle::Original, |_| self.tuning.weather.rain_style);
+        if let Some(light) = view.enhanced.filter(|_| style == RainStyle::Current) {
             self.shower(light, view);
         }
+        let rainfall = view.enhanced.filter(|_| style == RainStyle::New).map(|light| {
+            let ground = self.players.lead().map_or(camera.z - 1.5, |drive| drive.position().z);
+            self.rain.rainfall(light.air(), light.night, ground)
+        });
         let textures = &self.residency.shared.materials;
         // Use the nearest powered bulbs, even when their surface shadow slots are occupied.
         let lamps = &self.street_glows[..self.street_glows.len().min(12)];
         let flash = self.storm.ambient();
         let falling = textures
             .get(&bstring_hash("RAINDROP"))
-            .filter(|_| view.enhanced.is_none())
+            .filter(|_| style == RainStyle::Original)
             .map(|&(texture, _)| {
                 let mut vertices = Vec::with_capacity(self.rain.falling() * 6);
                 QUADS.with_borrow_mut(|quads| {
@@ -85,8 +94,10 @@ impl WorldScene {
             .get(&bstring_hash("RAINDROPPC"))
             .map(|&(texture, _)| {
                 let scale = self.tuning.rain_droplet_scale;
-                let regions = match view.enhanced {
-                    _ if scale <= 0.0 => Vec::new(),
+                // Without the enhanced surfaces the original's drops stay as they were.
+                let shown = scale > 0.0 && (view.enhanced.is_none() || self.tuning.weather.lens_drops);
+                let regions = match view.enhanced.filter(|_| style != RainStyle::Original) {
+                    _ if !shown => Vec::new(),
                     Some(_) => {
                         let water = self.rain.lens_water();
                         water.drops().iter().map(|drop| water_region(drop, water.aspect(), scale)).collect()
@@ -99,7 +110,7 @@ impl WorldScene {
                 ScreenDistortion { texture, regions }
             })
             .filter(|effect| !effect.regions.is_empty());
-        RainEffects { falling, lens }
+        RainEffects { falling, rainfall, lens }
     }
 
     fn shower(&self, light: &WaterLight<'_>, view: &RainView<'_>) {
