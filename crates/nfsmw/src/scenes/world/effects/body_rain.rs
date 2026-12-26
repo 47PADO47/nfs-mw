@@ -52,7 +52,7 @@ impl WaterLight<'_> {
             let beam = ((ahead.x / distance - 0.80) / 0.16).clamp(0.0, 1.0);
             beam * beam * (1.0 - distance / 42.0).max(0.0)
         });
-        let lit = lamp_light(at, self.lamps) + Vec3::new(1.0, 0.96, 0.88) * 0.7 * headlights;
+        let lit = lamp_light(at, self.lamps) + Vec3::new(1.0, 0.96, 0.88) * (0.7 + 0.8 * (1.0 - amount)) * headlights;
         let dark = self.ambient * (1.0 - 0.45 * self.night);
         let gain = FALLING_GAIN[0] + (FALLING_GAIN[1] - FALLING_GAIN[0]) * self.night;
         let plain = lit.max_element().min(1.0) * (0.8 + 2.2 * (1.0 - amount));
