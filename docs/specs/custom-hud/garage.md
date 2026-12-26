@@ -37,8 +37,8 @@ moves the car a little to the right (`CameraRig::make_room`, half of what the ma
   cannot be had, the package's description, and three small bars with the part fitted against the car as it is. The main
   page and the performance categories show the car's name and bars there; the other pages of pages say nothing.
 - **Shades:** one behind the rows that runs out just past them, a thin one along the top and one along the foot, and a soft one
-  behind the bars in the corner, where the sky can be as bright as they are. The rest of the picture is as the game renders
-  it.
+  behind the bars and the words in the corner, where the sky or the floor can be as bright as they are.
+  The rest of the picture is as the game renders it.
 
 ### Paint
 
