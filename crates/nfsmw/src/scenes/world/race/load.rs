@@ -184,9 +184,12 @@ impl WorldScene {
             .traffic
             .as_mut()
             .map_or_else(|| vec![0.0; grid.len()], |traffic| traffic.race_catch_up_phases(grid.len()));
-        let context = match session.options.career {
-            true => super::catch_up::Context::Career { adaptive: bonus, boss: session.origin.race.story.boss_race },
-            false => super::catch_up::Context::Quick { difficulty },
+        let context = match (session.options.career, session.options.drivers) {
+            (true, _) => {
+                super::catch_up::Context::Career { adaptive: bonus, boss: session.origin.race.story.boss_race }
+            }
+            (false, Some(drivers)) => super::catch_up::Context::Career { adaptive: drivers.adaptive, boss: false },
+            (false, None) => super::catch_up::Context::Quick { difficulty },
         };
         session.glue = phases.into_iter().map(|phase| super::catch_up::Glue::new(context).with_phase(phase)).collect();
         let lead = match prep.rolling {

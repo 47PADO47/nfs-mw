@@ -13,9 +13,11 @@ win = 1500
 growth = 0.1
 
 [race]
-# A race started on the street in Palmont. `difficulty` is 0 to 100.
+# A race started on the street in Palmont. `skill` is how well its drivers drive, 0 to 1: the first number against a career
+# whose racers have no skill yet, the second against one whose racers have all of it. It follows the Blacklist and the bonus
+# the career gives for clear wins. A duel has its own.
 opponents = 4
-difficulty = 50
+skill = [0.05, 0.91]
 
 [pace]
 # Seconds of quiet driving in Palmont before the first message, between two messages, and after a message or call of the career.
@@ -60,7 +62,7 @@ body = "Hi, Nick Pruitt. I'm supposed to race you. Hillside, from the bottom to 
 race = "palmont.4.2.2"
 name = "PRUITT"
 car = "MUSTANGGT"
-difficulty = 50
+skill = [0.10, 0.94]
 heat = 0
 cash = 8000
 [[chapter.won]]
@@ -86,7 +88,7 @@ body = "Todd Brandt. You've probably heard of me. Viper. Downtown, two laps, I'm
 race = "palmont.3.3.1"
 name = "VIPER"
 car = "GALLARDO"
-difficulty = 60
+skill = [0.15, 0.97]
 heat = 1
 cash = 14000
 [[chapter.won]]
@@ -117,7 +119,7 @@ body = "It's Renee Salazar. Two laps along the water, I'm on your map. The polic
 race = "palmont.2.1.1"
 name = "SALAZAR"
 car = "RX7"
-difficulty = 70
+skill = [0.20, 1.0]
 heat = 2
 cash = 22000
 [[chapter.won]]

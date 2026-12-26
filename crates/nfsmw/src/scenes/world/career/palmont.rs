@@ -6,6 +6,7 @@ use nfsmw_data::world::carbon::is_in_city;
 
 use super::phone::flush_context;
 use crate::career::{CareerRequest, race_has_event};
+use crate::palmont::drivers::Range;
 use crate::palmont::progress::Progress;
 use crate::palmont::story::{Duel, Next, story};
 use crate::palmont::{is_ours, mail};
@@ -29,20 +30,25 @@ pub(in crate::scenes::world) struct Watch {
 impl WorldScene {
     /// How a race of Palmont started on the street is run; `None` for the game's own races.
     pub(in crate::scenes::world) fn palmont_race_options(&self, name: &str) -> Option<RaceOptions> {
-        let race = self.gameplay.as_ref()?.race_named(name)?;
+        let data = self.gameplay.as_ref()?;
+        let race = data.race_named(name)?;
         race.event.as_deref().filter(|event| is_ours(event))?;
         let street = story().race;
+        let career = self.career.handle.with(|career| (career.stage(), career.settings.adaptive_difficulty()));
+        let drivers = |skill: Range| Some(skill.drivers(data, career));
         Some(match self.career.palmont.duel.filter(|_| self.palmont_duel_at(race)) {
             Some((chapter, duel)) => RaceOptions {
                 opponents: Some(1),
-                difficulty: Some(duel.difficulty),
+                drivers: drivers(duel.skill),
+                catch_up: Some(true),
                 heat: Some(duel.heat),
                 duel: Some((chapter, duel)),
                 ..RaceOptions::default()
             },
             None => RaceOptions {
                 opponents: Some(street.opponents),
-                difficulty: Some(street.difficulty),
+                drivers: drivers(street.skill),
+                catch_up: Some(true),
                 ..RaceOptions::default()
             },
         })
