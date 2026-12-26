@@ -8,6 +8,7 @@ use super::theme::{self, QUIET, SIGNAL, TEXT};
 use super::widgets::{self, Mark, Tone};
 use crate::app::{App, Pick};
 use crate::library::{Item, Library};
+use nfsmw_config::modding::catalog::{Category, Filter};
 use nfsmw_config::settings::mods::ModsMode;
 
 const ROW: f32 = 46.0;
@@ -25,10 +26,13 @@ enum Act {
 impl App {
     pub fn show_mods(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        if self.adding.is_some() || self.reading.is_some() {
+            ui.disable();
+        }
         let library = Rc::clone(&self.library);
         widgets::title(ui, "Mods");
         self.show_message(ui);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if widgets::button(ui, Tone::Main, "Add a zip").clicked() {
                 self.pick(&ctx, Pick::ModArchive);
             }
@@ -43,6 +47,10 @@ impl App {
                     .font(theme::body(16.0))
                     .vertical_align(eframe::egui::Align::Center),
             );
+            if widgets::button_sized(ui, Tone::Plain, "Profiles", 15.).clicked() {
+                self.mods.profiles = !self.mods.profiles;
+                self.mods.sets = crate::config::read(&self.paths.config.with_file_name("mod-profiles.toml")).ok();
+            }
             if library.is_ordered() && widgets::button_sized(ui, Tone::Plain, "Forget my order", 15.0).clicked() {
                 self.forget_order(&ctx);
             }
@@ -57,7 +65,10 @@ impl App {
             };
             widgets::marked(ui, Mark::Caution, line);
         }
-        if library.items.is_empty() {
+        if self.mods.profiles {
+            self.profile_controls(ui, &library);
+        }
+        if library.items.is_empty() && library.broken.is_empty() {
             let line = if self.reading.is_some() {
                 "Reading the mods"
             } else {
@@ -66,16 +77,53 @@ impl App {
             widgets::text(ui, line);
             return;
         }
-        let known = |id: &String| library.items.iter().any(|item| item.row.id == *id);
-        if !self.mods.chosen.as_ref().is_some_and(known) {
-            self.mods.chosen = library.items.first().map(|item| item.row.id.clone());
+        let categories = Category::choices(library.items.iter().map(|item| &item.row));
+        let current = categories.iter().find(|(cat, _)| *cat == self.mods.category).unwrap_or(&categories[0]);
+        self.mods.category = current.0;
+        ui.horizontal_wrapped(|ui| {
+            eframe::egui::ComboBox::from_id_salt("category").width(176.).selected_text(&current.1).show_ui(ui, |ui| {
+                for (category, text) in &categories {
+                    ui.selectable_value(&mut self.mods.category, *category, text);
+                }
+            });
+            let label = match self.mods.grouped {
+                true => "Load order",
+                false => "Group by category",
+            };
+            if widgets::button_sized(ui, Tone::Plain, label, 14.).clicked() {
+                self.mods.grouped = !self.mods.grouped;
+            }
+            let chosen = Filter::ALL.iter().position(|f| *f == self.mods.filter);
+            if let Some(i) = widgets::choices(ui, Filter::ALL.iter().map(|f| f.label()), chosen) {
+                self.mods.filter = Filter::ALL[i];
+            }
+        });
+        let word = self.mods.search.trim().to_lowercase();
+        let mut shown: Vec<_> = library
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| {
+                let row = &item.row;
+                self.mods.category.is_none_or(|cat| row.category() == cat)
+                    && self.mods.filter.accepts(row, &library.changes)
+                    && (word.is_empty()
+                        || row.title.to_lowercase().contains(&word)
+                        || row.keywords().to_lowercase().contains(&word))
+            })
+            .collect();
+        if self.mods.grouped {
+            shown.sort_by_cached_key(|(_, item)| (item.row.category(), item.row.title.to_lowercase()));
+        }
+        if !shown.iter().any(|(_, item)| Some(&item.row.id) == self.mods.chosen.as_ref()) {
+            self.mods.chosen = shown.first().map(|(_, item)| item.row.id.clone());
         }
         ui.add_space(4.0);
         let room = ui.available_rect_before_wrap();
         let split = room.left() + (room.width() * 0.47).max(330.0);
         let left = Rect::from_min_max(room.min, pos2(split - 12.0, room.bottom()));
         let right = Rect::from_min_max(pos2(split + 12.0, room.top()), room.max);
-        let act = ui.scope_builder(UiBuilder::new().max_rect(left), |ui| self.list(ui, &library)).inner;
+        let act = ui.scope_builder(UiBuilder::new().max_rect(left), |ui| self.list(ui, &library, &shown)).inner;
         ui.scope_builder(UiBuilder::new().max_rect(right), |ui| self.show_mod(ui, &library));
         match act {
             None => {}
@@ -85,34 +133,52 @@ impl App {
         }
     }
 
-    fn list(&self, ui: &mut Ui, library: &Library) -> Option<Act> {
-        let word = self.mods.search.trim().to_lowercase();
-        let has = |item: &&(usize, &Item)| {
-            let row = &item.1.row;
-            [&row.title, &row.id, &row.about].iter().any(|text| text.to_lowercase().contains(&word))
+    fn list(&self, ui: &mut Ui, library: &Library, shown: &[(usize, &Item)]) -> Option<Act> {
+        let on = library.items.iter().filter(|item| item.row.enabled).count();
+        let note = match self.mods.grouped {
+            true => "Grouped by category",
+            false => "Higher in the list wins",
         };
-        let all: Vec<(usize, &Item)> = library.items.iter().enumerate().collect();
-        let shown: Vec<&(usize, &Item)> = all.iter().filter(has).collect();
-        let on = library.items.iter().filter(|item| item.row.loaded).count();
-        widgets::quiet(
-            ui,
-            format!("{on} of {} on. Where two change the same thing, the upper one wins.", library.items.len()),
-        );
-        for (folder, reason) in library.broken.iter().filter(|_| word.is_empty()).take(4) {
-            widgets::marked(ui, Mark::Bad, &format!("{folder} is not a mod that works: {reason}"));
-        }
+        widgets::quiet(ui, format!("{} shown   /   {on} on   /   {note}", shown.len()));
         let mut act = None;
-        ui.spacing_mut().item_spacing.y = 4.0;
-        ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, ROW, shown.len(), |ui, rows| {
-            for (index, item) in &shown[rows] {
-                let done = ui.push_id(&item.row.id, |ui| self.row(ui, *index, item)).inner;
-                act = act.take().or(done);
-            }
-        });
+        ui.spacing_mut().item_spacing.y = 4.;
+        ScrollArea::vertical()
+            .id_salt((
+                "mods",
+                &self.mods.search,
+                self.mods.category.map(Category::label),
+                self.mods.filter.label(),
+                self.mods.grouped,
+            ))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if matches!(self.mods.filter, Filter::All | Filter::Problems) && self.mods.category.is_none() {
+                    for (folder, reason) in &library.broken {
+                        if folder.to_lowercase().contains(&self.mods.search.trim().to_lowercase()) {
+                            widgets::marked(ui, Mark::Bad, &format!("{folder} could not load. {reason}"));
+                        }
+                    }
+                }
+                let mut last = None;
+                for &(index, item) in shown {
+                    let cat = item.row.category();
+                    if self.mods.grouped && last != Some(cat) {
+                        widgets::section(ui, cat.label());
+                        last = Some(cat);
+                    }
+                    let done = ui
+                        .push_id(&item.row.id, |ui| self.row(ui, index, item, library.changes.shadowed(&item.row.id)))
+                        .inner;
+                    act = act.take().or(done);
+                }
+                if shown.is_empty() {
+                    widgets::quiet(ui, "No matching mods.");
+                }
+            });
         act
     }
 
-    fn row(&self, ui: &mut Ui, index: usize, item: &Item) -> Option<Act> {
+    fn row(&self, ui: &mut Ui, index: usize, item: &Item, shadowed: bool) -> Option<Act> {
         let chosen = self.mods.chosen.as_deref() == Some(item.row.id.as_str());
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, ROW), Sense::click_and_drag());
         let lit = response.hovered() || response.has_focus();
@@ -128,7 +194,9 @@ impl App {
             let edge = if response.has_focus() { TEXT } else { SIGNAL };
             painter.rect_stroke(rect, 0.0, Stroke::new(1.3, edge), StrokeKind::Inside);
         }
-        response.dnd_set_drag_payload(Dragged(index));
+        if !self.mods.grouped {
+            response.dnd_set_drag_payload(Dragged(index));
+        }
         if response.dragged() {
             painter.rect_filled(rect, 0.0, SIGNAL.gamma_multiply(0.25));
         }
@@ -139,7 +207,11 @@ impl App {
         let colour = if item.row.enabled { TEXT } else { QUIET };
         let left = rect.left_center() + vec2(66.0, 0.0);
         let width = rect.width() - 106.0;
-        let (line, wrong) = standing(item);
+        let (mut line, mut wrong) = standing(item);
+        if !wrong && shadowed && item.row.enabled {
+            line = format!("v{}   /   Overridden files", item.row.version);
+            wrong = true;
+        }
         widgets::line(ui, left - vec2(0.0, 9.0), width, &item.row.title, theme::strong(15.5), colour);
         widgets::line(
             ui,
@@ -153,7 +225,7 @@ impl App {
             Mark::Caution.paint(ui.painter(), rect.right_center() - vec2(20.0, 0.0));
         }
         let number = format!("{}", index + 1);
-        if !wrong {
+        if !wrong && !self.mods.grouped {
             ui.painter().text(
                 rect.right_center() - vec2(12.0, 0.0),
                 Align2::RIGHT_CENTER,
@@ -180,28 +252,9 @@ pub fn standing(item: &Item) -> (String, bool) {
     if row.enabled && !row.loaded {
         return (row.reason.clone().unwrap_or_else(|| "it cannot load".to_owned()), true);
     }
-    let mut parts = vec![summary(item)];
+    let mut parts = vec![row.category().label().to_owned(), format!("v{}", row.version)];
     if !item.settings.is_empty() {
-        parts.push("has settings".to_owned());
+        parts.push("Settings".into());
     }
-    if row.ordered {
-        parts.push("moved by you".to_owned());
-    }
-    (parts.join(", "), false)
-}
-
-/// What a mod says of itself, else who made it, else what it brings.
-fn summary(item: &Item) -> String {
-    let about = item.row.about.lines().next().unwrap_or_default().trim();
-    if !about.is_empty() {
-        return about.to_owned();
-    }
-    if !item.authors.is_empty() {
-        return format!("By {}", item.authors);
-    }
-    match item.files {
-        0 => format!("Version {}", item.row.version),
-        1 => "1 file".to_owned(),
-        files => format!("{files} files"),
-    }
+    (parts.join("   /   "), false)
 }

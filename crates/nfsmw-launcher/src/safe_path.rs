@@ -20,7 +20,9 @@ pub fn relative(name: &str) -> Option<PathBuf> {
 fn is_plain(part: &str) -> bool {
     let stem = part.split('.').next().unwrap_or(part).trim_end().to_ascii_lowercase();
     let odd = |c: char| c.is_control() || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|');
-    part != ".." && !part.ends_with(['.', ' ']) && !part.contains(odd) && !DEVICES.contains(&stem.as_str())
+    let reserved =
+        matches!(stem.as_str(), "conin$" | "conout$" | "clock$" | "com¹" | "com²" | "com³" | "lpt¹" | "lpt²" | "lpt³");
+    !reserved && part != ".." && !part.ends_with(['.', ' ']) && !part.contains(odd) && !DEVICES.contains(&stem.as_str())
 }
 
 #[test]
@@ -36,6 +38,9 @@ fn only_names_that_stay_inside_are_taken() {
         "a/C:x",
         "a/file.txt:stream",
         "nul",
+        "COM¹.txt",
+        "CONOUT$",
+        "lpt²",
         "a/COM1.txt",
         "a./b",
         "a ",

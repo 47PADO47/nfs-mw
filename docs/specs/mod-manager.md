@@ -85,7 +85,7 @@ The console says the same: `mods`, `mods <id>` (or a part of it only one mod has
 
 ## 6. The order the player gives
 
-The launcher ([launcher.md](../launcher.md)) lists the mods with the one that wins at the top. Moving a mod saves a number for it:
+The launcher ([launcher.md](../launcher.md)) shows the winning mod first in Load order. Moving a mod saves a number for it:
 
 ```toml
 [mods_priority]
@@ -101,13 +101,28 @@ The launcher ([launcher.md](../launcher.md)) lists the mods with the one that wi
 
 ## 7. The launcher's Mods page
 
-- It reads and writes the same keys as the game, through the same functions, so the two show the same state. Changes
-  made there count from the next start of the game.
-- **Adding** a folder or a zip copies it to the mods folder. A path in an archive that leads outside its own folder, a
-  link, an encrypted file or an archive that unpacks to an unreasonable size is refused. A mod with a library of its own
-  is added only after a warning.
-- **Removing** asks first. A real folder goes to the recycle bin. For a folder that is a link (a junction or symbolic
-  link) only the link goes; the files it leads to are never touched.
+- Both panels group by category. The category selector counts installed mods, including those switched off.
+  Search matches the title, ID, version, authors, description or category. On and Off follow the switch.
+  Problems includes enabled mods that failed or have files overridden by another mod, plus unreadable folders.
+  Needs restart selects mods that cannot be switched live. It describes the switch, independent of pending changes.
+- In the launcher, Load order returns to priority order for dragging. The details tell which mod wins and let
+  the player move the selected mod. A game's current layers stay in use until restart.
+- The launcher uses discovery and order resolution without executing plugins. Only the game can report a
+  failure in native code at load time. The shared manager checks dependency versions before suggesting a switch.
+- Inventory shows logical file sizes and distinct names from the folder. Counts of texture files refer to
+  containers or loose files. The game's loaded model and texture counts are shown separately.
+- Adding a folder or zip copies it into a new staging folder. The launcher rejects unsafe archive paths,
+  links inside the package, encrypted files and excessive sizes. It warns before importing native code.
+  It checks the staged manifest again before installing.
+- For an existing ID the launcher compares release versions and keeps the existing folder name. The profile's
+  switch, priority and values stay in place. Local TOML settings follow the mod into its new folder.
+  The old directory moves to a numbered slot beside the mods root. For a linked mod the launcher first
+  makes an independent copy and moves only the link. If publication fails it renames the original back.
+  Restore previous copy reviews and imports the latest backup as a standalone folder by the same steps.
+- Removing asks first. A real folder goes to the recycle bin. For a junction or symbolic link only the link goes.
+- Profiles saves named sets of switches and priority overrides to mod-profiles.toml beside the config.
+  Loading only affects IDs present both now and when saved. Turn off all saves the previous choices first.
+  Mod settings and career data are never part of a set.
 
 ## 8. Rules
 
@@ -118,7 +133,7 @@ The launcher ([launcher.md](../launcher.md)) lists the mods with the one that wi
 - A mod id in a switch is only ever a key in a list. It is not used as a path, a command or a name the game shows
   unescaped; the id comes from the mod's manifest, which the loader checked.
 
-## 7. Tests
+## 9. Tests
 
 - `host::policy` (`libs/blackbox-modding`): `Except` allows every id but the listed ones.
 - `settings/mods.rs`: the lists are read from and written to their own keys, the other keys are kept, a broken file is refused.
@@ -129,7 +144,7 @@ The launcher ([launcher.md](../launcher.md)) lists the mods with the one that wi
 - `frontend/mod_options_tests.rs`: the switch text and its restart note; the rows under their switch; no mods give no switches.
 - `ui/mod_icon.rs` and `xtask/src/leak.rs`: the icon decodes to 128 by 128, and only the pinned file passes the media check.
 
-## 8. Open questions
+## 10. Open questions
 
 - Mods that ship a whole shared data file (the attribute database, the global pack) hide each other's changes: one copy is used. Overlaps
   shows it. Changing single records of such a file would let them stand side by side.

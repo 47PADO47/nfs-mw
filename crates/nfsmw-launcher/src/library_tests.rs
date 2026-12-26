@@ -108,3 +108,43 @@ fn a_setting_is_kept_where_the_game_looks_and_its_label_is_translated() {
     save_setting(&place.config(), "a.mod", &shown.setting, 1.6).unwrap();
     assert_eq!(place.read().items[0].settings[0].value, 1.5, "it is on the slider's step");
 }
+
+#[test]
+fn compatible_disabled_dependencies_have_a_fix_and_too_old_ones_do_not() {
+    let place = Place::new("needed");
+    let mods = place.mods();
+    write_mod(&mods.join("base"), "base", "");
+    write_mod(&mods.join("extra"), "extra", "[dependencies]\nbase='>=1.0.0'");
+    write_mod(&mods.join("next"), "next", "[dependencies]\nbase='>=1.1.0'");
+    write_mod(&mods.join("future"), "future", "[manager]\nmin_game='99.0.0'");
+    write_mod(&mods.join("bad"), "bad", "[requires.interfaces]\n'bb.world'='99.0'");
+    place.read().toggle("base").unwrap();
+    let library = place.read();
+    assert_eq!(find(&library, "extra").needs[0].fix.as_ref().map(|fix| fix.id.as_str()), Some("base"));
+    assert!(find(&library, "extra").row.reason.as_deref().unwrap().contains("switched off"));
+    assert_eq!(find(&library, "next").needs[0].fix, None);
+    library.toggle("base").unwrap();
+    let library = place.read();
+    assert!(find(&library, "extra").row.loaded);
+    for id in ["bad", "future", "next"] {
+        assert!(find(&library, id).row.reason.is_some());
+    }
+    assert!(!find(&library, "next").needs[0].met);
+}
+
+#[test]
+fn the_conflicting_old_copy_can_be_switched_off_without_deleting_it() {
+    let place = Place::new("conflicting-copy");
+    write_mod(&place.mods().join("old"), "old", "");
+    write_mod(&place.mods().join("new"), "new", "[conflicts]\nold='*'");
+    let library = place.read();
+    let new = find(&library, "new");
+    assert!(!new.row.loaded);
+    let fix = new.needs[0].fix.as_ref().unwrap();
+    assert!(!fix.enable);
+    library.toggle(&fix.id).unwrap();
+    let library = place.read();
+    assert!(find(&library, "new").row.loaded);
+    assert!(!find(&library, "old").row.enabled);
+    assert!(place.mods().join("old/mod.toml").exists());
+}

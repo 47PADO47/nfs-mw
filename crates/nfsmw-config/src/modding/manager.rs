@@ -69,10 +69,25 @@ pub struct Row {
 /// Something a mod needs, or is better or worse with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Need {
-    /// A compatible, installed dependency the player can switch on.
-    pub enable: Option<String>,
+    /// An installed mod that can be switched to meet this requirement.
+    pub fix: Option<Fix>,
     pub text: String,
     pub met: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fix {
+    pub id: String,
+    pub enable: bool,
+}
+
+impl Fix {
+    pub fn label(&self) -> &'static str {
+        match self.enable {
+            true => "Turn on",
+            false => "Turn off",
+        }
+    }
 }
 
 /// What the manager knows of a mod from its manifest.
@@ -81,7 +96,7 @@ struct About {
     details: Arc<Details>,
     title: String,
     manifest: Option<Manifest>,
-    reason: Option<String>,
+    reason: Option<RejectReason>,
 }
 
 /// The listed mods and the settings their switches edit.
@@ -131,7 +146,7 @@ impl ModManager {
             details: Arc::new(Details::read(dir, &table, manifest.as_ref())),
             title: title(&table, id),
             manifest,
-            reason: reason.filter(|reason| **reason != RejectReason::NotAllowed).map(RejectReason::to_string),
+            reason: reason.filter(|reason| **reason != RejectReason::NotAllowed).cloned(),
         };
         self.about.insert(id.to_owned(), about);
     }
@@ -157,7 +172,7 @@ impl ModManager {
         let runs = |id: &str| rows.iter().any(|row| row.id == id && row.loaded);
         let named = |id: &str| rows.iter().find(|row| row.id == id).map_or(id, |row| row.title.as_str()).to_owned();
         let mut needs = Vec::new();
-        let mut add = |text: String, met: bool| needs.push(Need { text, met, enable: None });
+        let mut add = |text: String, met: bool| needs.push(Need { text, met, fix: None });
         if let Some(min) = &manifest.min_game {
             add(
                 format!("Game {min} or newer (this build {})", offer.game_version),
@@ -189,11 +204,14 @@ impl ModManager {
         }
         for other in &manifest.conflicts {
             let on = runs(&other.id) && version(&other.id).is_some_and(|v| other.requirement.matches(v));
-            let word = match on {
-                true => "conflict",
-                false => "no conflict",
+            let name = named(&other.id);
+            let text = match on {
+                true => format!("Cannot run alongside {name} ({}). Switch it off to use this mod.", other.id),
+                false => format!("Incompatible with {name} {}. No current conflict.", other.requirement),
             };
-            add(format!("Incompatible with {} {} - {word}.", named(&other.id), other.requirement), !on);
+            let fix = (on && rows.iter().any(|r| r.id == other.id && r.enabled))
+                .then(|| Fix { id: other.id.clone(), enable: false });
+            needs.push(Need { text, met: !on, fix });
         }
         for other in &manifest.dependencies {
             let name = named(&other.id);
@@ -208,7 +226,11 @@ impl ModManager {
                 (Some(_), Some(_)) => ("not loaded".into(), false, None),
                 _ => ("not installed".into(), false, None),
             };
-            needs.push(Need { text: format!("Needs {name} {} - {message}", other.requirement), met, enable });
+            needs.push(Need {
+                text: format!("Needs {name} {} - {message}", other.requirement),
+                met,
+                fix: enable.map(|id| Fix { id, enable: true }),
+            });
         }
         needs
     }
@@ -231,7 +253,18 @@ impl ModManager {
                     loaded: *loaded && (enabled || !live),
                     enabled,
                     live: live && *loaded,
-                    reason: about.and_then(|about| about.reason.clone()),
+                    reason: about.and_then(|a| a.reason.as_ref()).map(|reason| {
+                        if let RejectReason::DependencyRejected { id } | RejectReason::DependencyMissing { id } = reason
+                            && let Some(dep) = self.about.get(id)
+                        {
+                            let name = &dep.title;
+                            if !policy.allows(id) {
+                                return format!("Needs {name}, which is switched off");
+                            }
+                            return format!("Needs {name}, which did not load");
+                        }
+                        reason.to_string()
+                    }),
                     version: manifest.map(|manifest| manifest.version.to_string()).unwrap_or_default(),
                     about: manifest.and_then(|manifest| manifest.description.clone()).unwrap_or_default(),
                     priority: given.or(manifest.map(|manifest| manifest.priority)).unwrap_or_default(),

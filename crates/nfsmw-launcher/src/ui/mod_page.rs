@@ -14,9 +14,6 @@ use crate::job::Job;
 use crate::library::{Item, Library, Shown};
 use crate::ui::dialog::Dialog;
 
-/// The largest side a picture is kept at.
-const PICTURE: u32 = 1280;
-
 impl App {
     pub fn show_mod(&mut self, ui: &mut Ui, library: &Library) {
         let chosen = self.mods.chosen.as_deref();
@@ -35,15 +32,26 @@ impl App {
                 }
                 false => drop(ui.label(eframe::egui::RichText::new(&item.row.title).font(theme::display(24.0)))),
             }
-            let by = if item.authors.is_empty() { String::new() } else { format!(" by {}", item.authors) };
+            let by = if item.row.details.authors.is_empty() {
+                String::new()
+            } else {
+                format!(" by {}", item.row.details.authors)
+            };
             widgets::quiet(ui, format!("Version {}{by}", item.row.version));
+            let details = &item.row.details;
+            let inventory = details.inventory();
+            let timing = match item.row.live {
+                true => "Switches live in game",
+                false => "Restart to switch in game",
+            };
+            widgets::quiet(ui, format!("{}   /   {}   /   {timing}", item.row.category().label(), inventory.size()));
             self.picture(ui, item);
             if !item.row.about.is_empty() {
                 widgets::text(ui, item.row.about.clone());
             }
             let (line, wrong) = super::mods::standing(item);
             if wrong {
-                widgets::marked(ui, Mark::Bad, &format!("It does not load: {line}."));
+                widgets::marked(ui, Mark::Bad, &line);
             }
             if item.has_code {
                 widgets::marked(ui, Mark::Off, "It runs program code of its own.");
@@ -54,9 +62,33 @@ impl App {
                 widgets::section(ui, "Works with");
                 for need in &item.needs {
                     widgets::marked(ui, Mark::of(need.met), &need.text);
+                    if let Some(fix) = &need.fix
+                        && widgets::button_sized(ui, Tone::Main, &format!("{} {}", fix.label(), fix.id), 15.).clicked()
+                    {
+                        self.toggle_mod(ui.ctx(), &fix.id);
+                    }
                 }
             }
             shared(ui, library, item);
+            inventory_ui(ui, item);
+            if !details.changelog.is_empty() {
+                widgets::section(ui, "What changed");
+                widgets::text(ui, &details.changelog);
+            }
+            if !details.license.is_empty() {
+                widgets::quiet(ui, format!("License - {}", details.license));
+            }
+            if !details.credits.is_empty() {
+                widgets::quiet(ui, &details.credits);
+            }
+            if let Some(url) = &details.homepage {
+                ui.hyperlink_to("Project homepage", url);
+            }
+            if let Some(previous) = &item.previous
+                && widgets::button_sized(ui, Tone::Plain, "Restore previous copy", 15.).clicked()
+            {
+                self.look_at_mod(ui.ctx(), previous.clone());
+            }
         });
     }
 
@@ -70,13 +102,22 @@ impl App {
             {
                 self.toggle_mod(&ctx, &item.row.id);
             }
-            if at > 0 && small(ui, "Up") {
+            if self.mods.grouped && library.changes.shadowed(&item.row.id) && at > 0 && small(ui, "Move to top") {
+                self.move_mod(&ctx, at, 0);
+            }
+            if self.mods.grouped && small(ui, "Change order") {
+                self.mods.grouped = false;
+                self.mods.category = None;
+                self.mods.filter = Default::default();
+                self.mods.search.clear();
+            }
+            if !self.mods.grouped && at > 0 && small(ui, "Up") {
                 self.move_mod(&ctx, at, at - 1);
             }
-            if at < last && small(ui, "Down") {
+            if !self.mods.grouped && at < last && small(ui, "Down") {
                 self.move_mod(&ctx, at, at + 1);
             }
-            if at > 0 && small(ui, "To the top") {
+            if !self.mods.grouped && at > 0 && small(ui, "To the top") {
                 self.move_mod(&ctx, at, 0);
             }
             if small(ui, "Open folder") {
@@ -124,14 +165,7 @@ impl App {
 fn load(ctx: &Context, path: &Path) -> Job<Option<ColorImage>> {
     let path = path.to_path_buf();
     Job::start(ctx, move |_| {
-        let mut reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
-        let mut limits = image::Limits::default();
-        (limits.max_image_width, limits.max_image_height) = (Some(12_000), Some(12_000));
-        reader.limits(limits);
-        let picture = reader.decode().ok()?;
-        let picture =
-            if picture.width().max(picture.height()) > PICTURE { picture.thumbnail(PICTURE, PICTURE) } else { picture };
-        let picture = picture.to_rgba8();
+        let picture = nfsmw_config::modding::catalog::preview(&path)?;
         let size = [picture.width() as usize, picture.height() as usize];
         Some(ColorImage::from_rgba_unmultiplied(size, picture.as_raw()))
     })
@@ -175,14 +209,15 @@ fn shared(ui: &mut Ui, library: &Library, item: &Item) {
     let name = |id: &str| {
         library.items.iter().find(|item| item.row.id == id).map_or(id, |item| item.row.title.as_str()).to_owned()
     };
-    let (mut loses, mut wins): (BTreeMap<String, usize>, BTreeMap<String, usize>) = Default::default();
+    let mut loses: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut wins: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let files = library.changes.of(&item.row.id);
     for file in &files {
         if let Some(other) = &file.loses_to {
-            *loses.entry(name(other)).or_default() += 1;
+            loses.entry(other).or_default().push(&file.path);
         }
         for other in &file.wins_over {
-            *wins.entry(name(other)).or_default() += 1;
+            wins.entry(other).or_default().push(&file.path);
         }
     }
     if files.is_empty() && !item.replaces {
@@ -202,15 +237,41 @@ fn shared(ui: &mut Ui, library: &Library, item: &Item) {
         };
         widgets::text(ui, format!("{}, {whose}.", count(files.len())));
     }
-    for (other, files) in loses {
-        widgets::marked(
-            ui,
-            Mark::Caution,
-            &format!("{other} is above it and wins: {}. Move this one up to turn that round.", count(files)),
-        );
+    for (other, paths) in loses {
+        ui.push_id(("lost", other), |ui| {
+            ui.collapsing(format!("{} wins {}", name(other), count(paths.len())), |ui| {
+                for path in paths.iter().take(200) {
+                    widgets::quiet(ui, *path);
+                }
+            });
+        });
     }
-    for (other, files) in wins {
-        widgets::marked(ui, Mark::Good, &format!("Wins over {other}: {}.", count(files)));
+    for (other, paths) in wins {
+        ui.push_id(("won", other), |ui| {
+            ui.collapsing(format!("Wins {} over {}", count(paths.len()), name(other)), |ui| {
+                for path in paths.iter().take(200) {
+                    widgets::quiet(ui, *path);
+                }
+            });
+        });
     }
     ui.allocate_space(Vec2::new(1.0, 10.0));
+}
+
+fn inventory_ui(ui: &mut Ui, item: &Item) {
+    let inventory = item.row.details.inventory();
+    if inventory.groups.is_empty() {
+        return;
+    }
+    widgets::section(ui, "In this mod");
+    for (kind, names) in &inventory.groups {
+        ui.collapsing(format!("{kind} ({})", names.len()), |ui| {
+            for name in names.iter().take(200) {
+                widgets::quiet(ui, name);
+            }
+            if names.len() > 200 {
+                widgets::quiet(ui, "Open the folder for the rest.");
+            }
+        });
+    }
 }

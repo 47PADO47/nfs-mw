@@ -96,6 +96,12 @@ impl Done {
 /// What the Mods page remembers.
 #[derive(Default)]
 pub struct ModsView {
+    pub category: Option<nfsmw_config::modding::catalog::Category>,
+    pub filter: nfsmw_config::modding::catalog::Filter,
+    pub grouped: bool,
+    pub profiles: bool,
+    pub sets: Option<Table>,
+    pub name: String,
     pub search: String,
     pub chosen: Option<String>,
 }
@@ -175,7 +181,7 @@ impl App {
             stale: false,
             looking: None,
             adding: None,
-            mods: ModsView::default(),
+            mods: ModsView { grouped: true, ..Default::default() },
             picture: None,
             loading_picture: None,
             dialog: None,
