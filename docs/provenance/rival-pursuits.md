@@ -21,3 +21,19 @@ unit in a separate trial led to the offline busted call after five seconds.
 This intervention tests the arrest path only. In a short 16.2.1 replay
 only the player was targeted, and 16.1.1 had no target checks in the
 sample. Target choice depends on the encounter.
+
+## Scripted patrol entry
+
+The PC request handler at 0x42E7B1 places the car on the ground before
+activating it. Ground placement resets speed to zero at 0x686003–0x686007.
+The patrol branch assigns its goal without supplying a rolling speed.
+Ordinary lane patrols use the separate road-navigation placement at
+0x430E23. This distinction also applies to the two requested patrols
+in the prologue sprint.
+
+In three original PC runs of 16.2.3, the first two patrols appeared at
+the same two markers. One sample shortly after placement measured 0.16
+and 0.22 m/s, followed half a second later by 8.49 and 5.80 m/s. The
+first racer pursuit began between 16.15 and 16.28 seconds after green.
+The observations establish a standing start, not a required chase time
+or a guaranteed target. The recordings do not establish per-racer heat.
