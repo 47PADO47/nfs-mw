@@ -334,7 +334,13 @@ pub(in crate::scenes::world) fn swayed(transform: Mat4, frame: &SwayFrame) -> Ma
     let rows = [transform.x_axis, transform.y_axis, transform.z_axis].map(|axis| axis.truncate().to_array());
     let s = MOST_WANTED.sway.rotation(frame, rows, transform.w_axis.x);
     // Read as columns, the rows of `S` are its transpose, the column-vector form of the same turn.
-    transform * Mat4::from_mat3(Mat3::from_cols_array_2d(&s))
+    let mut swayed = transform * Mat4::from_mat3(Mat3::from_cols_array_2d(&s));
+    let foot = transform.w_axis;
+    if let Some([x, y]) = blackbox_scenery::sway::lean(frame, [foot.x, foot.y]) {
+        swayed = Mat4::from_quat(glam::Quat::from_scaled_axis(Vec3::new(x, y, 0.0))) * swayed;
+        swayed.w_axis = foot;
+    }
+    swayed
 }
 
 /// The six planes of `view_proj`, as `Frustum::from_view_proj` makes them (`n · p + d >= 0` inside).

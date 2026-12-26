@@ -6,6 +6,9 @@ use crate::settings::WeatherMode;
 const CLOUDS: f32 = 35.0;
 const RAIN: f32 = 30.0;
 const FOG: f32 = 45.0;
+const WIND: f32 = 20.0;
+/// The rain is over for longer than it takes the sun to come through: the last puddles dry.
+const FRESH: [f32; 2] = [15.0, 90.0];
 const CHANGING: f32 = 2.0;
 
 /// What the air holds, each from 0 to 1.
@@ -14,19 +17,26 @@ pub struct Air {
     pub clouds: f32,
     pub rain: f32,
     pub fog: f32,
+    /// How much of the last rain is still about once it has stopped: puddles, drops and haze.
+    pub fresh: f32,
+    /// Wind, apart from the breeze that is always there.
+    pub wind: f32,
 }
 
 fn air_of(mode: WeatherMode) -> Air {
-    let [clouds, rain, fog] = match mode {
-        WeatherMode::Clear => [0.0, 0.0, 0.0],
-        WeatherMode::Original | WeatherMode::Changing | WeatherMode::Cloudy => [0.5, 0.0, 0.0],
-        WeatherMode::Overcast => [1.0, 0.0, 0.0],
-        WeatherMode::LightRain => [1.0, 0.3, 0.0],
-        WeatherMode::HeavyRain => [1.0, 0.7, 0.12],
-        WeatherMode::Storm => [1.0, 1.0, 0.18],
-        WeatherMode::Fog => [0.8, 0.0, 1.0],
+    let fresh = f32::from(u8::from(mode == WeatherMode::AfterRain));
+    let [clouds, rain, fog, wind] = match mode {
+        WeatherMode::Clear => [0.0; 4],
+        WeatherMode::Original | WeatherMode::Changing | WeatherMode::Cloudy => [0.5, 0.0, 0.0, 0.0],
+        WeatherMode::Overcast => [1.0, 0.0, 0.0, 0.0],
+        WeatherMode::LightRain => [1.0, 0.3, 0.0, 0.0],
+        WeatherMode::HeavyRain => [1.0, 0.7, 0.12, 0.35],
+        WeatherMode::Storm => [1.0, 1.0, 0.18, 0.7],
+        WeatherMode::Fog => [0.8, 0.0, 1.0, 0.0],
+        WeatherMode::AfterRain => [0.35, 0.0, 0.06, 0.0],
+        WeatherMode::Windy => [0.4, 0.0, 0.0, 1.0],
     };
-    Air { clouds, rain, fog }
+    Air { clouds, rain, fog, fresh, wind }
 }
 
 /// What may follow, with its chance. Weather builds up and clears away; it does not jump from sunshine to a storm.
@@ -34,12 +44,16 @@ fn next(kind: WeatherMode) -> &'static [(WeatherMode, f32)] {
     use WeatherMode::*;
     match kind {
         Clear => &[(Cloudy, 1.0)],
-        Overcast => &[(LightRain, 0.45), (Cloudy, 0.40), (Fog, 0.15)],
-        LightRain => &[(HeavyRain, 0.40), (Overcast, 0.35), (Cloudy, 0.25)],
+        Overcast => &[(LightRain, 0.45), (Cloudy, 0.30), (Fog, 0.15), (Windy, 0.10)],
+        LightRain => &[(HeavyRain, 0.35), (AfterRain, 0.40), (Overcast, 0.25)],
         HeavyRain => &[(Storm, 0.45), (LightRain, 0.55)],
         Storm => &[(HeavyRain, 0.5), (LightRain, 0.5)],
         Fog => &[(Cloudy, 0.6), (Overcast, 0.4)],
-        Original | Changing | Cloudy => &[(Clear, 0.42), (Overcast, 0.40), (LightRain, 0.10), (Fog, 0.08)],
+        AfterRain => &[(Clear, 0.6), (Cloudy, 0.4)],
+        Windy => &[(Cloudy, 0.5), (Overcast, 0.3), (LightRain, 0.2)],
+        Original | Changing | Cloudy => {
+            &[(Clear, 0.36), (Overcast, 0.34), (LightRain, 0.10), (Fog, 0.08), (Windy, 0.12)]
+        }
     }
 }
 
@@ -130,6 +144,12 @@ impl Front {
             clouds: step(self.air.clouds, clouds, CLOUDS),
             rain: step(self.air.rain, rain, RAIN),
             fog: step(self.air.fog, to.fog, FOG),
+            wind: step(self.air.wind, to.wind, WIND),
+            // It cannot be over before it is.
+            fresh: match self.air.rain > 0.05 {
+                true => self.air.fresh,
+                false => step(self.air.fresh, to.fresh, FRESH[usize::from(to.fresh < self.air.fresh)]),
+            },
         };
     }
 
@@ -168,6 +188,8 @@ fn nearest(air: Air) -> WeatherMode {
     let far = |mode: WeatherMode| {
         let to = air_of(mode);
         (to.clouds - air.clouds).abs() + 2.0 * (to.rain - air.rain).abs() + (to.fog - air.fog).abs()
+            // These come only from a choice or from what was before.
+            + (to.fresh - air.fresh).abs() + (to.wind - air.wind).abs()
     };
     let kinds = WeatherMode::ALL.into_iter().filter(|mode| mode.fixed());
     kinds.min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap_or(WeatherMode::Cloudy)
@@ -198,8 +220,11 @@ mod tests {
             front.choose(mode, Air::default());
             let mut last = Air::default();
             run(&mut front, 120.0, |air| {
-                for (a, b) in [(air.clouds, last.clouds), (air.rain, last.rain), (air.fog, last.fog)] {
-                    assert!((a - b).abs() < 0.005, "{mode:?}");
+                assert!((air.fresh - last.fresh).abs() < 0.01, "{mode:?}");
+                for (a, b) in
+                    [(air.clouds, last.clouds), (air.rain, last.rain), (air.fog, last.fog), (air.wind, last.wind)]
+                {
+                    assert!((a - b).abs() < 0.0051, "{mode:?}");
                 }
                 assert!(air.rain == 0.0 || air.clouds > 0.45, "{mode:?} {air:?}");
                 last = air;
@@ -221,7 +246,7 @@ mod tests {
     #[test]
     fn changing_weather_visits_every_kind_and_starts_from_what_there_is() {
         let mut front = Front::new(7);
-        front.choose(WeatherMode::Changing, Air { clouds: 1.0, rain: 1.0, fog: 0.0 });
+        front.choose(WeatherMode::Changing, Air { clouds: 1.0, rain: 1.0, ..Air::default() });
         assert_eq!(front.kind, WeatherMode::Storm);
         let mut seen = Vec::new();
         for i in 0..360_000 {
@@ -231,7 +256,25 @@ mod tests {
                 seen.push(front.kind);
             }
         }
-        assert_eq!(seen.len(), 7, "{seen:?}");
+        assert_eq!(seen.len(), 9, "{seen:?}");
+    }
+
+    #[test]
+    fn the_sun_comes_through_after_the_rain_and_the_last_of_it_dries_up() {
+        let mut front = Front::new(7);
+        front.choose(WeatherMode::Storm, Air::default());
+        front.settle();
+        front.choose(WeatherMode::AfterRain, Air::default());
+        run(&mut front, 120.0, |air| assert!(air.fresh == 0.0 || air.rain <= 0.05, "{air:?}"));
+        assert_eq!(front.air(), Some(air_of(WeatherMode::AfterRain)));
+        front.choose(WeatherMode::Clear, Air::default());
+        run(&mut front, 45.0, |_| {});
+        assert!((0.4..0.6).contains(&front.air().unwrap().fresh), "it dries slowly");
+        run(&mut front, 60.0, |_| {});
+        assert_eq!(front.air(), Some(Air::default()));
+        for kind in WeatherMode::ALL.into_iter().filter(|kind| *kind != WeatherMode::LightRain) {
+            assert!(next(kind).iter().all(|(to, _)| *to != WeatherMode::AfterRain), "{kind:?} is not rain that ends");
+        }
     }
 
     #[test]
@@ -250,5 +293,12 @@ mod tests {
         for kind in WeatherMode::ALL {
             assert!((next(kind).iter().map(|(_, chance)| chance).sum::<f32>() - 1.0).abs() < 1e-5);
         }
+    }
+
+    #[test]
+    fn half_clear_air_is_neither_after_the_rain_nor_windy_by_itself() {
+        let air = Air { clouds: 0.36, ..Air::default() };
+        assert_eq!(nearest(air), WeatherMode::Cloudy);
+        assert_eq!(nearest(air_of(WeatherMode::Windy)), WeatherMode::Windy);
     }
 }

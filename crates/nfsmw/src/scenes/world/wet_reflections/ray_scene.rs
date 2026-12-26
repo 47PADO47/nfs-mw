@@ -17,10 +17,7 @@ impl WorldScene {
         };
         // Sway only what the main view sways (in view, or a nearby off-camera caster), so it merges with the main
         // draw. Off-screen scenery stays at rest: its transform stays bit-identical and keeps the TLAS reusable.
-        let sway = blackbox_scenery::sway::SwayFrame {
-            phase: blackbox_scenery::layout::MOST_WANTED.sway.phase(self.clock),
-            axis: self.wind.axis(0, lens.position, lens.forward).to_array(),
-        };
+        let sway = self.city_weather.sway(self.clock, self.wind.axis(0, lens.position, lens.forward));
         let caster_distance = match self.shadow_feed.fed {
             true => 0.0,
             false => self.shadow_quality.sampling().2,

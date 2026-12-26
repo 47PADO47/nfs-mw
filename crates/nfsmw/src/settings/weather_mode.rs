@@ -19,10 +19,14 @@ pub enum WeatherMode {
     HeavyRain,
     Storm,
     Fog,
+    /// The sun on wet roads, just after it rained.
+    AfterRain,
+    /// Gusts, with leaves across the road.
+    Windy,
 }
 
 impl WeatherMode {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Original,
         Self::Changing,
         Self::Clear,
@@ -32,6 +36,8 @@ impl WeatherMode {
         Self::HeavyRain,
         Self::Storm,
         Self::Fog,
+        Self::AfterRain,
+        Self::Windy,
     ];
 
     /// Whether it is one kind that stays.
@@ -51,6 +57,8 @@ impl WeatherMode {
             Self::HeavyRain => "Heavy rain",
             Self::Storm => "Storm",
             Self::Fog => "Fog",
+            Self::AfterRain => "After the rain",
+            Self::Windy => "Windy",
         }
     }
 
@@ -65,6 +73,8 @@ impl WeatherMode {
             Self::HeavyRain => "heavy_rain",
             Self::Storm => "storm",
             Self::Fog => "fog",
+            Self::AfterRain => "after_rain",
+            Self::Windy => "windy",
         }
     }
 }

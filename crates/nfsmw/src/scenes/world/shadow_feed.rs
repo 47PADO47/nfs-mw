@@ -97,10 +97,7 @@ impl WorldScene {
             self.residency.shadow_placed(),
         );
         let lens = self.gameplay_lens(renderer.aspect_ratio());
-        let sway = blackbox_scenery::sway::SwayFrame {
-            phase: blackbox_scenery::layout::MOST_WANTED.sway.phase(self.clock),
-            axis: self.wind.axis(0, lens.position, lens.forward).to_array(),
-        };
+        let sway = self.city_weather.sway(self.clock, self.wind.axis(0, lens.position, lens.forward));
         let feed = &mut self.shadow_feed;
         let fixed = feed.statics.value.fixed_len;
         feed.casters.truncate(fixed);

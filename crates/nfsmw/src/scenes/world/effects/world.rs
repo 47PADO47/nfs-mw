@@ -5,6 +5,7 @@ use blackbox_gfx::{EffectLayer, RenderBackend};
 use super::super::{View, WorldScene};
 use super::body_rain::WaterLight;
 use super::rain::RainView;
+use super::windblown::LeafLight;
 use super::{entry_marks, entry_rings};
 
 fn fog_shelters(zones: &blackbox_roads::TrackZones, camera: glam::Vec3, range: f32) -> Vec<blackbox_gfx::FogShelter> {
@@ -127,6 +128,14 @@ impl WorldScene {
         let mut water_light =
             WaterLight::new(self.fog_colour(), night, &self.street_glows[..self.street_glows.len().min(12)]);
         water_light.ambient += self.storm.ambient() * 0.7;
+        let leaf_light = LeafLight {
+            to_sun: self.sun.visible(),
+            sun: (1.0 - self.visible_overcast()).max(0.0) * (self.sun.preset_height() / 0.12).clamp(0.0, 1.0),
+            night,
+            lamps: &self.street_glows[..self.street_glows.len().min(12)],
+        };
+        let mut leaves = Vec::new();
+        self.windblown_effects(&leaf_light, &mut leaves);
         let wind = if options.enhanced_wet_surfaces { self.rain.wind() } else { glam::Vec3::ZERO };
         let rain = self.rain_effects(&RainView {
             camera: position,
@@ -161,6 +170,7 @@ impl WorldScene {
                 traffic.lamp_glows(position, forward, self.residency.props(), &mut layer.glows);
             }
             rain.append(&mut layer);
+            layer.particles.append(&mut leaves);
             self.rain_splash.geometry(forward, wind, &mut layer);
             self.local_scratch.submit(renderer, &[], self.impact_fx.wall.spill(position));
             renderer.set_effects(&layer);
@@ -263,6 +273,7 @@ impl WorldScene {
             }
         }
         rain.append(layer);
+        layer.particles.append(&mut leaves);
         if let Some(traffic) = &self.traffic {
             traffic.spike_geometry(&mut layer.streaks);
             traffic.car_flares(flare_view, &mut layer.textured);

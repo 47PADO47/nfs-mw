@@ -268,6 +268,18 @@ fn puddle_relief(in:Output)->f32 {
     let curvature = (nx.x*dy.y-ny.x*dx.y+ny.y*dx.x-nx.y*dy.x)*sign(det)/max(abs(det),1e-10);
     return clamp(-curvature*1.5,-0.14,0.14);
 }
+fn road_rain()->f32 { return max(light.water.w,0.0); }
+fn road_drying()->f32 { return max(-light.water.w,0.0); }
+// Thin haze that the sun draws from a wet road, as far up as a knee: how much of the road it hides. One looks through more
+// of it the flatter one looks, so it is only there in the distance. `lit` is the sun's light on this spot.
+fn road_haze(p:vec2<f32>,rise:f32,lit:f32)->f32 {
+    let amount = road_drying()*lit*(1.0-shadow_data.local_options.w);
+    // Close by there is next to nothing of it.
+    let far = 1.0-smoothstep(0.18,0.30,rise);
+    if amount*far <= 0.0 { return 0.0; }
+    let banks = 0.35+0.6*wet_noise(p*0.06+light.water.z*vec2(0.018,0.011));
+    return amount*far*0.22*(1.0-exp(-0.055*banks/max(rise,0.02)));
+}
 // Position stays in world space. Only the cross-section comes from mesh UVs, so
 // the low spots bend with a lane without repeating along its 40 metre texture.
 fn drainage_pool(in:Output, field:f32, threshold:f32)->f32 {
@@ -288,9 +300,10 @@ fn drainage_pool(in:Output, field:f32, threshold:f32)->f32 {
     let grain = (road_noise(world,0.43,33.0)-0.5)*road_octave(place.footprint,0.43);
     let flecks = (road_noise(world,0.115,34.0)-0.5)*road_octave(place.footprint,0.115);
     let depth = field-threshold+section+0.104*grain+0.044*flecks-0.016;
-    let width = clamp(0.016+0.29*place.footprint,0.016,0.15);
+    // A drying pool ends in damp asphalt rather than at a bank.
+    let width = clamp(0.016+0.29*place.footprint,0.016,0.15)+0.075*road_drying();
     let bank = smoothstep(-width,width,depth);
-    let fill = smoothstep(0.0,0.115,depth);
+    let fill = smoothstep(0.0,0.115+0.14*road_drying(),depth);
     // The thin margin breaks highlights up, deeper pools retain a clean reflection.
     return bank*(0.54+0.46*fill)*smoothstep(0.0,0.76,light.water.y);
 }
@@ -304,7 +317,7 @@ fn pooled_coverage(in:Output, relief:f32)->f32 {
         return drainage_pool(in,field,threshold);
     }
     // Widen edges when patches fall below a pixel; no screen-anchored dither or temporal history.
-    let width = max(0.025,fwidth(field));
+    let width = max(0.025+0.06*road_drying(),fwidth(field));
     return smoothstep(threshold-width,threshold+width,field)*light.water.y;
 }
 fn wet_linear(c:vec3<f32>)->vec3<f32> { return pow(max(c,vec3(0.0)),vec3(2.2)); }
@@ -337,10 +350,10 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let ripple_fade = 1.0-smoothstep(0.12,0.8,footprint);
     let phase = light.water.z*0.785398163;
     let ripples = vec2(sin(dot(p,vec2(7.3,4.1))+phase),cos(dot(p,vec2(-3.7,8.9))-phase*2.0));
-    var ripple = ripples*(0.012*light.wet_tuning.w*light.water.w*pool*ripple_fade);
+    var ripple = ripples*(0.012*light.wet_tuning.w*road_rain()*pool*ripple_fade);
     if light.reflection.w > 0.5 {
         ripple = vec2(0.0);
-        let strength = pool*light.water.w*light.wet_tuning.w*(1.0-smoothstep(0.015,0.08,footprint));
+        let strength = pool*road_rain()*light.wet_tuning.w*(1.0-smoothstep(0.015,0.08,footprint));
         if strength > 0.0 {
             let wave = drop_wave(p*1.8,light.water.z)+drop_wave(p*2.2+vec2(0.37),light.water.z*1.25);
             let tilt = vec3(wave,0.0);
@@ -458,5 +471,6 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     }
     // The reflected surroundings are lit by the same night as the road, but a wet surface still reads brighter than
     // the matte asphalt around it: half the night tint (in log terms) on reflections, none on lamp glints.
-    return mix(dry*night,wet_encoded((diffuse+spec)*night_linear+env*sqrt(night_linear)+glint_linear),damp);
+    let wet = mix(dry*night,wet_encoded((diffuse+spec)*night_linear+env*sqrt(night_linear)+glint_linear),damp);
+    return mix(wet,mix(globals.fog_color.rgb,vec3(1.0),0.2),road_haze(p,v.z,q*damp));
 }

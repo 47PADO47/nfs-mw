@@ -24,11 +24,12 @@ pub(in crate::scenes::world) struct StandingWater {
 }
 
 impl StandingWater {
-    /// `rain` is what reaches the car, `speed` its forward speed.
-    pub fn step(&mut self, rain: f32, speed: f32, dt: f32) {
+    /// `rain` is what reaches the car, `kept` the drops that stay on it, `speed` its forward speed.
+    pub fn step(&mut self, rain: f32, kept: f32, speed: f32, dt: f32) {
         self.rain += (rain - self.rain) * (1.0 - (-dt / 0.15).exp());
         // Light rain leaves dry paint between its drops, however long it lasts.
         let full = if rain > 0.01 { 0.5 + 0.5 * (rain / 0.6).min(1.0) } else { 0.0 };
+        let full = full.max(kept);
         if self.wet < full {
             self.wet += (full - self.wet) * (1.0 - (-dt * rain.max(0.1) / SOAK).exp());
         } else {
@@ -49,7 +50,7 @@ mod tests {
 
     fn after(mut water: StandingWater, rain: f32, speed: f32, seconds: f32) -> StandingWater {
         for _ in 0..(seconds * 60.0) as usize {
-            water.step(rain, speed, 1.0 / 60.0);
+            water.step(rain, 0.0, speed, 1.0 / 60.0);
         }
         water
     }

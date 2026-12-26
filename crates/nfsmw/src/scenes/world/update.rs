@@ -235,6 +235,7 @@ impl WorldScene {
             super::effects::rain_splash::ground_query(self.residency.collision()),
         );
         self.step_body_rain(options.enhanced_wet_surfaces, sim_dt);
+        self.step_windblown(lens.position, sim_dt);
         if let Some(traffic) = &mut self.traffic {
             traffic.step_rain(
                 self.physics.database(),
