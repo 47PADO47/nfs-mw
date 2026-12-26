@@ -11,6 +11,22 @@ use crate::settings::TailTrailStyle;
 mod head;
 mod shimmer;
 
+/// Drops path points a distant view can't tell apart. Both ends stay, so the trail keeps its length.
+fn thin(path: &mut Vec<Vec3>, distance2: f32) {
+    let stride = match distance2 {
+        d if d < 40.0 * 40.0 => return,
+        d if d < 90.0 * 90.0 => 2,
+        _ => 4,
+    };
+    let last = path.len().saturating_sub(1);
+    let mut index = 0;
+    path.retain(|_| {
+        let keep = index % stride == 0 || index == last;
+        index += 1;
+        keep
+    });
+}
+
 impl CarLightFlares {
     #[allow(clippy::too_many_arguments)]
     pub fn draw_smooth_trails(
@@ -87,6 +103,7 @@ impl CarLightFlares {
             let width = 0.10 * f32::from(style.width.min(200)) / 100.0 * (size.y / 0.20).sqrt().clamp(0.65, 1.25);
             let seed = centre.y.abs() * 31.0;
             shimmer::apply(&mut path, history.time(), style.turbulence, width, seed);
+            thin(&mut path, distance2);
             let softness = f32::from(style.softness.min(200)) / 100.0;
             let metres: f32 = path.windows(2).map(|p| p[0].distance(p[1])).sum();
             let halo = 1.05 + 0.78 * softness;
@@ -118,19 +135,30 @@ impl CarLightFlares {
                         beam + (aperture - beam) * (-3.15 * distance).exp()
                     },
                 );
-                for vertex in &mut out[start..] {
-                    let along = vertex.uv[1];
+                let shade = |along: f32| {
                     let phase = history.time() * 5.0 - along * metres * 2.0 + seed;
                     let hot = (1.0 - along * 5.0).max(0.0).powi(2);
-                    for channel in &mut vertex.color[..3] {
-                        let tint = f32::from(*channel);
-                        *channel = (tint + (peak - tint) * warmth * hot).round() as u8;
-                    }
                     // Trade coverage for radiance as the lens glow gathers into the streak.
                     let gather = 1.0 - 0.99 * (-20.0 * along).exp();
                     let split_glow = 1.0 + 0.5 * (1.0 - ribbon_share) * (1.0 - 3.0 * along).max(0.0);
                     let variation = 1.0 + 0.04 * amount * phase.sin();
-                    vertex.detail[0] = emission * gather * split_glow * variation * (1.0 - 0.18 * along);
+                    let tint = style.tint.map(|channel| {
+                        let tint = f32::from(channel);
+                        (tint + (peak - tint) * warmth * hot).round() as u8
+                    });
+                    (along, tint, emission * gather * split_glow * variation * (1.0 - 0.18 * along))
+                };
+                // A section's vertices share its two edges, and the next section starts at the
+                // last edge, so each edge is worked out once.
+                let mut edges = [shade(0.0); 2];
+                for vertex in &mut out[start..] {
+                    let along = vertex.uv[1];
+                    if edges.iter().all(|edge| edge.0 != along) {
+                        edges = [edges[1], shade(along)];
+                    }
+                    let (_, tint, emission) = edges[usize::from(edges[1].0 == along)];
+                    vertex.color[..3].copy_from_slice(&tint);
+                    vertex.detail[0] = emission;
                 }
             }
             // The collision box includes the bumper, often well behind the lens. Exclude only the
@@ -140,5 +168,20 @@ impl CarLightFlares {
             EffectLayer::exclude_box(out, first, inverse, min, pivot + half);
         }
         head::draw(self, &heads, view, style, fade, response, &mut layer.textured);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_distant_trail_keeps_its_ends_with_fewer_points() {
+        let full: Vec<_> = (0..=62).map(|i| Vec3::X * i as f32).collect();
+        for (metres, count) in [(39.0f32, 63), (41.0, 32), (120.0, 17)] {
+            let mut path = full.clone();
+            thin(&mut path, metres * metres);
+            assert_eq!((path.len(), path[0], path[path.len() - 1]), (count, full[0], full[62]));
+        }
     }
 }
