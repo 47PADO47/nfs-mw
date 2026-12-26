@@ -1,5 +1,11 @@
 # The reputation overview page (Blacklist N)
 
+## Challenge paragraph
+
+Draw the one-pixel black shadow before the coloured challenge text in both overview
+packages. Keep the two original colours and the same offset, depth and visibility.
+This order is independent of the input device and colour palette.
+
 ## Child return state repair
 
 Returning from Race Events, Milestones, Bounty or Bio restores the same rival and category (UI-052).

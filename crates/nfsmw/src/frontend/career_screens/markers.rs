@@ -7,9 +7,6 @@
 //! added, any other marker goes into the inventory). Continue empties the queue and steps the arrival sequence (the
 //! screen's exit is a `Command::Resume`, which the sequence turns into its next step, `flow_arrival.rs`).
 //!
-//! The first three cards are the shuffled bonus rewards. The upgrades follow in
-//! visual, part, then performance order. See the PC screen notes in career-flow.md.
-//!
 //! A reward with no category (any other kind, no route) is not offered. The shuffle swaps each of the first three cards
 //! with a random one of the first three (F-24) and draws from the quick play generator.
 //!
@@ -227,21 +224,29 @@ pub fn make(name: &str, args: Args) -> Option<Box<dyn ScreenLogic>> {
 /// The markers screen: the cards of the queue, the highlight, and the picks.
 pub struct MarkersLogic {
     rival: u8,
+    /// Newly available cars, parts, performance and visual upgrades, in package order.
+    unlocks: [bool; 4],
     rng: Rng,
     deck: Deck,
     stage: Stage,
-    /// The highlighted row: a card, or the Continue row after the last card in the Remastered list.
     cursor: usize,
-    /// Whether the look in use draws the screen from its list (`Cx::screen_list_look`, `ListScreen::Markers`).
     vertical: bool,
-    /// Whether that look has a row of cards for it, as the package does: Custom.
     cards: bool,
 }
 
 impl MarkersLogic {
     /// A screen whose shuffle draws from `rng`. The cards are made when the screen starts.
     pub fn new(rng: Rng) -> Self {
-        Self { rival: 0, rng, deck: Deck::default(), stage: Stage::START, cursor: 0, vertical: false, cards: false }
+        Self {
+            rival: 0,
+            unlocks: [false; 4],
+            rng,
+            deck: Deck::default(),
+            stage: Stage::START,
+            cursor: 0,
+            vertical: false,
+            cards: false,
+        }
     }
 
     /// Reveals the card at `index` if the player may pick it, and applies its reward at once.
@@ -347,6 +352,8 @@ fn leave(cx: &mut Cx) {
 
 #[path = "marker_timing.rs"]
 mod timing;
+#[path = "marker_unlocks.rs"]
+mod unlocks;
 #[path = "marker_view.rs"]
 mod view;
 use timing::Stage;
@@ -376,6 +383,7 @@ impl ScreenLogic for MarkersLogic {
         super::blacklist::media::bind(cx, self.rival);
         cx.rt.clear_focus(cx.package);
         self.show_cards(cx);
+        self.announce_unlocks(cx);
     }
 
     fn tick(&mut self, cx: &mut Cx, dt: f32) {

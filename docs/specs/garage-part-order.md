@@ -90,6 +90,9 @@ nothing is new.
 4. A rim brand and a vinyl group are locked while none of their listed parts is unlocked; Rims and Vinyls while all of
    theirs are. The other categories hold a level 0 part, so they are never locked.
 5. The installed awards never name a rim brand, a vinyl group or rim paint, so only their first marks of a new career show.
+6. For the individual paint choices, the PC game uses entity 23 for both body paint (slot 76) and
+   rim paint (slot 78). Entity 24 belongs to the category mark above them. This applies in both the
+   career shop and My Cars. See [marker announcements](../provenance/marker-announcements.md).
 
 ### Locked text
 
@@ -122,5 +125,4 @@ player holds more markers than there are such unusable kinds **[decomp]**.
 - The visit count is taken when the shop opens, not each time its main menu is shown again; My Cars does not count
   visits.
 - The collector's-edition check of special vinyls is not modelled.
-- Rim paint shares the paint entity; the original has its own.
 - A missing unlock text falls back to the remake's own lock message.

@@ -9,6 +9,7 @@ mod camera_board;
 mod camera_move;
 mod camera_pose;
 mod camera_rig;
+mod captions;
 mod car_card;
 mod car_title;
 mod career_screens;

@@ -284,7 +284,19 @@ game when that is over. The clock is 1200 ticks a second.
 
 **[ours]** The Remastered list and the Custom row of cards keep the same times for the opening and the turns, and leave
 at once. A package that never answers does not lock the player in: each part has a longest time (9, 2.5 and 1 second).
-The icons for newly unlocked cars, parts and performance are not shown yet.
+**[PC]** During the opening, the package receives one message for each group that has new
+items. It animates the corresponding icon and its NEW badge. The categories are independent of
+the rewards offered on the cards and of the two picks. Read the current stage after advancing.
+
+| Group | Show when |
+| --- | --- |
+| Cars | A car in the career catalogue has this exact unlock rank |
+| Parts | Any career NEW field for entities 11 to 15 is set |
+| Performance | Any career NEW field for entities 4 to 10 is set |
+| Visual | Any career NEW field for entities 17, 18, 23, 40, 43 or 50 is set |
+
+An unset NEW field is -1. Reading it here never consumes the shop's visit count.
+See [marker announcements](../provenance/marker-announcements.md).
 
 ### 4.7 The bin advance (rewrite rule) **[unconfirmed]**
 
