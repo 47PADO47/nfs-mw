@@ -64,9 +64,11 @@ pub(super) fn milestone_text(stat: StatType, threshold: f32) -> String {
     match stat {
         StatType::PursuitLength => t!("race-milestone-chase-for", time = time(n)),
         StatType::PursuitEvasionTime => t!("race-milestone-escape-within", time = time(n)),
-        StatType::BountyInPursuit => t!("race-milestone-bounty", n = n),
+        StatType::BountyInPursuit => t!("race-milestone-bounty", n = grouped(n as i64)),
         StatType::CopsDestroyedInPursuit | StatType::CopsDestroyed => t!("race-milestone-cops-destroyed", n = n),
-        StatType::CostToStateInPursuit | StatType::CostToState => t!("race-milestone-cost-to-state", n = n),
+        StatType::CostToStateInPursuit | StatType::CostToState => {
+            t!("race-milestone-cost-to-state", n = grouped(n as i64))
+        }
         StatType::RoadblocksDodged => t!("race-milestone-roadblocks", n = n),
         StatType::CopsDamaged => t!("race-milestone-cops-hit", n = n),
         StatType::TotalInfractions => t!("race-milestone-infractions", n = n),
@@ -160,10 +162,10 @@ mod tests {
 
     #[test]
     fn a_milestone_reads_as_what_it_asked_for() {
-        assert_eq!(milestone_text(StatType::CopsDestroyedInPursuit, 10.0), "10 police cars destroyed");
+        assert_eq!(milestone_text(StatType::CopsDestroyedInPursuit, 10.0), "10 Police Cars Destroyed");
         assert_eq!(milestone_text(StatType::PursuitLength, 300.0), "Chase for 05:00");
-        assert_eq!(milestone_text(StatType::PursuitEvasionTime, 95.0), "Escape within 01:35");
-        assert_eq!(milestone_text(StatType::CostToStateInPursuit, 25000.0), "25000 cost to state");
+        assert_eq!(milestone_text(StatType::PursuitEvasionTime, 95.0), "Escape Within 01:35");
+        assert_eq!(milestone_text(StatType::CostToStateInPursuit, 25000.0), "25,000 Cost to State");
     }
 
     #[test]
