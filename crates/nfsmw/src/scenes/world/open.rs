@@ -88,7 +88,7 @@ impl WorldScene {
             );
         }
         let colour_treatment = nfsmw_data::visual_treatment::midday(physics.database());
-        let time_of_day = nfsmw_data::time_of_day::load(physics.database());
+        let time_of_day = nfsmw_data::time_of_day::load(physics.database()).and_then(|p| p.into_banks());
         // The weather maps and the mesh animations are placed in the city; a second world has none.
         let track = match world_id {
             Some(_) => None,

@@ -7,11 +7,24 @@ mod clouds;
 pub(super) use clouds::Clouds;
 
 impl WorldScene {
+    /// The resolved graphics request includes the strength override and any backend downgrade.
+    pub(super) fn select_lighting(&mut self, renderer: &dyn blackbox_gfx::RenderBackend) {
+        if let Some(banks) = &mut self.time_of_day
+            && banks.select(renderer.graphics().post.colour_treatment)
+        {
+            self.reflection_last = None;
+        }
+    }
+
     pub(super) fn car_specular_scale(&self) -> f32 {
         self.time_of_day
             .as_ref()
-            .and_then(|presets| {
-                nfsmw_data::time_of_day::car_specular_scale(presets, self.visible_overcast(), self.sun.preset_height())
+            .and_then(|banks| {
+                nfsmw_data::time_of_day::car_specular_scale(
+                    banks.active(),
+                    self.visible_overcast(),
+                    self.sun.preset_height(),
+                )
             })
             .unwrap_or(1.0)
     }
@@ -24,7 +37,7 @@ impl WorldScene {
 
     fn atmosphere_inputs(&self) -> Option<nfsmw_data::time_of_day::Atmosphere> {
         nfsmw_data::time_of_day::atmosphere(
-            self.time_of_day.as_ref()?,
+            self.time_of_day.as_ref()?.active(),
             self.visible_overcast(),
             self.sun.preset_height(),
         )

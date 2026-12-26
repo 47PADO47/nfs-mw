@@ -73,7 +73,7 @@ mod tests {
     use super::*;
 
     fn presets() -> Presets {
-        let presets = (0..4)
+        let presets = (0..8)
             .map(|index| {
                 let value = index as f32;
                 let mut fields = [
@@ -87,7 +87,8 @@ mod tests {
                 .to_vec();
                 fields
                     .extend([SKY_SCALE, HAZE_SCALE, DISTANCE_SCALE, IN_SCATTER].map(|key| (key, Field::Scalar(value))));
-                fields.push((SUN_FALLOFF, Field::Scalar(-0.47)));
+                fields.push((SUN_FALLOFF, Field::Scalar(if index < 4 { -0.47 } else { -0.32 })));
+                fields.push((super::super::CAR_SPECULAR_SCALE, Field::Scalar(value)));
                 Preset { fields }
             })
             .collect();
@@ -110,6 +111,33 @@ mod tests {
         assert_eq!(mixed.ambient_alpha, 4.0);
         assert_eq!([mixed.sky_scale, mixed.haze_scale, mixed.distance_scale, mixed.in_scatter_scale], [1.5; 4]);
         assert_eq!(mixed.g, -0.47);
+    }
+
+    #[test]
+    fn visual_treatment_switches_the_whole_light_and_keeps_partial_strengths_identical() {
+        use super::super::{car_specular_scale, fog_colour};
+        let all = presets();
+        let mut banks = all.clone().into_banks().unwrap();
+        for (cloud, sun, value) in [(0.0, 0.9, 4.0), (1.0, 0.25, 7.0), (0.25, 0.375, 5.0)] {
+            let previous = atmosphere(&all, cloud, sun).unwrap();
+            assert!(banks.select(0.0));
+            let off = banks.active();
+            let air = atmosphere(off, cloud, sun).unwrap();
+            let light = air.lighting;
+            for rgb in [light.diffuse, light.ambient, light.specular, light.fog_sky, light.fog_haze] {
+                assert_eq!(rgb, [value; 3]);
+            }
+            assert_eq!(fog_colour(off, cloud, sun), Some([value; 3]));
+            assert_eq!(car_specular_scale(off, cloud, sun), Some(value));
+            assert_eq!([air.sky_scale, air.haze_scale, air.distance_scale, air.in_scatter_scale], [value; 4]);
+            assert_eq!((air.g, air.ambient_alpha), (-0.32, 4.0));
+            assert!(!banks.select(0.0));
+            for strength in [f32::EPSILON, 0.34, 0.5, 1.0] {
+                assert_eq!(banks.select(strength), strength == f32::EPSILON);
+                assert_eq!(atmosphere(banks.active(), cloud, sun), Some(previous));
+                assert_eq!(car_specular_scale(banks.active(), cloud, sun), car_specular_scale(&all, cloud, sun));
+            }
+        }
     }
 
     #[test]

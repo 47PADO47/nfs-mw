@@ -215,6 +215,8 @@ The lighting object's colour block (`+0x20` onward) receives the mix of the two 
 
 - The dusk factor is the game's formula from the sun's height `z`: `1 − (clamp(z, 0.25, 0.5) − 0.25) · 4`
   **[verified in `FUN_00769580`]**.
+- With Visual Treatment off, add four to both indices in each pair below.
+  See [world atmosphere](world-atmosphere.md) for the switch and scalar fields.
 - The low-sun blend is presets 1 and 3 blended by `t` (`FUN_00768EE0` with `+0xD4` and `+0xFC`) **[verified]**.
 - The high-sun blend is presets 0 and 2 blended by `t` (`+0xC0` and `+0xE8`) **[verified]**.
 - The mix is `high + (low − high) · dusk` (`FUN_00769190`) **[verified]**.

@@ -78,6 +78,7 @@ impl WorldScene {
         if let Some(backdrop) = &mut self.garage_backdrop {
             return backdrop.refresh_effects(renderer);
         }
+        self.select_lighting(renderer);
         self.update_car_shading(renderer);
         self.update_shadow_casters(renderer);
         self.update_reflections(renderer);
