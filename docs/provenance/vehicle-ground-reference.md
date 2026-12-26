@@ -31,3 +31,8 @@
   initial/unload state, established by table bytes and group-state routines.
   Live animated collision transforms and complete
   streaming/group behavior still need comparison.
+- **Refresh order (2026-12-26):** the reference rigid-body update integrates all
+  bodies, handles pairs, then refreshes the terrain of each body before its world
+  contacts. Private per-tick recordings of the original at the canal ramp (four
+  cars, stock and upgraded, 150 to 290 km/h) confirm that the chassis of the same
+  tick already uses the new ground. The recordings stay outside this repository.

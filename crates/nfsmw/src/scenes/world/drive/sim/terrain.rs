@@ -1,4 +1,4 @@
-//! Original body terrain cache settings; queried at the preceding tick's final body position.
+//! Original body terrain cache settings; queried where the body stands once it has moved this tick.
 
 #[cfg(test)]
 mod tests;
@@ -57,12 +57,11 @@ impl CarSim {
         )
     }
 
-    /// Refreshes the captured prior-pose terrain query, then integrates the body before shared pairs.
-    pub(in crate::scenes::world) fn begin_body(&mut self, start: &StepStart, world: Option<&CollisionWorld>) {
+    /// Integrates the body before shared pairs. The terrain under it is looked up after those (`finish_body`).
+    pub(in crate::scenes::world) fn begin_body(&mut self, start: &StepStart) {
         if !start.delta.is_finite() || start.delta <= 0.0 {
             return;
         }
-        refresh_ground_reference(&mut self.vehicle, &mut self.ground_reference, world.zip(start.terrain));
         match self.ride.as_deref_mut() {
             Some(ride) => ride.begin_body(&mut self.vehicle, start.delta),
             None => self.vehicle.begin_body_step(start.delta),
@@ -79,8 +78,7 @@ impl CarSim {
         0x40
     }
 
-    /// The terrain query of this step, taken at the start of the step: an explosion later in the step can wake a
-    /// sleeping body, and a sleeping body's query is another one.
+    /// Where the body looks for its terrain as it stands now.
     pub(super) fn terrain_query(&self) -> TerrainQuery {
         let radius = self.geometry.as_ref().map_or(self.half_extents().length().max(3.0), |geometry| {
             geometry.body.primitives.iter().map(|p| p.half.length() + p.centre.length()).fold(3.0, f32::max)
@@ -93,11 +91,11 @@ impl CarSim {
         }
     }
 
-    /// Refreshes the terrain plane now, as a step's integration does.
+    /// Refreshes the terrain plane now, as a step does.
     #[cfg(test)]
-    fn refresh_ground_reference(&mut self, world: Option<&CollisionWorld>) {
-        let terrain = world.map(|world| (world, self.terrain_query()));
-        refresh_ground_reference(&mut self.vehicle, &mut self.ground_reference, terrain);
+    pub(super) fn refresh_ground_reference(&mut self, world: &CollisionWorld) {
+        let terrain = self.terrain_query();
+        refresh_ground_reference(&mut self.vehicle, &mut self.ground_reference, world, terrain);
     }
 
     /// The response job touches only this vehicle, its terrain caches and static collision.
@@ -217,16 +215,14 @@ fn step_with_ground(
     vehicle.respond_step(dt, input, &ground);
 }
 
-/// The body's terrain plane from `terrain`'s world and query; none without a world.
-fn refresh_ground_reference(
+/// Refreshes the terrain plane and the faces around the body for the pose it has now. The original does this once a
+/// tick, after the body has moved and met other bodies, and before walls, body contacts and the suspension.
+pub(super) fn refresh_ground_reference(
     vehicle: &mut Vehicle,
     cache: &mut GroundReferenceCache,
-    terrain: Option<(&CollisionWorld, TerrainQuery)>,
+    world: &CollisionWorld,
+    query: TerrainQuery,
 ) {
-    let Some((world, query)) = terrain else {
-        vehicle.ground_reference = None;
-        return;
-    };
     let settings = GroundReferenceSettings { instance_exclusion: query.exclusion, ..SETTINGS };
     let plane = match query.asleep {
         // The original no-collider WWorldPos path creates WCollisionMgr(0, 3),

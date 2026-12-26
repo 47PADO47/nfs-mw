@@ -191,7 +191,7 @@ impl TrailerCar {
         props: &mut PropWorld,
         surfaces: &SurfaceTable,
     ) {
-        let start = self.begin_step(dt, brakes, collision, props);
+        let start = self.begin_step(dt, brakes, props);
         let ground = WorldGround { collision, surfaces };
         self.sim.finish_body(&start, &ground, Some((collision, &mut *props)));
         self.resolve_articulation(tractor);
@@ -203,13 +203,7 @@ impl TrailerCar {
     }
 
     /// Integrate the trailer beside every other moving body, before shared pairs.
-    pub(super) fn begin_step(
-        &mut self,
-        dt: f32,
-        brakes: Brakes,
-        collision: &CollisionWorld,
-        props: &mut PropWorld,
-    ) -> StepStart {
+    pub(super) fn begin_step(&mut self, dt: f32, brakes: Brakes, props: &mut PropWorld) -> StepStart {
         self.step_delta = dt;
         let was_hitched = self.coupling.is_hitched();
         self.sim.set_trailer_hitched(was_hitched);
@@ -218,7 +212,7 @@ impl TrailerCar {
             false => DriveInput::default(),
         };
         let start = self.sim.begin_step_with_delta(dt, &input, true, Some(props));
-        self.sim.begin_body(&start, Some(collision));
+        self.sim.begin_body(&start);
         start
     }
 

@@ -199,7 +199,7 @@ impl WorldScene {
                         actor.previous = Some(sim.pose());
                     }
                     let state = sim.begin_step_with_delta(delta, &input, true, Some(props));
-                    sim.begin_body(&state, Some(collision));
+                    sim.begin_body(&state);
                     running.push((at, state));
                 } else {
                     let pos = start.position.lerp(actor.last.position, fraction);
