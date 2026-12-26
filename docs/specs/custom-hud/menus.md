@@ -23,9 +23,10 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   of a results page, the lists of a car select, the tabs of the messages, the map's filter) shows them as one row under its
   title, with room above and below (`menu/tabs.rs`). The open one is a chip of the accent that glides from tab to tab. The
   keys that go through them stand at both ends as the player has them bound, for the device in use, and the pressed one
-  jumps with the chip; a key with nothing further is dim. Tabs that do not all fit show the open one with its neighbours
-  and say which of how many it is. A click opens a tab, or presses the key. The tabs travel with the page's hints
-  (`ui/theme/tabs.rs`, `HintPlace`), and the foot does not say the same keys again. The keys are the shoulder
+  jumps with the chip; a key with nothing further is dim. Tabs that do not all fit show the open one with its neighbours;
+  they have no count, as the one count on a page is that of a list that scrolls: over the right end of the rows, or past
+  the last key when the tabs reach that far. A click opens a tab, or presses the key. The tabs travel with the page's
+  hints (`ui/theme/tabs.rs`, `HintPlace`), and the foot does not say the same keys again. The keys are the shoulder
   buttons the original goes through its views with; the map keeps left and right.
 - **Rows:** a menu of places to go is set large in the display face, a page of settings in the label face on dark
   slats with the values in a column. The selected row is the one solid slab of the accent on the page; the slab glides

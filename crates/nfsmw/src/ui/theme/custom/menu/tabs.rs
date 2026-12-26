@@ -3,7 +3,8 @@
 //! that go through them, as the player has them bound, and the key that was pressed moves with the chip. A click on a tab
 //! opens it, a click on a key does what the key does.
 //!
-//! Tabs that do not all fit show the open one with its neighbours and, after the last key, which one it is of how many.
+//! Tabs that do not all fit show the open one with its neighbours; the keys at the ends say that there are more. The row
+//! has no count of its own: the only one on a page is the list's (`list.rs`), right of the last key.
 
 use blackbox_ui::{Component, LayoutCx, Rect, SlotId};
 use glam::Vec2;
@@ -30,9 +31,6 @@ const GAP: f32 = 2.0;
 /// The room a key takes, which is a controller glyph's: a wider cap goes on outwards. And the gap after it.
 const KEY: f32 = 20.0;
 const KEY_GAP: f32 = 6.0;
-/// The text that says which tab of how many is open, and the gap before it.
-const PLACE_SIZE: f32 = 12.0;
-const PLACE_GAP: f32 = 9.0;
 /// The bar under the tabs, a key with nothing further, and a tab that is not open.
 const GROUND: f32 = 0.46;
 const DEAD: f32 = 0.28;
@@ -98,6 +96,15 @@ fn window(widths: &[f32], open: usize, gap: f32, room: f32) -> std::ops::Range<u
     }
 }
 
+/// The key at the start (`at` 0) or the end (1) of the tabs among `hints`: what it shows, its size, and whether there is a
+/// tab that way.
+fn tab_key(hints: &[MenuHint], at: usize, frame: &MenuFrame) -> (Prompt, (f32, f32), bool) {
+    let hint = hints.iter().filter(|hint| matches!(hint.place, HintPlace::TabKey { .. })).nth(at);
+    let prompt = hint.and_then(|hint| hint.keys.first().cloned()).unwrap_or(Prompt::Key(String::new()));
+    let size = super::footer::key_size(&prompt, frame);
+    (prompt, size, hint.is_some_and(|hint| hint.place == HintPlace::TabKey { live: true }))
+}
+
 /// Lays out the tabs among `hints`. None on a page without any.
 pub fn row(hints: &[MenuHint], frame: &MenuFrame) -> Option<TabRow> {
     let names: Vec<_> = hints.iter().filter(|hint| matches!(hint.place, HintPlace::Tab { .. })).collect();
@@ -105,7 +112,9 @@ pub fn row(hints: &[MenuHint], frame: &MenuFrame) -> Option<TabRow> {
     let (s, sizing) = (frame.scale(), frame.sizing());
     let (y, height) = (frame.tabs_y(), sizing.units(HEIGHT));
     let (gap, key, key_gap) = (GAP * s, KEY * s, KEY_GAP * s);
-    let room = frame.tabs_right() - frame.text_left() - 2.0 * (key + key_gap);
+    // The key after the last tab goes on outwards when its cap is wider than a glyph.
+    let last_key = tab_key(hints, 1, frame).1.0.max(key);
+    let room = frame.tabs_right() - frame.text_left() - key - last_key - 2.0 * key_gap;
     let wide = |hint: &&MenuHint| (tab_label(&hint.label).width(sizing) + 2.0 * PAD * s).min(room);
     let widths: Vec<f32> = names.iter().map(wide).collect();
     let range = window(&widths, open, gap, room);
@@ -117,19 +126,16 @@ pub fn row(hints: &[MenuHint], frame: &MenuFrame) -> Option<TabRow> {
     }
     // A row that is longer than the page keeps its last key in place while the tabs change under it.
     let end = match tabs.len() < names.len() {
-        true => frame.tabs_right() - key,
+        true => frame.tabs_right() - last_key,
         false => x - gap + key_gap,
     };
     let spot = |at: usize, left: f32| {
-        let hint = hints.iter().filter(|hint| matches!(hint.place, HintPlace::TabKey { .. })).nth(at);
-        let prompt = hint.and_then(|hint| hint.keys.first().cloned()).unwrap_or(Prompt::Key(String::new()));
-        let size = super::footer::key_size(&prompt, frame);
+        let (prompt, size, live) = tab_key(hints, at, frame);
         // The first key ends where its room does and the last begins there, whatever their widths.
         let middle = match at {
             0 => left + key - size.0 / 2.0,
             _ => left + size.0 / 2.0,
         };
-        let live = hint.is_some_and(|hint| hint.place == HintPlace::TabKey { live: true });
         (KeySpot { rect: Rect::new(middle, y, size.0, size.1), prompt }, live)
     };
     let keys = [spot(0, frame.text_left()), spot(1, end)];
@@ -210,7 +216,6 @@ impl Parts<'_, '_> {
         }
         let went = way(pace.left, row.open, row.count);
         let push = (1.0 - ease_out(pace.moved, PUSH_SECS)) * went;
-        let far = row.keys[1].0.rect.max_x();
         for ((key, live), side) in row.keys.into_iter().zip([-1.0, 1.0]) {
             let pressed = (push * side).max(0.0);
             let rect = Rect { x: key.rect.x + side * PUSH * pressed * s, ..key.rect };
@@ -223,11 +228,6 @@ impl Parts<'_, '_> {
                 self.shape(Shape::new().light((rect.x, rect.y), (0.9 * rect.w, 1.1 * rect.h), light));
             }
             self.key(&KeySpot { rect, ..key }, alpha * come);
-        }
-        if row.tabs.len() < row.count {
-            let place = Label::numeric(format!("{} / {}", row.open + 1, row.count), PLACE_SIZE);
-            let place = place.colour(keys::TEXT).opacity(0.75 * come);
-            self.lettered(place, (far + PLACE_GAP * s, open.y), Align::Left);
         }
     }
 

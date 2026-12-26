@@ -48,8 +48,8 @@ const FOOTER_LINE: f32 = 12.0;
 /// The tabs' middle above the rows' top, and how much higher the title then stands.
 const TABS_UP: f32 = 14.0;
 const TABS_LIFT: f32 = 16.0;
-/// The room the count at the right of the tabs keeps.
-const COUNT_ROOM: f32 = 48.0;
+/// How far past the rows the last key of the tabs may go, so wide key caps leave room for the open tab's neighbours.
+const TABS_PAST: f32 = 12.0;
 
 /// A page of the garage, where the car has the picture: the title's middle, the tabs' and the rows' top (with tabs and
 /// without) as shares of the content box's height, how large the title and the pictures are beside those of the other
@@ -287,7 +287,7 @@ impl MenuFrame {
     pub(super) fn tabs_right(&self) -> f32 {
         let right = match self.tabs_width {
             Some(width) => self.plate_left() + width * self.scale,
-            None => self.row_right(false) - COUNT_ROOM * self.scale,
+            None => self.row_right(false) + TABS_PAST * self.scale,
         };
         right.min(self.safe.max_x())
     }

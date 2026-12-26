@@ -10,13 +10,13 @@
 use blackbox_ui::Rect;
 
 use super::dialog::wrap;
-use super::layout;
+use super::layout::{self, MenuFrame};
 use super::{Align, Parts, picture, shop, tabs};
 use crate::ui::theme::custom::plate::RULE_WIDTH;
 use crate::ui::theme::custom::shape::{Shape, clear, ease_out};
 use crate::ui::theme::custom::text::{Label, size};
 use crate::ui::theme::custom::tokens::{fade, keys};
-use crate::ui::theme::{MenuEntry, MenuList, MenuValue};
+use crate::ui::theme::{MenuEntry, MenuHint, MenuList, MenuValue};
 
 /// A disabled row's alpha, and an idle row's.
 pub(super) const DISABLED: f32 = 0.40;
@@ -51,8 +51,27 @@ pub(super) fn row_colour(entry: &MenuEntry, selected: bool) -> (&'static str, f3
     }
 }
 
+/// The size of the count over a list that scrolls, and the gap it keeps from the last key of a row of tabs.
+const COUNT_SIZE: f32 = 13.0;
+const COUNT_GAP: f32 = 9.0;
+
 /// How much higher the title stands over a list with the count between the two.
 const TITLE_LIFT: f32 = 8.0;
+
+/// The count of a list that scrolls: which entry is selected, and of how many.
+pub(super) fn count_labels(at: usize, count: usize) -> [Label; 2] {
+    let total = Label::numeric(format!(" / {count}"), COUNT_SIZE).colour(keys::TEXT_SECONDARY);
+    [Label::numeric(at.to_string(), COUNT_SIZE).colour(keys::ACCENT), total]
+}
+
+/// Where the count of `count` entries ends: over the right end of the rows, or past the last key of the tabs when those
+/// among `hints` reach that far.
+pub(super) fn count_right(hints: &[MenuHint], count: usize, frame: &MenuFrame, wide: bool) -> f32 {
+    let right = frame.row_right(wide);
+    let Some(tabs) = tabs::row(hints, frame) else { return right };
+    let width: f32 = count_labels(count, count).iter().map(|label| label.width(frame.sizing())).sum();
+    right.max(tabs.keys[1].0.rect.max_x() + COUNT_GAP * frame.scale() + width)
+}
 
 impl Parts<'_, '_> {
     /// The list, with the selection slab at `plate_y` (where its glide has it), or no slab when the selected entry is
@@ -102,13 +121,16 @@ impl Parts<'_, '_> {
             return;
         }
         let frame = self.frame();
-        let sizing = frame.sizing();
-        let (right, y) = (frame.row_right(wide), frame.list_top() - sizing.units(11.0));
-        let total = Label::numeric(format!(" / {count}"), 13.0).colour(keys::TEXT_SECONDARY);
-        let width = total.width(sizing);
-        self.text(total, (right, y), Align::Right);
-        let at = Label::numeric((list.selected + 1).to_string(), 13.0).colour(keys::ACCENT);
-        self.text(at, (right - width, y), Align::Right);
+        // On the line of the tabs, on a page that has them.
+        let y = match tabs::shown(&list.hints) {
+            true => frame.tabs_y(),
+            false => frame.list_top() - frame.sizing().units(11.0),
+        };
+        let right = count_right(&list.hints, count, &frame, wide);
+        let [at, total] = count_labels(list.selected + 1, count);
+        let width = total.width(frame.sizing());
+        self.lettered(total, (right, y), Align::Right);
+        self.lettered(at, (right - width, y), Align::Right);
     }
 
     /// How far row `i` of the shown ones has come in, 0 to 1.
