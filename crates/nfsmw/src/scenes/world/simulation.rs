@@ -122,6 +122,7 @@ impl WorldScene {
         if let Some(drive) = self.players.lead_mut()
             && (!driving || drive.waiting_for_road().is_some())
         {
+            drive.part_smoke(self.traffic.as_ref());
             drive.age_effects(sim_dt);
         }
         self.age_guest_effects(driving, sim_dt);
@@ -360,6 +361,7 @@ impl WorldScene {
         }
         if let (Some(drive), Some(step)) = (self.players.lead_mut(), player_step) {
             drive.update_events(props, &self.physics, event_view);
+            drive.part_smoke(self.traffic.as_ref());
             drive.finish_step(collision, surfaces, step);
         }
         let guests = self.players.guests_mut().zip(guest_steps);

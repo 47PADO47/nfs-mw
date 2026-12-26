@@ -7,7 +7,7 @@ use blackbox_roads::{RandomSource, RoadNetwork};
 use nfsmw_data::car::physics::SurfaceTable;
 
 use super::super::trailer::Brakes;
-use super::{AiCar, Ctx, IDLE_SPEED, RECOVERY_SPEED, ROADBLOCK_GOAL, Role, SHOCK_TIME, shift};
+use super::{AiCar, Ctx, IDLE_SPEED, RACER_GOAL, RECOVERY_SPEED, ROADBLOCK_GOAL, Role, SHOCK_TIME, shift};
 use crate::scenes::world::drive::{DriveInput, Integration, StepStart, WorldGround};
 use crate::scenes::world::props::PropWorld;
 
@@ -35,6 +35,18 @@ impl AiCar {
         self.finish_step(&start, ctx.net, collision, props, surfaces, false);
     }
 
+    /// The goal that selects how the body answers a hit by a player or a racer (`vehicle-collision-reactions.md`). A race
+    /// opponent keeps its racer goal; a person on a racer's car has no AI goal.
+    pub(super) fn collision_goal(&self) -> Option<u32> {
+        if self.roadblock && !self.is_wrecked() {
+            return Some(ROADBLOCK_GOAL);
+        }
+        if self.is_racer() && self.human_pedals().is_none() {
+            return Some(RACER_GOAL);
+        }
+        self.goal_drive().collision_goal
+    }
+
     /// The start of [`Self::step`]: the think, the driver and the start of the body's step. `None` when the car does
     /// not step (a racer on its stand-in moves by `stand_in.rs` instead).
     pub(in crate::scenes::world::ai) fn begin_step<R: RandomSource>(
@@ -47,8 +59,7 @@ impl AiCar {
             return None;
         }
         self.think_elapsed += self.step_delta;
-        self.sim.collision_goal =
-            if self.roadblock && !self.is_wrecked() { Some(ROADBLOCK_GOAL) } else { self.goal_drive().collision_goal };
+        self.sim.collision_goal = self.collision_goal();
         // Distant cars are drawn with their front wheels straight (`drive/sim/wheel_visuals.rs`).
         self.sim.set_steer_visible(self.damage_distance <= crate::scenes::world::drive::STEER_DRAW_DISTANCE);
         let think_steps = self.think_steps();

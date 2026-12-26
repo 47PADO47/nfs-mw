@@ -124,7 +124,9 @@ fn race(hud: &HudState, out: &mut Vec<Mark>) {
         .as_ref()
         .filter(|race| race.kind != nfsmw_data::gameplay::RaceType::SpeedTrap)
         .and_then(|race| race.next_gate)
-        .map(|gate| [gate[0], gate[1]]);
+        .map(|gate| [gate[0], gate[1]])
+        // Race progress still feeds the distance readout with map checkpoints off.
+        .filter(|&at| hud.blips.iter().any(|b| b.style == CHECKPOINT && distance(at, b.position) < SAME_PLACE_M));
     if let Some(at) = next {
         out.push(Mark::new(MarkKind::NextCheckpoint, at));
     }

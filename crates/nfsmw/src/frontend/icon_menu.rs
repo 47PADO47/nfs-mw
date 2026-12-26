@@ -258,6 +258,7 @@ impl ScreenLogic for IconMenu {
 
     fn footer(&self) -> Footer {
         match self.kind {
+            Kind::Pause if !self.restart_menu() && self.reacts && self.pending.is_none() => Footer::PauseMap,
             Kind::Career | Kind::SafeHouse | Kind::Categories { pause: false, .. } if !self.vertical => {
                 Footer::BackAccept
             }

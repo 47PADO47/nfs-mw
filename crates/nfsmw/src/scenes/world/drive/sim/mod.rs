@@ -38,8 +38,6 @@ pub use telemetry::Telemetry;
 mod wheel_visuals;
 pub use wheel_visuals::{STEER_DRAW_DISTANCE, WheelVisuals, roll_between};
 
-/// Wheel spin (m/s) the tire sound ignores: the dead zone is a fifth of it.
-const SLIP_TOLERANCE: f32 = 0.5;
 /// Library wheel index of each model wheel.
 const PHYSICS_WHEEL: [usize; 4] = [0, 1, 3, 2];
 /// Suspension travel shown on a wheel is limited to this, metres: a wheel in the air does not fly off.
@@ -243,7 +241,7 @@ impl CarSim {
             blackbox_carsound::WheelInput {
                 on_ground: w.on_ground,
                 slip: w.slip,
-                tolerated_slip: SLIP_TOLERANCE,
+                tolerated_slip: self.tolerated_slip(PHYSICS_WHEEL[i]),
                 skid: sideways,
                 load: w.load,
                 compression: w.compression,
@@ -300,7 +298,7 @@ impl CarSim {
             if self.ride.is_some() && (i == 1 || i == 3) {
                 return None;
             }
-            let mut wheel = self.wheel_state(i);
+            let mut wheel = self.smoking_wheel(i);
             let (sin, cos) = wheel.steer_angle.sin_cos();
             let forward = self.vehicle.rotation() * Vec3::new(sin, 0.0, cos);
             // The rear-wheel permutation is its own inverse: physics order -> model order.

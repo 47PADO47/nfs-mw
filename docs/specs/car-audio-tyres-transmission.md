@@ -31,7 +31,8 @@ the generic skid loop volume or mixer makeup a second time.
 
 **[reference producer]** Wheel order is front-left, front-right, rear-right,
 rear-left. Cut a symmetric deadzone of 0.2*tolerated slip from physics forward
-slip. Scale the result by200 and clamp to signed[-1023,1023]; scale negative
+slip. The tolerated slip is the one the tyre model uses in that step: 0.5 to 1.5 m/s
+with speed, 71 m/s in reverse gear **[measured in the PC game, 2026-12-25]**. Scale the result by200 and clamp to signed[-1023,1023]; scale negative
 physics lateral skid by81 and clamp to the same range. Load ramps linearly from
 4000N ->0 to10000N ->1023, clamped. Average both wheels of each axle, preserving
 sign and including their values even when only one wheel is grounded. Truncate

@@ -41,20 +41,22 @@ impl WaterLight<'_> {
     }
 
     /// The colour of a drop that falls at `at`, and how much more it shows than by day. `car` lights what is ahead of it.
-    pub fn falling(&self, at: Vec3, car: Option<Mat4>) -> (Vec3, f32) {
+    /// `amount` of rain: where drops are few, each one in a light has to be plainer.
+    pub fn falling(&self, at: Vec3, car: Option<Mat4>, amount: f32) -> (Vec3, f32) {
         if self.night <= 0.0 {
             return (self.ambient * FALLING_GAIN[0], 1.0);
         }
         let headlights = car.map_or(0.0, |car| {
             let ahead = car.inverse().transform_point3(at) - Vec3::new(1.8, 0.0, 0.65);
             let distance = ahead.length().max(0.1);
-            let beam = ((ahead.x / distance - 0.86) / 0.12).clamp(0.0, 1.0);
-            beam * beam * (1.0 - distance / 32.0).max(0.0)
+            let beam = ((ahead.x / distance - 0.80) / 0.16).clamp(0.0, 1.0);
+            beam * beam * (1.0 - distance / 42.0).max(0.0)
         });
-        let lit = lamp_light(at, self.lamps) + Vec3::new(1.0, 0.96, 0.88) * 0.7 * headlights;
+        let lit = lamp_light(at, self.lamps) + Vec3::new(1.0, 0.96, 0.88) * (0.7 + 0.8 * (1.0 - amount)) * headlights;
         let dark = self.ambient * (1.0 - 0.45 * self.night);
         let gain = FALLING_GAIN[0] + (FALLING_GAIN[1] - FALLING_GAIN[0]) * self.night;
-        ((dark + lit * self.night) * gain, 1.0 + (0.8 * lit.max_element().min(1.0) - 0.45) * self.night)
+        let plain = lit.max_element().min(1.0) * (0.8 + 2.2 * (1.0 - amount));
+        ((dark + lit * self.night) * gain, 1.0 + (plain - 0.45) * self.night)
     }
 
     pub fn draw(&self, rain: &BodyRain, car: Mat4, braking: bool, camera: Vec3, out: &mut Vec<EffectVertex>) {

@@ -265,3 +265,30 @@ fn a_car_without_a_nitrous_system_takes_no_nitrous() {
     assert!(!v.add_nitrous(0.5));
     assert_eq!(v.nos_level(), 0.0);
 }
+
+#[test]
+fn the_tolerated_slip_grows_with_speed_and_is_large_in_reverse() {
+    let slips = |v: &Vehicle| [0, 1, 2, 3].map(|i| v.tolerated_slip(i));
+    // The integration the game's cars use; the generic one keeps the forward tolerance in reverse.
+    let reference = || {
+        let mut v = parked();
+        v.set_tire_integration(crate::tires::TireIntegration::Reference);
+        v
+    };
+    let rolling = |speed: f32| {
+        let mut v = reference();
+        v.place_moving(Vec3::new(0.0, REST_Y, 0.0), identity(), speed);
+        v.step(FIXED_STEP, &InputState::default(), &flat());
+        slips(&v)
+    };
+    assert_eq!(rolling(5.0), [0.5; 4]);
+    assert!(rolling(40.5).iter().all(|slip| (slip - 1.0).abs() < 0.02), "{:?}", rolling(40.5));
+    assert_eq!(rolling(75.0), [1.5; 4]);
+
+    let mut v = reference();
+    for _ in 0..120 {
+        v.step(FIXED_STEP, &InputState { brake: 1.0, ..Default::default() }, &flat());
+    }
+    assert_eq!(v.gear(), crate::drivetrain::GEAR_REVERSE);
+    assert_eq!(slips(&v), [71.0; 4]);
+}

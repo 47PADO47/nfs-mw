@@ -195,6 +195,7 @@ pub fn partial_of(s: &Settings) -> Partial {
         exhaust_flames: Some(s.exhaust_flames),
         enhanced_exhaust: Some(s.enhanced_exhaust),
         enhanced_event_rings: Some(s.enhanced_event_rings),
+        race_checkpoints: Some(s.race_checkpoints),
         scene_depth_of_field: Some(s.scene_depth_of_field),
         enhanced_lamps: Some(s.enhanced_lamps),
         exhaust_style: Some(s.exhaust_style),

@@ -7,10 +7,7 @@ use super::{
 use anyhow::Result;
 use blackbox_gfx::{FrameParams, Instance, RenderBackend};
 
-use crate::extra_options::Action as ExtraAction;
-use crate::garage::View;
-use crate::hud::MapBlip;
-use crate::input::ActionState;
+use crate::{extra_options::Action as ExtraAction, garage::View, hud::MapBlip, input::ActionState};
 
 pub trait Scene {
     fn extra_options(&mut self) -> Option<&mut crate::extra_options::State> {
@@ -22,7 +19,6 @@ pub trait Scene {
     fn screenshot_ui_hidden(&self) -> bool {
         false
     }
-
     /// Live population diagnostics for the graphics lab, where a world is present.
     fn traffic_status(&self) -> Option<String> {
         None
@@ -53,8 +49,11 @@ pub trait Scene {
     }
     /// A mod's request of the player's engine switch (`bb.engine`). Scenes without a driven car ignore it.
     fn engine_command(&mut self, _command: crate::engine_switch::EngineCommand) {}
-    /// Sets the GPS route to a point on the road (render space x, y), or clears it with `None`. Returns whether the
-    /// route is set. Scenes without a road network refuse. The world map, the console and the mods come through here.
+    /// Pause route drawing under the menu. True invalidates the frozen effects.
+    fn pause_navigation(&mut self, _paused: bool) -> bool {
+        false
+    }
+    /// Sets or clears the GPS route (render space x, y). Scenes without a road network refuse.
     fn set_waypoint(&mut self, _target: Option<[f32; 2]>) -> bool {
         false
     }
@@ -94,12 +93,10 @@ pub trait Scene {
     fn spawn_traffic_at(&mut self, _at: [f32; 2], _heading: f32) -> bool {
         false
     }
-
     /// The vehicle on show, for the developer tools' vehicle panel and the `vehicle` console command (`vehicle.rs`).
     fn vehicle(&mut self) -> Option<&mut dyn VehicleScene> {
         None
     }
-
     /// Installed car choices for the runtime garage; scenes without driving return None.
     fn garage(&mut self) -> Option<&mut crate::garage::Model> {
         None
@@ -290,6 +287,10 @@ pub trait Scene {
     /// What the in-game HUD shows this frame; `None` hides it.
     fn hud_state(&self) -> Option<crate::hud::HudState> {
         None
+    }
+    /// The map reads the frozen world even while the pause screen masks the HUD.
+    fn world_map_state(&self) -> Option<crate::hud::HudState> {
+        self.hud_state()
     }
     /// The car being driven, for the engine sound; `None` is silence.
     fn car_sound(&mut self) -> Option<crate::audio::CarSoundState> {

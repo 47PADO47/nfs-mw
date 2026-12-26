@@ -267,11 +267,9 @@ impl Scene for Pausable {
     fn set_traffic(&mut self, traffic: crate::settings::TrafficSettings) {
         self.inner.set_traffic(traffic);
     }
-
     fn prepare_frame(&mut self, renderer: &mut dyn RenderBackend, aspect: f32) {
         self.inner.prepare_frame(renderer, aspect);
     }
-
     fn set_road_reflections(
         &mut self,
         quality: crate::settings::RoadReflections,
@@ -279,7 +277,9 @@ impl Scene for Pausable {
     ) {
         self.inner.set_road_reflections(quality, resolution);
     }
-
+    fn world_map_state(&self) -> Option<crate::hud::HudState> {
+        self.inner.world_map_state()
+    }
     fn hud_state(&self) -> Option<crate::hud::HudState> {
         self.scene_hud_state()
     }

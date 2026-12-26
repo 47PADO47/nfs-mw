@@ -161,7 +161,9 @@ fn numbered() -> crate::garage::Model {
 /// The page as a look that lays it out itself gets it: its rows, the selected one's text and its tab.
 fn digits(h: &Harness) -> (usize, String, Option<(String, usize)>) {
     let shown = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Keyboard);
-    let list = shown.last().unwrap().list.clone().expect("the look draws the page");
+    let page = shown.last().unwrap();
+    assert_eq!(page.slot, Some(crate::ui::theme::ElementId::Garage), "a page without a slot shows its package");
+    let list = page.list.clone().expect("the look draws the page");
     let entry = &list.entries[list.selected];
     let crate::ui::theme::MenuValue::Part(row) = &entry.value else { panic!("a row of a page of parts") };
     let card = row.card.as_ref().expect("the selected row has the card");

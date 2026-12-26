@@ -57,7 +57,7 @@ pub struct Library {
 }
 
 /// The mods the player chose, as the config file says it. The game puts the command line and the environment on top.
-fn choice(text: &str, config: &Table) -> ModsSettings {
+pub(crate) fn choice(text: &str, config: &Table) -> ModsSettings {
     ModsSettings {
         mode: read_mode(config, "the config file").unwrap_or_default(),
         allowlist: parse_list(text, ALLOWLIST_KEY),

@@ -131,6 +131,7 @@ impl WorldScene {
             pixel: 2.0 * (fov.to_radians() * 0.5).tan() / renderer.surface_size()[1].max(1) as f32,
         });
         let rider_visibility = self.bike_rider_visibility();
+        let show_route = !self.extra.hide_ui && !self.split_on() && self.drive_camera_shown();
         let mut rings = Vec::new();
         if self.tuning.enhanced_event_rings {
             entry_rings::rings(&icons, &self.residency.shared.marker_shapes, position, self.clock, &mut rings);
@@ -207,7 +208,13 @@ impl WorldScene {
             _ => glam::Vec3::ZERO,
         };
         let braking = drive.visible_brake() > 0.1;
-        let layer = drive.effects.build(position, forward);
+        let car = drive.position();
+        let lamps_near = &self.street_glows[..self.street_glows.len().min(12)];
+        let smoke_light = super::smoke_body::SmokeLight { night, lamps: lamps_near };
+        let layer = drive.effects.build(position, forward, &smoke_light);
+        if show_route && let Some(traffic) = self.traffic.as_ref() {
+            self.guide.draw_trail(car, traffic, self.residency.collision(), &mut layer.surfaces);
+        }
         layer.light_fog = [fog_strength, weather];
         layer.night_optics = night_optics;
         layer.fog_shelters = shelters;

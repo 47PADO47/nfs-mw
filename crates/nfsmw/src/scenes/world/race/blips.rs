@@ -43,7 +43,8 @@ impl WorldScene {
         if engine.phase() == Phase::Over || me.done() {
             return;
         }
-        if !engine.config().rank_by_points
+        if self.tuning.race_checkpoints
+            && !engine.config().rank_by_points
             && let Some(gate) = next_gate(engine.course(), me.progress.reached)
         {
             out.push(gate_blip(gate));

@@ -34,6 +34,7 @@ pub struct Install {
     pub entry: Entry,
     pub root: PathBuf,
     /// Version and source shown to the player when they authorized replacement.
+    pub alternative: Option<super::Alternative>,
     pub previous: Option<(String, Option<String>)>,
 }
 
@@ -163,6 +164,10 @@ impl Install {
         ensure!(now == self.previous, "Installed copy changed. Review it again before replacing.");
         let doc: toml::Table = fs::read_to_string(staged.join(MANIFEST_FILE))?.parse()?;
         ensure!(!doc.contains_key("library"), "{CODE}");
+        if let Some(alternative) = &self.alternative {
+            ensure!(existing.is_none(), "This mod was installed while you were browsing. Review it again.");
+            alternative.check(staged, &self.entry)?;
+        }
         inspect(staged, progress)?;
         let mut marker = File::create_new(staged.join(MARKER)).context("Reserved source file in package")?;
         write!(marker, "https://github.com/{}", self.snapshot.repo.slug)?;

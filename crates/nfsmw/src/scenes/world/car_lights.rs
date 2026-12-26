@@ -8,10 +8,14 @@ mod aperture;
 mod damage;
 mod indicators;
 #[cfg(test)]
+mod lamp_sheet;
+#[cfg(test)]
 mod mod_car_tests;
 mod truck_tails;
 use damage::marker_flags;
 pub use indicators::Indicator;
+#[cfg(test)]
+pub(in crate::scenes::world) use indicators::{Lens, Point};
 
 const HEAD_MARKERS: [&str; 3] = ["LEFT_HEADLIGHT", "CENTRE_HEADLIGHT", "RIGHT_HEADLIGHT"];
 const TAIL_MARKERS: [&str; 2] = ["LEFT_BRAKELIGHT", "RIGHT_BRAKELIGHT"];
@@ -72,8 +76,8 @@ pub struct LampState {
     pub daytime_running: bool,
     /// Optional enhanced optics; original flare profiles remain unchanged when false.
     pub enhanced: bool,
-    /// How bright the left and the right indicators are, 0 to 1.
-    pub indicators: [f32; 2],
+    /// How bright the left and the right indicators are, 0 to 1; `None` for a side that does not signal.
+    pub indicators: [Option<f32>; 2],
     /// Simulated seconds, for the blinking.
     pub time: f32,
     /// Every lamp is dark whatever the rest says: the engine is off (`bb.engine`). Off for every car in the stock game.
@@ -217,5 +221,10 @@ impl CarLights {
     pub(in crate::scenes::world) fn new(lamps: Vec<Lamp>) -> Self {
         let dedicated_daytime = lamps.iter().any(|l| l.kind == Kind::Daytime);
         Self { lamps, apertures: Vec::new(), dedicated_daytime, truck_flares: None, indicators: Vec::new() }
+    }
+
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn with_indicators(self, indicators: Vec<Indicator>) -> Self {
+        Self { indicators, ..self }
     }
 }

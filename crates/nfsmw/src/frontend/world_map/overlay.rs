@@ -12,6 +12,7 @@ use crate::ui::UiAssets;
 #[derive(Resource, Default)]
 pub struct WorldMapOverlay {
     pub open: bool,
+    pub from_pause: bool,
     pub session: WorldMap,
     pub calibration: Option<Calibration>,
     /// The blips of the open map, placed on the picture. Read at open: the paused world reports none.
@@ -43,10 +44,16 @@ pub struct WorldMapOverlay {
 }
 
 impl WorldMapOverlay {
+    fn reset_session(&mut self) {
+        let hidden = std::mem::take(&mut self.session.hidden);
+        self.session = WorldMap::new();
+        self.session.hidden = hidden;
+    }
+
     /// Opens a fresh map: the Locations tab, the whole picture, nothing attached.
     pub fn open(&mut self, calibration: Option<Calibration>) {
         self.open = true;
-        self.session = WorldMap::new();
+        self.reset_session();
         self.calibration = calibration;
         self.blips.clear();
         self.live.clear();
@@ -70,7 +77,7 @@ impl WorldMapOverlay {
 
     pub fn close(&mut self, assets: &UiAssets) {
         self.open = false;
-        self.session = WorldMap::new();
+        self.reset_session();
         self.blips.clear();
         self.live.clear();
         self.roads = None;

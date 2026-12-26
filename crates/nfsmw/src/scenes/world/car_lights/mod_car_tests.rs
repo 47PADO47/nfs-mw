@@ -62,6 +62,7 @@ fn model(solid: Solid) -> CarModel {
         Placement { solid: solid.name_hash, transform: Mat4::IDENTITY, left_brake: false, slot: 0, corner: None };
     CarModel {
         driving_lods: Default::default(),
+        indicators: None,
         flare_profiles: Default::default(),
         name: "MODCAR".into(),
         car_type: None,
