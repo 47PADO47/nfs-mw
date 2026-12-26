@@ -50,12 +50,16 @@ pub(super) struct SafeHouseStart {
     pub(super) zone: Option<String>,
     /// The next world starts there (`start_from_safe_house`).
     pub(super) pending: bool,
-    /// The car lot the next world starts at instead, once: leaving a lot (or the first drive from it) starts at the
-    /// lot, as the original's last-zone marker does, without making it the safe house later starts use.
+    /// One exit from a lot entered while driving. The last safe house stays available for later starts.
     pub(super) lot: Option<String>,
 }
 
 impl SafeHouseStart {
+    /// The prologue opens the lot directly. With no visited zone, the world uses the career start marker.
+    pub(super) fn first_drive() -> Self {
+        Self { pending: true, ..Self::default() }
+    }
+
     /// The zone the next world starts at: a car lot just left, else the last safe house.
     pub(super) fn start_zone(&mut self) -> Option<String> {
         self.lot.take().or_else(|| self.zone.clone())
