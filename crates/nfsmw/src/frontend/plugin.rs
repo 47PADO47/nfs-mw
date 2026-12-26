@@ -320,6 +320,13 @@ fn update(
             if pause {
                 capture.0 = false;
                 fe.pause(host, &mut env);
+                if input.disconnected {
+                    use super::controller_unplugged::{PACKAGE, Unplugged};
+                    let connected = map.pads.iter().map(|(id, _)| id).collect();
+                    let seat = map.split.lost_pad(&connected).unwrap_or(0);
+                    let commands = fe.screens.open_with(PACKAGE, Box::new(Unplugged::new(seat)), false, &mut env);
+                    fe.apply(commands, host, &mut env);
+                }
             }
             let map_key = actions.just_pressed(Action::Map)
                 || script_key == Some(KeyCode::KeyM)
