@@ -13,7 +13,7 @@ impl Frontend {
         let pursuit = host.scene.pursuit_feed().is_some();
         PauseCtx {
             race,
-            free_roam: race && self.career_past_prologue(),
+            free_roam: race && !host.scene.final_pursuit_active() && self.career_past_prologue(),
             busted: false,
             quit: self.origin,
             blacklist: self.pause_blacklist(race).filter(|_| !pursuit),
@@ -28,6 +28,9 @@ impl Frontend {
     }
 
     pub(super) fn pause_safe_house(&self, host: &Host) -> Option<bool> {
+        if host.scene.final_pursuit_active() {
+            return None;
+        }
         self.career_past_prologue().then_some(())?;
         // Free roam does not offer it during a pursuit; a race does, and is given up by it.
         if !host.scene.race_active() && host.scene.pursuit_feed().is_some() {

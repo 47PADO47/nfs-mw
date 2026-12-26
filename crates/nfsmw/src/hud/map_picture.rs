@@ -1,6 +1,6 @@
 //! A map picture: the tiles of a minimap file and where the picture lies in the world (`docs/formats/minimap.md`). The
-//! Original and Remastered looks move the game's own pieces over these tiles; the Custom look draws its own redrawing of
-//! them (`map_ink`), so it needs their texture keys and the calibration, not the pieces.
+//! Original and Remastered looks move the game's own pieces over these tiles; the Custom look draws the tiles itself, as they
+//! are in the corner and redrawn (`map_ink`) on the screen, so it needs their texture keys and the calibration.
 
 use blackbox_feng::fe_hash_upper;
 use blackbox_minimap::{Calibration, tile_name};

@@ -33,6 +33,7 @@ impl Setting {
             Setting::World => world::data(s),
             Setting::HudLayout => match s.hud_layout {
                 // The platform names are not language.
+                HudLayout::Pc if s.ui_style != UiStyle::Remastered => message("options-layout-wide"),
                 HudLayout::Pc => Data::Text("PC".into()),
                 HudLayout::Classic => message("options-hud-layout-centered"),
                 HudLayout::Xbox360 => Data::Text("Xbox 360".into()),
@@ -41,8 +42,12 @@ impl Setting {
             Setting::CustomHudSkin => Data::Text(s.custom_hud_skin.label()),
             Setting::SpeedUnits => Data::Text(s.speed_units.label()),
             Setting::Rider(setting) => setting.data(s),
+            Setting::UiTheme if s.ui_style == UiStyle::Custom => message(match s.ui_theme {
+                UiTheme::Bevy => "options-accent-amber",
+                UiTheme::Remastered => "options-accent-gold",
+            }),
             Setting::UiTheme => Data::Text(s.ui_theme.label()),
-            Setting::ContextMinimap(context) => map_options::data(s.minimap_mode(context)),
+            Setting::ContextMinimap(context) => map_options::data(s.minimap_mode(context), s.ui_style),
             Setting::RenderScale => Data::Text(crate::i18n::fmt::percent(i64::from(s.render_scale.percent()))),
             Setting::Upscaler => match s.upscaler {
                 UpscaleMode::Off => Data::Label(LABEL_OFF),

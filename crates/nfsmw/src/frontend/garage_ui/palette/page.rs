@@ -1,16 +1,37 @@
 //! A paint page for a look that lays it out itself (`MenuStyle::Palette`): a swatch for every colour, and the card and the
 //! money of the garage's other pages (`carousel/page.rs`).
 
-use super::{Cx, Page, Palette, Part, Row, Swatch, chrome};
+use super::{Cx, Page, Palette, Part, Row, chrome};
 use crate::frontend::garage_ui::{State, details, finance};
 use crate::frontend::logic::{ListScreen, Pick};
 use crate::garage::{Model, Selection};
 use crate::i18n::game;
-use crate::ui::theme::custom::menu::shop::FIRST_FILTER;
 use crate::ui::theme::custom::menu::swatches::COLUMNS;
+use crate::ui::theme::custom::menu::tabs::FIRST_TAB;
 use crate::ui::theme::{
-    DEFAULT_ASPECT, EntryFlags, MenuEntry, MenuList, MenuStyle, MenuValue, PartCard, PartMark, PartRow,
+    DEFAULT_ASPECT, EntryFlags, MenuEntry, MenuList, MenuStyle, MenuValue, PartCard, PartMark, PartRow, Sheen,
 };
+
+/// A colour of the page.
+pub(super) struct Swatch {
+    pub hash: Option<u32>,
+    pub rgb: [u8; 3],
+    /// How the paint looks beside others of its colour; none for a colour that is not a paint.
+    pub shades: Option<nfsmw_data::car::Shades>,
+    pub option: usize,
+}
+
+/// The colour of a swatch, and what else its paint shows. A mirror keeps its body colour: its light material leaves it dark
+/// for the reflection to fill in.
+fn look(swatch: &Swatch) -> ([u8; 3], Option<Sheen>) {
+    let Some(shades) = swatch.shades else { return (swatch.rgb, None) };
+    let sheen = Sheen { edge: shades.edge, shine: shades.shine, mirror: f32::from(shades.mirror) / 255.0 };
+    let colour = match sheen.mirror > 0.5 {
+        true => swatch.rgb,
+        false => shades.facing,
+    };
+    (colour, Some(sheen))
+}
 
 impl Palette {
     /// Whether the look in use draws this page itself. The gauges' colours are tried on their package's own sample.
@@ -23,7 +44,8 @@ impl Palette {
         let entry = |(i, swatch): (usize, &Swatch)| {
             let mark = self.mark(swatch, &state);
             let card = (i == self.picked).then(|| Box::new(self.card(swatch, mark, &state)));
-            let row = PartRow { part: true, mark, card, colour: Some(swatch.rgb), ..PartRow::default() };
+            let (colour, sheen) = look(swatch);
+            let row = PartRow { part: true, mark, card, colour: Some(colour), sheen, ..PartRow::default() };
             let (value, flags) = (MenuValue::Part(row), EntryFlags::ROW);
             MenuEntry { label: String::new(), enabled: true, value, icon: None, flags }
         };
@@ -131,7 +153,7 @@ impl Palette {
         if self.done || pick == Pick::Hover {
             return;
         }
-        if let Some(filter) = at.checked_sub(FIRST_FILTER) {
+        if let Some(filter) = at.checked_sub(FIRST_TAB) {
             let open = match self.page {
                 Page::Paint { color: 0, .. } => self.family,
                 _ => self.channel,

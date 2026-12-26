@@ -145,6 +145,7 @@ impl MenuScene {
         let Some(board) = &mut self.board else { return };
         let list = self.rig.own_board().then(super::career_screens::blacklist::board_lines).flatten();
         board.update(renderer, list);
+        self.rig.hold_board(board.unfinished());
         renderer.set_local_lights(self.rig.board_lamp().as_slice());
     }
 
@@ -237,6 +238,7 @@ impl Scene for MenuScene {
         }
         if let Some(board) = self.board.take() {
             board.release(renderer);
+            self.rig.hold_board(false);
             renderer.set_local_lights(&[]);
         }
         if let Some(room) = self.room.take() {
@@ -252,6 +254,14 @@ impl Scene for MenuScene {
     fn reattached(&mut self, renderer: &mut dyn RenderBackend) {
         self.reflection = None;
         self.still = None;
+        // A parked room skips init. Returning from the road still plays its entry camera.
+        if matches!(self.look, Look::SafeHouse(_))
+            && let Some(dir) = self.dir.as_ref()
+            && let Some(intro) = self.look.camera_intro()
+        {
+            self.rig.reset();
+            self.rig.begin(dir, self.look.stage(), intro);
+        }
         let Some(car) = self.car.as_mut() else { return };
         car.reshow(renderer);
     }

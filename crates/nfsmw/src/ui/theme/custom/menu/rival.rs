@@ -44,7 +44,7 @@ impl Parts<'_, '_> {
     pub(super) fn rival_card(&mut self, name: &str, info: &RivalInfo, area: Rect) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = ease_out(self.pace().moved, SETTLE_SECS);
+        let come = ease_out(self.told("rival", (info.rank, name)), SETTLE_SECS);
         let (ink, accent) = (self.colour(keys::INK, 1.0), self.colour(keys::ACCENT, 1.0));
         self.shape(Shape::new().upright().down(area, fade(ink, 0.88), fade(ink, 0.70)));
         let strip = Rect::new(area.x, area.min_y(), area.w, CARD_TAPE * s);

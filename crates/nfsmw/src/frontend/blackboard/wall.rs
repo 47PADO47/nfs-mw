@@ -2,6 +2,7 @@
 //! the enlarged concrete. The picture is read from the player's game and never leaves it. [ours]
 
 use super::chalk::noise;
+use super::rows::rows;
 
 /// The side the game's picture has; an install's larger one is wiped with wider steps.
 const STOCK_SIDE: f32 = 256.0;
@@ -32,7 +33,13 @@ impl Picture {
 
     pub fn into_rgba(self) -> Vec<u8> {
         let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
-        self.rgb.iter().flat_map(|p| [byte(p[0]), byte(p[1]), byte(p[2]), 255]).collect()
+        let mut rgba = vec![[255; 4]; self.rgb.len()];
+        rows(&mut rgba, self.width, |y, row| {
+            for (out, p) in row.iter_mut().zip(&self.rgb[y * self.width..]) {
+                *out = [byte(p[0]), byte(p[1]), byte(p[2]), 255];
+            }
+        });
+        rgba.into_flattened()
     }
 
     /// The picture without the writing on it: what is lighter than the middle of its surroundings becomes that middle.
@@ -40,10 +47,11 @@ impl Picture {
     pub fn wiped(&self) -> Self {
         let reach = (REACH * self.width as f32 / STOCK_SIDE).round().max(2.0) as isize;
         let step = (reach / 5).max(1);
-        let mut rgb = Vec::with_capacity(self.rgb.len());
-        let mut near: Vec<(f32, [f32; 3])> = Vec::new();
-        for y in 0..self.height as isize {
-            for x in 0..self.width as isize {
+        let mut rgb = vec![[0.0; 3]; self.rgb.len()];
+        rows(&mut rgb, self.width, |y, row| {
+            let mut near: Vec<(f32, [f32; 3])> = Vec::new();
+            for (x, out) in row.iter_mut().enumerate() {
+                let (x, y) = (x as isize, y as isize);
                 near.clear();
                 for dy in (-reach..=reach).step_by(step as usize) {
                     for dx in (-reach..=reach).step_by(step as usize) {
@@ -57,27 +65,27 @@ impl Picture {
                 let here = self.at(x, y);
                 let over = light(here) - *middle;
                 let old = ((over - CHALK_LIGHTER) / CHALK_LIGHTER).clamp(0.0, 1.0) * 0.96;
-                rgb.push(std::array::from_fn(|n| here[n] + (wall[n] - here[n]) * old));
+                *out = std::array::from_fn(|n| here[n] + (wall[n] - here[n]) * old);
             }
-        }
+        });
         Self { width: self.width, height: self.height, rgb }
     }
 
     /// The picture at another size, smooth between its pixels, with a concrete's fine grain and pores on top.
     pub fn enlarged(&self, width: usize, height: usize) -> Self {
         let (sx, sy) = (self.width as f32 / width as f32, self.height as f32 / height as f32);
-        let mut rgb = Vec::with_capacity(width * height);
-        for y in 0..height {
-            for x in 0..width {
+        let mut rgb = vec![[0.0; 3]; width * height];
+        rows(&mut rgb, width, |y, row| {
+            for (x, out) in row.iter_mut().enumerate() {
                 let base = self.smooth((x as f32 + 0.5) * sx - 0.5, (y as f32 + 0.5) * sy - 0.5);
                 let (fx, fy) = (x as f32, y as f32);
                 let grain = noise(fx / 1.6, fy / 1.6, 11) * 0.5
                     + noise(fx / 5.0, fy / 5.0, 12) * 0.3
                     + noise(fx / 19.0, fy / 19.0, 13) * 0.2;
                 let shade = 0.84 + 0.32 * grain;
-                rgb.push(base.map(|c| c * shade));
+                *out = base.map(|c| c * shade);
             }
-        }
+        });
         pores(&mut rgb, width, height);
         Self { width, height, rgb }
     }
@@ -89,12 +97,14 @@ impl Picture {
             let near = (at.min(end - 1 - at) as f32 / (0.16 * end as f32)).min(1.0);
             near * near * (3.0 - 2.0 * near)
         };
-        for (i, pixel) in self.rgb.iter_mut().enumerate() {
-            let (x, y) = (i % self.width, i / self.width);
-            let uneven = 0.75 + 0.5 * noise(x as f32 / 210.0, y as f32 / 170.0, 31);
-            let shade = 1.0 - share * (edge(x, self.width) * edge(y, self.height) * uneven).min(1.0);
-            *pixel = pixel.map(|c| c * shade);
-        }
+        let (width, height) = (self.width, self.height);
+        rows(&mut self.rgb, width, |y, row| {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let uneven = 0.75 + 0.5 * noise(x as f32 / 210.0, y as f32 / 170.0, 31);
+                let shade = 1.0 - share * (edge(x, width) * edge(y, height) * uneven).min(1.0);
+                *pixel = pixel.map(|c| c * shade);
+            }
+        });
         self
     }
 

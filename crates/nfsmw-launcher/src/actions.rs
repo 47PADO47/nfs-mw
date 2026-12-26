@@ -101,6 +101,10 @@ impl App {
                 self.message = Some((Mark::Good, done.told().to_owned()));
                 if let Done::Added(id) = done {
                     self.mods.chosen = Some(id);
+                    self.picture = None;
+                    self.mods.search.clear();
+                    self.mods.category = None;
+                    self.mods.filter = Default::default();
                 }
             }
             self.read_library(ctx);
@@ -256,12 +260,25 @@ impl App {
         self.read_library(ctx);
     }
 
-    fn look_at_mod(&mut self, ctx: &Context, path: PathBuf) {
+    pub fn look_at_mod(&mut self, ctx: &Context, path: PathBuf) {
+        if self.adding.is_some() {
+            return;
+        }
         self.looking = Some(Job::start(ctx, move |_| mod_files::look(&path).map_err(|error| format!("{error:#}"))));
     }
 
     pub fn add_mod(&mut self, ctx: &Context, found: mod_files::Found) {
-        let mods = self.paths.mods(self.own.mods_dir.as_deref());
+        if self.adding.is_some() {
+            return;
+        }
+        let mods = self
+            .library
+            .items
+            .iter()
+            .find(|item| item.row.id == found.id)
+            .and_then(|item| item.dir.parent())
+            .map(Path::to_owned)
+            .unwrap_or_else(|| self.paths.mods(self.own.mods_dir.as_deref()));
         self.adding = Some(Job::start(ctx, move |progress| {
             let added = mod_files::add(&found, &mods, progress).map(|_| Done::Added(found.id.clone()));
             added.map_err(|error| format!("{} is not added: {error:#}", found.name))
@@ -269,6 +286,9 @@ impl App {
     }
 
     pub fn remove_mod(&mut self, ctx: &Context, dir: PathBuf) {
+        if self.adding.is_some() {
+            return;
+        }
         self.mods.chosen = None;
         // The recycle bin can take a while.
         self.adding = Some(Job::start(ctx, move |_| {
@@ -300,6 +320,10 @@ impl App {
     }
 
     pub fn play(&mut self, ctx: &Context) {
+        if self.adding.is_some() {
+            self.message = Some((Mark::Caution, "Wait for the mod installation to finish.".into()));
+            return;
+        }
         self.failure = None;
         let started = play::start(&self.paths, &self.own, self.is_shot());
         if let Some(running) = self.say(started, "") {

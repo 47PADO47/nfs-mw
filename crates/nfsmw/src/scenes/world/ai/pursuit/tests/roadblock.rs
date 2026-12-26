@@ -1,6 +1,6 @@
 //! The roadblocks in a chase: built whole, kept while their cars stand, dodged, recruited from, released and asked for
-//! again. Spec: `docs/specs/ai-pursuit-roadblocks.md`. The road is 2 km long along z with a 4 m lane either side (a 9 m
-//! road with the metre the rule adds), and the player drives along it from z = -150, so the site is about z = 100.
+//! again. Spec: `docs/specs/ai-pursuit-roadblocks.md`. The four-lane road is 2 km long along z with room for
+//! a spike layout. The player drives from z = -150, so the site is about z = 100.
 
 use blackbox_collision::CollisionWorld;
 use blackbox_pursuit::EndReason;
@@ -25,7 +25,7 @@ fn view_at(z: f32) -> PlayerView {
 }
 
 fn chase(heat: u32) -> TrafficWorld {
-    let mut world = TrafficWorld::new(straight_road(1000.0));
+    let mut world = TrafficWorld::new(roadblock_road());
     let mut renderer = NullBackend::new(Capabilities::baseline("null", GraphicsApi::Vulkan));
     world.add_cop_model(cop_model(&mut renderer, "copx", player()));
     world.police.set_forced_pursuit(true);

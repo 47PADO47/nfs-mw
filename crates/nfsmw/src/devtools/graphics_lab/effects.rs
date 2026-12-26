@@ -34,6 +34,10 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
         );
     });
     kit::heading(ui, "Speed");
+    kit::needs(ui, native, "Needs the native renderer.", |ui| {
+        let help = "Use each cutscene camera’s focus distance to soften the foreground and background.";
+        kit::toggle(ui, "Scene depth of field", &mut settings.scene_depth_of_field, d.scene_depth_of_field, help);
+    });
     kit::toggle(ui, "Motion blur", &mut settings.motion_blur, d.motion_blur, "");
     kit::needs(ui, settings.motion_blur, "Motion blur is off.", |ui| {
         let value = &mut settings.motion_blur_strength;
@@ -77,6 +81,7 @@ pub(super) fn reset(settings: &mut Settings, d: &Settings) {
     settings.tail_trail_style = d.tail_trail_style;
     settings.enhanced_event_rings = d.enhanced_event_rings;
     settings.race_checkpoints = d.race_checkpoints;
+    settings.scene_depth_of_field = d.scene_depth_of_field;
 }
 
 fn sparks(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {

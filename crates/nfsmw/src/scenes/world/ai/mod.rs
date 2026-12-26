@@ -61,7 +61,7 @@ mod race_route;
 mod racer;
 mod racer_route;
 mod racers;
-mod radar;
+pub(super) mod radar;
 mod release;
 mod rival;
 mod road_barriers;
@@ -72,6 +72,8 @@ mod search;
 mod seek_spawn;
 mod shading;
 pub(super) mod signal_props;
+#[cfg(test)]
+mod signal_survey;
 mod simulation;
 mod sirens;
 mod spawn;

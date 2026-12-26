@@ -102,3 +102,25 @@ vehicle did not reproduce continuous scene suspension. It prolonged several
 slides. The regular vehicle response improved the two police trajectories
 in the collision. Some released racers and civilian cars still overshoot.
 The test checks release and return to the animation, not an exact path.
+
+## Opening release and road noise
+
+A PC replay sampled chassis callers and the state each consumed in the
+opening crash. Before release, the spline caller returned to 0x6B34EE.
+After release the player and rival entered the driver and simple paths
+respectively. Across 131 and 104 samples at their aero calls (return
+0x6B2073 and 0x6B2AC3) both had zero gas, service brake one and handbrake
+zero. Civilian actors followed the traffic caller at 0x6B246F. These
+observations supersede the earlier assumption that attached spline inputs
+also drove the free bodies. They cover one run and one opening scene.
+
+The callback at 0x62E9F0 writes the road-noise switch. The car audio
+routine at 0x745C70 reads wheel material data only when the switch is
+clear. IntroNis01 contains both switch values. Suppress tire road loops
+only until cleared or the scene ends. Keep wind, revs and speech.
+
+Camera mover 0x482EC0 checks the lag byte separately from shot orientation.
+Its vertical lag limits in the PC image are asymmetric. World constraint
+0x470FE0 uses 0x470BF0 for its pair of wall rays. Among installed NIS
+tracks only one opening key requests a world constraint. Four more keys
+in IntroNisBL09 request lag.

@@ -17,6 +17,8 @@ pub(crate) struct Entry {
     pub removable: bool,
     /// The entry comes in several kinds, and `detail` names the one that is up: left and right ask for another.
     pub varies: bool,
+    /// Optional switch with its own mouse target. The rest of the row opens the entry.
+    pub toggle: Option<bool>,
     /// Searched, not shown.
     pub words: String,
 }
@@ -35,13 +37,21 @@ pub(crate) enum Asked {
 
 /// A list with a search field over it when it is long. Only the entries in view are drawn in full.
 pub(crate) fn list(ui: &mut Ui, id: &str, entries: &[Entry], help: &str) -> Option<Asked> {
-    const SEARCH_ABOVE: usize = 12;
+    draw(ui, id, entries, help, 12)
+}
+
+/// Use the shell's search alone when this list already has its own filters.
+pub(crate) fn filtered_list(ui: &mut Ui, id: &str, entries: &[Entry], help: &str) -> Option<Asked> {
+    draw(ui, id, entries, help, usize::MAX)
+}
+
+fn draw(ui: &mut Ui, id: &str, entries: &[Entry], help: &str, search_above: usize) -> Option<Asked> {
     if super::only_changed(ui.ctx()) {
         return None;
     }
     let scope = with(ui.ctx(), |state| state.scope).unwrap_or(Id::NULL).with(("list", id));
     let mut query: String = ui.data(|data| data.get_temp(scope)).unwrap_or_default();
-    if entries.len() > SEARCH_ABOVE {
+    if entries.len() > search_above {
         let field = look::field(&mut query).id(scope.with("field")).hint_text("Filter");
         ui.add_sized(vec2(ui.available_width(), look::row_height(ui)), field.vertical_align(egui::Align::Center));
         ui.data_mut(|data| data.insert_temp(scope, query.clone()));
@@ -105,11 +115,30 @@ fn line(ui: &mut Ui, id: Id, at: usize, entry: &Entry, help: &str) -> Option<Ask
         (false, false) => egui::Color32::TRANSPARENT,
     };
     ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, fill);
-    let ink = match entry.chosen {
-        true => look.accent,
-        false => look.text,
+    let ink = match (entry.toggle, entry.chosen) {
+        (Some(false), _) => look.muted,
+        (_, true) => look.accent,
+        _ => look.text,
     };
     let mut right = rect.right() - 10.0;
+    if let Some(on) = entry.toggle {
+        let control = rect.shrink2(vec2(10., 2.));
+        let pill = super::controls::switch(ui, control, look, on);
+        let hit = ui.interact(pill.expand(4.), id.with("toggle"), Sense::CLICK);
+        if focused {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, ..Default::default() })
+            });
+        }
+        let key = match on {
+            true => Key::ArrowLeft,
+            false => Key::ArrowRight,
+        };
+        if hit.clicked() || (focused && ui.input(|i| i.key_pressed(key))) {
+            asked = Some(Asked::Vary { at, forward: !on });
+        }
+        right = pill.left() - 10.;
+    }
     if entry.removable {
         let place = Rect::from_center_size(pos2(right - 8.0, rect.center().y), vec2(24.0, rect.height()));
         let cross = ui.interact(place, id.with("remove"), Sense::CLICK);

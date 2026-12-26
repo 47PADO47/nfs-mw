@@ -317,6 +317,28 @@ pub(super) fn is_boss_race(blacklist: &Blacklist, event: &str) -> bool {
     matches!(find_race(blacklist, event), Some((_, RaceKind::Boss)))
 }
 
+impl WorldScene {
+    /// A replay can set a faster time, but the last rival's one-time awards stay earned.
+    pub(in crate::scenes::world) fn replaying_final_leg(&self, event: &str) -> bool {
+        self.career
+            .handle
+            .with(|career| {
+                let complete = career.settings.flags.contains(nfsmw_career::settings::Flags::CAREER_COMPLETE);
+                final_leg_won(&career.blacklist, event, complete)
+            })
+            .unwrap_or(false)
+    }
+}
+
+fn final_leg_won(blacklist: &Blacklist, event: &str, complete: bool) -> bool {
+    if event == nfsmw_career::blacklist::FINAL_RACE_EVENT {
+        return complete;
+    }
+    let Some(record) = blacklist.bin(1) else { return false };
+    record.def.rival_events.iter().any(|id| id == event)
+        && (complete || record.rival_races_won.iter().any(|id| id == event))
+}
+
 /// The bin of the rival the race `event` is against.
 fn rival_of(blacklist: &Blacklist, event: &str) -> Option<u8> {
     let (record, kind) = find_race(blacklist, event)?;

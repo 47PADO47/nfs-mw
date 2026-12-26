@@ -5,7 +5,8 @@
 use super::logic::Pick;
 use super::quick_play::pool::PoolCar;
 use super::quick_play::text;
-use crate::ui::theme::custom::menu::showroom::{AFTER, BEFORE, FIRST_TAB};
+use crate::ui::theme::custom::menu::showroom::{AFTER, BEFORE};
+use crate::ui::theme::custom::menu::tabs::FIRST_TAB;
 use crate::ui::theme::{CarCard, CarFact, DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle, MenuValue};
 
 /// The page `title` on the car `name`.

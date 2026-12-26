@@ -34,6 +34,8 @@ pub struct Profile {
     pub transition: Option<Effect>,
     /// The flash: what is added to the frame's brightness of 1 (`uves_pulse`).
     pub pulse: Option<Effect>,
+    /// A two-racer intro's camera flash, independent of the pursuit pulse (nis-handoffs.md).
+    pub camera_flash: Option<Effect>,
     /// The radial blur's strength (`uves_radialblur`).
     pub radial_blur: Option<Effect>,
     /// The arrest scene's look (`copcam`), used as it is while the scene plays.
@@ -45,6 +47,7 @@ pub fn load(db: &Database) -> Profile {
         look: look(db, "uves"),
         transition: effect(db, "uves_transition"),
         pulse: effect(db, "uves_pulse"),
+        camera_flash: effect(db, "camera_flash"),
         radial_blur: effect(db, "uves_radialblur"),
         arrest: look(db, "copcam"),
     }
@@ -90,6 +93,9 @@ mod tests {
         assert!(transition.length > 0.0 && transition.value(0.0) > 0.9 && transition.value(transition.length) == 0.0);
         let pulse = profile.pulse.expect("uves_pulse");
         assert!(pulse.length < transition.length && pulse.magnitude > 1.0);
+        let flash = profile.camera_flash.expect("camera_flash");
+        assert_eq!((flash.length, flash.magnitude), (0.2, 1.0));
+        assert!(flash.length < pulse.length && flash.magnitude < pulse.magnitude);
         let blur = profile.radial_blur.expect("uves_radialblur");
         assert!(blur.length > transition.length && blur.heat_trigger > 0.0);
         let arrest = profile.arrest.expect("the copcam look");

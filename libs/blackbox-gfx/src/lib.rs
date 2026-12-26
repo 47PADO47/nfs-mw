@@ -17,7 +17,7 @@ pub use latency::{LatencySettings, LatencyStatus, ReflexMode};
 pub use local_light::{BeamCutoff, LocalLight};
 pub mod distortion;
 pub mod effects;
-pub use distortion::{DistortionRegion, ScreenDistortion};
+pub use distortion::{DistortionRegion, ScreenDistortion, WaterDrop};
 pub mod error;
 pub mod fireball;
 pub use fireball::Fireball;
@@ -63,7 +63,7 @@ pub use effects::{
     MarkerRing, TexturedEffect,
 };
 pub use error::RenderError;
-pub use focus::{FocusFilter, ScreenGrade};
+pub use focus::{DepthOfField, FocusFilter, ScreenGrade};
 pub use frame::{
     Fog, FrameParams, FrameStatus, Instance, InstanceKey, Projection, Scattering, SceneReuse, ShadowFlags, SurfaceLight,
 };

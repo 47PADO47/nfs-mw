@@ -8,7 +8,7 @@ use bevy_input::mouse::MouseButton;
 use nfsmw_career::regions::MapVariant;
 
 use super::screen::WorldMapLogic;
-use super::{Chrome, MapInput, Outcome};
+use super::{Chrome, Filter, MapInput, Outcome};
 use crate::app::Host;
 use crate::frontend::confirm::{Confirm, ConfirmLogic, Look};
 use crate::frontend::flow::{Frontend, Stage};
@@ -23,7 +23,7 @@ use crate::i18n::{Args, t};
 use crate::input::{Action, ActionState, Bindings, InputDevice};
 use crate::ui::Text;
 use crate::ui::prompts::{self, Prompt};
-use crate::ui::theme::MenuHint;
+use crate::ui::theme::{MenuHint, Tabs};
 
 pub struct Controls {
     pub key: Option<KeyCode>,
@@ -68,6 +68,7 @@ pub fn input(
         full_screen: chrome == Chrome::Drawn,
         next_filter: right,
         previous_filter: left,
+        filter: None,
         // A left click focuses the blip under the cursor (or unfocuses); Enter opens the GPS prompt on the focused blip.
         click: actions.just_pressed(Action::Click),
         accept: button(Action::MenuAccept, pad::ACCEPT),
@@ -127,8 +128,23 @@ pub fn hints(bindings: &Bindings, device: InputDevice, overlay: &WorldMapOverlay
     let target = overlay.session.attached.is_some() || overlay.session.free_pick;
     map_hints(bindings, device, overlay.route.is_some(), target, true, overlay.session.editing_style())
         .into_iter()
-        .map(|(keys, label, action)| MenuHint { keys, label: label.text(), action })
+        .map(|(keys, label, action)| MenuHint { keys, label: label.text(), action, ..MenuHint::default() })
         .collect()
+}
+
+/// Where the filter's keys are among [`hints`].
+const FILTER_HINT: usize = 2;
+
+/// `hints` with the filter's tabs between their keys in place of its pair at the foot, which is the third of [`hints`].
+pub fn with_tabs(mut hints: Vec<MenuHint>, open: Filter, bindings: &Bindings, device: InputDevice) -> Vec<MenuHint> {
+    if hints.len() > FILTER_HINT {
+        hints.remove(FILTER_HINT);
+    }
+    let names = Filter::ALL.iter().map(|filter| filter.label()).collect();
+    let tabs = Tabs { names, open: Filter::ALL.iter().position(|f| *f == open).unwrap_or(0), stops: false };
+    let key = |action| (prompts::for_action(bindings, action, device), action);
+    hints.extend(tabs.hints([key(Action::MenuLeft), key(Action::MenuRight)]));
+    hints
 }
 
 /// Every icon file [`icon_name`] can return, so the themed legend can register them as textures up front.

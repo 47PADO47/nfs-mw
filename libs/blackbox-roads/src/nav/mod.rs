@@ -6,6 +6,7 @@ mod ahead;
 mod cookies;
 mod direction;
 mod init;
+mod lane_shift;
 mod lane_type;
 mod next;
 mod offset;

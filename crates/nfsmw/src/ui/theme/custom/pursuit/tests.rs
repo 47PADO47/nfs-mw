@@ -302,3 +302,12 @@ fn the_milestones_say_what_is_done_what_rises_and_what_was_reached() {
     assert!(has(&later, "/90") && !has(&later, "REACHED"), "{later:?}");
     assert!(!has(&texts(8.0, 7.0, false), "2/3"), "off with the panel's details");
 }
+
+#[test]
+fn the_score_switch_takes_the_cost_to_the_state_away() {
+    let cost = |score_hidden| {
+        let hud = HudState { score_hidden, ..chase(PursuitPhase::Active) };
+        PanelModel::of(&hud, Detail::Advanced, true).expect("a chase").cost_to_state
+    };
+    assert_eq!((cost(false), cost(true)), (Some(25000), None));
+}

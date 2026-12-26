@@ -233,7 +233,7 @@ fn the_roads_direction_follows_the_car_and_stays_put_when_the_car_turns_round() 
 
 #[test]
 fn a_built_roadblock_reports_its_spike_strip_and_a_dodge_is_told_once() {
-    let mut world = TrafficWorld::new(straight_road(1000.0));
+    let mut world = TrafficWorld::new(roadblock_road());
     world.add_cop_model(cop_model(&mut renderer(), "copx", player()));
     world.police.set_forced_pursuit(true);
     world.start_pursuit(9, vec![wave()], player());

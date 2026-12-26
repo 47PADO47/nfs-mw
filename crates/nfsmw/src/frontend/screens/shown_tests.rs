@@ -89,3 +89,73 @@ fn rebound_keys_and_another_device_build_the_tree_again() {
     rig.screens.presented(&rebound, InputDevice::Xbox);
     assert_eq!(rig.screens.tree_builds(), builds + 2, "the hints show the pad");
 }
+
+#[test]
+#[ignore = "needs installed menus and fonts"]
+fn installed_package_buttons_follow_changes_without_reopening_the_screen() {
+    use blackbox_feng::NodeKind;
+    let defaults = Bindings::default();
+    let mut moved = defaults.clone();
+    for action in [Action::MenuAccept, Action::MenuBack, Action::MenuButton1, Action::MenuButton2, Action::MenuButton3]
+    {
+        moved.rebind_key(action, KeyCode::KeyZ);
+    }
+    for name in
+        [screen::CAR_SELECT, screen::PHOTO, screen::POST_RACE_RESULTS, screen::SMS_MAILBOXES, screen::SMS_MESSAGE]
+    {
+        let mut rig = Rig::open(name).expect("installed screen");
+        rig.frames(0, 158);
+        let sample = |bindings: &Bindings, device| {
+            let frame = rig.screens.presented(bindings, device).pop().expect("visible package");
+            let tree = &frame.tree;
+            let nodes = tree.draw_order.iter().map(|&i| &tree.nodes[i]);
+            if device == InputDevice::Xbox {
+                assert!(
+                    nodes
+                        .clone()
+                        .any(|n| matches!(n.kind, NodeKind::Image { texture: crate::ui::input_icons::ATLAS, .. })),
+                    "{name} uses the current pad glyph"
+                );
+            }
+            let keys = nodes
+                .clone()
+                .filter(|n| {
+                    matches!(n.kind, NodeKind::Image { texture, .. }
+                        if crate::frontend::prompts::package_footer::KEY_ART.contains(&texture))
+                })
+                .count();
+            let labels = nodes.filter(|n| n.text.as_deref() == Some("Z")).count();
+            (keys, labels)
+        };
+        let original = sample(&defaults, InputDevice::Keyboard);
+        assert!(original.0 > 0, "{name} draws its installed keys");
+        assert_eq!(sample(&defaults, InputDevice::Xbox).0, 0, "{name} hid all keyboard art");
+        assert_eq!(
+            sample(&moved, InputDevice::Keyboard),
+            (0, original.1 + original.0),
+            "{name} replaces each key once"
+        );
+        assert_eq!(sample(&defaults, InputDevice::Keyboard), original, "{name} restores its own pictures");
+    }
+}
+
+#[test]
+#[ignore = "needs installed menus and fonts"]
+fn installed_blacklist_paragraph_draws_the_colour_over_the_shadow() {
+    for name in [screen::SAFE_HOUSE_REPUTATION_OVERVIEW, screen::IN_GAME_REPUTATION_OVERVIEW] {
+        let mut rig = Rig::open(name).expect("installed overview");
+        rig.frames(0, 158);
+        let frame = rig.screens.presented(&Bindings::default(), InputDevice::Keyboard).pop().unwrap();
+        let tree = &frame.tree;
+        let mut lines = tree
+            .draw_order
+            .iter()
+            .map(|&i| &tree.nodes[i])
+            .filter(|n| matches!(n.name_hash, 0x5289_84C7 | 0xEF0D_EB6C));
+        let shadow = lines.next().expect("black challenge shadow");
+        let face = lines.next().expect("coloured challenge paragraph");
+        assert_eq!(shadow.text, face.text);
+        assert_eq!(&shadow.world_colour[..3], &[0; 3], "{name}");
+        assert!(face.world_colour[..3].iter().all(|&channel| channel > 128), "{name}");
+    }
+}

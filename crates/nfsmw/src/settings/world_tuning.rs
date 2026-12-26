@@ -24,6 +24,8 @@ pub struct WorldTuning {
     pub enhanced_event_rings: bool,
     /// Show the next race gate on the map.
     pub race_checkpoints: bool,
+    /// Use the authored camera focus range during in-engine scenes.
+    pub scene_depth_of_field: bool,
     pub exhaust_style: ExhaustStyle,
     pub weather: EnhancedWeather,
     pub backfire_style: BackfireStyle,
@@ -63,6 +65,7 @@ impl Default for WorldTuning {
             enhanced_exhaust: false,
             enhanced_event_rings: false,
             race_checkpoints: false,
+            scene_depth_of_field: super::DEFAULT_SCENE_DEPTH_OF_FIELD,
             exhaust_style: ExhaustStyle::default(),
             weather: EnhancedWeather::default(),
             backfire_style: BackfireStyle::default(),
@@ -98,6 +101,7 @@ impl From<&Settings> for WorldTuning {
             enhanced_exhaust: s.enhanced_exhaust,
             enhanced_event_rings: s.enhanced_event_rings && s.renderer == RendererKind::Blackbox,
             race_checkpoints: s.race_checkpoints,
+            scene_depth_of_field: s.scene_depth_of_field && s.renderer == RendererKind::Blackbox,
             exhaust_style: s.exhaust_style,
             weather: s.enhanced_weather,
             backfire_style: s.backfire_style,

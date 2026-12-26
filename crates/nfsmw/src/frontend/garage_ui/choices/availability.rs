@@ -38,7 +38,7 @@ pub(super) fn entry(parent: Page, item: &Item, model: &Model) -> bool {
             Part::Paint => 16,
             _ => return false,
         },
-        Row::Gauge => 13,
+        Row::Gauge => crate::garage::GAUGE_MARKERS,
         Row::Decal(_, _) => 15,
         _ => return false,
     };

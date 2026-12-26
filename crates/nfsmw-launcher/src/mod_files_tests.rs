@@ -94,6 +94,13 @@ fn removing_a_linked_mod_leaves_what_it_leads_to() {
     add(&look(&zip).unwrap()[0], &place.mods(), &Progress::default()).unwrap();
     assert!(link(&at).is_none() && at.join("new.txt").is_file());
     assert_eq!(names(&real), [MANIFEST_FILE]);
+    let backup = crate::versions::previous(&at, "a.mod").expect("independent backup");
+    assert!(!backup.is_symlink());
+    assert_eq!(names(&backup), [MANIFEST_FILE]);
+    std::fs::write(real.join("changed.txt"), "later").unwrap();
+    add(&look(&backup).unwrap()[0], &place.mods(), &Progress::default()).unwrap();
+    assert_eq!(names(&at), [MANIFEST_FILE]);
+    assert!(real.join("changed.txt").is_file());
 }
 
 #[test]
@@ -114,4 +121,53 @@ fn a_real_folder_goes_to_the_recycle_bin() {
     write_mod(&dir, "a.mod", "");
     remove(&std::fs::canonicalize(&dir).unwrap()).unwrap();
     assert!(names(&place.mods()).is_empty());
+}
+
+#[test]
+fn replace_and_restore_keep_switches_local_settings_and_unmodified_backups() {
+    let place = Place::new("versions");
+    let original = place.mods().join("custom-folder");
+    write_mod(&original, "a.mod", "");
+    std::fs::write(original.join("config.toml"), "color='blue'").unwrap();
+    std::fs::write(original.join("old.txt"), "old").unwrap();
+    let settings = "mods_disabled=['a.mod']\n[mods_priority]\n'a.mod'=42\n[mods.'a.mod']\nfoo=3";
+    std::fs::write(place.config(), settings).unwrap();
+    let new = manifest("a.mod").replace("1.0.0", "1.10.0");
+    let zip =
+        archive(&place, "update.zip", &[("mod.toml", &new), ("config.toml", "color='green'"), ("new.txt", "new")]);
+    let found = look(&zip).unwrap().remove(0);
+    assert!(crate::versions::compare(&original, &found).unwrap().starts_with("Newer"));
+    let progress = Progress::default();
+    add(&found, &place.mods(), &progress).unwrap();
+    assert!(crate::versions::compare(&original, &found).unwrap().starts_with("Same"));
+    assert_eq!(std::fs::read_to_string(original.join("config.toml")).unwrap(), "color='blue'");
+    assert_eq!(names(&original), ["config.toml", "mod.toml", "new.txt"]);
+    let old = crate::versions::previous(&original, "a.mod").unwrap();
+    let restore = look(&old).unwrap().remove(0);
+    assert!(crate::versions::compare(&original, &restore).unwrap().starts_with("Older"));
+    add(&restore, &place.mods(), &progress).unwrap();
+    assert_eq!(names(&original), ["config.toml", "mod.toml", "old.txt"]);
+    assert!(old.join("old.txt").is_file());
+    assert!(crate::versions::previous(&original, "a.mod").unwrap().join("new.txt").is_file());
+    assert_eq!(std::fs::read_to_string(place.config()).unwrap(), settings);
+}
+
+#[test]
+fn a_changed_input_or_an_unsafe_archive_cannot_displace_a_mod() {
+    let place = Place::new("staged");
+    let dir = place.mods().join("a.mod");
+    write_mod(&dir, "a.mod", "");
+    let zip = archive(&place, "incoming.zip", &[("mod.toml", &manifest("a.mod"))]);
+    let found = look(&zip).unwrap().remove(0);
+    for entries in [
+        vec![("mod.toml", manifest("b.mod"))],
+        vec![("mod.toml", manifest("a.mod")), ("../x", "bad".into())],
+        vec![("mod.toml", manifest("a.mod")), ("files/../bad/", "".into())],
+    ] {
+        let files: Vec<_> = entries.iter().map(|(name, data)| (*name, data.as_str())).collect();
+        archive(&place, "incoming.zip", &files);
+        assert!(add(&found, &place.mods(), &Progress::default()).is_err());
+        assert_eq!(names(&dir), ["mod.toml"]);
+        assert_eq!(names(&place.0), ["incoming.zip", "mods"]);
+    }
 }

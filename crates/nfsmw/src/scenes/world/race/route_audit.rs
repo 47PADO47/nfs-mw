@@ -120,11 +120,15 @@ fn installed_start_surface_diagnostic() {
         let grid =
             Spawn { position: space::to_render(spawn.position.to_array()), heading: spawn_heading(spawn.heading_deg) };
         let point = crate::scenes::world::race::grid::at_road_height(Some(&traffic), grid).position;
-        assert!(
-            space::ground_below(&collision, point.x, point.y, point.z + 2.0, point.z - 98.0).is_some(),
-            "start marker cannot reach the road: {}",
-            race.name
-        );
+        let anchor = crate::scenes::world::race::grid::intro_ground(Some(&traffic), &collision, grid)
+            .unwrap_or_else(|| panic!("scene cannot reach the start road: {}", race.name));
+        let surface = space::ground_below(&collision, point.x, point.y, point.z + 2.0, point.z - 98.0).unwrap();
+        assert!((anchor - surface).abs() < 0.01, "{} scene and grid disagree", race.name);
+        // Keep the existing deck where a short cast already finds it, including stacked streets.
+        let p = grid.position;
+        if let Some(near) = space::ground_below(&collision, p.x, p.y, p.z + 2.0, p.z - 10.0) {
+            assert!((anchor - near).abs() < 0.01, "{} scene changed decks", race.name);
+        }
         checked += 1;
     }
     eprintln!("{checked} start markers, {fields} standing grids and {slots} car positions");

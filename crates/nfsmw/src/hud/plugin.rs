@@ -260,14 +260,15 @@ fn sync(
     let stem = resolve_stem(&state.map_source, stage, |v| hud.map_variants.contains(&v), hud.event_tiles.ready_stem());
     if let Some(minimap) = hud.binding.minimap_mut() {
         hud.joined.show(minimap, stem, &state, &assets.0);
-        state.map_picture = match settings.ui_style == UiStyle::Custom {
-            true => {
-                // A race's own tiles show less of the city and its route, which the Custom map draws itself.
-                let stage = resolve_stem(&MapSource::Stage, stage, |v| hud.map_variants.contains(&v), None);
-                hud.inked.show(minimap, stage, hud.joined.ready(), &assets.0)
-            }
-            false => None,
-        };
+        state.map_picture =
+            match settings.ui_style == UiStyle::Custom && hud.inked.wanted(settings.hud_options.map_mode) {
+                true => {
+                    // A race's own tiles show less of the city and its route, which the Custom map draws itself.
+                    let stage = resolve_stem(&MapSource::Stage, stage, |v| hud.map_variants.contains(&v), None);
+                    hud.inked.show(minimap, stage, hud.joined.ready(), &assets.0)
+                }
+                false => None,
+            };
     }
     apply_map_mode(&mut state, &settings);
 }
@@ -363,6 +364,7 @@ fn present(
         input: input.as_deref(),
         card_age,
         radar_beat: 0.0,
+        map_face: None,
     };
     if !state.busted_overlay {
         themes.custom().end_camera();
@@ -413,7 +415,7 @@ fn present(
     // The Custom look tells the infractions in its notices.
     binding.set_infractions_told(static_hud || themes.provided_by(ElementId::Notifications) != Some(ThemeId::Custom));
     binding.advance_mirror_fade(time.delta_secs());
-    binding.advance_blips(time.delta_secs());
+    binding.advance_map(&settings, time.delta_secs());
     binding.apply(&mut hud.runtime, &state);
     if let Some(trax) = hud.trax.as_mut() {
         let song = chyron_shown.then(|| radio.song().zip(radio.serial())).flatten();
@@ -435,7 +437,7 @@ fn present(
     // The Custom HUD reads one richer feed: the frame's state, the options and the clock. Nothing reads it under Original,
     // so it is not filled there.
     if !static_hud {
-        custom_feed::fill(&themes, &Sources { radar_beat: binding.radar_beat(), ..sources(screen) });
+        custom_feed::fill_bound(&themes, sources(screen), binding);
     }
     // A tree is rebuilt only when its package changed since the frame it was built for, or the viewport moved; the
     // cell then keeps its generation and the composed layers below are reused as well.

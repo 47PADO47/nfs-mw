@@ -284,6 +284,8 @@ pub struct Settings {
     pub enhanced_event_rings: bool,
     /// Show the next race gate on the map.
     pub race_checkpoints: bool,
+    /// Use the authored camera focus range during in-engine scenes.
+    pub scene_depth_of_field: bool,
     /// Enhanced lamp surfaces and marker glow in custom car shading.
     pub enhanced_lamps: bool,
     pub exhaust_style: ExhaustStyle,
@@ -425,3 +427,21 @@ mod world_tuning;
 #[cfg(test)]
 mod xenon_effects_tests;
 pub use world_tuning::WorldTuning;
+
+/// Enabled for players. Stock runs clear this in parity::stock.
+const DEFAULT_SCENE_DEPTH_OF_FIELD: bool = true;
+
+#[cfg(test)]
+#[test]
+fn scene_depth_of_field_round_trip() {
+    assert_eq!(Settings::from(Partial::default()).scene_depth_of_field, DEFAULT_SCENE_DEPTH_OF_FIELD);
+    for value in [true, false] {
+        let changes = Partial { scene_depth_of_field: Some(value), ..Default::default() };
+        let text = write::merge("", &changes).unwrap();
+        let resolved = Settings::from(file::parse(&text, "scene optics"));
+        assert_eq!(resolved.scene_depth_of_field, value);
+        let mut stock = resolved;
+        crate::parity::stock::force_settings(&mut stock);
+        assert!(!stock.scene_depth_of_field);
+    }
+}

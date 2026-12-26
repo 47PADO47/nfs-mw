@@ -241,3 +241,13 @@ fn a_mod_that_builds_on_a_feature_waits_for_it() {
     offer.features[0].on = true;
     assert_eq!(check_offer(&needs, &offer), Ok(()));
 }
+
+#[test]
+fn minimum_game_version_uses_release_precedence() {
+    let manifest = needing("[manager]\nmin_game='1.10.0+build'\ncategory='cars'");
+    for (v, accepted) in
+        [("1.9.9", false), ("1.10.0-rc.2", false), ("1.10.0", true), ("1.11.0", true), ("unknown", false)]
+    {
+        assert_eq!(check_offer(&manifest, &HostOffer::new("testgame", v)).is_ok(), accepted, "{v}");
+    }
+}

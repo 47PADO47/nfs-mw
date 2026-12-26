@@ -198,6 +198,9 @@ pub struct Model {
     pub shop_heat: Option<(f32, f32)>,
     pub gauge_max_rpm: f32,
     pub gauge_has_turbo: bool,
+    /// Whether the HUD in use draws gauges of its own instead of the ones the car has: there is nothing to see of a new
+    /// set then ([`Self::lists_gauges`]).
+    pub gauges_hidden: bool,
     /// Persisted reward entitlement used by the original Ford GT performance-detail variant.
     pub castrol_unlocked: bool,
     /// The highest unlocked ordinary package for each category in My Cars; Junkman remains unchanged.
@@ -246,9 +249,18 @@ pub enum PreviewUpdate {
     Failed,
 }
 
+/// Where [`Model::shop_marker_counts`] has the markers for a set of gauges.
+pub(crate) const GAUGE_MARKERS: usize = 13;
+
 impl Model {
     pub fn selected(&self) -> Option<&Car> {
         self.cars.iter().find(|car| car.folder == self.draft.car)
+    }
+
+    /// Whether the shop's lists, or the backroom's, have the gauges. A HUD with its own leaves them out, except where a
+    /// marker waits to be spent on them.
+    pub(crate) fn lists_gauges(&self, backroom: bool) -> bool {
+        !self.gauges_hidden || (backroom && self.shop_marker_counts[GAUGE_MARKERS] > 0)
     }
 
     /// The selection the driven car wears.

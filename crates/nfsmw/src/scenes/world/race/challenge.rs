@@ -202,6 +202,9 @@ impl WorldScene {
         let mut challenge = Challenge::new(stat, threshold, heat);
         if final_pursuit {
             challenge.final_run = Some(self.final_run_for(race, Place { spawn, speed })?);
+            // The previous run may already have opened the bridge road and routed to it.
+            self.switch_default_scenery_groups();
+            self.route_to(None);
         }
         self.ready_race_start(spawn, speed, false, false);
         self.view = crate::scenes::world::View::Chase;
@@ -221,7 +224,7 @@ impl WorldScene {
             name: race.name.clone(),
             kind: nfsmw_data::gameplay::RaceType::Challenge,
             options,
-            stage: Stage::Running,
+            stage: super::intro::challenge_stage(&race.story, options.career, final_pursuit),
             engine: None,
             plan: Vec::new(),
             setup: None,
@@ -362,7 +365,9 @@ impl WorldScene {
         }
         // Only an escape with the value reached is notified; a lost challenge changes nothing in the career.
         if session.options.career && won {
-            self.career_race_finished(&session.event, 1, session.cash_value);
+            if !self.replaying_final_leg(&session.event) {
+                self.career_race_finished(&session.event, 1, session.cash_value);
+            }
             return;
         }
         if won {

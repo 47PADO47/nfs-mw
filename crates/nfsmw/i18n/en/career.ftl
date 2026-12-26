@@ -55,6 +55,11 @@ car-select-rival = Blacklist { $rank }
 # Above the bars of a car for sale: the marks on them are the player's own car.
 car-select-against = Marked: your { $car }
 
+## The marker screen in the Custom look
+
+# After "New items unlocked in:", beside the shop's Parts, Performance and Visual.
+markers-new-cars = Cars
+
 ## The garage in the Custom look (ui/theme/custom/menu/shop.rs): all of it is shown in capitals.
 
 # How a part stands with the car.
@@ -77,3 +82,9 @@ garage-price = Price
 garage-trade-in = Trade-in
 # The markers that pay for a part in the backroom.
 garage-markers = Markers
+# The two digits of the race number on the doors, and what stands there while the car has none.
+garage-number-first = First digit
+garage-number-second = Second digit
+garage-number-none = No number
+# Below the custom gauges, while the HUD in use draws its own.
+garage-gauges-elsewhere = Seen with the Original UI

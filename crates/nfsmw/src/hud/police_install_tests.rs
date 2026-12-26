@@ -23,7 +23,7 @@ fn installed_pursuit_hud_drives_heat_counts_and_radar_without_template_numbers()
         vehicle_heat: 3.8,
         cops_engaged: 4,
         cops_damaged: 2,
-        radar: Some(RadarHud { angle: 0.4, distance: 50.0 }),
+        radar: Some(RadarHud::cop(0.4, 50.0)),
         cop_nearby: true,
         ..Default::default()
     };
@@ -37,6 +37,7 @@ fn installed_pursuit_hud_drives_heat_counts_and_radar_without_template_numbers()
         let node = tree.nodes.iter().find(|n| n.name_hash == hash).expect("installed radar object");
         assert!(node.visible, "radar object {hash:x} is visible in free roam");
     }
+    camera_colour(&mut rt, package, &mut binding, &state);
     let mut chase = state.clone();
     chase.radar = None;
     chase.cop_nearby = false;
@@ -57,6 +58,26 @@ fn installed_pursuit_hud_drives_heat_counts_and_radar_without_template_numbers()
     authored_layouts(&mut rt, package, &mut binding, &state, &assets);
     signed_meter(&mut rt, package, &mut binding, &assets);
     fractional_heat(&mut rt, package, &mut binding);
+}
+
+/// A speed camera turns the lights, the icon and the arrow orange, and a cop after it turns them back.
+fn camera_colour(
+    rt: &mut Runtime,
+    package: blackbox_feng::PackageId,
+    binding: &mut bind::HudBinding,
+    state: &HudState,
+) {
+    let colours = |rt: &Runtime| {
+        [0x69AA_01E7, 0x9F59_065A, 0x6CCB_BBF1, 0x2419_6AD4]
+            .map(|hash| rt.tree(package).nodes.iter().find(|n| n.name_hash == hash).unwrap().colour)
+    };
+    let cop = colours(rt);
+    step(rt, binding, &HudState { radar: Some(RadarHud::camera(0.4, 50.0)), ..state.clone() });
+    let camera = colours(rt);
+    assert!(camera.iter().all(|[r, g, b, _]| r > g && g > b), "orange: {camera:?}");
+    assert!(cop.iter().all(|[r, g, b, _]| g > r && g > b), "green: {cop:?}");
+    step(rt, binding, state);
+    assert_eq!(colours(rt), cop);
 }
 
 /// The counts at rest are dimmed; a change lights the icon and its number, and a cop shaken off leaves.

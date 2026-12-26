@@ -95,9 +95,6 @@ pub fn zones(visible: VisibleSections) -> VisibleSections {
     }
 }
 
-/// Carbon's race barriers and the locked ones round its closed districts. They are hidden until a race
-/// switches its walls on (`walls.rs`); the locked ones never are.
-const BARRIER: &str = "XO_TrackBarrier";
 /// The flag that keeps a placement out of every view (`docs/specs/scenery-visibility.md`).
 pub const HIDDEN: u32 = 0x10;
 
@@ -105,13 +102,14 @@ pub const HIDDEN: u32 = 0x10;
 /// vertices.
 pub fn scenery(section: &mut ScenerySection, part: Part) {
     section.section_number += JOINED as u32;
-    let barrier: Vec<bool> = section.infos.iter().map(|info| info.name.starts_with(BARRIER)).collect();
+    let barrier: Vec<bool> = section.infos.iter().map(walls::is_barrier).collect();
+    walls::rebuild(&mut section.infos);
     for instance in &mut section.instances {
         instance.position = by(instance.position, part);
         instance.bbox_min = by(instance.bbox_min, part);
         instance.bbox_max = by(instance.bbox_max, part);
         if usize::try_from(instance.info_index).is_ok_and(|info| barrier.get(info) == Some(&true)) {
-            instance.exclude_flags |= HIDDEN;
+            walls::hide(instance);
         }
     }
     for hook in &mut section.override_hooks {

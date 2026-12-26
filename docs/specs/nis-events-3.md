@@ -84,8 +84,17 @@ The release of a scene also hides the camera overlay (section 4). **[pc]**
   geometry use their chassis footprint. Released opening traffic takes its rotation and suspension pose from physics.
   The opening crash solver places the animated collision box with its physical tyre clearance before release.
   For upright released actors the display corrects tyre penetration at the road surface. Airborne wheels retain droop.
-- A detached car is no longer placed. It keeps the velocity the channel gave it last and runs on its physics with the
-  NIS input (throttle 0.5, or 1 with a burnout; brakes from the brake lock) and collides with what it meets. **[pc + decomp]**
+- Detach stops channel placement and hands the last velocity to the normal vehicle
+  chassis. The half-throttle and burnout inputs belong to the attached spline suspension.
+  During the opening pile-up the player and opponent both take zero throttle, full
+  service brake and no handbrake. The opponent returns to the simple racer chassis,
+  the player to the normal driver chassis. One released police car applied both
+  brakes and another rolled freely. Civilian cars use traffic suspension. **[live + pc]**
+  Retain the chassis and tire selection when making a temporary actor. Sample its
+  wheels before release. On the opening racers hold service brake until reattachment.
+  Without a measured driver request in that pile-up, let traffic coast and use the explicit brake
+  cues as the police fallback. Keep the separate junction crossing in `EndingNis03` on its prior
+  half-throttle or burnout command. Coasting there stops the wagon short. **[ours]**
 - The channel goes on without it; at the reattach the car is placed on the channel again. In `IntroNisDD` the channel
   is often cut to another place during the detach (40 to 270 m away), while the car stays where its own motion takes it.
   **[live, 1 run]**
@@ -107,10 +116,16 @@ Read in the PC camera mover. **[pc]**
   car's position. A key is a cut when its kind or its spaces differ from the last key's, or when its tangent length,
   dutch, lens, eye or look point starts more than 0.001 from where the last key's ended.
 - **Byte 9** (lag): eye and look point give way against the car's acceleration, by 0.05 m per m/s² along the world's
-  horizontal axes and 0.02 upwards, at most 1 m and 0.2 m. The acceleration is smoothed: each frame a cubic of one
+  horizontal axes and 0.02 vertically. Clamp horizontal components to ±1 m and vertical to −0.2 through +1 m. The acceleration is smoothed: each frame a cubic of one
   second runs from the value and slope now to the car's acceleration with a flat end, and is read one frame in. In a
   track of the replay pack (`0x8003B203`) the car frame lags as well: its position and forward axis move each frame a
   share `0.9 t + 0.1` of the way to the car's (`t` the track's progress, 0 to 1).
+  **[pc]** The world check casts two rays from the look point past the eye.
+  Spread them by 0.44 times the sight distance, scaled by the horizontal
+  field of view divided by 70 degrees (clamped to 1 through 1.5). Extend
+  each by 0.9 m. Take half the sum of the current and retained correction.
+  Ground clearance is 0.25 m. **[ours]** The scene samples acceleration
+  from consecutive placed car poses. A channel cut invalidates this history.
 - **Who sets them** **[installed]**: of the scene tracks only `IntroNisDD`'s key at 14.75 s (bytes 7, 8 and 9) and four
   keys of `IntroNisBL09` (9, two of them with 8). The replay pack sets them on nearly every key.
 - **Overlay** (byte 0x0A): on a key whose overlay differs from the last key's, the old package is hidden and the new one
@@ -153,7 +168,7 @@ Read in the PC camera mover. **[pc]**
   acts along the body's up axis. The wheels contribute pitch and roll torque only.
   Prior collision impulses and body forces survive this restriction. **[pc + decomp]**
   The host uses the vehicle's normal suspension after release and feeds it the
-  scene pedals. A separate projected suspension trial increased position error in
+  released driver inputs. A separate projected suspension trial increased position error in
   the opening crash. Exact tire forces, front-only lock, downforce and slide
   distance remain approximate. **[ours]**
 - `ENISMotionBlur` 0 holds the radial blur off until the scene ends; `ENISStopEffects` ends every object effect at once.

@@ -2,6 +2,9 @@
 //! under them what the selected one is. A card not turned shows its kind; a turned one its marker, with a check in the
 //! corner. The cards come up and turn in the time the original's package takes for it, which the screen's input waits for.
 //! The same places serve the frontend's hit test ([`row_at`]).
+//!
+//! The entries that are no card tell where the shop has something new, at the right of the title: a heading, then a place
+//! each with its picture. They stand there from the congratulations on, as the package's do.
 
 use blackbox_ui::Rect;
 use glam::Vec2;
@@ -40,6 +43,18 @@ const LINE_SIZE: f32 = 13.0;
 const LINE_PITCH: f32 = 18.0;
 const LINES_DOWN: f32 = 47.0;
 const LINES_WIDTH: f32 = 470.0;
+/// What is new in the shop: the heading and how far it is over the title's middle, a place's picture and name under it, and
+/// the gaps between a picture and its name, and between two places.
+const NEWS_HEADING: f32 = 13.0;
+const NEWS_UP: f32 = 11.0;
+const NEWS_DOWN: f32 = 13.0;
+const NEWS_PICTURE: f32 = 26.0;
+const NEWS_NAME: f32 = 14.0;
+const NEWS_GAPS: (f32, f32) = (5.0, 16.0);
+/// How long after the page the first of them comes, how much later each next one does, and how long one takes, seconds.
+const NEWS_FROM: f32 = 0.35;
+const NEWS_STEP: f32 = 0.14;
+const NEWS_SECS: f32 = 0.30;
 
 /// When the first card comes up, how long after it each next one does, and how long a card takes to come round, seconds.
 const DEAL_FROM: f32 = 0.567;
@@ -69,6 +84,11 @@ fn card(entry: &MenuEntry) -> Option<&PartRow> {
         MenuValue::Part(row) if row.part => Some(row),
         _ => None,
     }
+}
+
+/// The entries that tell what is new in the shop.
+fn news(list: &MenuList) -> Vec<&MenuEntry> {
+    list.entries.iter().filter(|entry| card(entry).is_none()).collect()
 }
 
 fn count(list: &MenuList) -> usize {
@@ -129,6 +149,7 @@ impl Parts<'_, '_> {
         let shown = ease_out(self.pace().open - 0.06, 0.26);
         let prompt = Label::label(list.message.clone(), PROMPT_SIZE).colour(keys::TEXT).opacity(0.9 * shown);
         self.text(prompt, (frame.text_left(), frame.list_top() + 2.0 * s), Align::Left);
+        self.news(&news(list));
 
         let places = places(&frame, count(list));
         for (i, (entry, place)) in list.entries.iter().zip(&places).enumerate() {
@@ -142,6 +163,34 @@ impl Parts<'_, '_> {
         let foot = places.first().map_or(frame.list_top(), Rect::max_y);
         self.said(said, foot);
         self.footer(&list.hints);
+    }
+
+    /// The heading and the places of `news`, against the right edge of the screen.
+    fn news(&mut self, news: &[&MenuEntry]) {
+        let Some((heading, places)) = news.split_first() else { return };
+        let frame = self.frame();
+        let (s, sizing, right) = (frame.scale(), frame.sizing(), frame.safe().max_x());
+        // Not the page's own clock: that starts again when the cards come up, and these stay.
+        let since = self.told("news", ()) - NEWS_FROM;
+        let y = frame.title_y() - sizing.units(NEWS_UP);
+        let heading = Label::label(heading.label.clone(), NEWS_HEADING).colour(keys::TEXT);
+        self.lettered(heading.opacity(0.9 * ease_out(since, NEWS_SECS)), (right, y), Align::Right);
+
+        let (side, y) = (sizing.units(NEWS_PICTURE), frame.title_y() + sizing.units(NEWS_DOWN));
+        let mut x = right;
+        for (i, place) in places.iter().enumerate().rev() {
+            let come = ease_out(since - NEWS_STEP * (i + 1) as f32, NEWS_SECS);
+            let name = Label::heading(place.label.to_uppercase(), NEWS_NAME).colour(keys::ACCENT).opacity(come);
+            let width = name.width(sizing);
+            let up = 6.0 * s * (1.0 - come);
+            self.lettered(name, (x, y + up), Align::Right);
+            x -= width + NEWS_GAPS.0 * s + side / 2.0;
+            if let Some(icon) = place.icon {
+                let picture = Rect::new(x, y + up, side, side);
+                self.shape(Shape::new().upright().part_of(icon.texture, picture, icon.uv, [fade([255; 4], come); 4]));
+            }
+            x -= side / 2.0 + NEWS_GAPS.1 * s;
+        }
     }
 
     /// The card number `i` over `place`.
@@ -215,7 +264,7 @@ impl Parts<'_, '_> {
     fn said(&mut self, card: &PartCard, foot: f32) {
         let frame = self.frame();
         let (s, sizing, left) = (frame.scale(), frame.sizing(), frame.text_left());
-        let come = ease_out(self.pace().moved.min(self.pace().open - 0.16), 0.20);
+        let come = ease_out(self.told("name", (&card.name, &card.lines)).min(self.pace().open - 0.16), 0.20);
         let slide = 8.0 * s * (1.0 - come);
         let name = Label::display(card.name.to_uppercase(), NAME_SIZE).colour(keys::ACCENT).opacity(come);
         let name = name.fitted(frame.safe().max_x() - left, sizing);
@@ -266,6 +315,30 @@ mod tests {
             nodes.iter().filter(move |n| matches!(n.kind, NodeKind::Image { texture, .. } if texture == key))
         };
         assert_eq!((of(77).count(), of(art::CHECK).count()), (3, 1), "a picture each, one of them turned");
+    }
+
+    #[test]
+    fn what_is_new_in_the_shop_is_told_before_the_cards_and_beside_them() {
+        let place = |label: &str, texture: Option<u32>| MenuEntry {
+            value: MenuValue::Part(PartRow::default()),
+            icon: texture.map(|texture| MenuIcon { texture, uv: [0.0, 0.0, 1.0, 1.0] }),
+            ..MenuEntry::plain(label, true)
+        };
+        let told = [place("New items unlocked in:", None), place("Cars", Some(81)), place("Visual", Some(82))];
+        let early = MenuList { entries: told.to_vec(), ..page() };
+        let late = MenuList { entries: page().entries.into_iter().chain(told).collect(), ..page() };
+        for (list, cards) in [(early, 0), (late, 3)] {
+            assert_eq!((count(&list), news(&list).len()), (cards, 3));
+            let nodes = built(ElementId::RaceResults, list);
+            let drawn = texts(&nodes);
+            for text in ["New items unlocked in:", "CARS", "VISUAL"] {
+                assert!(drawn.contains(&text), "{text:?} in {drawn:?}");
+            }
+            let pictures = |key: u32| {
+                nodes.iter().filter(|n| matches!(n.kind, NodeKind::Image { texture, .. } if texture == key)).count()
+            };
+            assert_eq!((pictures(81), pictures(82), pictures(77)), (1, 1, cards));
+        }
     }
 
     #[test]

@@ -16,7 +16,12 @@ pub const POST_COMMON_WGSL: &str = include_str!("shaders/post_common.wgsl");
 
 /// The complete shader of an effect whose own fragment stages are `effect`.
 pub fn filter_source(effect: &str) -> String {
-    format!("{POST_COMMON_WGSL}{effect}")
+    format!("{POST_COMMON_WGSL}@group(0) @binding(1) var src2: texture_2d<f32>;\n{effect}")
+}
+
+/// A filter that reads the depth buffer as its second input.
+pub fn depth_filter_source(effect: &str) -> String {
+    format!("{POST_COMMON_WGSL}@group(0) @binding(1) var src2: texture_depth_2d;\n{effect}")
 }
 
 /// The parameter block every effect shader declares as `Params { a: vec4, b: vec4 }`.
@@ -63,12 +68,12 @@ pub struct Filter {
     cache: Option<wgpu::PipelineCache>,
 }
 
-fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+fn texture_entry(binding: u32, sample_type: wgpu::TextureSampleType) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            sample_type,
             view_dimension: wgpu::TextureViewDimension::D2,
             multisampled: false,
         },
@@ -79,6 +84,15 @@ fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 impl Filter {
     /// A filter from the complete shader `source` (see [`filter_source`]).
     pub fn new(device: &wgpu::Device, label: &'static str, source: &str) -> Self {
+        Self::with_input(device, label, source, wgpu::TextureSampleType::Float { filterable: true })
+    }
+
+    /// Like new, with a single-sampled depth texture as src2. See [`depth_filter_source`].
+    pub fn with_depth(device: &wgpu::Device, label: &'static str, source: &str) -> Self {
+        Self::with_input(device, label, source, wgpu::TextureSampleType::Depth)
+    }
+
+    fn with_input(device: &wgpu::Device, label: &'static str, source: &str, second: wgpu::TextureSampleType) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(label),
             source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -86,8 +100,8 @@ impl Filter {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(label),
             entries: &[
-                texture_entry(0),
-                texture_entry(1),
+                texture_entry(0, wgpu::TextureSampleType::Float { filterable: true }),
+                texture_entry(1, second),
                 wgpu::BindGroupLayoutEntry {
                     binding: 2,
                     visibility: wgpu::ShaderStages::FRAGMENT,

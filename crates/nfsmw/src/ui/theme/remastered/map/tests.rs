@@ -30,8 +30,18 @@ fn snapshot(session: WorldMap) -> MapSnapshot {
         ..Default::default()
     };
     let hints = vec![
-        MenuHint { keys: vec![Prompt::Key("Esc".into())], label: "Back".into(), action: Some(Action::MenuBack) },
-        MenuHint { keys: vec![Prompt::Icon(Glyph::Horizontal)], label: "Filter".into(), action: None },
+        MenuHint {
+            keys: vec![Prompt::Key("Esc".into())],
+            label: "Back".into(),
+            action: Some(Action::MenuBack),
+            ..MenuHint::default()
+        },
+        MenuHint {
+            keys: vec![Prompt::Icon(Glyph::Horizontal)],
+            label: "Filter".into(),
+            action: None,
+            ..MenuHint::default()
+        },
     ];
     MapSnapshot { frame, hints, aspect: ASPECT }
 }

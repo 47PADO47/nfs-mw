@@ -61,7 +61,7 @@ fn a_switch_flips_either_way_and_records_it() {
 fn picking_a_preset_applies_its_options_and_records_them() {
     let (mut s, mut c) = defaults();
     s.hud_options.sounds = true;
-    assert_eq!(HudSetting::Preset.data(&s), shown("Like the original"));
+    assert_eq!(HudSetting::Preset.data(&s), shown("Basic"));
     assert!(HudSetting::Preset.step(&mut s, &mut c, true));
     let h = s.hud_options;
     assert_eq!(h.preset, HudPreset::Advanced);
@@ -95,7 +95,7 @@ fn the_choices_cycle_and_wrap() {
     assert!(!HudSetting::MapZoom.enabled(&s), "no zoom without a map");
     assert!(HudSetting::MapZoom.enabled(&defaults().0));
     s.hud_options.map_mode = MapMode::Expanded;
-    assert_eq!(HudSetting::MapMode.data(&s), shown("On screen"), "the expanded view reads as On screen");
+    assert_eq!(HudSetting::MapMode.data(&s), shown("Top centre"), "the expanded view reads as Top centre");
     HudSetting::MapMode.step(&mut s, &mut c, false);
     assert_eq!(s.hud_options.map_mode, MapMode::Compact, "and steps on from there");
     HudSetting::Notifications.step(&mut s, &mut c, true);
@@ -148,12 +148,102 @@ fn the_preview_reads_the_result_in_words() {
 }
 
 #[test]
-fn the_hud_page_lists_every_key_with_the_speed_units_after_the_orientation() {
-    let rows = super::super::rows(crate::frontend::logic::Category::Hud, &crate::settings::test_caps::native());
+fn remastered_keeps_every_key_with_the_speed_units_after_the_orientation() {
+    let rows = super::super::sections::page_for(
+        crate::frontend::logic::Category::Hud,
+        &crate::settings::test_caps::native(),
+        Vec::new(),
+        UiStyle::Remastered,
+    );
     assert_eq!(rows.len(), HudSetting::ALL.len() + 1, "every key, the orientation and the speed units");
     let at = |setting| rows.iter().position(|row| row.setting == setting).expect("listed");
     assert_eq!(at(super::super::Setting::CustomHud(HudSetting::Preset)), 0, "the preset comes first");
     let orientation = at(super::super::Setting::CustomHud(HudSetting::MapOrientation));
     assert_eq!(at(super::super::Setting::SpeedUnits), orientation + 1);
     assert_eq!(rows.last().map(|row| row.setting), Some(super::super::Setting::CustomHud(HudSetting::Haptics)));
+}
+
+#[test]
+fn hud_settings_have_one_home_and_custom_rows_have_help() {
+    use crate::frontend::logic::Category::*;
+    use crate::frontend::options::{PlayerRow, Setting, sections::page_for};
+    use crate::settings::MinimapContext::*;
+    let caps = crate::settings::test_caps::native();
+    for style in [UiStyle::Original, UiStyle::Custom] {
+        let pages = [Gameplay, Player, Controls, Audio, Hud].map(|cat| (cat, page_for(cat, &caps, vec![], style)));
+        let places = |setting| {
+            pages
+                .iter()
+                .flat_map(|(cat, rows)| rows.iter().filter(move |r| r.setting == setting).map(move |_| *cat))
+                .collect::<Vec<_>>()
+        };
+        let custom = style == UiStyle::Custom;
+        for key in HudSetting::ALL {
+            use HudSetting::*;
+            let expected = match key {
+                CameraShake | FovIntensity => Some(Player),
+                Haptics => Some(Controls),
+                MapOrientation => None,
+                HudVolume | Sounds => custom.then_some(Audio),
+                _ => custom.then_some(Hud),
+            };
+            assert_eq!(places(Setting::CustomHud(key)), expected.as_slice(), "{style:?}: {key:?}");
+        }
+        let panel = match style {
+            UiStyle::Original => Player,
+            _ => Hud,
+        };
+        for key in [
+            Setting::ContextMinimap(FreeRoam),
+            Setting::ContextMinimap(Race),
+            Setting::Player(PlayerRow::RaceInformation),
+            Setting::Player(PlayerRow::Leaderboard),
+        ] {
+            assert_eq!(places(key), [panel]);
+        }
+        for key in [Setting::SpeedUnits, Setting::Camera, Setting::Player(PlayerRow::Gauges)] {
+            assert_eq!(places(key), [Player]);
+        }
+        assert_eq!(places(Setting::UiStyle), [Gameplay]);
+        assert_eq!(places(Setting::Hud), [Gameplay]);
+        assert_eq!(places(Setting::UiTheme), custom.then_some(Hud).as_slice());
+        for key in [Setting::CustomHudSkin, Setting::HudLayout] {
+            assert_eq!(places(key), (!custom).then_some(Gameplay).as_slice());
+        }
+        let hud = &pages[4].1;
+        if !custom {
+            assert!(hud.is_empty());
+            continue;
+        }
+        let titles: Vec<_> = hud.iter().filter(|r| r.setting.is_heading()).map(|r| r.title.text()).collect();
+        assert_eq!(titles, ["Map", "Driving", "Accessibility"]);
+        for r in hud.iter().filter(|r| !r.setting.is_heading()) {
+            assert!(!crate::frontend::options_about::about(r.setting).is_empty(), "{:?}", r.setting);
+        }
+        let at = hud.iter().position(|r| r.setting == Setting::CustomHud(HudSetting::RaceInfo)).unwrap();
+        assert_eq!(hud[at + 1].setting, Setting::Player(PlayerRow::RaceInformation));
+        assert_eq!(hud[at + 2].setting, Setting::Player(PlayerRow::Leaderboard));
+    }
+}
+
+#[test]
+fn edited_detail_and_disabled_race_rows_keep_their_values() {
+    use crate::frontend::options::{PlayerRow, Setting};
+    let (mut s, mut changed) = defaults();
+    s.ui_style = UiStyle::Custom;
+    let before = s.player_rows;
+    HudSetting::RaceInfo.step(&mut s, &mut changed, true);
+    assert_eq!(HudSetting::Preset.data(&s), shown("Custom"));
+    for key in [PlayerRow::RaceInformation, PlayerRow::Leaderboard] {
+        assert!(!Setting::Player(key).step(&mut s, &mut changed, true));
+    }
+    assert_eq!(before, s.player_rows);
+    HudSetting::Preset.step(&mut s, &mut changed, true);
+    assert_eq!(HudSetting::Preset.data(&s), shown("Detailed"));
+    assert!(s.hud_options.race_info);
+    assert_eq!(Setting::UiTheme.data(&s), shown("Amber"));
+    assert_eq!(HudSetting::Palette.data(&s), shown("Off"));
+    HudSetting::Palette.step(&mut s, &mut changed, true);
+    assert_eq!(HudSetting::Palette.data(&s), shown("Red-green"));
+    assert_eq!(Settings::from(changed).hud_options.palette, HudPalette::Deuteranopia);
 }

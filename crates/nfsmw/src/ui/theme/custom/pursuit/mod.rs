@@ -7,7 +7,7 @@
 //!   the light and what just changed.
 //! - [`meter`]: busted or away, at the bottom centre.
 //! - [`end_card`]: the escape and busted cards (drawn in the `Banner` slot).
-//! - [`takedown`]: the card of a cop car wrecked (in the `Banner` slot too).
+//! - [`takedown`]: the card of a cop car wrecked (in the `Banner` slot too; `custom/strike.rs`).
 //!
 //! The bounty is folded into the panel, so the `BountyRow` slot draws the free-roam extras instead. The
 //! `PoliceRadar` slot has the detector (`custom/radar.rs`), which is quiet in a chase.

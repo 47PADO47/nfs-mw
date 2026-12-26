@@ -47,15 +47,19 @@ impl CarEnvironment {
         }
     }
 
+    /// Whether a tunnel or a roof lies over `at` (render space), so nothing in the sky can light it.
+    pub fn covered(&self, world: &CollisionWorld, at: Vec3) -> bool {
+        let origin = Vec3::from_array(super::space::to_physics(at));
+        let start = origin + Vec3::Y * 0.8;
+        let opts = RayOptions { skip_groups: true, ..Default::default() };
+        enclosed(&self.enclosures, origin)
+            || world.ray_cast(start.to_array(), (start + Vec3::Y * 22.0).to_array(), &opts).is_some()
+    }
+
     fn sample(&mut self, now: f32, world: &CollisionWorld, group: u32, at: Vec3) -> f32 {
         let origin = Vec3::from_array(super::space::to_physics(at));
         let measure = || {
-            let point = blackbox_roads::to_zone_space(origin);
-            let enclosed = self
-                .enclosures
-                .iter()
-                .any(|zone| (zone.elevation == 0.0 || origin.y <= zone.elevation) && zone.contains(point));
-            let floor = match enclosed {
+            let floor = match enclosed(&self.enclosures, origin) {
                 true => 0.45,
                 false => 0.0,
             };
@@ -75,6 +79,12 @@ impl CarEnvironment {
         sample.time = now;
         sample.occlusion
     }
+}
+
+/// Whether `origin` (physics space) is inside one of the track's own tunnel zones.
+fn enclosed(zones: &[blackbox_roads::TrackZone], origin: Vec3) -> bool {
+    let point = blackbox_roads::to_zone_space(origin);
+    zones.iter().any(|zone| (zone.elevation == 0.0 || origin.y <= zone.elevation) && zone.contains(point))
 }
 
 fn shelter(world: &CollisionWorld, origin: Vec3) -> f32 {
@@ -147,6 +157,9 @@ mod tests {
         assert_eq!(environment.sample(0.0, &world, 1, Vec3::ZERO), 0.45);
         assert_eq!(environment.sample(0.0, &world, 2, Vec3::Z * 6.0), 0.0);
         assert_eq!(environment.sample(0.0, &world, 3, Vec3::X * 12.0), 0.0);
+        assert!(environment.covered(&world, Vec3::ZERO));
+        assert!(!environment.covered(&world, Vec3::Z * 6.0), "on top of the tunnel");
+        assert!(!environment.covered(&world, Vec3::X * 12.0), "beside it");
     }
 
     #[test]
@@ -155,6 +168,9 @@ mod tests {
         assert!(shelter(&world, Vec3::ZERO) > 0.5);
         assert_eq!(shelter(&world, Vec3::X * 50.0), 0.0);
         assert_eq!(shelter(&world, Vec3::Y * 6.0), 0.0);
+        let environment = super::CarEnvironment::default();
+        assert!(environment.covered(&world, Vec3::ZERO));
+        assert!(!environment.covered(&world, Vec3::X * 50.0));
     }
     #[test]
     fn cars_start_at_their_own_exposure_and_adapt_when_they_move() {

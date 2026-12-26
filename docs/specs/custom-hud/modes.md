@@ -46,6 +46,8 @@ notifications ([notifications.md](notifications.md)).
   player has not discovered yet, a chip shows its name and distance, then the interaction prompt with the live binding
   (`ui/prompts.rs`) once the car is inside the entry zone ([world-markers.md](../world-markers.md) section 4). It fades
   when the car moves away or the place is entered. A discovered place is never announced again.
+- **New message** (bottom centre, where the entry prompt sits): for the six seconds the original shows the phone's logo with
+  its button ([career-phone.md](../career-phone.md) section 3.6), the live binding of the inbox. A place's prompt comes first.
 - **Feedback lane** above the cluster: near misses, bounty deltas ([feedback.md](feedback.md)).
 
 **Optional** (`[custom_hud] free_roam_extras`, on in the Advanced preset): cash (career), bounty (`HudState::career_bounty`)

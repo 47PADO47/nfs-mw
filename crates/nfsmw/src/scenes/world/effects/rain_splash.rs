@@ -26,6 +26,8 @@ const PER_FRAME: usize = 8;
 const REACH: [f32; 2] = [3.0, 6.0];
 /// How far above the road a ring lies, metres.
 const LIFT: f32 = 0.03;
+/// How far a splash that stands up leans for each metre a second of wind.
+const LEAN: f32 = 0.06;
 
 #[derive(Clone, Copy)]
 struct Splash {
@@ -164,8 +166,8 @@ impl RainSplash {
         }
     }
 
-    /// Append one textured batch per layer with splashes to `layer`; call [`Self::reclaim`] after the upload.
-    pub(in crate::scenes::world) fn geometry(&mut self, forward: Vec3, layer: &mut EffectLayer) {
+    /// Append one textured batch per layer with splashes to `layer`, which lean with the `wind`; call [`Self::reclaim`] after the upload.
+    pub(in crate::scenes::world) fn geometry(&mut self, forward: Vec3, wind: Vec3, layer: &mut EffectLayer) {
         let Some(loaded) = self.loaded.as_mut() else { return };
         loaded.handed.clear();
         let right = forward.cross(Vec3::Z).normalize_or(Vec3::X);
@@ -196,7 +198,7 @@ impl RainSplash {
                 }
                 SplashKind::Burst => {
                     let side = right * (width * 0.5);
-                    let up = Vec3::Z * width;
+                    let up = (Vec3::Z + wind * LEAN) * width;
                     [splash.at - side + up, splash.at + side + up, splash.at + side, splash.at - side]
                 }
             };

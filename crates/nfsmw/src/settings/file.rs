@@ -141,6 +141,7 @@ pub fn parse(text: &str, origin: &str) -> Partial {
             .get("navigation")
             .and_then(Value::as_table)
             .and_then(|nav| field(nav, origin, "race_checkpoints", boolean)),
+        scene_depth_of_field: field(&table, origin, "scene_depth_of_field", boolean),
         enhanced_lamps: field(&table, origin, "enhanced_lamps", boolean),
         exhaust_style: super::exhaust_style::parse(&table),
         enhanced_weather: super::enhanced_weather::parse(&table),

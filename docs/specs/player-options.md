@@ -16,16 +16,10 @@ be enabled, selectable and reachable from both category strips. Leaving the
 screen saves changed settings and returns to the category strip with Player
 still selected, using the normal package animations and input handling.
 
-Gameplay keeps the existing HUD layout, UI style, Minimap, Rear-View Mirror
-and Turn Signals controls. Moving the three Player controls must not change
-their values or the remaining controls' behavior. Custom camera values stay
-available through the existing setting; this routing change does not change
-camera cycling or the user's stored choice.
-
-The Gameplay page, which is also the pause menu's gameplay page, repeats the Camera row (the same label, setting and
-saving as the Player page's) among its untitled rows, so the view can be switched in a running race: the setting is read
-every frame, the world follows it at once, and the C hotkey and both rows stay in step. The row steps through the game's
-nine cameras and then the extra views mods registered (`bb.camera` 1.1) that fit the car being driven.
+The remake also offers camera shake, widening at speed and speed units after Camera. Original puts
+Free roam map and Race map at the end of Player. Custom moves those map settings, the race readout and
+the leaderboard to its [HUD page](custom-hud/menus.md#4-the-hud-options-page). Both styles keep Camera
+on Player, including in the pause menu. Remastered retains the additional Camera row on Gameplay.
 
 Which of these settings a career keeps for itself is in [career-player-options](career-player-options.md).
 
@@ -38,7 +32,7 @@ Which of these settings a career keeps for itself is in [career-player-options](
 | Gauges | `gauges` | No speedometer, tachometer, gear, nitrous, turbo and speedbreaker meter; in a drag race no shift lights, engine heat and shift calls either, but the speedometer stays **[exe]**. |
 | Race Information | `race_information` | No place, clock and lap or progress, and in a drag race no speedometer **[exe]**. |
 | Split Time | `split_time`: `on`, `lap_record`, `best_lap`, `last_lap`, `off` | No [split line](split-time.md). |
-| Score | `score` | No total bounty and no cost to state, in the Original HUD **[exe]**; no points in the race strip of the Custom HUD. |
+| Score | `score` | No total bounty and no cost to state, in the Original HUD **[exe]** and in the Custom one, which leaves the points out of its race strip as well. |
 | Leaderboard | `leaderboard` | No leaderboard. |
 | Car Damage (Gameplay page, before Rearview Mirror) | `car_damage` | No car shows dents, broken glass or broken lamps, and hits add none. Sparks, sounds, crash physics and the cars' health stay. Turned on again, the damage a car had shows again. |
 
@@ -58,4 +52,4 @@ Synthetic checks assert the Player control order and unique category ownership.
 Installed-package regressions navigate to Player through both category strips,
 check the installed header and row strings, change Camera with left/right,
 verify the existing settings partial, leave through Back, and verify save and
-return selection. Existing Gameplay HUD-layout tests follow its new first row.
+return selection.

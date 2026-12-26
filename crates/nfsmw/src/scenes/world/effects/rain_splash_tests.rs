@@ -99,7 +99,7 @@ fn a_ring_lies_on_the_road_and_a_burst_stands_up() {
     splash.splashes.push(Splash { layer: 0, at: Vec3::new(1.0, 2.0, 5.0), age: 0.2, life: 0.4, cell: 0, turn: 0.3 });
     splash.splashes.push(Splash { layer: 1, at: Vec3::new(3.0, 4.0, 5.0), age: 0.1, life: 0.3, cell: 3, turn: 0.0 });
     let mut layer = EffectLayer::default();
-    splash.geometry(Vec3::X, &mut layer);
+    splash.geometry(Vec3::X, Vec3::ZERO, &mut layer);
     assert_eq!(layer.textured.len(), 2, "one batch for each picture with splashes");
     let ring = &layer.textured[0].vertices;
     assert_eq!(ring.len(), 6);

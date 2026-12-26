@@ -193,6 +193,11 @@ impl Label {
         Self { opacity, ..self }
     }
 
+    /// Multiplies the opacity the label has by `share`.
+    pub fn faded(self, share: f32) -> Self {
+        Self { opacity: self.opacity * share, ..self }
+    }
+
     /// Sets the depth. A lower `z` draws on top.
     pub fn z(self, z: f32) -> Self {
         Self { z, ..self }

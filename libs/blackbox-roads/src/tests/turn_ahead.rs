@@ -3,7 +3,8 @@
 use glam::Vec3;
 
 use super::signal::junction;
-use crate::{RandomSource, RoadNav, SplitMix, TurnSide};
+use super::synth::{SOUTH, crossing};
+use crate::{RandomSource, RoadNav, SplitMix, TurnSide, flags};
 
 /// A cursor on the west arm of the four-way junction, driving east; the arm is 100 m long.
 fn on_west_arm(t: f32) -> (crate::RoadNetwork, RoadNav) {
@@ -93,4 +94,36 @@ fn looking_ahead_does_not_change_how_often_an_exit_is_taken() {
         early[index(&net, &nav)] += 1;
     }
     assert_eq!(early, late, "the same draw gives the same exit, early or late");
+}
+
+/// The side signalled at the south arm of the crossing by a car that turns right, after `change` to the network.
+fn right_turn_side(change: impl Fn(&mut crate::RoadNetwork)) -> Option<TurnSide> {
+    let mut net = crossing();
+    change(&mut net);
+    (0..64)
+        .find_map(|seed| {
+            let mut nav = RoadNav::traffic();
+            // The lane at the kerb, from which cars turn right.
+            nav.place(&net, 0, 1, 4, 0.5);
+            nav.turn_ahead(&net, 80.0, &mut SplitMix(seed)).filter(|turn| turn.connector == 5)
+        })
+        .expect("some car turns right")
+        .side
+}
+
+#[test]
+fn a_corner_without_another_way_is_a_bend_of_the_road() {
+    assert_eq!(right_turn_side(|_| ()), Some(TurnSide::Right));
+    assert_eq!(right_turn_side(|net| net.nodes[SOUTH as usize].segments = vec![0, 5]), None);
+}
+
+#[test]
+fn a_way_that_traffic_may_not_take_still_makes_it_a_turn_but_a_shortcut_does_not() {
+    let others = |net: &mut crate::RoadNetwork, flag: u16| {
+        for connector in [4, 6] {
+            net.segments[connector].flags |= flag;
+        }
+    };
+    assert_eq!(right_turn_side(|net| others(net, flags::NO_TRAFFIC)), Some(TurnSide::Right));
+    assert_eq!(right_turn_side(|net| others(net, flags::NO_TRAFFIC | flags::SHORTCUT)), None);
 }

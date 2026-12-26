@@ -28,8 +28,14 @@ fn list(style: MenuStyle, selected: usize) -> MenuList {
                 keys: vec![Prompt::Key("Enter".into())],
                 label: "Accept".into(),
                 action: Some(Action::MenuAccept),
+                ..MenuHint::default()
             },
-            MenuHint { keys: vec![Prompt::Icon(Glyph::B)], label: "Back".into(), action: Some(Action::MenuBack) },
+            MenuHint {
+                keys: vec![Prompt::Icon(Glyph::B)],
+                label: "Back".into(),
+                action: Some(Action::MenuBack),
+                ..MenuHint::default()
+            },
         ],
         style,
         nudge: None,

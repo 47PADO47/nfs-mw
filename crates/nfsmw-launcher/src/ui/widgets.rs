@@ -164,7 +164,11 @@ pub fn button(ui: &mut Ui, tone: Tone, label: &str) -> Response {
 
 pub fn button_sized(ui: &mut Ui, tone: Tone, label: &str, size: f32) -> Response {
     let enabled = ui.is_enabled();
-    let ink = if tone == Tone::Main && enabled { INK } else { TEXT };
+    let ink = match (tone, enabled) {
+        (Tone::Main, true) => INK,
+        (Tone::Danger, true) => theme::DANGER,
+        _ => TEXT,
+    };
     let galley = slanted(ui, label, theme::display(size), ink);
     let wanted = vec2(galley.size().x + size * 2.4, galley.size().y + size * 0.72);
     let (rect, response) = ui.allocate_exact_size(wanted, Sense::click());

@@ -104,9 +104,9 @@ Textures (searched in the packs the HUD already uses, [textures.md](textures.md)
 
 ## The Custom look
 
-The Custom HUD does not move the game's four map pieces: it keeps the 64 tile textures' keys and the calibration
-(`hud::MapPicture`) and draws the tiles itself, cut into cells that turn and fade with its own view, with the HUD
-package's own icons for the blips and the player's arrow. How: [../specs/custom-hud-map-impl.md](../specs/custom-hud-map-impl.md)
+The Custom HUD does not draw the game's four map pieces: it keeps the 64 tile textures' keys and the calibration
+(`hud::MapPicture`) and draws the tiles itself: as they are in the round face in the corner, with the HUD package's icons
+and arrow where the original has them, and as a redrawn copy on the on-screen map. How: [../specs/custom-hud-map-impl.md](../specs/custom-hud-map-impl.md)
 section 9.
 
 ## Probing it

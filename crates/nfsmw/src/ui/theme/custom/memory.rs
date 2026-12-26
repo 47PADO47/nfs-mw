@@ -8,6 +8,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use super::camera_card::{self, Shot};
 use super::drag::calls::Calls;
 use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
@@ -64,8 +65,12 @@ pub struct Marks {
     pub cooling: Option<Mark<bool>>,
     /// The takedown whose card is up.
     pub takedown: Option<Hit>,
+    /// The last speed camera the player drove past.
+    pub shot: Option<Shot>,
     /// The cop cars wrecked in the running chase.
     pub wrecked: Option<Mark<u32>>,
+    /// Whether the phone tells of a message that has just arrived.
+    pub letter: Option<Mark<bool>>,
     /// What the police detector does.
     pub radar: Option<Mark<Detector>>,
 }
@@ -74,14 +79,16 @@ impl Marks {
     fn update(&mut self, hud: &HudState, now: f32) {
         self.place = mark(self.place, hud.race.map(|race| race.place), now);
         self.heat = mark(self.heat, heat_level(hud), now);
-        let cost = heat_level(hud).map(|_| hud.police_intel.cost_to_state);
+        let cost = heat_level(hud).filter(|_| !hud.score_hidden).map(|_| hud.police_intel.cost_to_state);
         self.cost = mark(self.cost, cost, now);
         self.count = mark(self.count, hud.race.and_then(|race| race.count), now);
         self.message = mark(self.message, hud.message.as_ref().map(|message| message.serial), now);
         self.calls.update(hud, now);
         self.cooling = mark(self.cooling, hud.pursuit.map(|chase| chase.cooldown_shown()), now);
         self.takedown = takedown::hit(self.takedown, hud.message.as_ref(), now);
+        self.shot = camera_card::shot(self.shot, hud, now);
         self.wrecked = mark(self.wrecked, hud.pursuit.map(|chase| chase.cops_destroyed), now);
+        self.letter = mark(self.letter, Some(hud.context.message_arrived), now);
         self.radar = mark(self.radar, Some(Detector::of(hud)), now);
         self.goals.update(hud.milestone_board.as_ref(), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);

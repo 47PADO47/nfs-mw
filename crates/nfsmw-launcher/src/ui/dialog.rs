@@ -9,7 +9,7 @@ use super::widgets::{self, Mark, Tone};
 use crate::app::App;
 use crate::exchange::Incoming;
 use crate::import::FOLDER;
-use crate::mod_files::{Found, installed};
+use crate::mod_files::Found;
 use crate::paths::shown;
 
 #[derive(Debug, Clone)]
@@ -51,7 +51,11 @@ impl App {
                 ui.add_space(6.0);
                 match dialog {
                     Dialog::Copy(into) => copy(ui, into, self.discs.len()),
-                    Dialog::Add(found) => add(ui, found, &self.paths.mods(self.own.mods_dir.as_deref())),
+                    Dialog::Add(_) if self.reading.is_some() => {
+                        widgets::quiet(ui, "Checking installed versions…");
+                        None
+                    }
+                    Dialog::Add(found) => add(ui, found, &self.library),
                     Dialog::Remove { name, dir, linked_to } => remove(ui, name, dir, linked_to.as_ref()),
                     Dialog::Import(incoming) => import(ui, incoming),
                 }
@@ -87,7 +91,7 @@ fn copy(ui: &mut Ui, into: &std::path::Path, discs: usize) -> Option<Reply> {
     answer(ui, Tone::Main, "Copy").map(|yes| if yes { Reply::Copy(into.to_path_buf()) } else { Reply::Close })
 }
 
-fn add(ui: &mut Ui, found: &[Found], mods: &std::path::Path) -> Option<Reply> {
+fn add(ui: &mut Ui, found: &[Found], library: &crate::library::Library) -> Option<Reply> {
     widgets::title(ui, "Add a mod");
     let mut reply = None;
     for (index, one) in found.iter().take(6).enumerate() {
@@ -96,9 +100,20 @@ fn add(ui: &mut Ui, found: &[Found], mods: &std::path::Path) -> Option<Reply> {
             if !one.about.is_empty() {
                 widgets::quiet(ui, one.about.clone());
             }
-            let before = installed(mods, &one.id);
-            if before.is_some() {
-                widgets::marked(ui, Mark::Caution, "You have this mod already. This copy takes its place.");
+            let before = library.items.iter().find(|item| item.row.id == one.id);
+            if let Some(item) = before {
+                match crate::versions::compare(&item.dir, one) {
+                    Ok(message) => widgets::marked(ui, Mark::Caution, &message),
+                    Err(error) => {
+                        widgets::marked(ui, Mark::Bad, &error.to_string());
+                        return;
+                    }
+                }
+            }
+            if let Some(min) = &one.manifest.min_game
+                && !one.manifest.supports_version(env!("CARGO_PKG_VERSION"))
+            {
+                widgets::marked(ui, Mark::Caution, &format!("Needs game {min} or newer. It will not load yet."));
             }
             if one.has_code {
                 let line = "This mod runs program code of its own on your PC. Add it only when you trust who made it.";

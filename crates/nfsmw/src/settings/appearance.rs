@@ -423,6 +423,7 @@ impl Settings {
             enhanced_exhaust: Some(self.enhanced_exhaust),
             enhanced_event_rings: Some(self.enhanced_event_rings),
             race_checkpoints: Some(self.race_checkpoints),
+            scene_depth_of_field: Some(self.scene_depth_of_field),
             enhanced_lamps: Some(self.enhanced_lamps),
             exhaust_style: Some(self.exhaust_style),
             enhanced_weather: Some(self.enhanced_weather),

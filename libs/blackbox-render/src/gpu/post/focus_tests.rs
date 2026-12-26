@@ -87,3 +87,24 @@ fn check(backend: wgpu::Backends) {
     assert!(chain.names().is_empty());
     assert_eq!(off, gpu.run(&mut chain, (64, 64), stripes), "scene-resource removal restores original rendering");
 }
+
+#[test]
+#[ignore = "needs a Vulkan GPU"]
+fn scene_focus_leaves_an_in_focus_frame_sharp_and_exits_cleanly() {
+    let _guard = crate::gpu::test_support::serial();
+    let gpu = Gpu::new(wgpu::Backends::VULKAN);
+    let mut chain = PostChain::new(&gpu.device, None);
+    let bars = "return vec4<f32>(vec3<f32>(f32(u32(pos.x) % 2u)), 1.0);";
+    let size = (64, 540);
+    let baseline = gpu.run(&mut chain, size, bars);
+    for (far, sharp) in [(100000.0, true), (15.0, false)] {
+        let field = blackbox_gfx::DepthOfField { near: 1.0, far, clip: 0.5 };
+        chain.set_focus_filter(&gpu.device, FocusFilter { depth_of_field: Some(field), ..Default::default() });
+        assert_eq!(chain.names(), ["scene depth of field"]);
+        let result = gpu.run(&mut chain, size, bars);
+        assert_eq!(result == baseline, sharp);
+    }
+    chain.set_focus_filter(&gpu.device, FocusFilter::default());
+    assert!(chain.names().is_empty());
+    assert_eq!(gpu.run(&mut chain, size, bars), baseline);
+}

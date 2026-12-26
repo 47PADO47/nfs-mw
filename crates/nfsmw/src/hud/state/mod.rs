@@ -51,6 +51,7 @@ pub struct MapPosition {
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct HudState {
     pub vehicle_heat: f32,
+    /// The nearest cop or speed camera the police detector sees.
     pub radar: Option<super::RadarHud>,
     pub cops_engaged: u32,
     pub cops_damaged: u32,
@@ -108,7 +109,7 @@ pub struct HudState {
     pub second_player: Option<MapPosition>,
     /// The cops, racers, checkpoint and helicopter on the map (`docs/specs/hud-minimap.md` section 7).
     pub blips: Vec<MapBlip>,
-    /// A police car is near: the radar's green laser shows over the base radar. The world sets it while a chase is on.
+    /// The detector has a target: the radar's laser shows over the base radar.
     pub cop_nearby: bool,
     /// The chase the pursuit board shows (its timer, the cool-down bar); `None` while no cop chases the player.
     pub pursuit: Option<PursuitHud>,
@@ -179,8 +180,8 @@ pub struct HudState {
     /// The car's place for the Custom map. The HUD plugin copies it from `minimap` before the minimap setting is
     /// applied, so it stays when the minimap is off; its `orientation` is not read (the map turns by `minimap`'s).
     pub map_car: Option<MapPosition>,
-    /// The game's own map, redrawn for the Custom map (`hud/map_ink`); the HUD plugin sets it. `None` under another look,
-    /// until it is ready and when the install has no minimap: the Custom map then draws the road network's lines.
+    /// The game's own map, redrawn for the Custom on-screen map (`hud/map_ink`); the HUD plugin sets it. `None` under another
+    /// look, until it is ready and when the install has no minimap: the Custom map then draws the road network's lines.
     pub map_picture: Option<std::sync::Arc<super::MapPicture>>,
     /// What changed this frame, once per change (`scenes/world/feed/hud.rs`).
     pub events: Vec<HudEvent>,

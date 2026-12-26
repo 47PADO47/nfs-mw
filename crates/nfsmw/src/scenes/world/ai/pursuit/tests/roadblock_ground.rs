@@ -19,23 +19,13 @@ fn height(grade: f32, z: f32) -> f32 {
     -grade * z
 }
 
-/// A straight road along z, 2 km long, falling `grade` metres per metre, with a lane either side.
+/// The same four-lane site as the chase tests, falling `grade` metres per metre along +z.
 fn sloped_road(grade: f32) -> RoadNetwork {
-    let lane = |offset| Zone { kind: zone::TRAFFIC, width: 4.0, offset };
-    let node = |z: f32| RoadNode { position: Vec3::new(0.0, height(grade, z), z), profile: 0, segments: vec![0] };
-    RoadNetwork {
-        nodes: vec![node(-1000.0), node(1000.0)],
-        segments: vec![RoadSegment {
-            nodes: [0, 1],
-            length: 2000.0,
-            road: Some(0),
-            flags: 0,
-            start_handle: Vec3::ZERO,
-            end_handle: Vec3::ZERO,
-        }],
-        profiles: vec![RoadProfile { middle: 1, zones: vec![lane(2.0), lane(2.0)] }],
-        roads: vec![Road { scale: 1.0, speech_id: 0 }],
+    let mut road = roadblock_road();
+    for node in &mut road.nodes {
+        node.position.y = height(grade, node.position.z);
     }
+    road
 }
 
 /// A plane 200 m to each side of the origin under the road of [`sloped_road`].

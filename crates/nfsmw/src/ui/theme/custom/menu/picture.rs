@@ -39,7 +39,7 @@ impl Parts<'_, '_> {
     /// The picture of `entry` with its left edge at `(x, y)`: its texture, or the fallback pictogram when it has none.
     /// On the selected row it is in the text colour of the slab. It draws at `come` (0 to 1) of its alpha.
     pub(super) fn picture(&mut self, entry: &MenuEntry, selected: bool, (x, y): (f32, f32), come: f32) {
-        let side = SIZE * self.frame().scale();
+        let side = SIZE * self.frame().scale() * self.frame().drawn();
         let rect = Rect::new(x + side / 2.0, y, side, side);
         let (key, alpha) = row_colour(entry, selected);
         let tint = self.colour(key, alpha * come);

@@ -173,6 +173,7 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     changes.enhanced_lamps.into_iter().for_each(|v| put("enhanced_lamps", Value::Boolean(v)));
     changes.enhanced_exhaust.into_iter().for_each(|v| put("enhanced_exhaust", Value::Boolean(v)));
     changes.enhanced_event_rings.into_iter().for_each(|v| put("enhanced_event_rings", Value::Boolean(v)));
+    changes.scene_depth_of_field.into_iter().for_each(|v| put("scene_depth_of_field", Value::Boolean(v)));
     changes.exhaust_flames.into_iter().for_each(|v| put("exhaust_flames", Value::Boolean(v)));
     changes.turn_signals.into_iter().for_each(|v| put("turn_signals", Value::Boolean(v)));
     changes.boot_to_menu.into_iter().for_each(|v| put("boot_to_menu", Value::Boolean(v)));

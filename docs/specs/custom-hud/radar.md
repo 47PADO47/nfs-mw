@@ -12,8 +12,9 @@ each side of straight ahead.
 |---|---|
 | where the lights start | the side the cop is on; that light is the longest and stays the brightest |
 | the lights | they run from there to both ends of the fan once a cycle, faster the nearer the cop is: 1.5 s at 300 m; the whole fan is lit for the last tenth |
-| their colour | the police's blue from 125 m on, the danger colour within 65 m, a mix between them |
-| the arrowhead | points at the cop, and flashes at the start of a cycle, which is when the detector clicks |
+| their colour | a cop: the police's blue from 125 m on, the danger colour within 65 m, a mix between them. A speed camera: the accent, at any distance |
+| the arrowhead | points at the target, and flashes at the start of a cycle, which is when the detector clicks |
+| the camera's sign | over a small arrowhead, only for a speed camera, so its kind does not hang on a colour alone |
 | the dark band behind the lights | a slim arc with a soft shadow (`art::FAN`) that keeps them readable on a bright sky; there is no plate |
 
 The share of the lights that is lit is the Remastered detector's `reveal`, over the binding's own cycle (`HudBinding::radar_beat`),
@@ -24,10 +25,12 @@ so the lights keep step with the click. The detector has no sound of its own in 
 | Moment | Picture |
 |---|---|
 | driving, no cop in the cone or in range | the fan is dark and at 60 percent, without the arrowhead; the original keeps its unlit lights on the screen too |
-| driving or cool-down, a cop found | as above |
+| driving or cool-down, a cop found | as above; also in a race, whose police it finds |
+| driving in free roam or in a speed trap race, a speed camera nearer than any cop | as above, with the camera's sign |
 | in a chase | gone, as in the original |
 | the countdown, a drag strip, a world without police | gone |
 | the escape or busted card, the card of a takedown | gone while the card is up: with the mirror on, both would have the same place |
+| the card of a speed camera ([feedback.md](feedback.md) section 2) | gone only with the mirror on; without it both have room |
 | the Speedbreaker | fades with the rest of the HUD, the mirror's frame as well, as in the original |
 
 It fades over `fade_out`. With motion reduction the arrowhead does not grow at the click. It does not depend on the map's
@@ -43,4 +46,4 @@ mode.
 What the detector finds is fair to show ([fair-knowledge.md](fair-knowledge.md)): it is a device in the car, which gives a
 direction and a distance, not a place on the map.
 
-Pictures: the `detector` scenario goes through nothing found, a cop far off, one at the side and one close by.
+Pictures: the `detector` scenario goes through nothing found, a cop far off, one at the side, one close by and a speed camera; `speed-trap` has the cameras of a race.

@@ -11,7 +11,7 @@ pub(super) fn context_of(race: &Race, options: &super::RaceOptions) -> PursuitCo
         pursuit_event: race.params.pursuit_race,
         career_event: options.career,
         challenge: race.race_type == Some(RaceType::Challenge),
-        final_pursuit: race.name == "race_bin_01/epic_pursuit",
+        final_pursuit: super::final_race::is_final_race(race),
         heat_session: super::heat::chase_heat(options.heat).is_some(),
         startup_race: options.from_menu,
         bust_restarts: false,
@@ -19,13 +19,18 @@ pub(super) fn context_of(race: &Race, options: &super::RaceOptions) -> PursuitCo
     }
 }
 
+/// Only ordinary statistic challenges judge the arrest as their result.
+/// The finale is a story race and always uses the race restart menu in solo play.
+fn restart_after_bust(context: PursuitContext, heat_chase: bool, coop: bool) -> bool {
+    !coop && !heat_chase && (!context.challenge || context.final_pursuit)
+}
+
 impl crate::scenes::world::WorldScene {
     pub(super) fn sync_race_pursuit_context(&mut self, session: &super::RaceSession) {
         let mut context = context_of(&session.origin.race, &session.options);
         context.race_heat_active = session.stage == super::Stage::Running
             && session.engine.as_ref().is_none_or(|engine| engine.phase() == blackbox_race::Phase::Racing);
-        // A pursuit challenge judges the bust itself, a Heat Level race ends as a loss and co-op pays its ticket at once.
-        context.bust_restarts = session.challenge.is_none() && session.heat_chase.is_none() && self.coop.is_none();
+        context.bust_restarts = restart_after_bust(context, session.heat_chase.is_some(), self.coop.is_some());
         if let Err(why) = crate::scenes::world::ai::configure_pursuit_context(self, context) {
             log::warn!("race: could not select pursuit context: {why}");
         }
@@ -35,6 +40,16 @@ impl crate::scenes::world::WorldScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_final_challenge_restarts_after_the_arrest() {
+        let mut context = PursuitContext { challenge: true, racing: true, ..Default::default() };
+        assert!(!restart_after_bust(context, false, false));
+        context.final_pursuit = true;
+        assert!(restart_after_bust(context, false, false));
+        assert!(!restart_after_bust(context, false, true));
+        assert!(!restart_after_bust(context, true, false));
+    }
 
     #[test]
     fn forced_special_heat_does_not_identify_the_final_event() {

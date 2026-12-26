@@ -64,3 +64,16 @@ later sections add.
   `FEPkg_Hud.cpp` builds no element for it. No source text copied.
 - **[verified]** The installed `HUD_SingleRace.fng`: the group, its title, number and panel.
 - Nothing implemented: the group stays out of the layout. Checked by the installed `hud::pursuit_install_tests`.
+
+## Radar targets and the speed camera's notice
+
+- Specs: [hud-pursuit-state.md](../specs/hud-pursuit-state.md), "Radar target and sweep";
+  [custom-hud/feedback.md](../specs/custom-hud/feedback.md) section 2.
+- Sources read (2026-12-25): the original PC 1.3 player HUD update's radar part, the radar element's target setter and
+  drawing, and the handler of a crossed speed camera with the message it queues, in Ghidra, for behaviour only. Detailed
+  executable identity and addresses remain private. No source text copied.
+- Implemented in `scenes/world/ai/radar.rs`, `scenes/world/detector.rs` and `hud/radar.rs`; the Custom card in
+  `ui/theme/custom/camera_card.rs`.
+- Checked by `scenes::world::ai::radar` and `free_roam` (who wins, the cone and the range), `hud::police_install_tests`
+  (the camera's colour in the installed package) and `ui::theme::custom::camera_card` (the words and the rhythm). Not
+  compared with a capture of the original's detector in a speed trap race.

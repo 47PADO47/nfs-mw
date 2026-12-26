@@ -296,8 +296,9 @@ fn driving() -> Vec<Binding> {
         Binding::new(Brake, Source::PadTrigger(GamepadButton::LeftTrigger2), 1.0),
         Binding::new(Steer, Source::PadAxis(GamepadAxis::LeftStickX), 1.0),
         Binding::new(Handbrake, button(GamepadButton::South), 1.0),
-        Binding::new(Interact, button(GamepadButton::South), 1.0),
+        // Prompts show the first one: the original's button, not the handbrake's.
         Binding::new(Interact, button(GamepadButton::DPadUp), 1.0),
+        Binding::new(Interact, button(GamepadButton::South), 1.0),
         Binding::new(Nos, button(GamepadButton::East), 1.0),
         Binding::new(Speedbreaker, button(GamepadButton::West), 1.0),
         Binding::new(ShiftUp, Source::PadAxis(GamepadAxis::RightStickY), 1.0),

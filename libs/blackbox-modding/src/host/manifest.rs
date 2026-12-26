@@ -31,6 +31,8 @@ pub struct Manifest {
     pub name: String,
     /// Mod version (semver).
     pub version: Version,
+    /// Earliest compatible release of the host game.
+    pub min_game: Option<Version>,
     /// What the mod does, in a sentence or two, for the mod manager.
     pub description: Option<String>,
     /// Author names, as written.
@@ -68,6 +70,15 @@ pub struct Manifest {
     pub load_before: Vec<String>,
     /// VFS overlay priority (ADR 0005 section 5). Higher wins; ties follow load order.
     pub priority: i32,
+}
+
+impl Manifest {
+    /// Compare release precedence, ignoring build labels. An unknown host only satisfies an unspecified minimum.
+    pub fn supports_version(&self, current: &str) -> bool {
+        self.min_game
+            .as_ref()
+            .is_none_or(|minimum| Version::parse(current).is_ok_and(|v| !v.cmp_precedence(minimum).is_lt()))
+    }
 }
 
 /// The games a mod declares it runs in.
@@ -164,6 +175,9 @@ pub enum ManifestError {
     /// The version is not semver.
     #[error("version {0:?} is not semver")]
     InvalidVersion(String),
+    /// The minimum game version is not semver.
+    #[error("manager.min_game {0:?} must be a version such as 1.2.0")]
+    InvalidMinimum(String),
     /// The ABI version is not `MAJOR.MINOR`.
     #[error("api version {0:?} is not MAJOR.MINOR")]
     InvalidApiVersion(String),
@@ -224,6 +238,8 @@ pub fn is_valid_id(id: &str) -> bool {
 struct RawManifest {
     #[serde(rename = "mod")]
     module: RawModule,
+    #[serde(default)]
+    manager: RawManager,
     api: RawApi,
     games: RawGames,
     #[serde(default)]
@@ -258,6 +274,11 @@ struct RawModule {
     authors: Vec<String>,
     license: Option<String>,
     config: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+struct RawManager {
+    min_game: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -327,6 +348,11 @@ fn validate(raw: RawManifest) -> Result<Manifest, ManifestError> {
         id,
         name,
         version,
+        min_game: raw
+            .manager
+            .min_game
+            .map(|v| Version::parse(&v).map_err(|_| ManifestError::InvalidMinimum(v)))
+            .transpose()?,
         description: raw.module.description.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()),
         authors: raw.module.authors,
         license: raw.module.license,

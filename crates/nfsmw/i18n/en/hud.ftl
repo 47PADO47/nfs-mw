@@ -62,6 +62,8 @@ hud-cluster-lateral-g = { $g } g
 
 # An infraction new to the chase, in the game's own words
 hud-notify-infraction = { $name }
+# Under the newest one: how many different ones the chase has so far
+hud-notify-infraction-count = Infractions: { $count }
 hud-notify-roadblock = Roadblock reported
 hud-notify-roadblock-detail = Dispatch has a roadblock up
 hud-notify-helicopter = Helicopter tracking you
@@ -74,8 +76,6 @@ hud-notify-wrong-way-detail = Back to the start
 hud-notify-lap = Lap { $lap }/{ $laps }
 hud-notify-near-miss = Near miss
 # $speed is the speed in whole units, $unit the game's word for them (KM/H, MPH).
-hud-notify-speed-trap = Speed trap { $speed } { $unit }
-hud-notify-speed-trap-slow = Speed trap: too slow
 # $bounty is the milestone the bounty passed.
 hud-notify-bounty = Bounty { $bounty }
 hud-notify-tire = Tyre punctured
@@ -98,6 +98,9 @@ hud-mode-free-roam = Free roam
 # What Interact does on the entry card, after the key that does it.
 hud-entry-action-go-in = Go in
 hud-entry-action-leave = Leave
+# A message has just arrived on the phone, over the key that opens the inbox and what it does.
+hud-letter = New message
+hud-letter-read = Read
 # The heading of a discovery chip for a place that is not a race.
 hud-discovery-nearby = Nearby
 # The free-roam extras line: $cash and $bounty are whole numbers with digit grouping, $distance a distance with its unit.
@@ -166,6 +169,8 @@ hud-pursuit-goal-reached = Reached
 hud-pursuit-hiding = Hiding
 hud-pursuit-escaped-card = Escaped
 hud-pursuit-busted-card = Busted
+# The small line of the card that shows the speed a camera measured.
+hud-camera-title = Speed camera
 # The count badge of a notice or a chip that repeats: $count is how many times it came.
 hud-notify-count = ×{ $count }
 # The feedback lane's bounty chip: $amount is the bounty gained, already written with the language's digit grouping.

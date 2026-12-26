@@ -46,12 +46,12 @@ options-police-dispatch-volume = Police Dispatch
 
 ## Gameplay
 
-options-hud-layout = HUD Layout
+options-hud-layout = HUD placement
 options-show-hud = Show HUD
 options-hud-layout-centered = Centered
-options-hud-style = HUD style
+options-hud-style = Interface style
 # The third-party CustomHUD plugin's gauge skin (`custom_hud_skin`): drawn when the install has the plugin.
-options-custom-hud-skin = CustomHUD skin
+options-custom-hud-skin = Gauge pack
 options-hud-theme = HUD theme
 options-nitrous-variant = Nitrous variant
 options-nitrous-variant-original = Original
@@ -76,8 +76,8 @@ options-grading-variant-original = Off
 options-speed-units = Speed units
 options-speed-units-metric = Metric (km/h)
 options-speed-units-imperial = Imperial (mph)
-options-minimap-fixed = Fixed
-options-minimap-rotating = Rotating
+options-minimap-fixed = North up
+options-minimap-rotating = Turn with car
 options-traffic-lights = Traffic Lights
 options-turn-signals = Indicators
 options-rider-gear = Rider Gear
@@ -140,8 +140,8 @@ options-mods-restart-to-load = { $id } (restart to load)
 # A mod that is on, but that the game left out. $reason says why.
 options-mods-left-out = { $id } ({ $reason })
 
-options-free-roam-map-mode = Free Roam Map Mode
-options-race-map-mode = Race Map Mode
+options-free-roam-map-mode = Free roam map
+options-race-map-mode = Race map
 
 options-game-music-volume = Game Music Volume
 
@@ -161,3 +161,12 @@ options-rain-splash-variant = Rain splash variant
 options-rain-splash-variant-original = Original
 options-wet-road-variant = Wet road variant
 options-wet-road-variant-original = Original
+options-layout-wide = Wide
+options-split-layout = Split-screen layout
+options-accent = Accent colour
+options-accent-amber = Amber
+options-accent-gold = Gold
+options-race-readout = Position and time
+options-section-map = Map
+options-section-driving = Driving
+options-section-accessibility = Accessibility

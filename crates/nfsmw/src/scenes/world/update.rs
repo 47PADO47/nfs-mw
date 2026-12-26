@@ -218,6 +218,8 @@ impl WorldScene {
         let weather_dt = nis_weather_dt.unwrap_or(sim_dt);
         self.step_city_weather(weather_dt);
         let rain_dt = self.settled_weather_seconds(weather_dt, camera_dt);
+        let spray = self.traffic.as_ref().map_or(0.0, |traffic| traffic.lens_spray(lens.position, lens.forward));
+        self.rain.set_lens(renderer.aspect_ratio(), if options.enhanced_wet_surfaces { spray } else { 0.0 });
         self.rain.update_view(rain_dt, lens.position, lens.forward, exposed);
         self.step_lightning(lens.forward, rain_dt);
         self.wet_road.sheltered = !exposed;
@@ -302,7 +304,8 @@ impl WorldScene {
             let pose = drive.pose().transform();
             drive.flames.advance_visual(sim_dt, pose);
             let style = self.tuning.tail_trail_style;
-            drive.tail_trails.advance_visual(sim_dt, pose, style.enabled && style.enhanced);
+            let lamp_frame = drive.lamp_frame();
+            drive.tail_trails.advance_visual(sim_dt, lamp_frame, style.enabled && style.enhanced);
         }
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.advance_flames(sim_dt);

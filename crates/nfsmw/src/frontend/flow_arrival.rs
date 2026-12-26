@@ -71,7 +71,7 @@ impl Frontend {
         }
         let mod_rows = env.mods.is_some_and(crate::modding::Mods::has_mods_page);
         let look = factory::look_for(name, &args);
-        let inner = factory::make(name, args, mod_rows);
+        let inner = factory::make(name, args, mod_rows, env.settings.ui_style);
         let commands = self.screens.open_with(name, Box::new(StepScreen { inner, look, next: stepper }), true, env);
         self.stage = Stage::Menus;
         self.sync_backdrop(host);

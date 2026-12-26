@@ -214,3 +214,19 @@ fn a_career_flashback_without_an_intro_message_opens_on_its_movie_not_a_card() {
     let carded = RaceStory { intro_message_id: Some(2), intro_nis: Some("IntroNis10".into()), dday: true, ..story };
     assert_eq!(intro_plan(&carded, true).front(), Some(&IntroStep::Message(2)));
 }
+
+#[test]
+fn the_final_pursuit_plays_the_installed_intro_once_before_starting_the_chase() {
+    let story = RaceStory { boss_race: true, intro_movie: Some("Storyfmv_her136".into()), ..Default::default() };
+    assert_eq!(challenge_stage(&story, false, true), Stage::Running);
+    assert_eq!(challenge_stage(&story, true, false), Stage::Running);
+    let Stage::Intro { mut steps, mut current } = challenge_stage(&story, true, true) else { panic!("missing movie") };
+    let mut world = FakeWorld::default();
+    let env = env(0, None, false);
+    for _ in 0..3 {
+        assert_eq!(intro_frame(&mut world, &mut current, &mut steps, &env, 0.1), Progress::Running);
+    }
+    world.movie_ends = true;
+    assert_eq!(intro_frame(&mut world, &mut current, &mut steps, &env, 0.1), Progress::Done);
+    assert_eq!(world.started, vec![Cue::Movie("Storyfmv_her136".into())]);
+}

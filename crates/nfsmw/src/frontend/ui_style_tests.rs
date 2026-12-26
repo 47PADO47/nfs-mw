@@ -3,7 +3,7 @@ use super::options::{Data, Setting, rows};
 use crate::settings::{Partial, Settings, UiStyle, UiTheme};
 
 #[test]
-fn ui_style_row_follows_hud_layout_and_cycles_all_three_styles() {
+fn ui_style_row_opens_gameplay_and_cycles_all_three_styles() {
     let mut settings = Settings::from(Partial::default());
     let mut changes = Partial::default();
     let rows = rows(Category::Gameplay, &crate::settings::test_caps::native());

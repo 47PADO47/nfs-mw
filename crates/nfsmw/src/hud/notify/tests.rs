@@ -89,9 +89,27 @@ fn two_infractions_at_once_are_two_notices_in_the_games_words() {
     let both = vec![HudEvent::Infraction(Infraction::Racing), HudEvent::Infraction(Infraction::Assault)];
     notifications.take_events(&frame(1, both), NotificationLevel::Important);
     notifications.tick(1.0 / 60.0, true);
-    let view = notifications.view(crate::settings::SpeedUnits::Metric, true);
+    let view = notifications.view(true);
     let texts: Vec<&str> = view.notices.iter().map(|notice| notice.text.as_str()).collect();
     assert_eq!(texts, ["Speeding", "Ramming a Police Vehicle"]);
+}
+
+#[test]
+fn the_newest_infraction_tells_how_many_the_chase_has() {
+    let mut notifications = HudNotifications::default();
+    let mut log = blackbox_pursuit::InfractionLog::default();
+    let mut told = Vec::new();
+    for (n, infraction) in [(1, Infraction::Racing), (2, Infraction::Assault)] {
+        log.record(infraction, &blackbox_pursuit::Fines::new([0; 8]));
+        let pursuit = Some(crate::hud::PursuitHud { infractions: log, ..Default::default() });
+        let state = HudState { pursuit, ..frame(n, vec![HudEvent::Infraction(infraction)]) };
+        notifications.take_events(&state, NotificationLevel::Off);
+        notifications.tick(0.5, true);
+        let view = notifications.view(true);
+        told.push(view.notices.into_iter().map(|notice| notice.secondary).collect::<Vec<_>>());
+    }
+    let count = |n: u32| Some(format!("Infractions: {n}"));
+    assert_eq!(told, [vec![count(1)], vec![None, count(2)]]);
 }
 
 #[test]

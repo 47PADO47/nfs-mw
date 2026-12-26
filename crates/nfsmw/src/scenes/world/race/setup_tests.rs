@@ -339,3 +339,13 @@ fn repeating_a_character_does_not_stack_extra_cars_on_its_start_marker() {
     assert_eq!(opponents[0].start, Some(marker));
     assert!(opponents[1..].iter().all(|other| other.start.is_none()));
 }
+
+#[test]
+fn drivers_with_a_skill_of_their_own_do_not_follow_the_difficulty() {
+    let drivers = crate::palmont::drivers::Drivers { skill: 0.73, adaptive: 0.5 };
+    let options = RaceOptions { opponents: Some(2), difficulty: Some(100), ..Default::default() };
+    let own = RaceOptions { drivers: Some(drivers), ..options };
+    let skills = |options| opponents_of(&data(), &race(Vec::new()), options, &|_| None).into_iter().map(|o| o.skill);
+    assert!(skills(&own).eq([0.73; 2]));
+    assert!(skills(&options).eq([1.0; 2]), "a custom race keeps its difficulty");
+}

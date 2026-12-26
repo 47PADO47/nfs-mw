@@ -1,4 +1,5 @@
 use super::*;
+use crate::hud::RadarTarget;
 use crate::scenes::world::ai::PlayerView;
 
 pub(super) fn patrol(world: &mut TrafficWorld, renderer: &mut NullBackend, at: Vec3) {
@@ -174,21 +175,25 @@ fn radar_warns_about_a_patrol_before_the_chase_and_returns_during_search() {
     patrol(&mut world, &mut renderer(), Vec3::new(2.0, 0.0, 20.0));
     let forward = space::to_render(Vec3::Z.to_array());
     assert!(!world.cars[0].emergency_lights(), "patrol light bars stay off");
-    let radar = world.radar(Vec3::ZERO, forward).unwrap();
+    let radar = world.radar(Vec3::ZERO, forward, []).unwrap();
     assert!(radar.distance > 19.0 && radar.distance < 22.0);
     assert!(radar.angle.abs() < 0.2);
+    assert_eq!(radar.target, RadarTarget::Cop);
+    let with_camera = |metres| world.radar(Vec3::ZERO, forward, [forward * metres]).unwrap().target;
+    assert_eq!(with_camera(10.0), RadarTarget::Camera, "the nearest one wins");
+    assert_eq!(with_camera(150.0), RadarTarget::Cop);
     world.player_position = Some(Vec3::ZERO);
     start_with_patrols(&mut world, 1, vec![wave()], player());
-    assert!(world.radar(Vec3::ZERO, forward).is_none());
+    assert!(world.radar(Vec3::ZERO, forward, [forward * 10.0]).is_none(), "a chase silences the cameras too");
     see(&mut world, true);
     see(&mut world, false);
-    assert!(world.radar(Vec3::ZERO, forward).is_none(), "a missed sight test is still within the chase grace");
+    assert!(world.radar(Vec3::ZERO, forward, []).is_none(), "a missed sight test is still within the chase grace");
     for _ in 0..32 {
         see(&mut world, false);
     }
-    assert!(world.radar(Vec3::ZERO, forward).is_some());
+    assert!(world.radar(Vec3::ZERO, forward, []).is_some());
     let above = space::to_render([0.0, 20.0, 0.0]);
-    assert!(world.radar(above, forward).is_some(), "an elevated cop remains a target inside the native 3D cone");
+    assert!(world.radar(above, forward, []).is_some(), "an elevated cop remains a target inside the native 3D cone");
 }
 
 #[test]
@@ -223,7 +228,7 @@ fn a_wrecked_patrol_cannot_report_sight_or_appear_on_radar() {
     assert!(world.cars[0].is_wrecked());
     world.update_sight(0.25, &|_, _| None);
     assert!(!world.sighting(1).seen);
-    assert!(world.radar(Vec3::ZERO, Vec3::X).is_none());
+    assert!(world.radar(Vec3::ZERO, Vec3::X, []).is_none());
 }
 
 #[test]

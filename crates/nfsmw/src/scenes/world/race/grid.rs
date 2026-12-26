@@ -25,6 +25,17 @@ pub(super) fn at_road_height(traffic: Option<&TrafficWorld>, mut spawn: Spawn) -
     spawn
 }
 
+/// Stand a marker-relative intro on the grid's deck. The start marker can be far above
+/// the tunnel floor even when every collision pack is present (ai-racers-route.md §3).
+pub(super) fn intro_ground(
+    traffic: Option<&TrafficWorld>,
+    collision: &blackbox_collision::CollisionWorld,
+    marker: Spawn,
+) -> Option<f32> {
+    let at = at_road_height(traffic, marker).position;
+    space::ground_below(collision, at.x, at.y, at.z + 2.0, at.z - 98.0)
+}
+
 /// Walk the road behind the start, preserving marker overrides. A failed walk leaves the
 /// whole fallback layout intact. The intro then replaces only slots with an authored pose.
 /// See docs/specs/ai-racers-route.md, section 3.

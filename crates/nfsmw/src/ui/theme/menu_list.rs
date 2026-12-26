@@ -53,6 +53,9 @@ pub struct Headline {
     pub won: bool,
     /// Short facts beside it, each a name and a value.
     pub facts: Vec<(String, String)>,
+    /// The racers the page can be about, and which one it is.
+    pub racers: Vec<String>,
+    pub racer: usize,
 }
 
 /// The columns of one line of a results page, besides its label. An empty string is an empty column.
@@ -153,11 +156,24 @@ pub struct MenuNudge {
 
 /// One footer hint: the keys that do something, what they do (in the current language), and the action a click on it
 /// presses.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MenuHint {
     pub keys: Vec<Prompt>,
     pub label: String,
     pub action: Option<Action>,
+    pub place: HintPlace,
+}
+
+/// Where a hint stands on the page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HintPlace {
+    /// Along the foot of the page, with what it does.
+    #[default]
+    Foot,
+    /// At an end of the page's tabs, live while there is a tab further that way.
+    TabKey { live: bool },
+    /// A tab of the page, which the label names.
+    Tab { open: bool },
 }
 
 /// Which menu the list is, for the parts of the screen that differ: the title screen's menu carries the game's logo and
@@ -174,7 +190,7 @@ pub enum MenuStyle {
     /// The Blacklist: one `MenuValue::Rival` entry per rival, with `message` the count of rivals beaten ("3/15").
     Blacklist,
     /// The results of a race or a pursuit: a [`Headline`], then the lines, with the column names as a section title.
-    /// `message` is the racer the page is about when it can be changed, empty otherwise.
+    /// A page that can be about each racer has them in its [`Headline`].
     Report,
     /// One rival's bio: a single `MenuValue::Rival` entry, with `message` the bio's text.
     Rival,
@@ -182,6 +198,8 @@ pub enum MenuStyle {
     Showroom,
     /// A page of the garage: `MenuValue::Part` entries, the selected one with the card about it.
     Shop,
+    /// The inbox: the same entries, one per message, the selected one with the card about it.
+    Inbox,
     /// A paint page of the garage: the same entries, each with its colour and no label.
     Palette,
     /// The inbox's open message: `title` the subject, a single entry with the sender, `message` the text, and `scroll` the

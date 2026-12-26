@@ -89,3 +89,15 @@ the heading and digits. Treat the frame as the backdrop within this package. In 
 the pad page caption 0xE6910 and shadow 0xFA5B3 share a depth with offsets (-9, 0) and (-8, 1).
 A captured loss showed the darker offset over the face. The installed tree check exercises both
 device copies. These are local presentation fixes and do not change the package or its scripts.
+
+### Reassigned keys
+
+Compared decorated output with the same package open across a keyboard, a controller, reassigned
+keyboard keys and the original bindings again. The car selection, photo, results, inbox and message
+packages kept the installed key pictures after reassignment. The original two groups establish
+placement and default art. A user-defined key label in that space is a host extension.
+
+The PC Car_Select package has five groups named 02DDF58C. Only 10580B contains
+the Back caption and Triangle image. Group 10598E contains both Select and a
+background quad. The five console glyph textures were checked across all seven
+package footer layouts, including the loading tip and rival bio.

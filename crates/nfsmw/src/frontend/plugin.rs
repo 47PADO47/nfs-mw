@@ -269,14 +269,7 @@ fn update(
         let commands = fe.screens.scroll(notches, &mut env);
         fe.apply(commands, host, &mut env);
     }
-    fe.latch |= remapping;
-    if fe.latch {
-        if mask != 0 || remapping {
-            mask = 0;
-        } else {
-            fe.latch = false;
-        }
-    }
+    mask = super::plugin_keys::after_transition(fe, mask, remapping, env.custom_look());
     match fe.stage {
         Stage::Boot(Boot::Movie { bypass, .. }) => {
             let skip = bypass
@@ -354,6 +347,8 @@ fn update(
             let controls =
                 control::Controls { key: script_key, script: scripted.map(|_| mask & !fe.last_mask), device, dt };
             let map_input = control::input(&actions, &keys, controls, &map.mouse, cursor, side, chrome);
+            let custom = map.themes.custom_world_map();
+            let map_input = custom.take_click(map_input, pointer.filter(|_| env.custom_look()));
             control::step(fe, &mut map.overlay, map_input, dt, chrome, host, &mut env);
             pointer_input::present_map(&map, chrome, &bindings, device, window.width() / window.height());
         }
