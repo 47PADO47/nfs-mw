@@ -97,6 +97,12 @@ impl PostChain {
         if settings == self.settings {
             return false;
         }
+        self.set_film(device, settings.film);
+        let film_edit = PostSettings { film: settings.film, ..self.settings } == settings;
+        self.settings.film = settings.film;
+        if film_edit {
+            return true;
+        }
         let bloom_edit = PostSettings { physical_bloom: settings.physical_bloom, ..self.settings } == settings;
         self.settings = settings;
         if bloom_edit {

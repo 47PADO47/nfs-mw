@@ -73,6 +73,7 @@ pub fn post_effects(settings: &Settings) -> PostSettings {
         sun_glare: settings.appearance.optics.sun_glare * enhanced,
         physical_bloom: settings.appearance.optics.physical_bloom * enhanced,
         vignette: settings.appearance.vignette,
+        film: settings.film_effects(),
         colour_treatment_override: settings.visual_treatment.parameter_override(),
         colour_treatment: settings
             .appearance

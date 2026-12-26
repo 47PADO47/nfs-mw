@@ -52,7 +52,11 @@ pub(super) fn entrance(kind: NavMarkerKind, position: [f32; 2], name: Option<&st
 fn camera() -> HudCamera {
     let eye = Vec3::new(0.0, 0.0, 2.0);
     let lens = Lens::look_at(eye, eye + Vec3::X, 60.0, 0.3, 16.0 / 9.0);
-    HudCamera { view_proj: lens.view_proj().to_cols_array_2d(), viewport: [SCREEN.width, SCREEN.height] }
+    HudCamera {
+        view_proj: lens.view_proj().to_cols_array_2d(),
+        viewport: [SCREEN.width, SCREEN.height],
+        bend: Default::default(),
+    }
 }
 
 fn candidate(kind: Kind, position: [f32; 3]) -> Candidate {

@@ -19,6 +19,7 @@ pub mod distortion;
 pub mod effects;
 pub use distortion::{DistortionRegion, ScreenDistortion, WaterDrop};
 pub mod error;
+pub mod film;
 pub mod fireball;
 pub use fireball::Fireball;
 pub mod experiments;
@@ -63,6 +64,7 @@ pub use effects::{
     MarkerRing, TexturedEffect,
 };
 pub use error::RenderError;
+pub use film::{FilmEffects, LensBend};
 pub use focus::{DepthOfField, FocusFilter, ScreenGrade};
 pub use frame::{
     Fog, FogBank, FrameParams, FrameStatus, Instance, InstanceKey, Projection, Scattering, SceneReuse, ShadowFlags,

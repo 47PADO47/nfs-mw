@@ -92,4 +92,6 @@ the 13-tap downsample and 3x3 tent upsample described in public conference talks
 implementation of Timothy Lottes' published algorithm; no code of the NVIDIA reference header was
 copied. All shader code is the project's own (MIT OR Apache-2.0).
 
+Film grain, lens distortion and colour fringes have [their own page](film-effects.md).
+
 See [Enhanced bloom and camera glare](bloom-flare.md) for the native optical effects.

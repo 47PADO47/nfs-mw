@@ -47,7 +47,7 @@ pub enum Command {
 }
 
 /// Names of the built-in commands, for `help` and tab completion.
-pub const BUILT_IN: [(&str, &str); 78] = [
+pub const BUILT_IN: [(&str, &str); 81] = [
     ("trace start [seconds]|stop|mark [label]|status", "performance trace; F9 record/stop, F10 bookmark"),
     ("bind <action> <input>", "replace one device family's action assignments; keys lists action names"),
     ("addbind <action> <input>", "add another physical input to an action"),
@@ -89,6 +89,9 @@ pub const BUILT_IN: [(&str, &str); 78] = [
     ("auto_exposure <on|off>", "adapt exposure in dark scenes"),
     ("physical_bloom <0..100>", "enhanced physical bloom strength"),
     ("sun_glare <0..100>", "enhanced sun glare strength"),
+    ("film_grain <0..100>", "film grain strength"),
+    ("lens_bend <0..100>", "bend of the lens"),
+    ("colour_fringe <0..100>", "red and blue drifting apart at the edge of the picture"),
     ("post_bloom <off|low|medium|high>", "glow around bright areas"),
     (
         "upscale_quality <auto|native|quality|balanced|performance|ultra_performance>",
@@ -141,7 +144,7 @@ pub const BUILT_IN: [(&str, &str); 78] = [
 ];
 
 /// Further shorthands for `set`: `vsync off` is `set vsync off`.
-pub(super) const SET_SHORTHANDS: [&str; 52] = [
+pub(super) const SET_SHORTHANDS: [&str; 55] = [
     "fps",
     "renderer",
     "vsync",
@@ -183,6 +186,9 @@ pub(super) const SET_SHORTHANDS: [&str; 52] = [
     "auto_exposure",
     "physical_bloom",
     "sun_glare",
+    "film_grain",
+    "lens_bend",
+    "colour_fringe",
     "post_bloom",
     "post_aa",
     "visual_treatment",
@@ -368,7 +374,16 @@ mod tests {
         let scene = [("car <folder>", "change the car"), ("cars", "list the cars")];
         assert_eq!(
             complete("c", &scene),
-            ["car", "car_shading", "cars", "clear", "collision_sparks", "cop_health_bars", "custom_fonts"]
+            [
+                "car",
+                "car_shading",
+                "cars",
+                "clear",
+                "collision_sparks",
+                "colour_fringe",
+                "cop_health_bars",
+                "custom_fonts"
+            ]
         );
         assert_eq!(
             complete("re", &scene),
