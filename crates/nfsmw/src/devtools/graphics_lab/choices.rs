@@ -65,6 +65,7 @@ pub(super) fn advanced(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut 
     kit::slider(ui, "Wear and dirt", wear, 0.0..=2.0, usual, Fmt::TIMES, "On walls and ground.");
     let drops = &mut settings.rain_droplet_scale;
     kit::slider(ui, "Rain on the lens", drops, 0.0..=2.0, d.rain_droplet_scale, Fmt::TIMES, "0 hides the drops.");
+    super::look::film(ui, settings);
     kit::heading(ui, "Effects");
     kit::toggle(ui, "Tyre smoke", &mut settings.tire_smoke, d.tire_smoke, "");
     kit::toggle(ui, "Skid marks", &mut settings.skid_marks, d.skid_marks, "");

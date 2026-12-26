@@ -17,13 +17,13 @@ const SUPER_WIDE: Screen = Screen { width: 3840.0, height: 1080.0, pixels_per_po
 /// ways: clip = (-y, z, 0.1, x), so a point lands at ndc (-y / x, z / x).
 fn known() -> HudCamera {
     let view_proj = [[0.0, 0.0, 0.0, 1.0], [-1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.1, 0.0]];
-    HudCamera { view_proj, viewport: [1600.0, 900.0] }
+    HudCamera { view_proj, viewport: [1600.0, 900.0], bend: Default::default() }
 }
 
 /// The game's own lens at the origin looking along +x.
 fn lens() -> HudCamera {
     let lens = Lens::look_at(Vec3::ZERO, Vec3::X, 60.0, 0.3, 16.0 / 9.0);
-    HudCamera { view_proj: lens.view_proj().to_cols_array_2d(), viewport: [1600.0, 900.0] }
+    HudCamera { view_proj: lens.view_proj().to_cols_array_2d(), viewport: [1600.0, 900.0], bend: Default::default() }
 }
 
 fn on_screen(placement: Option<Placement>) -> Vec2 {

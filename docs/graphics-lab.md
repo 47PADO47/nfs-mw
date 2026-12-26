@@ -13,7 +13,7 @@ search finds those controls either way.
 | **Overview** | the style, the preset, ray tracing, motion blur, night brightness, your presets, the graphics this session began with |
 | **Video** | upscaling, frame rate, frame generation, window and resolution, HDR |
 | **Advanced** | the quality choices one by one, distances, ray tracing, shadows, wet roads, picture and effects ([graphics-menu.md](graphics-menu.md)) |
-| **Look** | tone mapping, bloom, exposure, the original's colour treatment, vignette |
+| **Look** | tone mapping, bloom, exposure, the original's colour treatment, vignette, the film camera ([film-effects.md](film-effects.md)) |
 | **Lighting** | the light on cars and world, bounce light, ambient occlusion, every kind of lamp, haze and glow |
 | **Shadows** | the sun's shadows, contact shadows, ray-traced shadows |
 | **Materials** | texture filtering and variation, relief, windows, highlights |

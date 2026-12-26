@@ -26,6 +26,7 @@ mod distortion_tests;
 #[cfg(test)]
 mod effect_tests;
 mod effects;
+mod film;
 mod filter;
 mod focus;
 mod fsr1;
@@ -123,6 +124,8 @@ pub(super) trait PostPass {
     fn take_exposure(&mut self) -> Option<auto_exposure::Carry> {
         None
     }
+    /// The film effects; only the pass that draws them reads it.
+    fn set_film(&mut self, _film: blackbox_gfx::FilmEffects) {}
     fn set_bloom(&mut self, _settings: &crate::PostSettings) {}
     fn set_focus(&mut self, _settings: blackbox_gfx::FocusFilter) {}
     /// The per-frame change of the scene's colour profile (see `RenderBackend::set_colour_look`).
@@ -274,14 +277,19 @@ impl PostChain {
     /// Insert `pass` so it runs at `index` among the passes (0 = first). Past-the-end indices put it at the
     /// end, or right before the display pass when there is one, which always stays last. The post effects
     /// stay in front of every inserted pass, and a pass that writes the output size ignores the index and
-    /// goes last (before the display pass), so it follows every render-size pass.
+    /// goes last (before the display pass), so it follows every render-size pass. Of those, drops on the lens and
+    /// then the film pass come after every upscaler.
     pub(super) fn insert(&mut self, index: usize, mut pass: Box<dyn PostPass>) {
         pass.set_display(self.display);
         let extents: Vec<Extent> = self.passes.iter().map(|p| p.extent()).collect();
         let index = plan::insert_index(&extents, index.max(self.effect_count), pass.extent());
         let last_scene = self.passes.iter().position(|p| p.name() == "hdr-display").unwrap_or(self.passes.len());
         let mut index = index.min(last_scene);
-        if pass.name() != distortion::NAME && pass.name() != "hdr-display" {
+        if pass.name() != film::NAME && pass.name() != "hdr-display" {
+            let film = self.passes.iter().position(|p| p.name() == film::NAME).unwrap_or(self.passes.len());
+            index = index.min(film);
+        }
+        if ![distortion::NAME, film::NAME, "hdr-display"].contains(&pass.name()) {
             let lens = self.passes.iter().position(|p| p.name() == distortion::NAME).unwrap_or(self.passes.len());
             index = index.min(lens);
         }
@@ -398,7 +406,7 @@ impl PostChain {
             chain.push(pass.as_mut());
         }
         for pass in passes.iter_mut().filter(|p| p.active()) {
-            if ctx.secondary_view && pass.name() == depth_of_field::NAME {
+            if ctx.secondary_view && [depth_of_field::NAME, film::NAME].contains(&pass.name()) {
                 continue;
             }
             if (ctx.secondary_view || *warming) && pass.name() == "auto-exposure" {

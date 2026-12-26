@@ -7,6 +7,7 @@ pub struct Optics {
     pub physical_bloom: f32,
     pub sun_glare: f32,
 }
+pub mod film;
 mod persistence;
 pub mod reconstruction;
 pub mod registry;
@@ -141,6 +142,7 @@ pub struct Appearance {
     pub auto_exposure: bool,
     pub optics: Optics,
     pub vignette: f32,
+    pub film: film::Film,
     pub dlss_model: DlssModel,
     pub ray_reconstruction: reconstruction::RayReconstruction,
 }
@@ -154,6 +156,7 @@ impl Default for Appearance {
             auto_exposure: false,
             optics: Optics::default(),
             vignette: 0.0,
+            film: Default::default(),
             dlss_model: DlssModel::Auto,
             ray_reconstruction: Default::default(),
             lighting: RenderExperiments {

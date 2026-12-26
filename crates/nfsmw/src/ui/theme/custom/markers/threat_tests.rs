@@ -105,7 +105,11 @@ fn a_threat_outside_the_view_is_an_edge_arrow_and_one_inside_a_mark() {
     let screen = Screen { width: 1600.0, height: 900.0, pixels_per_point: 1.0 };
     let eye = Vec3::new(0.0, 0.0, 2.0);
     let lens = Lens::look_at(eye, eye + Vec3::X, 60.0, 0.3, 16.0 / 9.0);
-    let camera = HudCamera { view_proj: lens.view_proj().to_cols_array_2d(), viewport: [1600.0, 900.0] };
+    let camera = HudCamera {
+        view_proj: lens.view_proj().to_cols_array_2d(),
+        viewport: [1600.0, 900.0],
+        bend: Default::default(),
+    };
     let mut hud = chase();
     // One ahead, one behind and to the left.
     hud.police_intel.sightings = vec![[60.0, 0.0], [-40.0, 30.0]];

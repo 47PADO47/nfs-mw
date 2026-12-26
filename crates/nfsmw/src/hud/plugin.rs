@@ -253,6 +253,7 @@ fn sync(
     // World-space markers project into the window the HUD is drawn over, in the presenter's logical pixels.
     if let (Some(camera), Ok(window)) = (state.camera.as_mut(), windows.single()) {
         camera.viewport = [window.width(), window.height()];
+        camera.bend = blackbox_gfx::LensBend::new(settings.film_effects().lens);
     }
     let hud = &mut *hud;
     hud.event_tiles.update(state.map_source.event(), &assets.0);

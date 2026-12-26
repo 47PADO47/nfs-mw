@@ -12,6 +12,8 @@ use crate::{Antialiasing, PostSettings, Tonemap};
 mod auto_exposure_tests;
 #[path = "colour_cube_tests.rs"]
 mod colour_cube_tests;
+#[path = "film_tests.rs"]
+mod film_tests;
 #[path = "focus_tests.rs"]
 mod focus_tests;
 #[path = "fusion_tests.rs"]

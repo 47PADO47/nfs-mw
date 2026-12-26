@@ -226,9 +226,10 @@ impl RenderBackend for Renderer {
         self.touch_scene();
         let resolved = resolve(requested, &self.caps);
         let effective = resolved.effective;
-        let mut bloom_edit = self.graphics;
-        bloom_edit.post.physical_bloom = effective.post.physical_bloom;
-        if effective == bloom_edit && effective != self.graphics {
+        let mut live_edit = self.graphics;
+        live_edit.post.physical_bloom = effective.post.physical_bloom;
+        live_edit.post.film = effective.post.film;
+        if effective == live_edit && effective != self.graphics {
             // A live strength edit needs no fake warmup frames or upscaler reconfiguration.
             self.set_post_effects(effective.post);
             self.graphics = effective;

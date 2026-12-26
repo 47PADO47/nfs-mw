@@ -190,7 +190,11 @@ impl WorldScene {
             return None;
         }
         let lens = self.gameplay_lens(self.drawn_aspect);
-        Some(crate::hud::HudCamera { view_proj: lens.view_proj().to_cols_array_2d(), viewport: [0.0, 0.0] })
+        Some(crate::hud::HudCamera {
+            view_proj: lens.view_proj().to_cols_array_2d(),
+            viewport: [0.0, 0.0],
+            bend: Default::default(),
+        })
     }
 
     /// Raw custom intent. Speedbreaker optics belong to the real-time camera timeline.
