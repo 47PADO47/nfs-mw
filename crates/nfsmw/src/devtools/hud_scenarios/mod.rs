@@ -59,6 +59,8 @@ pub enum HudScenario {
     Detector,
     /// Free roam past a speed camera, too slow for it.
     CameraMiss,
+    /// Free roam as a message arrives on the phone, over and over.
+    Letter,
     /// A circuit's grid: the countdown at three.
     RaceIntro,
     /// A circuit under way: second of six on lap two, the leader a little ahead.
@@ -101,10 +103,11 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::FreeRoam,
         Self::Detector,
         Self::CameraMiss,
+        Self::Letter,
         Self::RaceIntro,
         Self::Racing,
         Self::SpeedTrap,
@@ -132,6 +135,7 @@ impl HudScenario {
             Self::FreeRoam => "free-roam",
             Self::Detector => "detector",
             Self::CameraMiss => "camera-miss",
+            Self::Letter => "letter",
             Self::RaceIntro => "race-intro",
             Self::Racing => "racing",
             Self::SpeedTrap => "speed-trap",
@@ -170,6 +174,7 @@ impl HudScenario {
         let mut state = match self {
             Self::Detector => driving::detector(frame, viewport),
             Self::CameraMiss => driving::camera_miss(frame, viewport),
+            Self::Letter => driving::letter(frame, viewport),
             Self::SpeedTrap => race::speed_trap(frame, viewport),
             Self::Milestones => pursuit::milestones(frame, viewport),
             Self::Speedbreaker => pursuit::speedbreaker(frame, viewport),
@@ -190,6 +195,7 @@ impl HudScenario {
             Self::FreeRoam => driving::free_roam(viewport),
             Self::Detector => driving::detector(0, viewport),
             Self::CameraMiss => driving::camera_miss(0, viewport),
+            Self::Letter => driving::letter(0, viewport),
             Self::RaceIntro => race::intro(0, viewport),
             Self::Racing => race::racing(viewport),
             Self::SpeedTrap => race::speed_trap(0, viewport),

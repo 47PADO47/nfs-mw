@@ -15,6 +15,11 @@ impl HudNotifications {
     /// motion reduction, which shows the sum at once).
     pub fn view(&self, count_up: bool) -> NotificationView {
         let clock = self.queue.clock();
+        let offence = |payload: &HudEvent| matches!(payload, HudEvent::Infraction(_));
+        let newest = self.queue.visible().iter().filter(|active| offence(&active.payload)).map(|active| active.started);
+        let newest = newest.fold(f32::NEG_INFINITY, f32::max);
+        // Of offences that came up together only one tells the count.
+        let mut counted = self.offences == 0;
         let mut notices: Vec<NoticeView> = self
             .queue
             .visible()
@@ -22,12 +27,18 @@ impl HudNotifications {
             .filter_map(|active| {
                 let entry = spec(&active.payload)?;
                 let id = entry.text?;
+                let counts = !counted && offence(&active.payload) && active.started == newest;
+                counted |= counts;
+                let secondary = match counts {
+                    true => Some(text("hud-notify-infraction-count", &Args::new().with("count", self.offences))),
+                    false => entry.secondary.map(|id| text(id, &Args::new())),
+                };
                 Some(NoticeView {
                     id: entry.id,
                     priority: entry.priority,
                     category: entry.category,
                     text: text(id, &args(&active.payload)),
-                    secondary: entry.secondary.map(|id| text(id, &Args::new())),
+                    secondary,
                     icon: entry.icon,
                     age: (clock - active.started).max(0.0),
                     remaining: (active.expires - clock).max(0.0),

@@ -5,15 +5,15 @@ brands of rims, the groups of vinyls, the places of decals, the parts themselves
 specified in [../garage-game-ui.md](../garage-game-ui.md), [../garage-shop.md](../garage-shop.md) and
 [../garage-part-order.md](../garage-part-order.md).
 
-The gauges and their colours keep `CustomHUD.fng`, whose sample shows the chosen gauge. Numbers keep their
-package too, until they are laid out here. Add Car is a car select ([car-select.md](car-select.md)).
+The showcase keeps its package. The race number is a page of parts whose rows are the values of a digit, 9 on top so that up
+counts up as in the package, and whose tabs are the two digits (`garage_ui/numbers/page.rs`). The gauges are not offered (section 2). Add Car is a car select ([car-select.md](car-select.md)).
 
 ## 1. The data
 
 A page publishes a `MenuList` of the style `Shop`. Every entry carries a `PartRow` (`ui/theme/part_card.rs`): whether it is
 a part or a page, how the part stands with the car (installed, in the cart, locked) and whether the career has just
 unlocked it. The marks of the parts come from the same tables as the original's status markers; unlike the original, every
-row shows its own, not only the selected one. The selected row also carries the `PartCard`: the money, the filters, and what
+row shows its own, not only the selected one. The selected row also carries the `PartCard`: the money, the tabs, and what
 is known of the part.
 
 `ListScreen::Garage` is true under Custom only. The screens take the slot `Garage` (46); a page that publishes no list
@@ -22,35 +22,56 @@ changes.
 
 ## 2. The layout
 
-The list stands down the left like every other menu, as the garage's cameras leave the car at the right.
+The car is what these pages are about, so everything else is small and stands at the edges (`menu/garage.rs`). The camera
+moves the car a little to the right (`CameraRig::make_room`, half of what the main menu asks).
 
-- **Pages** are rows with the game's icons. **Parts** are rows on slats, without icons (the original gives all parts of a page
-  the same one), with their mark at the end: a tick, a cart or a padlock. A page or part that was just unlocked says "New".
-- **Filters** (families of spoilers, sizes of rims, black and white decals) stand in one line over the rows, between two
-  chevrons, with the open one in the accent.
+- **Rows** stand down the left, two thirds the size of the other menus' and as wide as the longest name of the page, up to
+  a limit past which a name is cut. A row has no ground of its own; its words have a dark edge, which keeps them readable on
+  a bright car. Only the selected one stands on the slab. **Pages** have the game's icons, **parts** have none (the original
+  gives all parts of a page the same one). The mark stands right after the name: a tick with "Installed", a cart with "In
+  cart", or a padlock. A page or part that was just unlocked says "New".
+- **Tabs** (families of spoilers, sizes of rims, colours of decals) stand between the title and the rows, see
+  [menus.md](menus.md) section 2.
 - **Money** at the top right: the cash and, when the cart is not empty, what it comes to. The backroom shows the markers the
   page takes. An amount above the cash is in the danger colour.
-- **The card** at the lower right: the part's name and mark, why it cannot be had, the package's description, the bars with
-  the part fitted against the car as it is, and the price with the trade-in. It stands on the hints and grows upwards. The
-  main page and the performance categories show the car's bars there; the other pages of pages have no card.
+- **The corner** under the money, clear of the car, says only what the row does not: the price with the trade-in, why a part
+  cannot be had, the package's description, and three small bars with the part fitted against the car as it is. The main
+  page and the performance categories show the car's name and bars there; the other pages of pages say nothing.
+- **Shades:** one behind the rows that runs out just past them, a thin one along the top and one along the foot, and a soft one
+  behind the bars and the words in the corner, where the sky or the floor can be as bright as they are.
+  The rest of the picture is as the game renders it.
 
 ### Paint
 
 A paint page is a `MenuList` of the style `Palette`: its entries have a colour and no label. The colours stand as swatches,
-eight beside each other, where the other pages have their rows, under the same title, filters, money and card. The filters
+eight beside each other, where the other pages have their rows, under the same title, tabs, money and corner. The tabs
 are the finishes of the car's paint, or the colours of a vinyl. The selected swatch grows out of the grid in a frame of the
-accent. A tick marks the colour the car has, a cart the one in the cart, in black or white, whichever reads on the colour.
-The card names the colour in the game's words, or by its finish when the game has no name for it.
+accent, and the grid keeps enough room above for it not to touch the tabs. A tick marks the colour the car has, a cart the
+one in the cart, in black or white, whichever reads on the colour. The corner names the colour in the game's words, or by its
+finish when the game has no name for it.
+
+Many paints of the game share one colour and differ only in how it changes over the body: a pearl has another colour at a
+grazing angle, a candy is dark to the front and glows in the shine, a chrome mirrors, a matte does not shine. A swatch shows
+that with the paint's own values (`Paint::shades`, from its light material): the colour to the front runs to the one at a
+grazing angle, a streak has the colour and the strength of the shine, and a mirror has a horizon. The order stays the game's.
+
+### The gauges
+
+The Custom HUD draws its own gauges, so a bought one changes nothing on it. Under Custom the Visual page and the backroom's
+leave the **Custom Gauges** entry out, with its place among the "New" markers (`Model::lists_gauges`). A player with a gauge
+marker still finds it in the backroom, the only place that takes one, with "Seen with the Original UI" under it. The look is one
+setting for the menus and the HUD, so there is no Custom menu over a HUD that draws them. What was bought stays on the car
+and in the save, and shows again under the other looks.
 
 ### The cart
 
-The rows are what the cart changes, each with its price at its end; the card adds what the old part brings back. An item
+The rows are what the cart changes, each with its price at its end; the corner adds what the old part brings back. An item
 that is taken out stays, dimmed, until the player leaves the page, and the totals follow at once. The backroom names no
 prices and counts the markers of the page's section.
 
 ### My Cars
 
-The player's cars are rows, with "Add a car" below them while there is room. The card has the selected car's name, maker
+The player's cars are rows, with "Add a car" below them while there is room. The corner has the selected car's name, maker
 and bars. The page starts scrolling when the selection passes the middle.
 
 ### Performance tuning
@@ -67,8 +88,8 @@ every look that draws lists.
 ## 3. Input
 
 Up and down move the selection (the package gets Left and Right, so its sounds and its repeat stay). Left and right step
-through the filters, as the triggers do. The pointer selects a page by passing over it; a part is fitted only when it is
+through the tabs, as the triggers do. The pointer selects a page by passing over it; a part is fitted only when it is
 pressed, and a second press puts it in the cart, so a pointer on its way does not change the car.
 
 On a paint page left and right go to the next colour, up and down to the next row, and only the triggers step through the
-filters. In the cart a press of the pointer takes the item out or puts it back.
+tabs. In the cart a press of the pointer takes the item out or puts it back.

@@ -32,6 +32,7 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | `detector` | the police detector: nothing found, a cop far off, one at the side, one close by, a speed camera |
 | `speed-trap` | a speed trap race: a camera in the detector, then three driven past, two of them close together |
 | `camera-miss` | free roam: a speed camera passed too slowly |
+| `letter` | free roam: a message arrives on the phone, for 6 s of every 8 s |
 | `speedbreaker` | `pursuit-active` with the Speedbreaker used from 2 s to 8 s of every 10 s |
 | `busted` | the police camera of an arrest, with a flash |
 | `message-card` | a race's "Six days later" card |

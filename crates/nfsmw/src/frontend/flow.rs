@@ -440,7 +440,7 @@ impl Frontend {
     /// The backdrop of a frame, with the main menu's camera making room for the list the Custom `style` has beside the car.
     pub(super) fn frame_backdrop(&mut self, host: &mut Host, style: UiStyle) {
         self.sync_backdrop(host);
-        self.camera.make_room(self.look == Look::Main && style == UiStyle::Custom);
+        self.camera.make_room(self.look.room_for_list(style, self.screens.top_is_vertical()));
         let own_board = style == UiStyle::Custom && self.look.stage() == super::stage::Stage::SafeHouse;
         self.camera.face_board(own_board, self.screens.faces_board());
     }

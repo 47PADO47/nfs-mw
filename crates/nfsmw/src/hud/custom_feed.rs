@@ -15,6 +15,7 @@ use super::viewport::parameters;
 use crate::input::{Action, Bindings, InputPresentation};
 use crate::settings::Settings;
 use crate::ui::present::Screen;
+use crate::ui::prompts::{self, Prompt};
 use crate::ui::theme::custom::CustomFeed;
 use crate::ui::theme::{ElementId, UiThemes};
 
@@ -42,6 +43,12 @@ pub(super) fn fill_bound(themes: &UiThemes, from: Sources<'_>, binding: &HudBind
     fill(themes, &Sources { radar_beat, map_face, ..from });
 }
 
+/// What to press for `action` on the device the player uses.
+fn prompt(from: &Sources<'_>, action: Action) -> Option<Prompt> {
+    let device = from.input.map(|input| input.device).unwrap_or_default();
+    Some(prompts::for_action(from.bindings?, action, device))
+}
+
 /// Stores this frame's feed for `themes`' components: the state is cloned once here and shared after.
 pub(super) fn fill(themes: &UiThemes, from: &Sources<'_>) {
     let options = from.settings.hud_options;
@@ -58,10 +65,8 @@ pub(super) fn fill(themes: &UiThemes, from: &Sources<'_>) {
         notifications: Some(from.notifications.view(!options.motion_reduction)),
         readout: 0.0, // The cell keeps it, and works out how much of the HUD shows.
         shown: 1.0,
-        interact: from.bindings.map(|bindings| {
-            let device = from.input.map(|input| input.device).unwrap_or_default();
-            crate::ui::prompts::for_action(bindings, Action::Interact, device)
-        }),
+        interact: prompt(from, Action::Interact),
+        inbox: prompt(from, Action::Inbox),
         card_age: from.card_age,
         radar_beat: from.radar_beat,
         map_face: from.map_face.clone(),

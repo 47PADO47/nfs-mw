@@ -36,7 +36,6 @@ impl Parts<'_, '_> {
     /// What stands beside the rows of the rap sheet.
     pub(super) fn record(&mut self, list: &MenuList) {
         let Some(card) = shop::card(list) else { return };
-        self.filters(card);
         let frame = self.frame();
         let Some(sheet) = tracks::sheet(&frame) else { return };
         let (s, sizing) = (frame.scale(), frame.sizing());

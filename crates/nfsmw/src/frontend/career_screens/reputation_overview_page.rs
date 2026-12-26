@@ -66,20 +66,18 @@ impl Overview {
         PartCard {
             filter: self.rivals().position(|bin| bin == self.shown).unwrap_or(0),
             filters,
+            filters_stop: true,
             wallet: rival_card::wallet(),
             rival: Some(Box::new(rival)),
             ..PartCard::default()
         }
     }
 
-    /// The pointer pressed the `at`th rival over the rows. The open one may be the only one there is room for: a press
-    /// goes on to the next.
+    /// The pointer pressed the `at`th rival over the rows.
     pub(super) fn pick_rival(&mut self, cx: &mut Cx, at: usize, pick: Pick) {
-        let Some(bin) = self.rivals().nth(at).filter(|_| matches!(pick, Pick::Press(..))) else { return };
+        let other = |bin: &_| *bin != self.shown && matches!(pick, Pick::Press(..));
+        let Some(bin) = self.rivals().nth(at).filter(other) else { return };
         crate::audio::menu::request(blackbox_feng::ids::PAD_RIGHT);
-        if bin == self.shown {
-            return self.step_rival(cx, false);
-        }
         self.shown = bin;
         self.fill_rival(cx);
         self.fill_panel(cx);

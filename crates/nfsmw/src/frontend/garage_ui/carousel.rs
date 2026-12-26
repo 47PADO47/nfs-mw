@@ -16,6 +16,7 @@ mod filters;
 mod names;
 mod opening;
 mod page;
+pub(super) use page::part_mark;
 
 pub(super) struct Carousel {
     handle: GarageUi,

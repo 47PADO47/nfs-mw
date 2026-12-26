@@ -100,6 +100,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     }
     chips::caption(&mut parts, feed, frame, &motion);
     chips::entry(&mut parts, feed, frame, &motion);
+    chips::letter(&mut parts, feed, frame, &motion);
     // The upper third: the countdown, or the end of a chase.
     if let Some(step) = count {
         parts.fade(1.0);
@@ -109,8 +110,8 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let end = hud.context.pursuit_end.as_ref().filter(|_| count.is_none());
     if let Some((end, kind)) = end.and_then(|end| end_card::end_kind(end, hud.busted_overlay).map(|kind| (end, kind))) {
         parts.fade(end_card::card_opacity(end.since_end, &motion));
-        let bounty =
-            end_card::Bounty { earned: frame.marks.chase_bounty, total: hud.total_bounty.or(hud.career_bounty) };
+        let total = hud.total_bounty.or(hud.career_bounty).filter(|_| !hud.score_hidden);
+        let bounty = end_card::Bounty { earned: frame.marks.chase_bounty, total };
         end_card::draw(&mut parts, end, kind, bounty, &motion);
     }
     if count.is_none() && end.is_none() {

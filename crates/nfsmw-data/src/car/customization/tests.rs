@@ -392,3 +392,26 @@ fn installed_catalogs_list_parts_in_the_part_database_search_order() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires an installed game"]
+fn installed_paints_of_one_colour_differ_in_their_shades() {
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let inventory = Inventory::load(&dir).unwrap();
+    let catalog = inventory.catalog(&dir, "LANCEREVO8").unwrap();
+    let shades = |name: &str| {
+        let paint = |hash: &u32| {
+            super::super::Paint::of(&inventory.tables, inventory.tables.parts.by_name_hash(*hash).unwrap())
+        };
+        let hash = *catalog.paint_shades.keys().find(|hash| paint(hash).name == name).expect(name);
+        (paint(&hash).rgb, catalog.paint_shades[&hash])
+    };
+    let (red, two) = shades("PEARL2_PAINT");
+    let (same, eight) = shades("PEARL8_PAINT");
+    assert_eq!(red, same, "one body colour");
+    assert_ne!(two, eight, "but two paints");
+    let (chrome, gloss) = (shades("CHROME04_PAINT").1, shades("GLOSS_L1_COLOR20").1);
+    assert!(chrome.mirror > gloss.mirror, "chrome {chrome:?} gloss {gloss:?}");
+    let matte = shades("MATTE04_PAINT").1;
+    assert!(matte.facing == matte.edge && matte.mirror < chrome.mirror, "flat: {matte:?}");
+}

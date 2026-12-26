@@ -109,7 +109,8 @@ new heat level, the cooldown and the escape are **not** queue items: the race st
 or the feedback lane ([feedback.md](feedback.md)) shows them, with their sound and rumble, so they never compete with
 warnings.
 
-The infraction replaces the original HUD's infraction notifier (the badge, its count and its rows), which stays at rest
+The newest infraction has the chase's count of them as its second line. The infraction replaces the original HUD's infraction
+notifier (the badge, its count and its rows), which stays at rest
 while the Custom look is on (`HudBinding::set_infractions_told`).
 
 ## 6. Presentation (PR 8)

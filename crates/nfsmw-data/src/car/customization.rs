@@ -157,6 +157,8 @@ pub struct Catalog {
     pub choices: [Vec<Choice>; 9],
     pub stock: [Option<u32>; 9],
     pub colors: HashMap<u32, [u8; 3]>,
+    /// How each paint looks beside others of its body colour.
+    pub paint_shades: HashMap<u32, super::paint::Shades>,
     /// Native vinyl channels 0..2, then gauge backing, needle and character palettes.
     pub color_palettes: [Vec<ColorChoice>; 6],
     pub finishes: Vec<(String, u32)>,
@@ -259,6 +261,7 @@ impl Catalog {
             if let Some(part) = stock[category as usize].and_then(|hash| t.parts.by_name_hash(hash)) {
                 let paint = super::Paint::of(t, part);
                 catalog.colors.insert(part.name_hash, paint.rgb);
+                catalog.paint_shades.extend(paint.shades(t).map(|shades| (part.name_hash, shades)));
                 catalog
                     .paint_families
                     .insert(part.name_hash, paint.name.split('_').next().unwrap_or("Paint").to_owned());
@@ -307,6 +310,7 @@ impl Catalog {
                     Category::Paint | Category::RimPaint => {
                         let paint = super::Paint::of(t, part);
                         catalog.colors.insert(part.name_hash, paint.rgb);
+                        catalog.paint_shades.extend(paint.shades(t).map(|shades| (part.name_hash, shades)));
                         let family = paint.name.split('_').next().unwrap_or("Paint");
                         catalog.paint_families.insert(part.name_hash, family.to_owned());
                         let finish = match family {

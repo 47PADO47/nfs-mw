@@ -52,6 +52,13 @@ pub fn camera_miss(frame: u64, viewport: [f32; 2]) -> HudState {
     }
 }
 
+/// Free roam as a message arrives on the phone: its sign is up for six seconds of every eight.
+pub fn letter(frame: u64, viewport: [f32; 2]) -> HudState {
+    let mut state = free_roam(viewport);
+    state.context.message_arrived = (60..420).contains(&(frame % 480));
+    state
+}
+
 /// The places on the free-roam map: an undiscovered race start ahead and to the right, a safe house behind.
 fn places() -> Vec<NavMarker> {
     vec![

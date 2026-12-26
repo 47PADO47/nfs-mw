@@ -11,6 +11,11 @@ const HELP: u32 = 0xeb0a_8abd;
 const COUNT: u32 = 0x5fc2_3571;
 /// The text over the cards: how many may be turned (`%d`) of whose markers (`%s`).
 const PROMPT: u32 = 0xae5b_c899;
+/// The text over the places with something new.
+const NEW_ITEMS: u32 = 0xf3fe_02f5;
+/// The pictures of the places with something new, in the order of `MarkersLogic::unlocks`, and the names of the shop's.
+const NEW_PICTURES: [u32; 4] = [0x91d3_a6ba, 0x6e0c_a66c, 0x3987_d054, 0x3e31_ba56];
+const SHOP_NAMES: [u32; 3] = [0x055d_ce1a, 0xbaef_8282, 0xbfa7_d7c4];
 /// The congratulations of the opening.
 const CONGRATULATIONS: u32 = 0x794e_4c49;
 /// The scripts of a card: its turn, and how it stands afterwards, selected and not.
@@ -97,6 +102,25 @@ impl MarkersLogic {
         }
     }
 
+    /// Where there is something new, for the row of cards: a heading, then the places. The package has a picture of each
+    /// place and lights those; here the others are left out, so nothing hangs on the light.
+    fn news(&self) -> Vec<MenuEntry> {
+        let text = crate::i18n::game_or_error;
+        let [parts, performance, visual] = SHOP_NAMES.map(text);
+        let names = [crate::i18n::t!("markers-new-cars"), parts, performance, visual];
+        let entry = |label: String, texture: Option<u32>| MenuEntry {
+            value: MenuValue::Part(PartRow::default()),
+            icon: texture.map(|texture| MenuIcon { texture, uv: [0.0, 0.0, 1.0, 1.0] }),
+            ..MenuEntry::plain(label, true)
+        };
+        let lit = self.unlocks.into_iter().zip(names).zip(NEW_PICTURES).filter(|((new, _), _)| *new);
+        let places: Vec<_> = lit.map(|((_, name), picture)| entry(name, Some(picture))).collect();
+        match places.is_empty() {
+            true => places,
+            false => std::iter::once(entry(text(NEW_ITEMS), None)).chain(places).collect(),
+        }
+    }
+
     /// The cards as the Custom look's row of them (`MenuStyle::Cards`).
     pub(super) fn card_page(&self) -> MenuList {
         let card_of = |at: usize| {
@@ -119,7 +143,8 @@ impl MarkersLogic {
                 ..MenuEntry::plain(label, card.revealed || self.deck.can_pick())
             }
         });
-        let entries: Vec<MenuEntry> = faces.filter(|_| dealt).collect();
+        let entries: Vec<MenuEntry> = faces.filter(|_| dealt).chain(self.news()).collect();
+        let nothing = entries.len();
         MenuList {
             title: Text::Game(if dealt { TITLE_LABEL } else { CONGRATULATIONS }).show(),
             message: match self.deck.can_pick() {
@@ -130,7 +155,7 @@ impl MarkersLogic {
             // No card is selected while they come up.
             selected: match self.stage.open() {
                 true => self.cursor,
-                false => self.deck.cards.len(),
+                false => nothing,
             },
             first: 0,
             hints: Vec::new(),

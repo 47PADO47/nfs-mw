@@ -128,6 +128,7 @@ impl Frontend {
         self.release_detached_garage(host);
         if let Some(ui) = &self.garage_ui {
             if let Some(model) = host.scene.garage() {
+                model.gauges_hidden = env.custom_look();
                 match std::mem::take(&mut model.preview_update) {
                     crate::garage::PreviewUpdate::SlotReady => ui.saved(model),
                     crate::garage::PreviewUpdate::Failed => ui.failed(model),
@@ -164,6 +165,8 @@ impl Frontend {
             return;
         }
         let Some(model) = host.scene.garage() else { return };
+        // The Custom HUD has gauges of its own (`ui/theme/custom`); every other look draws the car's.
+        model.gauges_hidden = env.custom_look();
         let page = Page::root(model);
         let ui = GarageUi::new();
         ui.sync(model);

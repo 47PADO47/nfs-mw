@@ -101,3 +101,23 @@ fn the_brand_of_the_fitted_rim_and_the_brand_in_the_cart_carry_their_markers() {
     assert_eq!(markers(Some(100), Some(101)), [none, installed, cart]);
     assert_eq!(markers(Some(100), None), [cart, installed, none]);
 }
+
+#[test]
+fn a_hud_with_gauges_of_its_own_leaves_the_custom_gauges_out_with_their_marker() {
+    let mut model = model(&[(GAUGES, 1)]);
+    let entry = |model: &Model| {
+        let visual = Page::Categories { section: Section::Visual, backroom: false };
+        let above = mark(&Item::page("Visual", 0, visual, true), model);
+        (marks(visual, model).iter().filter(|(name, _)| name == "Custom Gauges").count(), above)
+    };
+    assert_eq!(entry(&model), (1, Some(Mark::New)));
+    model.gauges_hidden = true;
+    assert_eq!(entry(&model), (0, None), "nothing points at what is not listed");
+    model.shop_marker_counts[crate::garage::GAUGE_MARKERS] = 1;
+    assert_eq!(entry(&model), (0, None), "the shop takes no markers");
+    let backroom = Page::Categories { section: Section::Visual, backroom: true };
+    let listed = |model: &Model| items(backroom, model).iter().any(|item| item.label == "Custom Gauges");
+    assert!(listed(&model), "a marker can be spent");
+    model.shop_marker_counts[crate::garage::GAUGE_MARKERS] = 0;
+    assert!(!listed(&model));
+}

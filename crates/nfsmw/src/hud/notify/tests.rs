@@ -95,6 +95,24 @@ fn two_infractions_at_once_are_two_notices_in_the_games_words() {
 }
 
 #[test]
+fn the_newest_infraction_tells_how_many_the_chase_has() {
+    let mut notifications = HudNotifications::default();
+    let mut log = blackbox_pursuit::InfractionLog::default();
+    let mut told = Vec::new();
+    for (n, infraction) in [(1, Infraction::Racing), (2, Infraction::Assault)] {
+        log.record(infraction, &blackbox_pursuit::Fines::new([0; 8]));
+        let pursuit = Some(crate::hud::PursuitHud { infractions: log, ..Default::default() });
+        let state = HudState { pursuit, ..frame(n, vec![HudEvent::Infraction(infraction)]) };
+        notifications.take_events(&state, NotificationLevel::Off);
+        notifications.tick(0.5, true);
+        let view = notifications.view(true);
+        told.push(view.notices.into_iter().map(|notice| notice.secondary).collect::<Vec<_>>());
+    }
+    let count = |n: u32| Some(format!("Infractions: {n}"));
+    assert_eq!(told, [vec![count(1)], vec![None, count(2)]]);
+}
+
+#[test]
 fn an_identical_state_over_many_frames_gives_one_notification() {
     let mut notifications = HudNotifications::default();
     let punctured = frame(1, vec![HudEvent::TirePunctured]);

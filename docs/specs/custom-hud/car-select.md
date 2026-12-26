@@ -25,8 +25,8 @@ messages, and is not drawn.
 The car has the middle of the picture. Only the foot and the head of the screen are darkened, and the left side when there
 are lists.
 
-- **Head, left:** the title. Under it the lists, one row each, when the screen has more than one: up and down step through
-  them, so they stand under each other.
+- **Head, left:** the title. Under it the lists as tabs ([menus.md](menus.md) section 2) when the screen has more than one:
+  the shoulder buttons step through them, and up and down as in the original.
 - **Sides:** an arrow at each side when there is more than one car. Left and right step through the cars. The arrow that was
   pressed jumps and lights up.
 - **Foot, left:** the car's place ("3 / 14") and its maker, the name in the stencil, and the facts in a row. The name comes

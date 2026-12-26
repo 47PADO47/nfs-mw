@@ -3,7 +3,7 @@
 use super::list::list_of;
 use super::pages::Page;
 use crate::settings::SpeedUnits;
-use crate::ui::theme::{Headline, MenuList, MenuStyle, MenuValue, ResultLine};
+use crate::ui::theme::{Headline, MenuList, MenuStyle, MenuValue, ResultLine, Tabs};
 use crate::viewer::RaceReport;
 
 fn page(report: &RaceReport, page: Page, shown: usize) -> MenuList {
@@ -54,7 +54,7 @@ fn the_headline_is_the_place_of_the_racer_the_page_is_about() {
     let standings = page(&report, Page::Standings, 1);
     assert_eq!(headline(&standings).figure, report.racers[0].place.to_string(), "the player's");
     let statistics = page(&report, Page::Statistics, 1);
-    assert_eq!(statistics.message, report.racers[1].name);
+    assert_eq!((headline(&statistics).racer, headline(&statistics).racers.len()), (1, report.racers.len()));
     let head = headline(&statistics);
     assert_eq!((head.figure.as_str(), head.of.as_str()), (report.racers[1].place.to_string().as_str(), "/4"));
     assert_eq!(head.won, report.racers[1].place == 1);
@@ -74,5 +74,5 @@ fn a_racer_who_did_not_finish_has_no_gap() {
 fn a_racer_alone_is_not_named_as_one_to_change() {
     let mut report = RaceReport::sample();
     report.racers.truncate(1);
-    assert_eq!(page(&report, Page::Statistics, 0).message, "");
+    assert_eq!(Tabs::of(&page(&report, Page::Statistics, 0)), None);
 }
