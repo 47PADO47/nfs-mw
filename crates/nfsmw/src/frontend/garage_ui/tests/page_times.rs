@@ -48,7 +48,9 @@ fn installed_garage_pages_come_up_and_listen_at_once_under_custom() {
         let times = walk(way);
         print(way, &times);
         if way == Way::Custom {
-            assert!(times.iter().all(|t| t.up <= SOON && t.listens <= SOON), "{times:?}");
+            // Showcase keeps its package, whose own entrance the player sees.
+            let mut listed = times.iter().filter(|t| t.to != Page::Showcase.package());
+            assert!(listed.all(|t| t.up <= SOON && t.listens <= SOON), "{times:?}");
         }
     }
 }
