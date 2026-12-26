@@ -119,7 +119,7 @@ impl BodyRain {
                 at: point.at,
                 // The wind lays the crown over.
                 up: (point.normal - Vec3::X * 1.6 * hurry).normalize_or(Vec3::Z),
-                size: (0.013 + 0.024 * fat * fat * fat) * (1.0 + 0.4 * hurry),
+                size: (0.009 + 0.011 * fat * fat * fat) * (1.0 + 0.4 * hurry),
                 // It landed at some moment of this step, so that long steps do not make them all the same age.
                 age: self.random() * dt.min(life * 0.9),
                 life,
@@ -168,7 +168,7 @@ impl BodyRain {
                 up * splash.size,
                 splash.size,
                 camera,
-                Shade { colour: light(splash.at, at), opacity: 0.90, detail: [splash.age / splash.life, -splash.seed] },
+                Shade { colour: light(splash.at, at), opacity: 0.45, detail: [splash.age / splash.life, -splash.seed] },
             );
         }
     }
