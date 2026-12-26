@@ -421,6 +421,11 @@ impl TrafficWorld {
         self.junctions.force = light;
     }
 
+    /// Shows the indicators of the cars that drive now lit all the time: a debug aid to check where their lamps are.
+    fn hold_indicators(&mut self, signal: Option<manners::Signal>) {
+        self.cars.iter_mut().for_each(|car| car.hold_indicator(signal));
+    }
+
     /// Which junction manners the cars have (rewrite extensions: the original has none).
     pub fn set_junction_rules(&mut self, rules: JunctionRules) {
         self.junctions.rules = rules;

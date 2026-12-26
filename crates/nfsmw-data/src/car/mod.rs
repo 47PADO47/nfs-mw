@@ -14,6 +14,7 @@ mod decals;
 mod ecar;
 pub mod exhaust;
 mod folders;
+pub mod indicators;
 pub mod lights;
 mod lods;
 pub use lods::{DrivingLods, LodAssembly};
@@ -85,6 +86,8 @@ pub struct CarModel {
     /// The four wheel and brake mounts, to pose a moving car; with the `ecar` wheel record.
     pub corners: Option<[Corner; 4]>,
     pub wheel_setup: Option<WheelSetup>,
+    /// The indicator lenses the car states; `None` when it says nothing about them.
+    pub indicators: Option<Vec<indicators::Place>>,
 }
 
 #[derive(Debug, Clone)]
@@ -298,6 +301,7 @@ fn load_with(
     );
     let mut model = CarModel {
         driving_lods,
+        indicators: indicators::read(dir, car),
         flare_profiles,
         name: car.to_owned(),
         car_type: Some(car_type.type_name.clone()),
@@ -388,6 +392,7 @@ fn unassembled(dir: &GameDir, car: &str, solids: Vec<Solid>, options: &LoadOptio
     let flare_profiles = lights::FlareProfiles::default();
     Ok(CarModel {
         driving_lods: Default::default(),
+        indicators: indicators::read(dir, car),
         flare_profiles,
         name: car.to_owned(),
         car_type: None,

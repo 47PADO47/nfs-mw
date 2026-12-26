@@ -93,6 +93,7 @@ fn installed_paint_previews_isolate_finish_response_and_keep_camera_and_resource
 fn empty_model(name: &str) -> CarModel {
     CarModel {
         driving_lods: Default::default(),
+        indicators: None,
         flare_profiles: Default::default(),
         name: name.into(),
         car_type: None,

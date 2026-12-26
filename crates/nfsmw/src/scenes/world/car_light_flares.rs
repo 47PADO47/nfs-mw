@@ -103,7 +103,7 @@ impl CarLightFlares {
     ) {
         self.draw_frames(lamps, std::iter::once(world), state, view, false, out);
         if let Some(texture) = self.enhanced_texture {
-            indicators::draw(texture, lamps.indicators(), std::iter::once(world), state, view, out);
+            indicators::draw(texture, lamps.indicators(), world, state, view, out);
         }
     }
 
