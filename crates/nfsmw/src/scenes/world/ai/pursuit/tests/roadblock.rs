@@ -283,10 +283,32 @@ fn the_lottery_keeps_loading_cars_between_retries_and_uses_spares_first() {
     world.cars.clear();
     run(&mut world, 0.6, -150.0);
     // Two of the four requests were left over. Add a third, as if a patrol had retired.
-    world.roadblocks.reserve.retire("copx");
+    world.roadblocks.reserve.retire("copx".into());
     assert_eq!(build(&mut world, Cause::Lottery).unwrap(), 2);
     world.roadblocks.end_chase();
     assert_eq!(build(&mut world, Cause::Lottery).unwrap_err(), "waiting for roadblock cars");
+}
+
+#[test]
+fn the_first_loading_model_holds_the_request_until_it_arrives() {
+    let mut world = chase(1);
+    world.pursuit.as_mut().unwrap().rows[0].cops = vec![
+        CopRecord { name: "copx".into(), count: 0, chance: 100 },
+        CopRecord { name: "copheli".into(), count: 5, chance: 100 },
+        CopRecord { name: "copy".into(), count: 2, chance: 0 },
+    ];
+    world.take_model_requests();
+    assert_eq!(build(&mut world, Cause::Lottery).unwrap_err(), "waiting for roadblock cars");
+    assert_eq!(world.take_model_requests(), [ModelRequest::Support("copy".into())]);
+    let before = world.rng.roadblock.0;
+    for _ in 0..5 {
+        assert_eq!(build(&mut world, Cause::Lottery).unwrap_err(), "waiting for roadblock cars");
+    }
+    assert_eq!(world.rng.roadblock.0, before, "the pending model keeps its place");
+    let mut renderer = NullBackend::new(Capabilities::baseline("null", GraphicsApi::Vulkan));
+    world.add_cop_model(cop_model(&mut renderer, "copy", player()));
+    assert_eq!(retry_lottery(&mut world), 2);
+    assert!(world.cars.iter().all(|car| car.name.eq_ignore_ascii_case("copy")));
 }
 
 #[test]

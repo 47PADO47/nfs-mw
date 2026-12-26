@@ -292,7 +292,7 @@ impl TrafficWorld {
             if car.is_police() {
                 let keep = cops::keeps(car, &view, &base, MAX_AIRBORNE);
                 if !keep && self.pursuit.is_some() && !car.is_wrecked() && car.is_finite() {
-                    self.roadblocks.reserve.retire(&car.name);
+                    self.roadblocks.reserve.retire(car.name.clone());
                 }
                 return keep;
             }

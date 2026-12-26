@@ -13,6 +13,8 @@
   With no transfers, zero, one, two and then three were ready on consecutive manager passes. Earlier identities
   recurred in order. The plain layout used two cars and the spike layout one. The live heat records requested
   eight undercover sports cars, one helicopter and two patrol SUVs. These weights describe fresh requests only.
+  Holding the pose and changing only the fresh draws across the 8/10 boundary selected a patrol SUV then an
+  undercover sports car. The first request waited several passes for the SUV and both cars stood in the block.
 - **Binary:** `speed.exe` (PC v1.3) in Ghidra, image base `0x400000`. Names below are ours.
 
 ## Checked in the PC binary

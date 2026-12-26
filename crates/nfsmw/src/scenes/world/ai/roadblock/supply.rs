@@ -10,8 +10,8 @@ use crate::scenes::world::ai::TrafficWorld;
 pub(in crate::scenes::world::ai) struct Reserve(Vec<String>);
 
 impl Reserve {
-    pub(in crate::scenes::world::ai) fn retire(&mut self, name: &str) {
-        self.0.push(name.to_owned());
+    pub(in crate::scenes::world::ai) fn retire(&mut self, name: String) {
+        self.0.push(name);
     }
 
     pub(in crate::scenes::world::ai) fn activate(&mut self, name: &str) {
@@ -37,7 +37,7 @@ impl Supply {
 }
 
 /// One ticket per requested car. The heat row's spawn chance is a different decision.
-fn fresh(choices: &[(usize, u32)], rng: &mut impl RandomSource) -> Option<usize> {
+fn fresh<'a>(choices: &[(&'a str, u32)], rng: &mut impl RandomSource) -> Option<&'a str> {
     let total = choices.iter().map(|&(_, count)| count as usize).sum();
     if total == 0 {
         return None;
@@ -56,36 +56,41 @@ fn fresh(choices: &[(usize, u32)], rng: &mut impl RandomSource) -> Option<usize>
 impl TrafficWorld {
     pub(super) fn roadblock_supply(&mut self, view: Vec3, asked: usize) -> Result<Supply, String> {
         let loaded = |name: &str| self.cop_models.iter().position(|m| m.model.name.eq_ignore_ascii_case(name));
-        let mut choices: Vec<_> = self
-            .pursuit
-            .iter()
-            .flat_map(|p| p.wave())
-            .filter_map(|(name, count, _)| Some((loaded(name)?, count)))
-            .collect();
-        if choices.is_empty()
-            && let Some(base) = loaded("copmidsize")
-        {
-            choices.push((base, 1));
+        let mut choices: Vec<_> =
+            self.pursuit.iter().flat_map(|p| p.wave()).map(|(name, count, _)| (name, count)).collect();
+        if choices.is_empty() && loaded("copmidsize").is_some() {
+            choices.push(("copmidsize", 1));
         }
-        let reserve = &mut self.roadblocks.reserve;
-        let mut models: Vec<_> = reserve
-            .0
-            .iter()
-            .filter_map(|name| loaded(name))
-            .filter(|model| choices.iter().any(|(index, _)| index == model))
-            .take(asked)
-            .collect();
+
+        let mut models = Vec::with_capacity(asked);
+        let mut waiting = false;
+        for name in &self.roadblocks.reserve.0 {
+            if models.len() == asked {
+                break;
+            }
+            if !choices.iter().any(|(model, _)| model.eq_ignore_ascii_case(name)) {
+                continue;
+            }
+            let Some(index) = loaded(name) else {
+                waiting = true;
+                break;
+            };
+            models.push(index);
+        }
+
         let mut transfers = Vec::new();
         if models.len() < asked {
-            // The first loading car blocks subsequent requests until the next manager pass.
-            if let Some(index) = fresh(&choices, &mut self.rng.roadblock) {
-                reserve.retire(&self.cop_models[index].model.name);
-            }
             for candidate in self.steal_candidates(view, asked - models.len()) {
                 if let Some(index) = loaded(&candidate.model) {
                     models.push(index);
                     transfers.push(candidate.key);
                 }
+            }
+            // Even when transfers cover the shortfall the manager has already requested the first missing car.
+            if !waiting && let Some(name) = fresh(&choices, &mut self.rng.roadblock) {
+                let name = name.to_owned();
+                self.request_cop(&name);
+                self.roadblocks.reserve.retire(name);
             }
         }
         if models.len() + 1 < asked {
@@ -110,13 +115,13 @@ mod tests {
 
     #[test]
     fn fresh_models_share_the_draw_by_requested_count() {
-        let models = [(7, 8), (3, 0), (1, 2)];
+        let models = [("sports", 8), ("other", 0), ("patrol", 2)];
         for i in 0..10 {
             let model = fresh(&models, &mut Roll((i as f32 + 0.5) / 10.0));
-            assert_eq!(model, Some(if i < 8 { 7 } else { 1 }));
+            assert_eq!(model, Some(if i < 8 { "sports" } else { "patrol" }));
         }
-        assert_eq!(fresh(&[(7, 0)], &mut Roll(0.0)), None);
-        assert_eq!(fresh(&[(4, 1), (6, 3)], &mut Roll(0.25)), Some(6));
+        assert_eq!(fresh(&[("unused", 0)], &mut Roll(0.0)), None);
+        assert_eq!(fresh(&[("a", 1), ("b", 3)], &mut Roll(0.25)), Some("b"));
     }
 
     #[test]

@@ -462,7 +462,8 @@ Tags: **[verified]** by a test that ran here, **[headless]** by the synthetic wo
   hand or by the arrest takes them away.
 - **Cars for a lottery roadblock [headless].** Keep a reserve of model names for the chase. Retiring intact cops
   return to it and a new cop of the same model uses up a matching entry. Check the current heat and loaded
-  models on each request. When short, prepare one more for the next manager pass, as observed on a cold request.
+  models on each request. When short, draw from the full ground wave and prepare one car for the next manager
+  pass. If its model is still loading, keep the request until the model arrives or drops from the wave.
   Use eligible roaming patrols and fleeing cops for any shortfall this pass, farthest first. A failed placement
   consumes no cars. Spare cars stay in reserve. This models availability without simulating the PC vehicle cache,
   its evictions or the load time of individual models. Console placement and heavy support remain immediate.

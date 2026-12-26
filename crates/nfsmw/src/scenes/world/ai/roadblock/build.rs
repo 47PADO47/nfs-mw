@@ -145,7 +145,7 @@ impl TrafficWorld {
         mut props: Option<&mut PropWorld>,
         surfaces: &SurfaceTable,
     ) -> Result<usize, String> {
-        if self.cop_models.is_empty() {
+        if self.cop_models.is_empty() && cause != Cause::Lottery {
             return Err("no cop model is loaded (start a pursuit first)".into());
         }
         let target = Vec3::from_array(space::to_physics(view.position));
