@@ -356,9 +356,13 @@ mod tests {
         for layer in [draw(&history, true, 24), draw(&history, false, 0)] {
             assert!(layer.textured.is_empty() && layer.streaks.is_empty());
         }
-        history.advance_visual(0.04, Mat4::from_translation(Vec3::X), false);
+        let released = Mat4::from_translation(Vec3::X);
+        history.step(released, false, 30.0);
+        history.advance_visual(0.04, released, true);
         assert!(!draw(&history, true, 16).streaks.is_empty());
-        history.advance_visual(0.09, Mat4::from_translation(Vec3::X * 3.0), false);
+        let coast = Mat4::from_translation(Vec3::X * 3.0);
+        history.step(coast, false, 30.0);
+        history.advance_visual(0.09, coast, true);
         assert!(draw(&history, true, 16).streaks.is_empty());
     }
 }
