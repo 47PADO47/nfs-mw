@@ -4,8 +4,9 @@ use super::setup::RaceOptions;
 use crate::career::race_event_id;
 use crate::scenes::world::entry_zones::race_entry_sphere;
 use crate::scenes::world::{WorldScene, space};
+use crate::settings::DayTime;
 
-const USAGE: &str = "usage: race list [filter] | race start <race> [laps=N] [opponents=N] [difficulty=N] [traffic=N] [heat=0-3] [split=CAR] | race enter <race> | race preview <race> | race status | race stop | race mod [demo]";
+const USAGE: &str = "usage: race list [filter] | race start <race> [laps=N] [opponents=N] [difficulty=N] [traffic=N] [heat=0-3] [time=NAME] [weather=NAME] [split=CAR] | race enter <race> | race preview <race> | race status | race stop | race mod [demo]";
 
 /// Runs `race ...`.
 pub(in crate::scenes::world) fn race_command(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
@@ -82,6 +83,13 @@ fn parse_options(args: &[&str]) -> Result<RaceOptions, String> {
                 let level = u8::try_from(number("heat")?).ok().filter(|level| *level <= 3);
                 options.heat = Some(level.ok_or("heat is 0 (none) to 3 (maximum)")?);
             }
+            "time" => {
+                let named = DayTime::ALL.into_iter().find(|time| time.label().eq_ignore_ascii_case(value));
+                options.time = Some(named.ok_or_else(|| {
+                    format!("time is one of: {}", DayTime::ALL.map(DayTime::label).join(", ").to_lowercase())
+                })?);
+            }
+            "weather" => options.weather = Some(value.parse()?),
             "career" => options.career = true,
             "demo" => options.demo = true,
             _ => return Err(format!("unknown option {arg:?}; {USAGE}")),
@@ -162,6 +170,17 @@ mod tests {
         assert_eq!(parse_options(&["heat=3"]).unwrap().heat, Some(3));
         assert_eq!(parse_options(&["heat=0"]).unwrap().heat, Some(0));
         assert!(parse_options(&["heat=4"]).is_err());
+    }
+
+    #[test]
+    fn a_race_can_have_its_own_time_and_weather() {
+        let options = parse_options(&["time=sunset", "weather=heavy_rain"]).unwrap();
+        assert_eq!(
+            (options.time, options.weather),
+            (Some(DayTime::Sunset), Some(crate::settings::WeatherMode::HeavyRain))
+        );
+        assert!(parse_options(&["time=late"]).is_err());
+        assert!(parse_options(&["weather=snow"]).is_err());
     }
 
     #[test]

@@ -241,6 +241,7 @@ pub struct WorldScene {
     reflection_last: Option<reflections::CaptureStamp>,
     wet_road: wet_reflections::WetRoad,
     storm: lightning::Storm,
+    race_sky: race::sky::RaceSky,
     city_weather: city_weather::CityWeather,
     /// How long the weather still moves while an open panel holds the world still, seconds.
     weather_settling: f32,

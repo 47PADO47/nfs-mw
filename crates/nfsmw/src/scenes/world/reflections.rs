@@ -64,7 +64,7 @@ impl WorldScene {
         // Cadence, slicing and resolution are rewrite choices; the faces of one update share one snapshot. Never
         // accumulate temporal history: at high speed the previous world must not trail across the paint.
         let cached = renderer.render_experiments().cached_reflections;
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         let sky_tuning = [
             options.sky_wind_speed,
             options.sky_sun_size,

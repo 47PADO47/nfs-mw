@@ -167,17 +167,10 @@ impl CityWeather {
 
 impl WorldScene {
     pub(super) fn step_city_weather(&mut self, dt: f32) {
-        let mode = self.tuning.weather.mode;
+        let mode = self.weather().mode;
         let scripted = self.rain.scripted() || self.day.has_story_overcast();
         if self.city_weather.mode != Some(mode) {
-            let first = self.city_weather.mode.replace(mode).is_none();
-            let now = Air {
-                clouds: self.visible_overcast(),
-                rain: self.rain.intensity(),
-                fog: self.city_weather.fog,
-                ..Air::default()
-            };
-            self.city_weather.front.choose(mode, now);
+            let first = self.choose_city_weather(mode);
             if first {
                 self.start_city_weather(mode);
             }
@@ -190,6 +183,30 @@ impl WorldScene {
         }
         self.city_weather.front.step(dt, self.day.hour());
         self.share_city_weather(scripted, dt);
+    }
+
+    /// Goes over to `mode` from the weather there is. Whether there was none yet.
+    fn choose_city_weather(&mut self, mode: WeatherMode) -> bool {
+        let first = self.city_weather.mode.replace(mode).is_none();
+        let now = Air {
+            clouds: self.visible_overcast(),
+            rain: self.rain.intensity(),
+            fog: self.city_weather.fog,
+            ..Air::default()
+        };
+        self.city_weather.front.choose(mode, now);
+        first
+    }
+
+    /// The weather of a race is there from its start.
+    pub(super) fn start_race_weather(&mut self, mode: WeatherMode) {
+        self.choose_city_weather(mode);
+        self.start_city_weather(mode);
+    }
+
+    /// The player's own weather comes back gradually.
+    pub(super) fn leave_race_weather(&mut self) {
+        self.choose_city_weather(self.weather().mode);
     }
 
     fn start_city_weather(&mut self, mode: WeatherMode) {

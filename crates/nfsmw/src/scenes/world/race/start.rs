@@ -242,6 +242,7 @@ impl WorldScene {
         if options.career {
             self.apply_career_environment(&race.story);
         }
+        self.wear_race_sky(options.time, options.weather);
         self.race = Some(RaceSession {
             event: crate::career::race_event_id(&race),
             map: crate::hud::MapSource::of_race(

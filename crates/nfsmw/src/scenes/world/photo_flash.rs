@@ -112,7 +112,7 @@ impl WorldScene {
 
     /// Lights the photo that was taken, while the frozen world is refreshed. The next driven frame sets its own look again.
     pub(super) fn expose_photo(&mut self, renderer: &mut dyn RenderBackend) {
-        let night = self.street_night(&renderer.render_experiments());
+        let night = self.street_night(&self.lighting_options(renderer));
         let dark = night.max(RAIN_DARK * self.rain.intensity().clamp(0.0, 1.0));
         let taken = self.photo_shot.as_ref().and_then(|shot| Some((shot.exposure()?, shot.look, shot.sight()?)));
         let Some((exposure, look, (eye, forward))) = taken else { return };

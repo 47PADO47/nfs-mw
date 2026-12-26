@@ -48,6 +48,7 @@ mod setup;
 #[cfg(test)]
 mod setup_course_tests;
 pub(in crate::scenes::world) mod shortcuts;
+pub(in crate::scenes::world) mod sky;
 mod split;
 pub(in crate::scenes::world) mod sprint_police;
 mod start;

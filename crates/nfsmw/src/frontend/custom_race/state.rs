@@ -36,7 +36,16 @@ impl State {
             mode: Mode::Circuit,
             filter: Filter::ALL,
             events: [None, None, None, None, None, None],
-            settings: [Settings { laps: 1, opponents: 3, difficulty: 1, traffic: 1, catch_up: true, heat: 1 }; 6],
+            settings: [Settings {
+                laps: 1,
+                opponents: 3,
+                difficulty: 1,
+                traffic: 1,
+                catch_up: true,
+                heat: 1,
+                time: None,
+                weather: None,
+            }; 6],
             car: CarPick { list: 0, name: None },
             split: Split::new(),
         }

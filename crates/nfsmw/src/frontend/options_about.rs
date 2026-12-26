@@ -27,6 +27,8 @@ pub fn about(setting: Setting) -> String {
         Setting::GameMusicVolume => t!("options-about-game-music"),
         Setting::SpeechVolume => t!("options-about-police-dispatch"),
         Setting::Custom(Row::Heat) => t!("options-about-race-police"),
+        Setting::Custom(Row::Time) => t!("options-about-race-time"),
+        Setting::Custom(Row::Weather) => t!("options-about-race-weather"),
         Setting::WindowMode => t!("options-about-window-mode"),
         Setting::Vsync => t!("options-about-vsync"),
         Setting::MaxFps => t!("options-about-frame-limit"),

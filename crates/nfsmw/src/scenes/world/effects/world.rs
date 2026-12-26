@@ -56,7 +56,7 @@ impl WorldScene {
             &interests,
             &actors,
         );
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         let night = self.street_night(&options);
         let rain = self.rain.visible_intensity();
         let weather = rain.max(self.atmosphere.intensity() * 0.5).max(self.city_weather.fog() * 0.35);

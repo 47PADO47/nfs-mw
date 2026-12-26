@@ -2,10 +2,8 @@
 use super::kit::{self, Fmt};
 use super::*;
 use crate::devtools::panels::{Panel, Request};
+use crate::settings::DayTime;
 use crate::viewer::{Environment, SunMode};
-
-/// The hours the time row jumps to.
-const HOURS: [(&str, f32); 5] = [("Dawn", 6.0), ("Day", 9.0), ("Noon", 12.0), ("Dusk", 18.0), ("Night", 22.0)];
 
 /// The time and the weather of the running world: for this session only.
 pub(in crate::devtools) fn now(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
@@ -35,10 +33,10 @@ pub(in crate::devtools) fn now(ui: &mut egui::Ui, lab: &mut GraphicsLab, setting
 
 /// The hour of the day: the usual ones, and any other.
 pub(super) fn hour(ui: &mut egui::Ui, value: &mut Environment) {
-    let names = HOURS.map(|(name, _)| name);
+    let names = DayTime::ALL.map(DayTime::label);
     let help = "Without Day and night, hours after dusk keep the light of dusk: the original has no night.";
     if let Some(at) = kit::buttons(ui, "Time of day", &names, help) {
-        value.hour = HOURS[at].1;
+        value.hour = DayTime::ALL[at].hour();
         value.sun_mode = SunMode::CustomClock;
     }
     let clock = Fmt::shown(|hour| clock_text(hour as f32));
@@ -282,11 +280,8 @@ pub(super) fn set_full_cycle(lab: &mut GraphicsLab, on: bool) {
         }
         return;
     }
-    lab.options.experimental_night = false;
     lab.cycle_lamp_restore = Some(LampOptions(lamps(&mut lab.options).map(|option| *option)));
-    for option in lamps(&mut lab.options) {
-        *option = true;
-    }
+    lab.options = lab.options.with_nights();
     let Some(value) = &mut lab.environment else { return };
     value.sun_mode = SunMode::CustomClock;
     lab.environment_change = Some(*value);

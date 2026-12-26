@@ -345,6 +345,7 @@ impl WorldScene {
                 wind,
                 wet_road: wet_reflections::WetRoad::with_roofs(index.sheltered_roads.clone()),
                 storm: Default::default(),
+                race_sky: Default::default(),
                 city_weather: Default::default(),
                 weather_settling: 0.0,
                 explosions: Default::default(),

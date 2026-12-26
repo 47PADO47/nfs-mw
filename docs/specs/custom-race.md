@@ -95,15 +95,16 @@ tollbooth; widget classes by their vtables):
 
 | Mode | Rows |
 |---|---|
-| Circuit | Laps, Traffic Level, Opponents, Difficulty, Catch Up, Heat Level |
-| Sprint, Speedtrap | Traffic Level, Opponents, Difficulty, Catch Up, Heat Level |
-| Drag | Opponents, Difficulty, Catch Up, Heat Level |
-| Lap Knockout | Opponents, Laps (greyed out, equal to the opponents), Traffic Level, Difficulty, Catch Up, Heat Level |
-| Tollbooth | Traffic Level, Heat Level |
+| Circuit | Laps, Traffic Level, Opponents, Difficulty, Catch Up, Heat Level, Time of Day, Weather |
+| Sprint, Speedtrap | Traffic Level, Opponents, Difficulty, Catch Up, Heat Level, Time of Day, Weather |
+| Drag | Opponents, Difficulty, Catch Up, Heat Level, Time of Day, Weather |
+| Lap Knockout | Opponents, Laps (greyed out, equal to the opponents), Traffic Level, Difficulty, Catch Up, Heat Level, Time of Day, Weather |
+| Tollbooth | Traffic Level, Heat Level, Time of Day, Weather |
 
 A Track Direction row comes first when the race can be reversed **[exe]**; no race of this install can (`racestartReverse` is 0
 in all of them, `gameplay-races.md`), so it never shows. **Heat Level** is not in the exe's setup: it is in the install's
-screenshot of the circuit options **[verified]** and is added at the end of every mode **[ours]**.
+screenshot of the circuit options **[verified]** and is added at the end of every mode **[ours]**. **Time of Day** and **Weather** follow it **[ours]**. The stock rules leave the
+three out.
 
 | Row | Values | Default | Source |
 |---|---|---|---|
@@ -113,6 +114,8 @@ screenshot of the circuit options **[verified]** and is added at the end of ever
 | Traffic Level | None, Minimum, Moderate, Maximum (`0x8CDC3937`, `0x73C615A3`, `0xA2CCA838`, `0x61D1C5A5`) | Minimum | **[decomp]** |
 | Catch Up | On / Off | On | **[decomp]** |
 | Heat Level | None, Minimum, Moderate, Maximum | Minimum | **[verified]** default |
+| Time of Day | Default, Dawn, Day, Noon, Sunset, Night | Default | **[ours]** |
+| Weather | Default and every kind that stays ([weather-modes.md](../weather-modes.md)): Clear, Cloudy, Overcast, Light Rain, Heavy Rain, Storm, Fog, After the Rain, Windy | Default | **[ours]** |
 
 The titles are the labels `Laps 0x48494E83`, `Traffic Level 0xEB9DFC09`, `Opponents 0x3384A679`, `Difficulty 0x4D156786`,
 `Catch Up 0x8B8E913A`, `Heat Level 0x251A34F8`. **Defaults** (key `1`, `PAD_BUTTON5`) asks `Are you sure you want to reset to
@@ -135,7 +138,18 @@ also on a track whose own data has no police. What follows from the career's rul
 - The end of the race does not end a chase. A bust gives the race up: after the arrest the menu offers Restart and Quit to
   Quick Race Menu, nothing is paid and there is no result.
 
-The console `race start <race> heat=0..3` sets the level. The split-screen race and the stock rules have no Heat Level and no
+**Time of Day and Weather** (`race/sky.rs`) **[ours]** hold for the one race and its restarts. Default asks for nothing: the race
+has the time and the weather of the world, as before the rows existed.
+
+- The race starts at the hour the World panel has for that name (6, 9, 12, 18 or 22) and the clock runs on from there. A restart
+  starts at that hour again.
+- The weather is there from the start and stays to the end, also for a player whose own weather is Continuous.
+- What the panels hold by hand (clouds, rain, wet road) makes room for a chosen weather.
+- Night needs the full day and night with its lamps. A race that asks for it has them, whatever the settings say.
+- The settings are not written. When the race ends, the world has its own clock, weather and held values again.
+- Like the other rows, each mode remembers its choice until the game is closed. The split-screen page has neither row.
+
+The console `race start <race> heat=0..3 time=night weather=storm` sets them too. The split-screen race and the stock rules have no Heat Level and no
 cops ([split-screen.md](split-screen.md)). A race of Palmont started from this screen follows the same rules.
 
 **A race of sixteen [ours].** A race holds at most `MAX_RACERS` (16) racers, the player included, so 15 opponents at most. The

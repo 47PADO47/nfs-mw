@@ -205,6 +205,7 @@ impl WorldScene {
         if let Err(why) = crate::scenes::world::ai::configure_pursuit_context(self, Default::default()) {
             log::warn!("race: could not restore open-world pursuit data: {why}");
         }
+        self.shed_race_sky();
         self.traffic_manual = session.previous_traffic;
         if let Some(drive) = self.players.lead_mut() {
             drive.hold_on_grid(false);

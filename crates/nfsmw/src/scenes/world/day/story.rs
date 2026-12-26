@@ -58,6 +58,12 @@ impl DayClock {
         clock
     }
 
+    /// The clock at `hour`, running on from there.
+    pub(in crate::scenes::world) fn start_at(&mut self, hour: f32) {
+        let now = self.environment();
+        self.configure(crate::viewer::Environment { hour, sun_mode: crate::viewer::SunMode::CustomClock, ..now });
+    }
+
     pub(crate) fn advance_in_menu(&mut self, dt: f32, frozen: bool) {
         self.update(dt, self.held || frozen);
     }

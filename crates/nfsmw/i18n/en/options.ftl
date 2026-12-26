@@ -145,6 +145,30 @@ options-race-map-mode = Race map
 
 options-game-music-volume = Game Music Volume
 
+## Custom Race
+
+# Our own rows below the original's: the time of day and the weather of the one race.
+options-race-time = Time of Day
+options-race-weather = Weather
+# Of either row: as the world has it.
+options-race-sky-default = Default
+options-race-time-dawn = Dawn
+options-race-time-day = Day
+options-race-time-noon = Noon
+options-race-time-sunset = Sunset
+options-race-time-night = Night
+options-race-weather-clear = Clear
+options-race-weather-cloudy = Cloudy
+options-race-weather-overcast = Overcast
+options-race-weather-light-rain = Light Rain
+options-race-weather-heavy-rain = Heavy Rain
+options-race-weather-storm = Storm
+options-race-weather-fog = Fog
+options-race-weather-after-rain = After the Rain
+options-race-weather-windy = Windy
+
+## Startup and saving
+
 options-boot-to-menu = Boot to main menu
 options-ug2-bonus = Underground 2 Bonus
 options-autosave = Autosave
