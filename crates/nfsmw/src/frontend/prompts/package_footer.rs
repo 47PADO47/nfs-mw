@@ -20,6 +20,8 @@ use crate::ui::input_icons::ATLAS;
 use crate::ui::prompts::{self, Prompt};
 
 mod garage;
+mod rebound;
+pub(in crate::frontend) use rebound::update as update_bindings;
 
 /// The object flag of the keyboard's copy of a hint (the runtime also starts these hidden).
 pub const KEYBOARD: u32 = 1 << 3;
@@ -27,7 +29,7 @@ pub const KEYBOARD: u32 = 1 << 3;
 pub const PAD: u32 = 1 << 6;
 
 /// The `PC_key_*` pictures: a keyboard group holding one is a footer hint (other start-hidden objects are panels).
-const KEY_ART: [u32; 5] = [0x1BB3_C514, 0x68A2_9A8A, 0x68A2_9A8B, 0x68A2_9A8C, 0xD7B6_EDB7];
+pub(in crate::frontend) const KEY_ART: [u32; 5] = [0x1BB3_C514, 0x68A2_9A8A, 0x68A2_9A8B, 0x68A2_9A8C, 0xD7B6_EDB7];
 
 /// One footer button of a package: its keyboard and pad groups, and the action it presses.
 struct Button {
@@ -205,7 +207,10 @@ fn hide_by_state(tree: &mut UiTree, footer: Footer) {
             let mut hidden = CAR_SELECT_UNUSED.to_vec();
             hidden.extend([CAR_SELECT[2].keys, CAR_SELECT[2].pad]);
             if !back {
-                hidden.extend([CAR_SELECT[0].keys, CAR_SELECT[0].pad]);
+                hidden.push(CAR_SELECT[0].keys);
+                if let Some(back) = button_root(tree, CAR_SELECT[0].pad) {
+                    hide_subtrees(tree, &[back]);
+                }
             }
             match accept.and_then(i18n::game) {
                 Some(text) => {
@@ -256,9 +261,16 @@ fn holds_key_art(tree: &UiTree, root: usize) -> bool {
     is_key(&tree.nodes[root]) || descendants_of(tree, root).into_iter().any(|i| is_key(&tree.nodes[i]))
 }
 
-/// The nodes below the first node named `group` (not the group itself).
+/// Five groups on car select have the pad Back name. Only this one holds the button.
+fn button_root(tree: &UiTree, group: u32) -> Option<usize> {
+    tree.nodes.iter().position(|n| n.name_hash == group && (group != CAR_SELECT[0].pad || n.guid == 0x0010_580B))
+}
+
+/// Cross, Circle, Triangle, Square and Select. Showcase also has a background picture.
+const PAD_ART: [u32; 5] = [0x0295_9349, 0x54A6_8051, 0x6851_AAF5, 0x7A8B_6BD0, 0x79AD_657F];
+
 fn descendants(tree: &UiTree, group: u32) -> Vec<usize> {
-    let Some(root) = tree.nodes.iter().position(|n| n.name_hash == group) else { return Vec::new() };
+    let Some(root) = button_root(tree, group) else { return Vec::new() };
     descendants_of(tree, root)
 }
 
@@ -297,12 +309,13 @@ fn set_text(tree: &mut UiTree, names: &[u32], text: &str) {
     }
 }
 
-/// Draws the remake's glyph of the pad button on every picture of a pad group. A binding with no glyph (a key) keeps
-/// the package's picture.
+/// The bound pad glyph. Replacements with text wait until the hit areas have been read.
 fn set_pad_icons(tree: &mut UiTree, group: u32, prompt: Prompt) {
     let Prompt::Icon(glyph) = prompt else { return };
     for i in descendants(tree, group) {
-        if let NodeKind::Image { texture, uv, .. } = &mut tree.nodes[i].kind {
+        if let NodeKind::Image { texture, uv, .. } = &mut tree.nodes[i].kind
+            && PAD_ART.contains(texture)
+        {
             *texture = ATLAS;
             *uv = glyph.uv();
         }

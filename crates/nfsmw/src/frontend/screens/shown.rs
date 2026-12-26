@@ -136,7 +136,16 @@ impl Screens {
                     def.and_then(|d| d.objects.get(node.index)).filter(|o| o.guid == node.guid).map_or(0, |o| o.flags)
                 };
                 crate::frontend::garage_ui::prompts::paint_controls(tree, &screen.name, bindings, device);
-                prompts::package_footer::apply(tree, flags, &screen.name, key.footer, bindings, device)
+                let hits = prompts::package_footer::apply(tree, flags, &screen.name, key.footer, bindings, device);
+                prompts::package_footer::update_bindings(
+                    tree,
+                    &screen.name,
+                    key.footer,
+                    bindings,
+                    device,
+                    &self.assets,
+                );
+                hits
             }
             (false, false) if key.covered_sheet => {
                 prompts::sheets::cover(tree);
