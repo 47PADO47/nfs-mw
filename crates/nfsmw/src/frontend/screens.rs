@@ -26,6 +26,7 @@ mod geometry;
 mod input_gate;
 mod layers;
 mod leaving;
+pub(in crate::frontend) mod legend;
 mod load;
 mod pause_background;
 mod pose;

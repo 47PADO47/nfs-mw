@@ -93,10 +93,11 @@ pub(super) fn present_map(map: &MapParams, chrome: Chrome, bindings: &Bindings, 
             // Each theme reads its own cell; the one not active is never drawn, so both carry the same frame.
             let hints = control::hints(bindings, device, &map.overlay);
             let frame = map.overlay.frame(chrome);
-            let tabbed = match frame.session.editing {
+            let mut tabbed = match frame.session.editing {
                 Some(_) => hints.clone(),
                 None => control::with_tabs(hints.clone(), frame.session.filter, bindings, device),
             };
+            crate::frontend::screens::legend::in_order(&mut tabbed);
             custom.set(FullMapSnapshot { frame: frame.clone(), hints: tabbed, aspect });
             view.set(MapSnapshot { frame, hints, aspect });
         }

@@ -5,7 +5,7 @@
 use glam::Vec2;
 
 use super::geometry::ListGeometry;
-use super::{Env, Pick, Screen, Screens};
+use super::{Env, Pick, Screen, Screens, legend};
 use crate::frontend::logic::{Footer, Way};
 use crate::frontend::prompts::HintLabel;
 use crate::input::Action;
@@ -21,15 +21,27 @@ impl Screens {
         device: crate::input::InputDevice,
     ) -> Option<MenuList> {
         let mut list = screen.logic.list(&self.assets)?;
+        let custom = matches!(self.geometry, ListGeometry::Custom { .. });
+        let word = match custom {
+            true => legend::accept_word(&list),
+            false => HintLabel::Accept,
+        };
+        let said = |label| match label {
+            HintLabel::Accept => word,
+            other => other,
+        };
         list.hints = crate::frontend::prompts::hint_set(&screen.name, screen.logic.footer(), bindings, device)
             .into_iter()
-            .map(|(keys, label, action)| MenuHint { keys, label: label.text(), action, ..MenuHint::default() })
+            .map(|(keys, label, action)| MenuHint { keys, label: said(label).text(), action, ..MenuHint::default() })
             .collect();
         list.aspect = self.aspect;
         if offers_accept(&list, screen.logic.footer()) {
             let keys = vec![crate::ui::prompts::for_action(bindings, Action::MenuAccept, device)];
-            let label = HintLabel::Accept.text();
+            let label = word.text();
             list.hints.insert(0, MenuHint { keys, label, action: Some(Action::MenuAccept), ..MenuHint::default() });
+        }
+        if custom {
+            legend::in_order(&mut list.hints);
         }
         let key = |action| (crate::ui::prompts::for_action(bindings, action, device), action);
         self.add_tabs(screen, &mut list, [key(Action::MenuTriggerLeft), key(Action::MenuTriggerRight)]);
