@@ -20,13 +20,18 @@ const ASIDE: f32 = 4.0;
 /// of it would leave crowns without shape.
 const LEAF_SHADE: f32 = 0.75;
 
-/// The fog's own colour: a light grey by day, dimmer and warmer with the sun at the horizon. The renderer darkens it at
-/// night, as it does all air.
-fn grey(sun_height: f32) -> [f32; 3] {
+/// The fog's own colour: a light grey by day, dimmer and warmer with the sun at the horizon, and at night the glow of the
+/// city, which the renderer darkens as it does all air.
+fn grey(sun_height: f32, night: f32) -> [f32; 3] {
     const DAY: [f32; 3] = [0.70, 0.72, 0.74];
     const LOW: [f32; 3] = [0.45, 0.42, 0.42];
+    const NIGHT: [f32; 3] = [0.62, 0.58, 0.51];
     let day = (sun_height / 0.35).clamp(0.0, 1.0);
-    std::array::from_fn(|i| LOW[i] + (DAY[i] - LOW[i]) * day)
+    let night = night.clamp(0.0, 1.0);
+    std::array::from_fn(|i| {
+        let lit = LOW[i] + (DAY[i] - LOW[i]) * day;
+        lit + (NIGHT[i] - lit) * night
+    })
 }
 
 pub(super) struct CityWeather {
@@ -83,14 +88,14 @@ impl CityWeather {
     }
 
     /// `clear`, the original's air, with grey fog in it: as bright from every side, and sight ends where it says.
-    pub fn scattering(&self, clear: Scattering, sun_height: f32) -> Scattering {
+    pub fn scattering(&self, clear: Scattering, sun_height: f32, night: f32) -> Scattering {
         let fog = self.fog;
         if fog <= 0.0 {
             return clear;
         }
         // A twentieth of the light is left at the end of sight.
         let drops = 3.0 * fog * fog / (self.sight() * clear.distance_scale.max(1e-3));
-        let [red, green, blue] = grey(sun_height);
+        let [red, green, blue] = grey(sun_height, night);
         // The renderer spreads the light over the sphere.
         let full = (red + green + blue) / 3.0 * 4.0 * std::f32::consts::PI;
         Scattering {
@@ -103,16 +108,19 @@ impl CityWeather {
                 base: FOG_BASE,
                 thinning: 1.0 / FOG_DEPTH,
                 sight: self.sight(),
-                // The low sun shines furthest into it. At night the renderer has no sun to show.
-                glow: 0.55 * (sun_height / 0.06).clamp(0.0, 1.0) * (1.0 - 0.5 * (sun_height / 0.6).clamp(0.0, 1.0)),
+                // The low sun shines furthest into it.
+                glow: 0.55
+                    * (1.0 - night.clamp(0.0, 1.0))
+                    * (sun_height / 0.06).clamp(0.0, 1.0)
+                    * (1.0 - 0.5 * (sun_height / 0.6).clamp(0.0, 1.0)),
             },
             ..clear
         }
     }
 
     /// The colour of the horizon: `clear`, or the fog in front of it.
-    pub fn colour(&self, clear: [f32; 3], sun_height: f32) -> [f32; 3] {
-        let grey = grey(sun_height);
+    pub fn colour(&self, clear: [f32; 3], sun_height: f32, night: f32) -> [f32; 3] {
+        let grey = grey(sun_height, night);
         std::array::from_fn(|i| clear[i] + (grey[i] - clear[i]) * self.fog)
     }
 }
@@ -186,21 +194,21 @@ mod tests {
             bank: FogBank::default(),
         };
         let mut weather = CityWeather::default();
-        assert_eq!(weather.scattering(clear, 0.5), clear);
-        assert_eq!(weather.colour([0.1, 0.2, 0.3], 0.5), [0.1, 0.2, 0.3]);
+        assert_eq!(weather.scattering(clear, 0.5, 0.0), clear);
+        assert_eq!(weather.colour([0.1, 0.2, 0.3], 0.5, 0.0), [0.1, 0.2, 0.3]);
         weather.fog = 1.0;
-        let foggy = weather.scattering(clear, 0.5);
+        let foggy = weather.scattering(clear, 0.5, 0.0);
         let left = (-(foggy.rayleigh[0] + foggy.mie[0]) * 1.5 * SIGHT).exp();
         assert!((0.03..0.06).contains(&left), "{left}");
         // What the surfaces fade to is the colour the sky has there.
         let faded = foggy.in_scatter_scale / (4.0 * std::f32::consts::PI);
-        assert!((faded - weather.colour([0.0; 3], 0.5)[1]).abs() < 0.01, "{faded}");
-        assert!(weather.colour([0.0; 3], 0.0)[1] < 0.5, "dimmer at sunset");
-        let still = weather.scattering(Scattering { distance_scale: 0.0, ..clear }, 0.5);
+        assert!((faded - weather.colour([0.0; 3], 0.5, 0.0)[1]).abs() < 0.01, "{faded}");
+        assert!(weather.colour([0.0; 3], 0.0, 0.0)[1] < 0.5, "dimmer at sunset");
+        let still = weather.scattering(Scattering { distance_scale: 0.0, ..clear }, 0.5, 0.0);
         assert!(still.mie[0].is_finite());
         // A tunnel keeps it out.
         weather.step_tunnel(true, TUNNEL);
-        assert!(weather.scattering(clear, 0.5).mie[0] < foggy.mie[0] * 0.3);
+        assert!(weather.scattering(clear, 0.5, 0.0).mie[0] < foggy.mie[0] * 0.3);
     }
 
     #[test]

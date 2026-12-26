@@ -324,7 +324,9 @@ fn lightning_glow(ray: vec3<f32>, cover: f32, daylight: f32) -> vec3<f32> {
     celestial += lightning_glow(ray, cover, smoothstep(-0.12, 0.18, sun.z));
     // Fog on the ground hides the horizon, and most of what is overhead.
     let veil = 1.0 - exp(-material.lightning.z * material.lightning.z * 1.6 / max(ray.z, 0.02));
-    let grey = pow(fog_glow(ray), vec3(2.2)) * fog_colour() * mix(1.0, 1.25, smoothstep(0.0, 0.8, ray.z));
+    // The same grey as the surfaces fade to.
+    let night_fog = sky_linear(globals.fog_color.rgb * mix(vec3(1.0), vec3(0.30, 0.35, 0.45), material.moon.w));
+    let grey = pow(fog_glow(ray), vec3(2.2)) * mix(fog_colour(), night_fog, material.lightning.z) * mix(1.0, 1.25, smoothstep(0.0, 0.8, ray.z));
     let sky = mix((background * cloud.a + cloud.rgb) * brightness, grey, veil);
     let lights = (solar_disk(ray, sun) * cloud.a * brightness * (1.0 - closed(coverage)) + celestial) * (1.0 - veil * 0.8);
     let colour = sky_output(sky, lights);

@@ -93,7 +93,7 @@ impl WorldScene {
         let haze = weather.max(fog);
         let night_optics = if options.street_optics && options.local_street_lights { night } else { 0.0 };
         // The volume already scales density with weather. Keep the F8 gain independent of lamp glare.
-        let fog_strength = options.local_light_fog * (1.0 + fog);
+        let fog_strength = options.local_light_fog * (1.0 + 1.5 * fog);
         let shelters = match fog_strength > 0.0 && weather > 0.0 {
             true => fog_shelters(
                 &self.camera_environment.regions,
@@ -119,6 +119,7 @@ impl WorldScene {
                 glow_strength,
                 options.street_optics.then_some(haze),
             );
+            super::street_lamps::halo(&mut street_glows, lamp, flare_view, glow_strength * fog);
         }
         if let Some(lens) = self.searchlight.lens() {
             super::searchlight::append(&mut street_glows, &mut lamp_flares, lens, flare_view, weather);
