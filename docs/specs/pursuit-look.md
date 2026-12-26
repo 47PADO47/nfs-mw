@@ -35,7 +35,8 @@ While an in-world scene plays, both are forgotten each frame and `uves_pulse` an
   to the ordinary grade over the transition's length.
 - **Flash:** the graded colour is multiplied by `1 + pulse` (`pulse` = the pulse's value, 0 when it does not run), a
   short bright flash.
-- **Radial blur:** the largest of the speedbreaker's and the nitrous' blur and the `uves_radialblur` value.
+- **Radial blur:** the largest of the speedbreaker's and the nitrous' blur and the `uves_radialblur` value is asked for,
+  but the PC game's shaders never draw it. The rewrite does not run the effect.
 - **Arrest scene:** while an arrest scene plays the grade is `copcam` as it is, with no flash or blur, and the effects
   are reset at its start and its end. Other scenes keep the ordinary grade.
 - **Front end:** the ordinary grade with no flash, blur or vignette.
@@ -44,8 +45,7 @@ While an in-world scene plays, both are forgotten each frame and `uves_pulse` an
 
 `nfsmw_data::visual_treatment::pursuit` reads the looks and the effects; `scenes/world/pursuit_look.rs` runs the start
 rule and the effects; `focus_feed.rs` gives the renderer the frame's target look, weight and brightness
-(`RenderBackend::set_colour_look`, which blends the loaded treatment without rebuilding it) and adds the blur to the
-focus filter. Differences, all **[ours]**:
+(`RenderBackend::set_colour_look`, which blends the loaded treatment without rebuilding it). Differences, all **[ours]**:
 - the Reference treatment's parameter replacements change the ordinary grade the blend starts from, not the target, so
   the pursuit and arrest looks show as they are;
 - the heat is the driven car's live heat and "pursued" is whether a chase runs, cool-down included;
@@ -53,11 +53,10 @@ focus filter. Differences, all **[ours]**:
 - the chase of a jump to a bounty place or a milestone starts inside the jump's reset in the original (its recording
   attaches the first cop during the load), so it never fires the look; the rewrite starts that chase once the car stands
   on its marker and forgets the look's state then, so the next frame only records it;
-- the blur follows the motion blur setting, as the rewrite's other radial blurs do;
 - with the colour treatment turned off there is no grade, so no flash either;
 - missing data leaves out only its part (no `uves` look: no blue; no pulse: no flash);
-- a bike's helmet camera shows the grade change, the flash and the blur at `HELMET_SHARE` = 0.35 of their strength (`Frame::scaled`):
-  from a rider's eyes the blue flash and the blur hide the road at the start of a chase
+- a bike's helmet camera shows the grade change and the flash at `HELMET_SHARE` = 0.35 of their strength (`Frame::scaled`):
+  from a rider's eyes the blue flash hides the road at the start of a chase
   ([bike cameras](ride6-bike-cameras.md) section 9); the other cameras and the arrest look are unchanged.
 
 Before this, a pursuit's start and a heat rise had no change of grade, and the arrest scene used the ordinary grade.

@@ -38,6 +38,12 @@ impl Presentation {
         renderer.set_focus_filter(FocusFilter::default());
     }
 
+    /// A scripted camera shows none of it, from its first frame.
+    pub fn clear(&mut self) -> FocusFilter {
+        (self.active, self.transitioning, self.current) = (false, false, 0.0);
+        FocusFilter::default()
+    }
+
     pub fn update(&mut self, active: bool, world_dt: f32) -> FocusFilter {
         let Some(p) = self.profile else { return FocusFilter::default() };
         if !world_dt.is_finite() || world_dt <= 0.0 {
@@ -106,6 +112,10 @@ mod tests {
             effect.update(false, 0.01);
             effect.update(false, 0.81);
             assert_eq!(effect.current, 0.0);
+            effect.update(true, 0.01);
+            effect.update(true, 0.4);
+            assert_eq!(effect.clear().vignette, 0.0, "a scripted camera drops it at once");
+            assert_eq!(effect.update(true, 0.01).vignette, 0.0, "and it starts again after that");
         }
     }
 }

@@ -3,7 +3,9 @@
 ## Controller **[PC checked]**
 
 The visual target follows the player Speedbreaker state independently of the
-camera zoom. Read `visuallookeffect` collection `0x90d06c71` at runtime: its
+camera zoom. It is also on while the driving camera runs in the slow motion around a
+game moment shot ([game moment camera](game-moment-camera.md) section 2.5). A
+scripted camera sets output and target to zero at once. Read `visuallookeffect` collection `0x90d06c71` at runtime: its
 `length`, four matrix-row `graph` y ordinates and `radialblur_scale` control the
 transition. Target changes restart the transition clock in world seconds.
 Before the authored length expires, evaluate the cubic Bezier ordinates at

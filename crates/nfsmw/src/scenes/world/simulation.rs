@@ -144,8 +144,8 @@ impl WorldScene {
             self.race_tick_with_delta(tick_delta);
         }
         self.step_moment(sim_dt);
-        if loaded {
-            self.step_moment_cams(real_dt);
+        if loaded && self.step_moment_cams(real_dt) {
+            self.common_sounds.push(crate::audio::CommonEvent::VisualPulse);
         }
         // A loading pause holds the last displayed phase instead of jumping ahead and rewinding.
         let alpha = match batch || dt == 0.0 {

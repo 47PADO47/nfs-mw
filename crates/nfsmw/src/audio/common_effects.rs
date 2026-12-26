@@ -61,6 +61,9 @@ impl Audio {
             if self.trace.enabled() {
                 self.trace.note("common_event", &format!("{event:?}"));
             }
+            if event == CommonEvent::VisualPulse {
+                self.duck_for_visual_pulse();
+            }
             playback.trigger(self, event);
         }
         playback.update(self, dt);

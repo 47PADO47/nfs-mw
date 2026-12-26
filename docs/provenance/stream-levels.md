@@ -46,3 +46,7 @@ PC 1.3 camera publication (0x4D5CE0), sound camera selection (0x4D5D40) and mast
 camera through controlled jump, roadblock and police shots. Both car shots transitioned from 0 to 3
 and back. The cop shot stayed at 0. Checked main events 9, 12, 13 and 16 and their consumers
 in the installed mixer map. This measures event timing and routing, not a comparison by ear.
+
+The visual pulse (2026-12-26): message producer (0x469EC0) and the common object's inputs read in the PC executable,
+events 3, 4 and 30 and their envelopes read from the installed mixer map. The game's own mix, recorded in a chase that
+began by itself, stayed near -20 dB during the shot, with the rush at -13 to -15 dB before it and about -10 dB afterwards.

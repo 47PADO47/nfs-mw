@@ -37,10 +37,12 @@ When a pursuit of the player begins (the pursuit takes its target), the camera d
 starts half a second after the pursuit and lasts two seconds; when the clock runs out the gameplay camera returns
 **[decomp]**. In a race the shot is skipped in a pursuit race and in the race's first second **[decomp]**.
 
-The original places a forced start's first cop as the pursuit starts, so the cop is there when the shot looks for it.
-The rewrite places that cop a little later (after a jump to a bounty place or a milestone, once its model is in), so a
-started pursuit waits up to 3 s for a cop that sees the player before its clock starts, counting only while no screen
-fade shows **[ours]**. A cop that is there at the start starts it at once, as in the original.
+The clock starts with the pursuit, whether or not a cop is in sight. A cop is only looked for at the cut: with none in
+sight the driving camera returns at once and recovers from its slow motion as after a shot **[decomp]**.
+
+The original places a forced start's first cop as the pursuit starts. The rewrite places that cop a little later (after a
+jump to a bounty place or a milestone, once its model is in), so a pursuit that starts without any cop waits up to 3 s for
+one to join before its clock starts, counting only while no screen fade shows **[ours]**.
 
 ## 2.2 Jump
 
@@ -71,7 +73,24 @@ but the world clock and the cars stop. The camera and soundtrack still advance i
 The driving camera resumes at a quarter and recovers over two seconds (normal above 90 percent).
 Its follow distance and field of view use the slow-motion blend. At full blend the angle is 60 percent
 of normal and the lag is divided by 0.6. Ease out through the follow camera's existing smoothing **[verified, inferred]**.
-The separate visual pulse is still missing.
+
+## 2.5 Screen and sound around a shot
+
+- **Vignette.** While the driving camera runs in slow motion (the pursuit's lead-in and the two seconds after any shot) the
+  Speedbreaker's vignette is on, with the Speedbreaker's own rise and fall on world time
+  ([speedbreaker visuals](speedbreaker-visuals.md)). A shot keeps the state it started with: the stopped world of the cop
+  shot holds a pursuit's half-risen vignette, and a jump or crash shot has none **[verified]**. The world runs slowly
+  after a return, so the vignette takes more than a second to rise.
+- **Flash.** A quarter of a second after the driving camera is back, the scene photo's `camera_flash` lights the picture for
+  0.2 s of real time, after every kind of shot. It is added to the pursuit pulse **[verified]**.
+- **Pursuit look.** The blue grade and its pulse start with the pursuit, not with the shot. The world clock stops during
+  the shot, so the picture stays blue through it and eases back afterwards **[verified]**
+  ([pursuit look](pursuit-look.md)).
+- **A breaker's cut** counts as a scripted scene: vignette, pulse and blue grade are off from its first frame, and the
+  pursuit look forgets its state **[decomp]**.
+- **Sound.** Beside its recording the pursuit shot sends the visual pulse ([common events](common-audio-events.md)). It
+  plays a rush of its own and quiets the driving sounds for about 2.8 s ([stream levels](stream-levels.md)). Jump and crash
+  shots do not send it **[decomp, verified]**.
 
 Only one optional shot owns the camera at a time, including the pursuit lead-in **[ours]**. Recheck the
 cop at the cut. If none qualifies, return without showing a stale view. A scripted takeover, arrest or photo
@@ -110,7 +129,9 @@ rewrite has no depth of field there.
 ## 4. The cop-tracking camera
 
 The pursuit shot looks at the cop nearest the player, within 300 m, that chases the player, sees the player now and is
-in the gameplay camera's sight **[decomp]**. With no such cop it ends at once. It hides the HUD **[decomp]**.
+in the gameplay camera's sight **[decomp]**. A cop that is being sent away counts too: it keeps its place in the
+pursuit and its target until it is gone **[decomp]**. This matters when a patrol of a type the heat level does not want
+starts the chase, since the chase sends it away at once. With no such cop it ends at once. It hides the HUD **[decomp]**.
 
 From the gameplay camera's eye and look point, three cubic Bézier paths run **[decomp]**: the eye's over 0.78 s, the look
 point's and the lens's over 1.31 s. The look point goes from the old one to the cop's place when the shot started (it

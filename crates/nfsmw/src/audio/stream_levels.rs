@@ -9,6 +9,7 @@ use kira::Tween;
 use std::f32::consts::FRAC_1_SQRT_2;
 
 const SPEECH: ObjectRef = ObjectRef { state: 0, instance: 0, object: 1 };
+const COMMON: ObjectRef = ObjectRef { state: 0, instance: 0, object: 4 };
 const NIS: ObjectRef = ObjectRef { state: 0, instance: 0, object: 5 };
 const MOMENT: ObjectRef = ObjectRef { state: 0, instance: 0, object: 6 };
 const MUSIC: ObjectRef = ObjectRef { state: 1, instance: 0, object: 1 };
@@ -24,8 +25,23 @@ const ON: i32 = 32767;
 
 /// The main-state and music-state events shared with independently clocked vehicle mixers.
 /// The map determines their consumers, curves and attenuation.
-const SHARED: [(u8, u8); 12] =
-    [(0, 1), (0, 9), (0, 10), (0, 14), (0, 15), (0, 16), (0, 33), (1, 0), (1, 1), (1, 2), (1, 3), (1, 4)];
+const SHARED: [(u8, u8); 15] = [
+    (0, 1),
+    (0, 3),
+    (0, 4),
+    (0, 9),
+    (0, 10),
+    (0, 14),
+    (0, 15),
+    (0, 16),
+    (0, 30),
+    (0, 33),
+    (1, 0),
+    (1, 1),
+    (1, 2),
+    (1, 3),
+    (1, 4),
+];
 pub(crate) type Shared = [blackbox_mixmap::EventOutput; SHARED.len()];
 
 pub(super) fn publish(mixer: &mut Mixer, shared: Option<Shared>) {
@@ -94,6 +110,8 @@ pub(super) struct Signals {
     pub photo_fade: bool,
     /// A pursuit breaker's recording started.
     pub pursuit_breaker: bool,
+    /// The shot of a starting pursuit began.
+    pub visual_pulse: bool,
     pub music: Option<Music>,
     pub view: super::AudioView,
 }
@@ -133,7 +151,7 @@ pub(super) struct StreamMixer {
 impl StreamMixer {
     pub fn new(map: std::sync::Arc<blackbox_mixmap::MixMap>) -> Self {
         let mut mixer = Mixer::new(map, &[1, 1]);
-        for object in [SPEECH, NIS, MOMENT, MUSIC] {
+        for object in [SPEECH, COMMON, NIS, MOMENT, MUSIC] {
             mixer.attach(object, true);
         }
         Self { mixer, speaker: 0 }
@@ -152,6 +170,7 @@ impl StreamMixer {
         self.mixer.set_input(InputKey::controller(0, 0, 0, 8), on(signals.speedbreaker));
         // Both the jump and the roadblock use the car-tracking camera. The cop zoom keeps the driving mix.
         self.mixer.set_input(InputKey::controller(0, 0, 0, 9), on(signals.view.camera_state == 3));
+        self.mixer.set_input(InputKey::object(0, 0, 4, 1), on(signals.visual_pulse));
         self.mixer.set_input(InputKey::object(0, 0, 6, 5), on(signals.pursuit_breaker));
         self.mixer.set_input(InputKey::object(1, 0, 1, 6), on(signals.music == Some(Music::Song)));
         self.mixer.set_input(InputKey::object(1, 0, 1, 7), on(signals.music == Some(Music::Pursuit)));
@@ -191,6 +210,7 @@ pub(super) struct Slot {
     failed: bool,
     levels: Option<Levels>,
     pursuit_breaker: bool,
+    visual_pulse: bool,
 }
 
 impl Slot {
@@ -236,6 +256,11 @@ impl Audio {
         self.stream_levels.pursuit_breaker = true;
     }
 
+    /// The shot of a starting pursuit began: the world steps back for it on the next update.
+    pub(super) fn duck_for_visual_pulse(&mut self) {
+        self.stream_levels.visual_pulse = true;
+    }
+
     /// Silence clears both triggers so the map releases the driving mix.
     pub(super) fn music_sounding(&self) -> Option<Music> {
         if self.volumes.music <= 0.001 {
@@ -253,11 +278,13 @@ impl Audio {
             return;
         }
         let pursuit_breaker = std::mem::take(&mut self.stream_levels.pursuit_breaker);
+        let visual_pulse = std::mem::take(&mut self.stream_levels.visual_pulse);
         let signals = Signals {
             line: self.speech.loaded().and_then(|speech| speech.line()),
             speedbreaker: view.speedbreaker,
             photo_fade: self.photo == Some(false),
             pursuit_breaker,
+            visual_pulse,
             music: self.music_sounding(),
             view,
         };

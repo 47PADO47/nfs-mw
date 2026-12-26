@@ -28,6 +28,9 @@ corresponding authored main-state mixer output. Bounds: ID0..2,
 volume/width0..32767, pitch offset−16383..16383, intensity0..1040, stop0..1.
 Do not invent speedbreaker global pitch slowdown from this class.
 
+The visual pulse is sent once by the camera shot of a starting pursuit, together with
+that shot's recording. Rises of the heat level and the other game moments do not send it.
+
 Messages pulse the corresponding object input32767. A speedbreaker message
 creates its graph only when the previous speedbreaker graph is absent.
 Pursuit-breaker start/end messages replace their own previous graph. Each
