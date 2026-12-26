@@ -14,6 +14,8 @@ const FOG_DEPTH: f32 = 150.0;
 /// How many times further one sees in a tunnel, where fog does not get in, and the seconds it takes to clear.
 const TUNNEL_SIGHT: f32 = 5.0;
 const TUNNEL: f32 = 1.5;
+/// How much darker fog is overhead at night than at the horizon, where the city lights it.
+const NIGHT_OVERHEAD: f32 = 0.62;
 /// Seconds in which fog makes room for a race or a scene with weather of its own.
 const ASIDE: f32 = 4.0;
 /// The share of the extra light in leaves that a full overcast takes away, so that trees dim along with the ground. All
@@ -25,7 +27,7 @@ const LEAF_SHADE: f32 = 0.75;
 fn grey(sun_height: f32, night: f32) -> [f32; 3] {
     const DAY: [f32; 3] = [0.70, 0.72, 0.74];
     const LOW: [f32; 3] = [0.45, 0.42, 0.42];
-    const NIGHT: [f32; 3] = [0.62, 0.58, 0.51];
+    const NIGHT: [f32; 3] = [0.43, 0.44, 0.49];
     let day = (sun_height / 0.35).clamp(0.0, 1.0);
     let night = night.clamp(0.0, 1.0);
     std::array::from_fn(|i| {
@@ -95,6 +97,9 @@ impl CityWeather {
         }
         // A twentieth of the light is left at the end of sight.
         let drops = 3.0 * fog * fog / (self.sight() * clear.distance_scale.max(1e-3));
+        let night = night.clamp(0.0, 1.0);
+        let low_sun =
+            0.55 * (sun_height / 0.06).clamp(0.0, 1.0) * (1.0 - 0.5 * (sun_height / 0.6).clamp(0.0, 1.0));
         let [red, green, blue] = grey(sun_height, night);
         // The renderer spreads the light over the sphere.
         let full = (red + green + blue) / 3.0 * 4.0 * std::f32::consts::PI;
@@ -109,10 +114,7 @@ impl CityWeather {
                 thinning: 1.0 / FOG_DEPTH,
                 sight: self.sight(),
                 // The low sun shines furthest into it.
-                glow: 0.55
-                    * (1.0 - night.clamp(0.0, 1.0))
-                    * (sun_height / 0.06).clamp(0.0, 1.0)
-                    * (1.0 - 0.5 * (sun_height / 0.6).clamp(0.0, 1.0)),
+                glow: low_sun * (1.0 - night) - NIGHT_OVERHEAD * night,
             },
             ..clear
         }

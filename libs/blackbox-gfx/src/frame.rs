@@ -212,7 +212,7 @@ pub struct FogBank {
     pub thinning: f32,
     /// How far one sees in it, metres; it leaves what is near clearer. 0 lets it thicken evenly with the distance.
     pub sight: f32,
-    /// How much brighter it is towards the sun.
+    /// How much brighter it is towards the sun. Below 0, at night: how much darker overhead than at the horizon.
     pub glow: f32,
 }
 

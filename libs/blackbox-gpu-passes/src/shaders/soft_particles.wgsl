@@ -6,6 +6,7 @@ struct Globals {
     light_dir: vec4<f32>,
     fog_color: vec4<f32>,
     fog_range: vec4<f32>,
+    scatter_rayleigh: vec4<f32>,
 };
 struct Parameters {
     inverse_view_proj: mat4x4<f32>,
@@ -70,6 +71,11 @@ fn intersection_over(in: VsOut, fade: f32) -> f32 {
     let particle_distance = length(in.world - globals.camera_pos.xyz);
     return smoothstep(0.0, fade, scene_distance - particle_distance);
 }
+// Smoke in the distance takes the colour of the haze. In weather fog, which is dark at night, it goes out of sight instead.
+fn hazed(rgb: vec3<f32>, alpha: f32, fog: f32) -> vec4<f32> {
+    let weather = clamp(globals.scatter_rayleigh.w - 1.0, 0.0, 1.0);
+    return vec4<f32>(mix(rgb, globals.fog_color.rgb, fog * (1.0 - weather)), alpha * (1.0 - fog * weather));
+}
 fn particle_color(in: VsOut) -> vec4<f32> {
     if in.detail.y <= -BODY_RAIN_SEED {
         // These live within centimetres of the body: the usual fade would hide them.
@@ -90,8 +96,7 @@ fn particle_color(in: VsOut) -> vec4<f32> {
     let distance = length(in.world - globals.camera_pos.xyz);
     let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
     let shade = 0.88 + 0.12 * noise(p * 3.0 + vec2<f32>(in.detail.y));
-    let color = mix(in.color.rgb * shade, globals.fog_color.rgb, fog);
-    return vec4<f32>(color, in.color.a * mask * intersection(in));
+    return hazed(in.color.rgb * shade, in.color.a * mask * intersection(in), fog);
 }
 
 @fragment

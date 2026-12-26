@@ -159,7 +159,10 @@ fn build_volume(@builtin(global_invocation_id) id:vec3<u32>) {
             // Keep the near-camera guard and avoid boosting headlights or distant rows.
             let down=smoothstep(0.8,0.98,-params.directions[i].z);
             let mist=1.0+params.temporal.w*weather*down*cone*1.12*(1.0-smoothstep(1.0,12.25,d2))*(1.0-smoothstep(36.0,110.0,t));
-            light+=params.colors[i].rgb*mist*cone*edge*edge/(1.0+0.04*d2)*fade*shadow_visibility(i,p);
+            // Headlights show in fog as a short, soft beam.
+            let low_beam=select(0.0,1.0-smoothstep(3.0,24.0,sqrt(d2)),params.uppers[i].w>0.5);
+            let beam=1.0+2.5*clamp(globals.scatter_rayleigh.w-1.0,0.0,1.0)*low_beam;
+            light+=params.colors[i].rgb*mist*beam*cone*edge*edge/(1.0+0.04*d2)*fade*shadow_visibility(i,p);
         }
     }
     var source=light*amount*0.012;

@@ -1,5 +1,6 @@
 // Fog that lies on the ground (`Globals::air`: x = its base in metres, y = how fast it thins above that, per metre,
-// z = how far one sees in it, w = its glow towards the sun). Shared by every surface, the sky and the light in the fog.
+// z = how far one sees in it, w = its glow towards the sun, or below zero how
+// much darker it is overhead than at the horizon, at night). Shared by every surface, the sky and the light in the fog.
 
 // The share of the fog that is left high up.
 const FOG_ALOFT = 0.5;
@@ -25,8 +26,12 @@ fn fog_path(world: vec3<f32>) -> f32 {
     let path = far * mix(1.0, mix(FOG_ALOFT, 1.0, thick), smoothstep(0.2, 0.6, fog));
     return path * pow(max(path / globals.air.z, 1e-4), 0.5 * fog);
 }
-// How much brighter the fog is where one looks towards the sun.
+// How much brighter the fog is where one looks towards the sun. At night the light comes from the city, so it is darker up
+// in the sky.
 fn fog_glow(ray: vec3<f32>) -> vec3<f32> {
+    if globals.air.w < 0.0 {
+        return vec3(1.0) + globals.air.w * smoothstep(0.0, 0.6, ray.z) * vec3(1.08, 1.0, 0.86);
+    }
     let towards = max(dot(ray, globals.to_sun.xyz), 0.0);
     let soft = towards * towards * towards;
     return vec3(1.0) + globals.air.w * soft * (0.35 + 0.65 * soft * soft) * vec3(1.0, 0.86, 0.62);
