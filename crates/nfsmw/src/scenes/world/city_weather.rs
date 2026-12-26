@@ -5,11 +5,12 @@ use super::WorldScene;
 use crate::settings::WeatherMode;
 use crate::weather::front::{Air, Front};
 
-/// How far one sees in full fog down by the water, metres.
-const SIGHT: f32 = 260.0;
-/// The height up to which fog is thickest, and the height above that in which it thins to a third, metres.
-const FOG_BASE: f32 = 6.0;
-const FOG_DEPTH: f32 = 45.0;
+/// How far one sees in full fog down by the water, metres. It is half as far again on the hills.
+const SIGHT: f32 = 220.0;
+/// The height up to which fog is thickest, and the height above that in which it thins to a third, metres. The coast
+/// roads are at 30 m, the hills at 250.
+const FOG_BASE: f32 = 30.0;
+const FOG_DEPTH: f32 = 150.0;
 /// How many times further one sees in a tunnel, where fog does not get in, and the seconds it takes to clear.
 const TUNNEL_SIGHT: f32 = 5.0;
 const TUNNEL: f32 = 1.5;

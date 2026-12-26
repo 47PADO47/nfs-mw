@@ -2,7 +2,7 @@
 // z = how far one sees in it, w = its glow towards the sun). Shared by every surface, the sky and the light in the fog.
 
 // The share of the fog that is left high up.
-const FOG_ALOFT = 0.35;
+const FOG_ALOFT = 0.5;
 
 fn fog_below(height: f32) -> f32 {
     let above = height - globals.air.x;
