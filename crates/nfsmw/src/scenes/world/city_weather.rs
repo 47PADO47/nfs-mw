@@ -60,6 +60,8 @@ pub(super) struct CityWeather {
     blown: glam::Vec2,
     /// How far the wind has put the sway of the trees ahead of the original's clock, degrees.
     sway_ahead: f32,
+    /// A scene took the weather over or gave it back: the picture cuts there, so the weather does too.
+    pub(super) scene_cut: bool,
     pub windblown: Windblown,
 }
 
@@ -77,6 +79,7 @@ impl Default for CityWeather {
             heading: glam::Vec2::X,
             blown: glam::Vec2::ZERO,
             sway_ahead: 0.0,
+            scene_cut: false,
             windblown: Windblown::default(),
         }
     }
@@ -189,6 +192,10 @@ impl WorldScene {
             }
         }
         self.city_weather.front.step(dt, self.day.hour());
+        if std::mem::take(&mut self.city_weather.scene_cut) && mode != WeatherMode::Original {
+            self.share_city_weather(scripted, ASIDE);
+            return self.settle_air();
+        }
         self.share_city_weather(scripted, dt);
     }
 
@@ -197,6 +204,11 @@ impl WorldScene {
             return;
         }
         self.settle_city_weather();
+        self.settle_air();
+    }
+
+    /// The rain, the wet of the road and the clouds as the weather makes them in the end.
+    fn settle_air(&mut self) {
         self.rain.settle();
         self.wet_road.settle(self.rain.intensity());
         let clouds = self.atmosphere.override_amount();
