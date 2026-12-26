@@ -104,8 +104,10 @@ free-roam call stays live: enough damage or enough hard traffic hits make it
 and end the lockout early. In a race started from a menu those counters make no
 call; instead the dispatcher reports the race when the lockout has less than 20
 seconds left, which lets the cops in and starts the player's 911 timer. A
-pursuit race has no such call. A scripted cop request or a chase that starts
-also ends the lockout.
+pursuit race has no such call. A D-Day event suppresses both kinds of
+automatic report. The rewrite's fallback for unavailable speech follows
+the damage and traffic rule only where that rule can make a call.
+A scripted cop request or a chase that starts also ends the lockout.
 
 The rewrite applies the reset to a race that keeps its ambient police. A race
 with no police bars them as before, a pursuit event starts its own chase, and

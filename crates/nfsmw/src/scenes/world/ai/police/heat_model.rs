@@ -23,6 +23,8 @@ pub struct PursuitContext {
     /// Actual racing play mode; an event's loading, intro and results retain world heat tables.
     pub race_heat_active: bool,
     pub pursuit_event: bool,
+    /// A D-Day event suppresses automatic 911 reports.
+    pub dday: bool,
     pub career_event: bool,
     pub challenge: bool,
     pub final_pursuit: bool,
