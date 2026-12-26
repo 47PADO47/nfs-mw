@@ -48,8 +48,27 @@ renderer adds [wet materials](specs/enhanced-wet-surfaces.md) and optional
 
 ### Falling rain
 
-With the enhanced wet surfaces, the falling rain is an own model too (`weather/shower.rs`); without them the original's 350
-drops fall in the seven metres around the camera. The enhanced drops fall in three layers, up to 50 m away.
+F8 > Rain and puddles > **Rain Style** picks the falling rain, as does `set rain_style original|current|new`. Rain amount
+sets how much of it falls.
+
+- **Original**: the original's 350 drops in the seven metres around the camera, also without the enhanced wet surfaces.
+- **Current**: the first enhanced model (`weather/shower.rs`), kept for comparison and described further below.
+- **New**, the default (`weather/downpour.rs`, `rainfall.wgsl`):
+  - Every drop has a fixed place in the world. The camera only picks which part of the rain it sees, so neither turning nor
+    driving moves a drop. A unit test covers this.
+  - Drops fall at 7.5 to 11 m/s by size, somewhat faster in a storm, and drift with the wind. A streak is the drop's speed less
+    the camera's speed, for the moment an eye holds it, so at 200 km/h the rain comes from almost straight ahead.
+  - Single drops fall up to about 50 m away. The few nearest are wide, faint and out of focus. Drops finer than a pixel are as
+    much fainter, and one that would be a speck because it comes straight at the camera is not drawn.
+  - Beyond that hang soft veils without single drops, also fixed in the world and somewhat thicker over the road.
+  - Drops shine in and against the light of street lamps and headlights, and hardly show elsewhere at night or against the
+    sky by day.
+  - Small rings and crowns show where drops hit the road.
+  - The rain is drawn at the output resolution after the temporal upscaler, which would otherwise smear it. Motion blur must
+    come before it, because its streaks are blurred by motion already.
+  - None falls under an authored tunnel, overpass or garage.
+
+The Current style works as follows. Its drops fall in three layers, up to 50 m away.
 
 - A streak is what a drop passes in the 1/21 to 1/15 of a second that an eye holds it, about half a metre as in the original.
   Drops fall at 7 to 10.6 m/s by size, lean with the wind and, as seen from a moving car, with its speed.
@@ -69,7 +88,8 @@ drops fall in the seven metres around the camera. The enhanced drops fall in thr
 
 ### Water on the lens
 
-With the enhanced wet surfaces, the lens has an own model as well (`weather/lens_water.rs`); without them the original's twenty
+With the enhanced wet surfaces the lens stays dry unless F8 > Rain and puddles > **Drops on the lens** (`set lens_drops on`)
+is on. It then has an own model (`weather/lens_water.rs`); without them the original's twenty
 `RAINDROPPC` drops stay, and so does a mod's picture of them, which the enhanced drops do not use.
 
 - A drop shows the scene upside down and small, clear in its middle and darker at the rim, with a glint as bright as what is
@@ -88,7 +108,7 @@ Lens droplet size (below) sets their size too; zero hides them.
 With the enhanced wet surfaces, rain also lands on cars. This is an addition: the original has none of it. Turn it off
 with F8 > Rain and puddles > **Rain on cars**, or `set car_rain off`; cars are then as wet as the road, with beads that do not run in the wind.
 
-- Water stands on paint and glass as beads from about 1 to 20 mm (`car_rain.wgsl`). A dry car is covered within seconds
+- Water stands on paint and glass as beads from about 1 to 10 mm (`car_rain.wgsl`), also on a car model that is scaled. A dry car is covered within seconds
   of heavy rain; light rain leaves gaps. Afterwards it dries in under a minute, sooner in the wind of driving.
 - Drops run down doors and windows, and from about 30 km/h back over the panels. Their pace rises with the car's speed
   up to about 100 km/h and then levels off, so that single drops can be followed at any speed.

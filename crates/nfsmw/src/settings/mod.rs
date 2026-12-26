@@ -29,7 +29,7 @@ mod effective;
 mod enhanced_weather;
 mod exhaust_style;
 mod street_flame;
-pub use enhanced_weather::EnhancedWeather;
+pub use enhanced_weather::{EnhancedWeather, RainStyle};
 mod day_time;
 mod weather_mode;
 pub use day_time::DayTime;

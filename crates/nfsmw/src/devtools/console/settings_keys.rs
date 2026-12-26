@@ -58,6 +58,8 @@ pub(super) const KEYS: [&str; 156] = [
     "enhanced_exhaust",
     "weather",
     "car_rain",
+    "lens_drops",
+    "rain_style",
     "lightning",
     "reduced_flashes",
     "enhanced_event_rings",

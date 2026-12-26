@@ -106,6 +106,8 @@ pub(super) struct PassContext<'a> {
     /// itself sends them first.
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
     pub prefix: Option<&'a crate::gpu::pending::PendingCommands>,
+    /// The falling rain, made ready for the picture after the temporal upscaler, or for the scene without one.
+    pub rain: Option<&'a blackbox_gpu_passes::RainPass>,
 }
 
 /// The image a pass reads and the one it writes.
@@ -420,6 +422,8 @@ impl PostChain {
             chain.push(pass.as_mut());
         }
         chain.extend(motion_blur.as_deref_mut().and_then(|blur| blur.joins(ctx)));
+        // The rain falls over what these leave: its streaks hold the camera's movement already.
+        let rain_after = chain.len();
         for pass in passes.iter_mut().filter(|p| p.active()) {
             if ctx.secondary_view && [depth_of_field::NAME, film::NAME].contains(&pass.name()) {
                 continue;
@@ -429,11 +433,14 @@ impl PostChain {
             }
             chain.push(pass.as_mut());
         }
-        let temporal_last = reconstructed && chain.len() == 1;
+        if let Some(rain) = ctx.rain.filter(|_| rain_after == 0) {
+            rain.draw(encoder, &scene.color_view, scene.color_format);
+        }
+        let scene_last = chain.len() == rain_after && (ctx.rain.is_some() || reconstructed && rain_after == 1);
         fusion::fuse_tonemap(&mut chain, *fuse);
         extents.clear();
         extents.extend(chain.iter().map(|pass| pass.extent()));
-        if plan::needs_resolve(extents.as_slice(), temporal_last, scene.size, ctx.output_size, output.1) {
+        if plan::needs_resolve(extents.as_slice(), scene_last, scene.size, ctx.output_size, output.1) {
             chain.push(resolve as &mut dyn PostPass);
         }
         plan::plan_into(chain.len(), steps);
@@ -480,6 +487,9 @@ impl PostChain {
             let name = pass.name();
             timer(encoder, index, name, true);
             pass.encode(ctx, &io, encoder);
+            if let Some(rain) = ctx.rain.filter(|_| index + 1 == rain_after) {
+                rain.draw(encoder, view, format);
+            }
             timer(encoder, index, name, false);
             upscaled |= pass.extent() == Extent::Output;
         }

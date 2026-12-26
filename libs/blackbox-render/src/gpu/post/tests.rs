@@ -109,6 +109,7 @@ impl Gpu {
                 reconstruction_preset: 0,
                 warming: false,
                 prefix: None,
+                rain: None,
             };
             chain.encode(&ctx, encoder, (view, format));
         })

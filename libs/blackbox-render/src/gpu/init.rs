@@ -342,6 +342,7 @@ fn assemble(
         Some(super::effects::ShadowReceiver { wgsl: &receiver, layout: &shared.glossy.material }),
     );
 
+    let rain = blackbox_gpu_passes::RainPass::new(&device, plan.format, pipeline_cache.as_ref());
     let api = api_of(adapter_info.backend);
     let info = BackendInfo {
         renderer: "blackbox",
@@ -428,6 +429,7 @@ fn assemble(
         meshes: Slots::new(),
         instances,
         effects,
+        rain,
         glossy: None,
         sky: None,
         normal: None,

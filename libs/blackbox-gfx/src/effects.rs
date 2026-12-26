@@ -144,6 +144,8 @@ pub struct EffectLayer {
     pub flares: Vec<FlareSource>,
     /// Covered regions near the current view, in world XY coordinates.
     pub fog_shelters: Vec<FogShelter>,
+    /// Rain drawn drop by drop over the finished picture, but not under `fog_shelters`.
+    pub rainfall: Option<crate::Rainfall>,
     /// Main-view optical distortion. Never drawn in world captures.
     pub distortion: Option<crate::ScreenDistortion>,
     /// Surface overlays with feathered edges and a subtle longitudinal pattern.
@@ -177,6 +179,7 @@ impl Default for EffectLayer {
             night_optics: 0.0,
             flares: Vec::new(),
             fog_shelters: Vec::new(),
+            rainfall: None,
             distortion: None,
             surfaces: Vec::new(),
             particles: Vec::new(),
@@ -200,6 +203,7 @@ impl EffectLayer {
         self.night_optics = 0.0;
         self.flares.clear();
         self.fog_shelters.clear();
+        self.rainfall = None;
         self.distortion = None;
         self.surfaces.clear();
         self.particles.clear();

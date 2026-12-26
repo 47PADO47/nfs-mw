@@ -276,6 +276,7 @@ impl Gpu {
             reconstruction_preset: 0,
             warming: false,
             prefix: None,
+            rain: None,
         };
         chain.encode(&ctx, &mut encoder, (&view, OUTPUT_FORMAT));
         let row = (size.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
