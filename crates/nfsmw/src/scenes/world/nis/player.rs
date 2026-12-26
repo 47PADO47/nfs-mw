@@ -214,6 +214,7 @@ impl NisPlayer {
         if let Some(playing) = self.play.as_mut() {
             playing.settle = 0.0;
         }
+        self.screen.clear();
         Ok(())
     }
 
@@ -242,6 +243,7 @@ impl NisPlayer {
         self.outcome = None;
         self.cut = true;
         self.screen.clear();
+        self.screen.open_from_black();
         self.last = Some(format!("{}: playing", plan.name));
         self.audio_serial = self.audio_serial.wrapping_add(1);
         self.play = Some(Playing {
@@ -396,33 +398,6 @@ impl NisPlayer {
         &mut self.screen
     }
 
-    /// The audio request of the playing scene: its name, while it plays. `None` when no scene plays.
-    pub fn audio_request(&self) -> Option<&NisAudioRequest> {
-        self.play.as_ref().map(|playing| &playing.audio).or(self.countdown_audio.as_ref())
-    }
-
-    /// Restarts and unavailable intros use the installed countdown-only take.
-    pub fn begin_countdown_audio(&mut self, scene: &str) {
-        let scene =
-            self.countdown_audio.as_ref().and_then(|request| request.scene.clone()).unwrap_or_else(|| scene.to_owned());
-        self.audio_serial = self.audio_serial.wrapping_add(1);
-        self.countdown_audio = Some(NisAudioRequest { scene: Some(scene), countdown: true, serial: self.audio_serial });
-    }
-
-    pub fn end_countdown_audio(&mut self) {
-        self.countdown_audio = None;
-    }
-
-    /// Records whether the playing scene's voice plays, as the audio plugin reports it each frame. A voice that stops
-    /// before the scene ends is logged.
-    pub fn note_voice(&mut self, playing: bool) {
-        let Some(scene) = self.play.as_mut() else { return };
-        if scene.voice && !playing {
-            log::debug!("NIS {}: the voice stopped at {:.1} s", scene.name, scene.run.elapsed());
-        }
-        scene.voice = playing;
-    }
-
     /// The playing scene's anchor: its scene space in render space. `None` when no scene plays.
     pub fn anchor(&self) -> Option<Anchor> {
         self.play.as_ref().map(|playing| playing.anchor)
@@ -487,6 +462,8 @@ impl NisPlayer {
     }
 }
 
+#[path = "player_audio.rs"]
+mod audio_api;
 #[path = "player_camera.rs"]
 mod camera_api;
 #[path = "player_capture.rs"]

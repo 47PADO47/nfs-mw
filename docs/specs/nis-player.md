@@ -186,11 +186,24 @@ While the state is ready to play, each tick the activity:
    31. Otherwise it increments the counter and updates the scene by zero time, so the first pose is shown without the
    clock moving.
 
-The tick is the world's fixed frame task. So the settle is 31 frames of the frame task, roughly one second at 30 frames
-per second **[unconfirmed rate]**. In the original's `IntroNisDD` the picture runs a steady 0.5 s behind the scene's
+The tick is the world's fixed frame task, 60 a second: the scene's camera and clock start at 0.533 s of the activity's
+clock **[captured]**. In the original's `IntroNisDD` the picture runs a steady 0.5 s behind the scene's
 own time against the game clock (the camera cut at 8.0 s shows at about 8.5 s, and every later shot matches the scene
-half a second late) **[reference frames]**, which fits 31 ticks at 60 Hz. The rewrite holds a scene's first pose for
-31/60 s of real time before its clock runs **[ours]** (`nis/player.rs`).
+half a second late) **[reference frames]**, which is 31 ticks at 60 Hz. The rewrite waits
+31/60 s of real time before a scene's clock runs **[ours]** (`nis/player.rs`).
+
+**What the screen shows meanwhile.** The first pose of a scene is never seen standing still:
+
+- Loading a scene puts `FadeScreen.fng` up, black with "LOADING...". **[exe]**
+- The camera director takes the scene's camera only while the scene plays, so not in the settle. **[exe]**
+- The first tick of the scene's clock sends the package the message that opens it: two black panels, one over the
+  other, each going clear over 600 ticks. The picture's brightness is therefore the square of the time over 0.5 s.
+  **[exe; verified on captured frames of `IntroNisDD`, which the cars and the camera already move in]**
+- A race started without its movies has the package closed by then. It shows the race camera on the grid through the
+  settle, and cuts to the moving scene. **[captured, `GenericStart`, `IntroNis05`]**
+
+The rewrite holds black while a scene is read and settles, and opens it over the same 0.5 s, for every scene
+(`story_movie.rs`, `NisScreen::open_from_black`). The "LOADING..." text is not drawn **[ours]**.
 
 **Cuts.** A camera key that starts another shot is a cut: the renderer drops what it keeps of the frames before
 (temporal history, the exposure it eases) as it does when a scene starts. Joined keys are one shot. **[ours]**

@@ -181,3 +181,17 @@ fn road_noise_cue_is_cleared_on_release_or_scene_end() {
     screen.end();
     assert!(!screen.road_noise_off());
 }
+
+#[test]
+fn a_scene_opens_from_black_and_never_leaves_that_black_behind() {
+    let mut screen = NisScreen::default();
+    screen.open_from_black();
+    assert_eq!(screen.black_alpha(), 1.0);
+    screen.advance(0.25);
+    assert!((screen.black_alpha() - 0.75).abs() < 1e-4, "two panels, each half open");
+    screen.advance(0.25);
+    assert_eq!(screen.black_alpha(), 0.0);
+    screen.open_from_black();
+    screen.end();
+    assert!(!screen.take_held_black(), "a scene skipped at its start gives the picture back");
+}
