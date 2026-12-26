@@ -73,12 +73,6 @@ pub const LOADING_RING: u32 = 0xFC6B1;
 /// The player's car on the picture: the minimap's own arrow object (`PLAYERCARINDICATOR`), placed and turned by
 /// [`super::draw_player`].
 pub const PLAYER: u32 = 0xF4D61;
-/// The "Activate GPS" button's label, greyed until a blip is selected.
-pub const ACTIVATE_TEXT: u32 = 0x122E01;
-/// The PC keyboard-prompt icons the buttons show before their label (`PC_key_esc` for Back, `PC_key_enter` for Activate
-/// GPS). The package starts them hidden for gamepad mode; the port shows them, since it is keyboard-and-mouse driven.
-pub const KEY_BACK: u32 = 0x10F8E5;
-pub const KEY_ACTIVATE: u32 = 0x122E04;
 /// The lateral background panels (far left/right and the side gradients). Every map tints them a translucent dark
 /// scrim, so no white is left and the frozen world shows through on the sides.
 pub const BG_SIDES: [u32; 4] = [0xFC8E6, 0xFC8E8, 0xE58C0, 0xE58C1];

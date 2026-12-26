@@ -147,3 +147,24 @@ and the GPS prompt are the same as every other look's.
   game.
 - The package's start scripts were not traced; the logic writes its objects each tick, which wins over a script that
   only sets them once.
+
+## Controller navigation
+
+The PC game's HUD opens the map on D-pad Left. Its map has a four-step zoom, a cursor that
+attaches to nearby icons, and separate operations to set and clear GPS
+([world-map-ghidra.md](../provenance/world-map-ghidra.md)). The Xbox-style accept and cancel
+bindings follow the XtendedInput front-end defaults (A and B). A PC map capture also shows
+the right stick for movement, LT/RT for zoom and X for icon visibility. **[ours]** The rest is a controller
+layout shared by Original and Custom, independent of the driving camera's inversion and sensitivity.
+
+- From the root pause menu press X or M. Back returns to pause. The restart-only menu has no shortcut.
+- The right stick or the left stick moves the cursor with a radial dead zone and a quadratic response. A full push travels
+  0.85 view widths per second. It pans near an edge. Snapping moves only the brackets.
+- D-pad left/right change filters. Up/down cycle through the filtered icons, including coincident ones.
+  LT/RT zoom out/in one level per press about the destination. Y toggles the full-screen legend.
+- A asks to route to the selected icon, or to open ground on the joined map. View (Q on keyboard) asks to clear an active
+  route. Both confirmations default to No. B cancels a dialog or closes the map without a mouse.
+  A stationary mouse must not override a controller choice. With the mouse, Back first detaches
+  the icon and the stationary pointer stays detached until moved or clicked.
+- X opens icon visibility for the current filter. Up/down choose a type, A toggles it, B returns.
+  Hidden types are also skipped by the cursor and by icon jumps. The choices last for the session.

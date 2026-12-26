@@ -5,6 +5,12 @@
 pub enum Footer {
     #[default]
     Standard,
+    PauseMap,
+    WorldMap {
+        route: bool,
+        target: bool,
+        editor: Option<(&'static str, bool)>,
+    },
     ControlsPages,
     ChallengeSeries {
         can_accept: bool,

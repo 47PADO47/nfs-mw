@@ -25,56 +25,110 @@ use crate::ui::Text;
 use crate::ui::prompts::{self, Prompt};
 use crate::ui::theme::MenuHint;
 
+pub struct Controls {
+    pub key: Option<KeyCode>,
+    pub script: Option<u32>,
+    pub device: InputDevice,
+    pub dt: f32,
+}
+
 /// This frame's map input. `cursor` is the cursor in view units (see [`super::layout::Picture::view_of`]), `side` the
 /// picture's size in points (a drag of that many points pans a full view). `script_key` is a key a scripted run pressed
 /// this frame (`--ui-script "key L"`), which counts as that key being pressed.
 pub fn input(
     actions: &ActionState,
     keys: &ButtonInput<KeyCode>,
-    script_key: Option<KeyCode>,
+    controls: Controls,
     mouse: &ButtonInput<MouseButton>,
     cursor: Option<[f32; 2]>,
     side: f32,
     chrome: Chrome,
 ) -> MapInput {
-    let pressed = |key: KeyCode| keys.just_pressed(key) || script_key == Some(key);
+    use blackbox_feng::runtime::pad;
+    let pressed = |key: KeyCode| keys.just_pressed(key) || controls.key == Some(key);
+    let button = |action, bit| controls.script.map_or_else(|| actions.just_pressed(action), |bits| bits & bit != 0);
+    let [left, right, up, down] = controls
+        .script
+        .map_or(actions.map_edges, |bits| [pad::LEFT, pad::RIGHT, pad::UP, pad::DOWN].map(|bit| bits & bit != 0));
+    let zoom = i8::from(button(Action::MenuTriggerRight, pad::RTRIGGER))
+        - i8::from(button(Action::MenuTriggerLeft, pad::LTRIGGER));
+    let gamepad = controls.device == InputDevice::Xbox;
     // A drag moves the picture with the pointer, so the view moves the other way.
     let drag = [-actions.value(Action::OrbitX) / side, -actions.value(Action::OrbitY) / side];
     MapInput {
         cursor,
         drag,
-        zoom_lines: actions.value(Action::Zoom),
+        zoom_lines: actions.menu_scroll() + f32::from(zoom),
+        pad_delta: gamepad.then(|| super::pad::travel(actions.map_stick, controls.dt)),
+        jump: i8::from(down) - i8::from(up),
+        visibility: button(Action::MenuButton2, pad::BUTTON0 << 4),
+        clear: actions.just_pressed(Action::MenuQuit) || controls.key == Some(KeyCode::KeyQ),
         zoom_all: pressed(KeyCode::KeyZ),
-        toggle_legend: pressed(KeyCode::KeyL),
+        toggle_legend: pressed(KeyCode::KeyL) || button(Action::MenuButton1, pad::BUTTON0 << 5),
         full_screen: chrome == Chrome::Drawn,
-        next_filter: actions.just_pressed(Action::MenuRight),
-        previous_filter: actions.just_pressed(Action::MenuLeft),
+        next_filter: right,
+        previous_filter: left,
         // A left click focuses the blip under the cursor (or unfocuses); Enter opens the GPS prompt on the focused blip.
         click: actions.just_pressed(Action::Click),
-        accept: actions.just_pressed(Action::MenuAccept),
+        accept: button(Action::MenuAccept, pad::ACCEPT),
         secondary: mouse.just_pressed(MouseButton::Right),
-        back: actions.just_pressed(Action::MenuBack) || actions.just_pressed(Action::Map),
+        back: button(Action::MenuBack, pad::BACK)
+            || (!gamepad && actions.just_pressed(Action::Map))
+            || controls.key == Some(KeyCode::KeyM),
     }
 }
 
 /// The game's "Filter" (`OL_FILTER`), the hint of the tab keys.
 const FILTER: u32 = 0x4B61_40BF;
 
-/// The footer hints of the themed full-screen map: back, the legend key, and the tab keys, with the player's bindings.
-pub fn hints(bindings: &Bindings, device: InputDevice) -> Vec<MenuHint> {
-    vec![
-        MenuHint {
-            keys: vec![prompts::for_action(bindings, Action::MenuBack, device)],
-            label: crate::frontend::prompts::HintLabel::Back.text(),
-            action: Some(Action::MenuBack),
-        },
-        MenuHint { keys: vec![Prompt::Key("L".into())], label: t!("prompts-legend"), action: None },
-        MenuHint {
-            keys: prompts::pair(bindings, Action::MenuLeft, Action::MenuRight, device),
-            label: Text::Game(FILTER).show(),
-            action: None,
-        },
-    ]
+/// The package and full-screen maps use the same physical bindings.
+pub(in crate::frontend) fn map_hints(
+    bindings: &Bindings,
+    device: InputDevice,
+    route: bool,
+    target: bool,
+    themed: bool,
+    editor: Option<(&'static str, bool)>,
+) -> Vec<crate::frontend::prompts::Hint> {
+    use crate::frontend::prompts::HintLabel as L;
+    use crate::ui::input_icons::Glyph;
+    let key = |action| vec![prompts::for_action(bindings, action, device)];
+    let pair = |a, b| prompts::pair(bindings, a, b, device);
+    let mut hints = vec![(key(Action::MenuBack), L::Back, Some(Action::MenuBack))];
+    if let Some((style, hidden)) = editor {
+        hints.push((pair(Action::MenuUp, Action::MenuDown), L::MapIcon, None));
+        hints.push((key(Action::MenuAccept), L::Visibility(style, hidden), Some(Action::MenuAccept)));
+        return hints;
+    }
+    if themed {
+        let legend = match device {
+            InputDevice::Keyboard => vec![Prompt::Key("L".into())],
+            InputDevice::Xbox => key(Action::MenuButton1),
+        };
+        hints.push((legend, L::Legend, None));
+    }
+    hints.push((pair(Action::MenuLeft, Action::MenuRight), L::Game(FILTER), None));
+    if device == InputDevice::Xbox {
+        hints.push((vec![Prompt::Icon(Glyph::Rs)], L::Move, None));
+        hints.push((pair(Action::MenuTriggerLeft, Action::MenuTriggerRight), L::Zoom, None));
+    }
+    hints.push((pair(Action::MenuUp, Action::MenuDown), L::MapIcon, None));
+    hints.push((key(Action::MenuButton2), L::Icons, Some(Action::MenuButton2)));
+    if target {
+        hints.push((key(Action::MenuAccept), L::MapGps, Some(Action::MenuAccept)));
+    }
+    if route {
+        hints.push((key(Action::MenuQuit), L::MapClear, Some(Action::MenuQuit)));
+    }
+    hints
+}
+
+pub fn hints(bindings: &Bindings, device: InputDevice, overlay: &WorldMapOverlay) -> Vec<MenuHint> {
+    let target = overlay.session.attached.is_some() || overlay.session.free_pick;
+    map_hints(bindings, device, overlay.route.is_some(), target, true, overlay.session.editing_style())
+        .into_iter()
+        .map(|(keys, label, action)| MenuHint { keys, label: label.text(), action })
+        .collect()
 }
 
 /// Every icon file [`icon_name`] can return, so the themed legend can register them as textures up front.
@@ -164,7 +218,8 @@ pub fn format_metres(metres: f32) -> String {
 /// Opens the map over the frozen world. The blips and the player are read before the world freezes (a paused scene
 /// reports no blips), and stay as they were while it is paused.
 pub fn open(fe: &mut Frontend, overlay: &mut WorldMapOverlay, host: &mut Host, env: &mut Env) {
-    let hud = host.scene.hud_state();
+    overlay.from_pause = fe.stage == Stage::Paused;
+    let hud = host.scene.world_map_state();
     let (blips, player, second, event) = match &hud {
         Some(hud) => (hud.blips.clone(), hud.minimap, hud.second_player, hud.map_source.event().map(str::to_owned)),
         None => (Vec::new(), None, None, None),
@@ -196,7 +251,17 @@ pub fn open(fe: &mut Frontend, overlay: &mut WorldMapOverlay, host: &mut Host, e
         overlay.show_event(&fe.dir, &event);
     }
     overlay.texture = variant.world_map_texture();
-    fe.open_map(Box::new(WorldMapLogic { variant, last_attached: None }), host, env);
+    fe.open_map(
+        Box::new(WorldMapLogic {
+            variant,
+            last_attached: None,
+            editor: None,
+            route: overlay.route.is_some(),
+            free_pick: overlay.session.free_pick,
+        }),
+        host,
+        env,
+    );
 }
 
 /// One frame of the open map: the input goes to the session, and its outcome closes the map, sets the GPS, or draws
@@ -215,7 +280,20 @@ pub fn step(
     let outcome = overlay.session.frame(&input, &overlay.blips);
     match outcome {
         Outcome::Stay => draw(fe, overlay, dt, chrome, host, env),
-        Outcome::Close => close(fe, overlay),
+        Outcome::Close => {
+            let from_pause = overlay.from_pause;
+            close(fe, overlay);
+            if from_pause {
+                fe.pause(host, env);
+            }
+        }
+        Outcome::AskClear if overlay.route.is_some() => {
+            let confirm =
+                Confirm::new(Text::Game(blackbox_text::label_hash("WM_DLG_DEACTIVATE_GPS")), Command::ClearWaypoint)
+                    .looking(Look::Selection);
+            show_confirm(fe, overlay, confirm, dt, chrome, host, env)
+        }
+        Outcome::AskClear => draw(fe, overlay, dt, chrome, host, env),
         Outcome::AskGps(index) => {
             let target = overlay.blips.get(index).map(|blip| blip.world);
             ask_gps(fe, overlay, target, dt, chrome, host, env)
@@ -241,6 +319,19 @@ fn ask_gps(
     };
     let question = Text::Game(blackbox_text::label_hash("WM_DLG_ACTIVATE_GPS"));
     let confirm = Confirm::new(question, Command::SetWaypoint(target)).looking(Look::Selection);
+    show_confirm(fe, overlay, confirm, dt, chrome, host, env)
+}
+
+fn show_confirm(
+    fe: &mut Frontend,
+    overlay: &WorldMapOverlay,
+    confirm: Confirm,
+    dt: f32,
+    chrome: Chrome,
+    host: &mut Host,
+    env: &mut Env,
+) {
+    fe.latch = true;
     let commands = fe.screens.open_with(DIALOG, Box::new(ConfirmLogic::new(confirm)), false, env);
     fe.apply(commands, host, env);
     draw(fe, overlay, dt, chrome, host, env);

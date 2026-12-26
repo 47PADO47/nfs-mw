@@ -108,6 +108,14 @@ impl Camera {
         self.clamp_centre();
     }
 
+    /// Keep a particular point at the cursor while zooming, panning only as
+    /// far as the picture permits. Return its actual view position at an edge.
+    pub(super) fn anchor(&mut self, picture: [f32; 2], view: [f32; 2]) -> [f32; 2] {
+        self.centre = std::array::from_fn(|i| picture[i] + (0.5 - view[i]) / self.zoom());
+        self.clamp_centre();
+        self.to_view(picture).map(|v| v.clamp(0.0, 1.0))
+    }
+
     /// Pans by `delta`, in view units (a full view width is 1.0), so the picture moves with the drag.
     pub fn pan(&mut self, delta: [f32; 2]) {
         self.centre[0] += delta[0] / self.zoom();

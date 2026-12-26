@@ -2,6 +2,23 @@
 
 use super::*;
 
+/// What the world map needs, grouped so the frame system stays within Bevy's parameter limit.
+#[derive(SystemParam)]
+pub(super) struct MapParams<'w, 's> {
+    pub(super) overlay: ResMut<'w, WorldMapOverlay>,
+    pub(super) mouse: Res<'w, ButtonInput<MouseButton>>,
+    /// The theme registry: whether the active theme draws the map chrome, and the feed that chrome reads.
+    pub(super) themes: Res<'w, UiThemes>,
+    /// The mods, for the rows of the options' Mods page (`bb.menus`); absent without mods.
+    pub(super) mods: Option<NonSend<'w, crate::modding::Mods>>,
+    /// The keys typed this frame, for a screen that takes text.
+    pub(super) typed: ResMut<'w, TypedKeys>,
+    /// Split screen: the device whose Start went down, and the seats of a race (`flow_split.rs`).
+    pub(super) split: ResMut<'w, crate::input::SplitInput>,
+    /// The connected pads, for a co-op guest on a pad.
+    pub(super) pads: Query<'w, 's, (Entity, &'static Gamepad)>,
+}
+
 /// Whether the pointer is over the world map's picture, where the map draws its own cross cursor. Outside it (the
 /// buttons, the list) the system pointer shows, so it can click. `app::cursor::update` owns the pointer's visibility
 /// and asks this.
@@ -66,6 +83,24 @@ pub(super) fn press_at(
         return Press::Nothing;
     }
     Press::Nothing
+}
+
+/// The full-screen themes each keep a frozen frame under the confirmation dialog.
+pub(super) fn present_map(map: &MapParams, chrome: Chrome, bindings: &Bindings, device: InputDevice, aspect: f32) {
+    let (custom, view) = (map.themes.custom_world_map(), map.themes.world_map_view());
+    match (chrome, map.overlay.open) {
+        (Chrome::Drawn, true) => {
+            // Each theme reads its own cell; the one not active is never drawn, so both carry the same frame.
+            let hints = control::hints(bindings, device, &map.overlay);
+            let frame = map.overlay.frame(chrome);
+            custom.set(FullMapSnapshot { frame: frame.clone(), hints: hints.clone(), aspect });
+            view.set(MapSnapshot { frame, hints, aspect });
+        }
+        _ => {
+            custom.clear();
+            view.clear();
+        }
+    }
 }
 
 #[cfg(test)]

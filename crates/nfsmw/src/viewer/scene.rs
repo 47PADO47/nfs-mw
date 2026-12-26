@@ -22,7 +22,6 @@ pub trait Scene {
     fn screenshot_ui_hidden(&self) -> bool {
         false
     }
-
     /// Live population diagnostics for the graphics lab, where a world is present.
     fn traffic_status(&self) -> Option<String> {
         None
@@ -94,12 +93,10 @@ pub trait Scene {
     fn spawn_traffic_at(&mut self, _at: [f32; 2], _heading: f32) -> bool {
         false
     }
-
     /// The vehicle on show, for the developer tools' vehicle panel and the `vehicle` console command (`vehicle.rs`).
     fn vehicle(&mut self) -> Option<&mut dyn VehicleScene> {
         None
     }
-
     /// Installed car choices for the runtime garage; scenes without driving return None.
     fn garage(&mut self) -> Option<&mut crate::garage::Model> {
         None
@@ -290,6 +287,10 @@ pub trait Scene {
     /// What the in-game HUD shows this frame; `None` hides it.
     fn hud_state(&self) -> Option<crate::hud::HudState> {
         None
+    }
+    /// The map reads the frozen world even while the pause screen masks the HUD.
+    fn world_map_state(&self) -> Option<crate::hud::HudState> {
+        self.hud_state()
     }
     /// The car being driven, for the engine sound; `None` is silence.
     fn car_sound(&mut self) -> Option<crate::audio::CarSoundState> {

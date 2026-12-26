@@ -70,6 +70,11 @@ impl Screens {
             .map(|screen| screen.logic.holds_photo_audio_pause())
     }
 
+    pub(in crate::frontend) fn offers_pause_map(&self) -> bool {
+        self.top_accepts_input()
+            && self.stack.last().is_some_and(|s| s.logic.footer() == crate::frontend::logic::Footer::PauseMap)
+    }
+
     pub(super) fn top_accepts_input(&self) -> bool {
         !self.await_release && self.stack.last().is_some_and(|top| top.logic.accepts_input())
     }

@@ -63,6 +63,10 @@ impl Frontend {
                 self.free_roam_autosave(nfsmw_career::savefile::Trigger::SpeedTrapPhotoAccepted);
             }
             Command::EndCoop => self.end_coop_from_pause(host, env),
+            Command::ClearWaypoint => {
+                host.scene.set_waypoint(None);
+                self.resume_driving(host, env);
+            }
             Command::SetWaypoint(target) => {
                 host.scene.set_waypoint(Some(target));
                 self.resume_driving(host, env);
