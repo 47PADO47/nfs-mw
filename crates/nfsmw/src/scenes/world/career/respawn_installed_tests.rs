@@ -68,12 +68,14 @@ fn installed_paid_bust_puts_the_car_back_at_the_last_safe_house_marker() {
 
     // The road search can take a few frames while the area streams in: wait for the car to arrive.
     let mut end = start;
-    for _ in 0..900 {
+    for _ in 0..12_000 {
         fixture.scene.update(&mut fixture.renderer, &stopped, STEP);
         end = Vec3::from_array(fixture.scene.player_car().expect("the player car").position);
         if !fixture.scene.career.respawn.pending && end.distance(marker.position) < 3.0 {
             break;
         }
+        // Give the worker loading the distant house a chance to finish on a cold stream.
+        std::thread::sleep(std::time::Duration::from_millis(2));
     }
     assert!(!fixture.scene.career.respawn.pending, "the respawn was carried out");
     assert!(end.distance(start) > 30.0, "the car left the bust spot: {start} -> {end}");
@@ -138,31 +140,43 @@ fn installed_house_and_lot_exits_use_their_own_heading_and_keep_the_home_marker(
         pitch: -20.0,
         fog_distance: 1500.0,
         wait_for_load: true,
-        drive: Some(DriveOptions { car: "ELISE".into(), script: None }),
+        drive: Some(DriveOptions { car: "LANCEREVO8".into(), script: None }),
     };
     let mut scene = WorldScene::open(&dir, options).unwrap();
     let zone =
         |kind| scene.entry.zones.zones.iter().find(|zone| zone.kind == kind && zone.respawn.is_some()).unwrap().clone();
     let house = zone(ZoneKind::SafeHouse);
     let lot = zone(ZoneKind::CarLot);
-    let shop = zone(ZoneKind::AutoShop);
+    let mut places: Vec<_> = scene.entry.zones.zones.iter().filter(|z| z.kind != ZoneKind::Race).cloned().collect();
+    places.sort_by_key(|place| place.name != lot.name);
+    assert_eq!(places.len(), 15);
     scene.start_at_safe_house(Some(&lot.name), Some(&house.name));
     assert_eq!(scene.career.respawn.target(), house.respawn);
     assert_eq!(scene.career.respawn.home, lot.respawn);
     let mut renderer = crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native());
     scene.init(&mut renderer).unwrap();
     let stopped = handbrake();
-    for place in [&lot, &house, &shop] {
-        let marker = place.respawn.unwrap();
+    for place in &places {
+        let marker = place.respawn.unwrap_or_else(|| panic!("no exit for {}", place.name));
+        let raw = scene.gameplay.as_ref().unwrap().zone_respawn(&place.name).expect("a marker for this exit");
+        let p = raw.position;
+        assert_eq!(marker.position, Vec3::new(p.z, -p.x, p.y));
+        let heading = raw.heading_deg.to_radians();
+        let forward = Vec3::new(heading.cos(), heading.sin(), 0.0);
         match place.kind {
             ZoneKind::SafeHouse => scene.start_at_safe_house(Some(&place.name), None),
+            ZoneKind::CarLot if place.name != lot.name => {
+                scene.start_at_safe_house(Some(&place.name), Some(&house.name));
+                assert_eq!(scene.career.respawn.target(), house.respawn);
+                assert_eq!(scene.career.respawn.home, place.respawn);
+            }
             ZoneKind::AutoShop => {
                 scene.remember_garage_exit(&place.name);
                 scene.leave_garage_at_exit();
             }
             _ => {}
         }
-        for _ in 0..3000 {
+        for _ in 0..12_000 {
             scene.update(&mut renderer, &stopped, STEP);
             if scene.players.lead().is_some_and(|drive| drive.has_sim() && drive.waiting_for_road().is_none()) {
                 break;
@@ -170,8 +184,17 @@ fn installed_house_and_lot_exits_use_their_own_heading_and_keep_the_home_marker(
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         let drive = scene.players.lead().unwrap();
-        let delta = drive.position() - marker.position;
-        assert!(delta.truncate().length() < 1.5 && delta.z.abs() < 3.0, "{}: {delta}", place.name);
+        assert!(drive.waiting_for_road().is_none(), "{} never loaded the exit", place.name);
+        let sim = drive.sim().unwrap();
+        let info = sim.telemetry();
+        let behind = (drive.position() - drive.physics_camera().position).dot(forward);
+        // The placement controls the body centre. The car's visual origin has a separate pivot.
+        let body = crate::scenes::world::space::to_render(sim.collision_box().centre.to_array());
+        let delta = body - marker.position;
+        assert!(delta.truncate().length() < 1.0 && delta.z.abs() < 3.0, "{}: {delta}", place.name);
+        assert!(drive.position().distance(place.centre) > place.radius, "{}: inside the prompt", place.name);
+        assert!(behind > 1.0, "{}: chase camera ahead of the car", place.name);
+        assert!(info.speed_mps.abs() < 0.1 && info.rpm > 0.0, "{}: expected a running car at rest", place.name);
         assert!((drive.heading() - marker.heading).cos() > 0.995, "{}: wrong heading", place.name);
     }
     scene.close(&mut renderer);
