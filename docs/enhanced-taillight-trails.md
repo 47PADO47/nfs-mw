@@ -10,7 +10,7 @@ All five sliders default to 100%. Length sets a 6 metre spatial cap; exposure se
 Each is multiplied independently by its percentage. A bounded Hermite curve
 reconstructs the lamp path and is sampled at uniform distances, with at most
 65 points. This retains the arc through a corner instead of a short straight smear. Width is a 0.10 metre
-width reference, with a 0.165 metre soft halo and a 0.036 metre core half-width before lens scaling and taper.
+width reference, with a 0.183 metre soft halo and a 0.055 metre core half-width before lens scaling and taper.
 Brightness controls emission independently of coverage; the core emits above
 display white to feed the existing bloom pass. Glow controls halo coverage without
 changing the global bloom setting. At zero glow, the core can still produce
@@ -46,7 +46,8 @@ bright and dark scenes, damaged lamps, Speedbreaker and different frame rates.
 
 Original trail behaviour and provenance: [nitrous-light-trails.md](specs/nitrous-light-trails.md).
 
-The ribbon starts at a narrow lamp aperture and widens over its first 0.35 metres.
+The streak starts with the projected width of the glowing lens, then narrows into a
+soft core and halo. Its intensity rises smoothly as the lamp glow falls away.
 The rear clipping plane follows each fitted lens. A bumper can extend well past
 the lamp, so clipping at the end of the collision box would remove the brightest
 part of the streak. Scene depth still hides the light behind other surfaces.
@@ -106,8 +107,8 @@ Normal flares, damage masks and the original trail keep their authored markers.
 Follow lamp dimensions scales the streak and head using nearby vertices of named
 BRAKELIGHT solids. Combined body and lamp meshes use a compact size estimate.
 Each side shares its trail brightness between the authored emitters. Bulbs spaced
-less than 15 cm apart converge over the first metre, while wider pairs keep
-separate paths. A lit texture without its own marker gets no additional streak.
+less than 15 cm apart contribute individual flare highlights to a single broad
+streak. Wider pairs keep separate paths. A lit texture without its own marker gets no additional streak.
 
 Boost engagement adds a bounded 160 ms emission pulse. Release progressively
 removes oldest history over 120 ms, alongside opacity fading. The newest released

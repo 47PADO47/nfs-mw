@@ -180,14 +180,16 @@ fn enhanced_trail_shares_each_side_between_its_bulbs_but_only_joins_close_neighb
     });
     let lamps = CarLights::for_model(&model(body(markers.to_vec())));
     for lamp in lamps.lamps() {
-        let (origin, centre, share) = lamps.trail_source(lamp);
+        let (origin, centre, share, ribbon) = lamps.trail_source(lamp);
         assert_eq!(origin.y, lamp.at.y);
         if lamp.at.y < 0.0 {
             assert_eq!(origin, centre);
             assert_eq!(share, 0.5);
+            assert_eq!(ribbon, 0.5);
             continue;
         }
         assert!((centre.y - 0.6).abs() < 1e-5);
         assert!((3.0 * share - 1.0).abs() < 1e-5);
+        assert_eq!(ribbon, f32::from(u8::from(lamp.at.y == 0.5)));
     }
 }

@@ -54,12 +54,10 @@ impl CarLightFlares {
             if lamp.kind != Kind::Tail || intensity <= 0.0 {
                 continue;
             }
-            let (origin, centre, share) = lamps.trail_source(lamp);
+            let (origin, centre, share, ribbon_share) = lamps.trail_source(lamp);
             let mut path = history.path(centre, length, style.exposure);
-            if origin != centre {
-                converge(&mut path, world.transform_vector3(origin - centre));
-            }
-            let Some(&at) = path.first() else { continue };
+            let Some(&start) = path.first() else { continue };
+            let at = start + world.transform_vector3(origin - centre);
             let to_eye = view.camera - at;
             let distance2 = to_eye.length_squared();
             if !distance2.is_finite() || distance2 >= 40000.0 || (-to_eye).dot(view.forward) <= 0.3 {
@@ -79,64 +77,66 @@ impl CarLightFlares {
                 false => Vec3::new(0.0, 0.20, 0.11),
             };
             heads.push(head::Head { at, size, facing, intensity, share });
-            if style.width == 0 || style.brightness == 0 {
+            if ribbon_share == 0.0 || style.width == 0 || style.brightness == 0 {
                 continue;
             }
             let range_fade = ((40000.0 - distance2) / 8000.0).clamp(0.0, 1.0);
-            let gain = intensity * facing.powi(2) * range_fade * fade * response * share;
+            let gain = intensity * facing.powi(2) * range_fade * fade * response * ribbon_share;
             let brightness = f32::from(style.brightness.min(200)) / 100.0;
             let glow = f32::from(style.glow.min(200)) / 100.0;
             let width = 0.10 * f32::from(style.width.min(200)) / 100.0 * (size.y / 0.20).sqrt().clamp(0.65, 1.25);
             let seed = centre.y.abs() * 31.0;
             shimmer::apply(&mut path, history.time(), style.turbulence, width, seed);
             let softness = f32::from(style.softness.min(200)) / 100.0;
-            let halo = 1.0 + 0.65 * softness;
-            let core = 0.25 + 0.11 * softness;
+            let halo = 1.05 + 0.78 * softness;
+            let core = 0.39 + 0.16 * softness;
+            let amount = f32::from(style.turbulence.min(200)) / 100.0;
             let first = out.len();
-            for (radius, alpha, emission, warmth) in [
-                (width * halo, 85.0 * glow * 1.65 / halo, brightness * 1.2, 0.08),
-                (width * core, 210.0 * 0.36 / core, brightness * 3.2, 0.48),
+            // The lit area of a segmented housing spans all its bulbs. Round pairs instead
+            // share the measured housing width, with a separate aperture for each lamp.
+            let lens = Vec3::new(0.0, size.y * ribbon_share, size.z);
+            let scale = (f32::from(style.width.min(200)) / 100.0).sqrt();
+            for (radius, spread, alpha, emission, warmth) in [
+                (width * halo, 1.35, 92.0 * glow * 1.8 / halo, brightness * 1.28, 0.04),
+                (width * core, 0.80, 204.0 * 0.55 / core, brightness * 3.0, 0.22),
             ] {
                 let [r, g, b] = style.tint;
                 let peak = f32::from(r.max(g).max(b));
                 let color = [r, g, b, (alpha * gain).clamp(0.0, 255.0).round() as u8];
                 let start = out.len();
-                EffectLayer::ribbon(out, &path, radius, color, view.camera, view.forward);
+                EffectLayer::ribbon_with_profile(
+                    out,
+                    &path,
+                    color,
+                    view.camera,
+                    view.forward,
+                    |distance, along, side| {
+                        let span = (inverse.transform_vector3(side) * lens).length();
+                        let aperture = span.clamp(0.09, 0.36) * scale * spread;
+                        let beam = radius * (1.0 - 0.58 * along);
+                        beam + (aperture - beam) * (-3.15 * distance).exp()
+                    },
+                );
                 for vertex in &mut out[start..] {
                     let along = vertex.uv[1];
-                    // Narrow the Gaussian as the streak approaches the camera, keeping its centre fixed.
-                    vertex.uv[0] = 0.5 + (vertex.uv[0] - 0.5) * (1.0 + 2.2 * along);
-                    let phase = history.time() * 12.0 - along * 6.0 + seed;
-                    let amount = f32::from(style.turbulence.min(200)) / 100.0;
-                    let hot = (1.0 - along * 6.0).max(0.0).powi(2);
+                    let phase = history.time() * 12.0 - along * 8.0 + seed;
+                    let hot = (1.0 - along * 5.0).max(0.0).powi(2);
                     for channel in &mut vertex.color[..3] {
                         let tint = f32::from(*channel);
                         *channel = (tint + (peak - tint) * warmth * hot).round() as u8;
                     }
-                    vertex.detail[0] = emission * (1.0 + 0.05 * amount * phase.sin()) * (1.0 - 0.45 * along);
+                    // Trade coverage for radiance as the lens glow gathers into the streak.
+                    let gather = 1.0 - 0.76 * (-17.0 * along).exp();
+                    let variation = 1.0 + 0.06 * amount * (phase.sin() + 0.4 * (phase * 2.3).sin());
+                    vertex.detail[0] = emission * gather * variation * (1.0 - 0.18 * along);
                 }
             }
             // The collision box includes the bumper, often well behind the lens. Exclude only the
             // body ahead of this emitter. Scene depth still hides the streak behind visible parts.
             let mut min = pivot - half;
-            min.x = origin.x + 0.003;
+            min.x = centre.x + 0.003;
             EffectLayer::exclude_box(out, first, inverse, min, pivot + half);
         }
         head::draw(self, &heads, view, style, fade, response, &mut layer.textured);
-    }
-}
-
-// Ease each bulb into the shared historical path over the first metre. A fixed distance keeps
-// the strands from stretching apart when speed or exposure changes.
-fn converge(path: &mut [Vec3], offset: Vec3) {
-    let Some(mut previous) = path.first().copied() else { return };
-    let mut distance = 0.0;
-    for point in path {
-        distance += point.distance(previous);
-        if distance >= 1.0 {
-            break;
-        }
-        previous = *point;
-        *point += offset * (1.0 - distance * distance * (3.0 - 2.0 * distance));
     }
 }

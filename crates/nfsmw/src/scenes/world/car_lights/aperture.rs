@@ -10,6 +10,7 @@ pub(super) struct Aperture {
     face: Option<f32>,
     centre: Vec3,
     share: f32,
+    ribbon_share: f32,
     size: Vec3,
 }
 
@@ -17,7 +18,14 @@ pub(super) fn collect(model: &CarModel, lamps: &[Lamp]) -> Vec<Aperture> {
     let mut lenses: Vec<_> = lamps
         .iter()
         .filter(|l| l.kind == Kind::Tail)
-        .map(|lamp| Aperture { marker: lamp.at, face: None, centre: lamp.at, share: 1.0, size: FALLBACK })
+        .map(|lamp| Aperture {
+            marker: lamp.at,
+            face: None,
+            centre: lamp.at,
+            share: 1.0,
+            ribbon_share: 1.0,
+            size: FALLBACK,
+        })
         .collect();
     if lenses.is_empty() || model.driving_lods.traffic {
         return Vec::new();
@@ -97,10 +105,15 @@ fn group_lenses(lenses: &mut [Aperture]) {
     for side in lenses.chunk_by_mut(|a, b| a.marker.y.signum() == b.marker.y.signum()) {
         let share = 1.0 / side.len() as f32;
         for group in side.chunk_by_mut(|a, b| a.marker.distance_squared(b.marker) < 0.15 * 0.15) {
-            let centre = group.iter().map(Aperture::origin).sum::<Vec3>() / group.len() as f32;
+            let mut centre = group.iter().map(Aperture::origin).sum::<Vec3>() / group.len() as f32;
+            // Put the shared edge just outside the most protruding bulb.
+            centre.x = group.iter().map(|l| l.origin().x).fold(centre.x, f32::min);
+            let mut ribbon_share = share * group.len() as f32;
             for lens in group {
                 lens.centre = centre;
                 lens.share = share;
+                lens.ribbon_share = ribbon_share;
+                ribbon_share = 0.0;
             }
         }
     }
@@ -131,11 +144,11 @@ impl CarLights {
         self.lens(at).map_or(FALLBACK, |lens| lens.size)
     }
 
-    pub fn trail_source(&self, lamp: &Lamp) -> (Vec3, Vec3, f32) {
+    pub fn trail_source(&self, lamp: &Lamp) -> (Vec3, Vec3, f32, f32) {
         let Some(lens) = self.lens(lamp.at) else {
             let origin = lamp.at + lamp.direction.normalize_or_zero() * 0.04;
-            return (origin, origin, 1.0);
+            return (origin, origin, 1.0, 1.0);
         };
-        (lens.origin(), lens.centre, lens.share)
+        (lens.origin(), lens.centre, lens.share, lens.ribbon_share)
     }
 }

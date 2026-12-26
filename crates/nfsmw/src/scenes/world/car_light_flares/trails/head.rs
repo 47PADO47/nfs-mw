@@ -42,7 +42,7 @@ pub(super) fn draw(
             };
             let radius = radius.clamp(0.10, 0.22) * size;
             color[..3].copy_from_slice(&style.tint);
-            color[3] = (f32::from(color[3]) * fade * head.share * 0.68).round() as u8;
+            color[3] = (f32::from(color[3]) * fade * head.share * 0.95).round() as u8;
             let x = right * radius * (head.size.y / 0.20).clamp(0.55, 1.5);
             let y = up * radius * (head.size.z / 0.20).clamp(0.3, 0.9);
             let at = head.at + to_eye.normalize_or_zero() * 0.012;
