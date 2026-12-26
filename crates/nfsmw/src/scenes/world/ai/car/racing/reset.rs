@@ -1,7 +1,7 @@
 //! A physical opponent uses the same reset trail and tilt test as the player.
 //! See `docs/specs/vehicle-reset.md`.
 
-use blackbox_roads::{RoadNetwork, SegmentIndex};
+use blackbox_roads::{ActiveBarrier, RoadNetwork, SegmentIndex, to_zone_space};
 
 use super::{AiCar, Role, Vec3};
 use crate::scenes::world::drive::{
@@ -22,7 +22,7 @@ impl AiCar {
 
     pub(in crate::scenes::world::ai::car) fn check_racer_reset(
         &mut self,
-        (net, index): (&RoadNetwork, &SegmentIndex),
+        (net, index, barriers): (&RoadNetwork, &SegmentIndex, &[ActiveBarrier]),
         ground: &WorldGround<'_>,
     ) {
         let Role::Racer(racer) = &mut self.role else { return };
@@ -44,16 +44,17 @@ impl AiCar {
         let raw = Spawn { position: oldest.position, heading: oldest.heading };
         // In a race the car goes onto the race's own road, facing the way the race runs.
         let heading = Vec3::from(space::to_physics(Vec3::new(raw.heading.cos(), raw.heading.sin(), 0.0)));
-        let race = racer.race_spot(net, index, Vec3::from(space::to_physics(raw.position)), heading).and_then(
-            |(at, forward)| {
-                let (at, facing) = (space::to_render(at.to_array()), space::to_render(forward.to_array()));
-                let top = at.z.max(raw.position.z) + GROUND_ABOVE;
-                let height = space::ground_below(ground.collision, at.x, at.y, top, top - 2.0 * GROUND_ABOVE - 1.0)?;
-                let position = Vec3::new(at.x, at.y, height);
-                reset_snap_holds(position, raw.position)
-                    .then_some(Spawn { position, heading: facing.y.atan2(facing.x) })
-            },
-        );
+        let crumb = Vec3::from(space::to_physics(raw.position));
+        let race = racer.race_spot(net, index, crumb, heading).and_then(|(at, forward)| {
+            if crosses_barrier(barriers, crumb, at) {
+                return None;
+            }
+            let (at, facing) = (space::to_render(at.to_array()), space::to_render(forward.to_array()));
+            let top = at.z.max(raw.position.z) + GROUND_ABOVE;
+            let height = space::ground_below(ground.collision, at.x, at.y, top, top - 2.0 * GROUND_ABOVE - 1.0)?;
+            let position = Vec3::new(at.x, at.y, height);
+            reset_snap_holds(position, raw.position).then_some(Spawn { position, heading: facing.y.atan2(facing.x) })
+        });
         // A failed race snap keeps the original breadcrumb. An unrestricted search
         // here could place the opponent on an unrelated road or another deck.
         let routed = racer.route.is_some();
@@ -86,4 +87,21 @@ impl AiCar {
             break;
         }
     }
+}
+
+/// A reset tests the actual move, independently of whether a road's centre line is open.
+fn crosses_barrier(lines: &[ActiveBarrier], from: Vec3, to: Vec3) -> bool {
+    let start = to_zone_space(from);
+    let delta = to_zone_space(to) - start;
+    lines.iter().any(|line| {
+        let wall = line.b - line.a;
+        let det = delta.perp_dot(wall);
+        if det == 0.0 {
+            return false;
+        }
+        let offset = line.a - start;
+        let along = offset.perp_dot(wall) / det;
+        let across = offset.perp_dot(delta) / det;
+        (0.0..=1.0).contains(&along) && (0.0..=1.0).contains(&across)
+    })
 }

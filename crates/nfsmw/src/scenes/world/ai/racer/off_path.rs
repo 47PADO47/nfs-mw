@@ -20,10 +20,10 @@ pub(super) struct RaceRoads<'a> {
 }
 
 impl<'a> RaceRoads<'a> {
-    /// `None` without a route, or on a leg with no road of its own: that one is driven on any road.
+    /// Even across a missing leg the rest of the race still constrains recovery.
     pub fn of(route: Option<&'a Route>, leg: Option<usize>, alternatives: &'a [(usize, LegPath)]) -> Option<Self> {
         let (route, leg) = (route?, leg?);
-        route.legs.get(leg).filter(|leg| !leg.missing())?;
+        route.legs.get(leg)?;
         Some(Self { route, leg, alternatives })
     }
 
@@ -196,6 +196,18 @@ mod tests {
         let race = RaceRoads { alternatives: &back, ..race };
         let fresh = candidate(&net, &index, &nav, &body, Some(race)).expect("the branch is in the race");
         assert_eq!((fresh.segment, fresh.node_ind), (2, 0));
+    }
+
+    #[test]
+    fn a_gap_in_the_route_does_not_open_a_side_street_for_recovery() {
+        let net = network();
+        let index = SegmentIndex::build(&net);
+        let mut route = route(&net, &index);
+        route.legs[0].steps = 0..0;
+        assert!(route.legs[0].missing());
+        let race = RaceRoads::of(Some(&route), Some(0), &[]);
+        let body = car(Vec3::new(60.0, 0.0, 100.0));
+        assert!(candidate(&net, &index, &road(&net), &body, race).is_none());
     }
 
     #[test]

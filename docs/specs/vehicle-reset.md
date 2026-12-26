@@ -83,6 +83,8 @@ race, search the race roads and branches, excluding junction connectors, then us
 direction. Reject a road deck more than 6 m above or below the recorded point before testing the ground.
 Keep the ground within 25 m horizontally and strictly less than 3.5 m vertically. When that fails, use the
 recorded point and heading. Only a car without a race route uses the unrestricted surface search.
-The original additionally tests the crossing against barrier lines. The host checks road eligibility and
-does not yet test the line from the recorded point to the lane. Never reuse the trail in an unloaded area.
+Reject a move from the recorded point to the lane across any enabled track barrier, including drive-through
+lines. Test in map space before querying the ground. A nonparallel intersection at either endpoint counts.
+Parallel and collinear segments do not block the move. See [recovery](../provenance/racer-recovery.md).
+Never reuse the trail in an unloaded area.
 The reference for these rules is in [the race path notes](../provenance/race-play-path-parity.md).

@@ -96,7 +96,7 @@ fn check_feedback(
             &WorldGround { collision: &collision, surfaces: &surfaces },
             Some(&collision),
         );
-        car.finish_step(&start, (&net, &index), &collision, &mut props, &surfaces, false);
+        car.finish_step(&start, (&net, &index, &[]), &collision, &mut props, &surfaces, false);
     }
     assert!(changed, "the fixture must distinguish the two readings");
 }
@@ -159,7 +159,7 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
     car.step_delta = 0.125;
     assert!(car.sim.telemetry().wheels_on_ground < 4);
     for _ in 0..33 {
-        car.check_racer_reset((&net, &index), &ground);
+        car.check_racer_reset((&net, &index, &[]), &ground);
     }
     assert!(!car.sim.reset_collision_active(), "no trail yet");
     let racer = car.racer_mut().unwrap();
@@ -168,11 +168,11 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
     racer.reset.trail.record(first);
     racer.reset.trail.record(Crumb { position: Vec3::new(9.0, 0.0, 0.0), heading: 0.0 });
     for _ in 0..32 {
-        car.check_racer_reset((&net, &index), &ground);
+        car.check_racer_reset((&net, &index, &[]), &ground);
     }
     assert!(!car.sim.reset_collision_active(), "exactly four seconds");
     car.driver.start_reverse_override(2.0, false);
-    car.check_racer_reset((&net, &index), &ground);
+    car.check_racer_reset((&net, &index, &[]), &ground);
     assert!(car.sim.reset_collision_active());
     assert_eq!(car.driver.reverse_override_left(), 0.0);
     assert!(car.sim.up().y > 0.99);
@@ -185,19 +185,33 @@ fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() 
 
 #[test]
 fn an_overturned_opponent_in_a_race_lands_on_the_race_road_facing_along_it() {
-    let (landed, nose) = race_rollover(0.0);
+    let (landed, nose) = race_rollover(0.0, &[]);
     assert!(landed.x.abs() < 8.0 && (landed.z - 20.0).abs() < 1.0, "on the road beside it: {landed}");
     assert!(nose.z > 0.99, "facing along the race: {nose}");
 }
 
 #[test]
 fn an_overturned_opponent_keeps_its_breadcrumb_when_the_road_is_on_another_deck() {
-    let (landed, nose) = race_rollover(-7.0);
+    let (landed, nose) = race_rollover(-7.0, &[]);
     assert!((landed.x - 12.0).abs() < 1.0 && (landed.z - 20.0).abs() < 1.0, "keeps the breadcrumb: {landed}");
     assert!(nose.z < -0.99, "keeps the recorded heading: {nose}");
 }
 
-fn race_rollover(deck: f32) -> (Vec3, Vec3) {
+#[test]
+fn a_race_reset_cannot_cross_an_active_barrier_even_at_its_end() {
+    use blackbox_roads::ActiveBarrier;
+    use glam::Vec2;
+    let wall = ActiveBarrier { a: Vec2::new(10.0, -9.0), b: Vec2::new(30.0, -9.0), drive_through: true };
+    for line in [wall, ActiveBarrier { b: Vec2::new(20.0, -9.0), drive_through: false, ..wall }] {
+        let (landed, nose) = race_rollover(0.0, &[line]);
+        assert!((landed.x - 12.0).abs() < 1.0 && nose.z < -0.99, "crossing: {landed}");
+    }
+    let parallel = ActiveBarrier { a: Vec2::new(20.0, -10.0), b: Vec2::new(20.0, -5.0), ..wall };
+    let (landed, nose) = race_rollover(0.0, &[parallel]);
+    assert!(landed.x.abs() < 8.0 && nose.z > 0.99, "parallel: {landed}");
+}
+
+fn race_rollover(deck: f32, lines: &[blackbox_roads::ActiveBarrier]) -> (Vec3, Vec3) {
     use crate::scenes::world::drive::reset_trail::Crumb;
     use crate::scenes::world::race::test_roads;
     let (mut car, _, collision, surfaces) = fixture(false, 20.0);
@@ -222,7 +236,7 @@ fn race_rollover(deck: f32) -> (Vec3, Vec3) {
     car.sim.body_mut().set_orientation(glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2));
     car.step_delta = 0.125;
     for _ in 0..33 {
-        car.check_racer_reset((&net, &index), &ground);
+        car.check_racer_reset((&net, &index, lines), &ground);
     }
     let landed = Vec3::from(space::to_physics(car.current.position));
     let nose = Vec3::from(space::to_physics(car.current.rotation * Vec3::X));
