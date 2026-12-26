@@ -39,7 +39,10 @@
   part of the NIS event investigation.
 
 The original PC wheel solver and isolated steering samples establish
-the signed speed response, blend order and slip components. The remake
+the signed speed response, blend order and slip components. Isolated
+chassis speed and steering samples with equal horizontal motion show
+that vertical motion can carry the car over the steering threshold.
+The remake
 uses radians, its own car geometry and its existing smoke response.
 The PC career sets the race sun phase. Its cinematic time event stores
 fields without applying them. Keeping the restored lighting keys across
