@@ -56,6 +56,7 @@ drops fall in the seven metres around the camera. The enhanced drops fall in thr
 - Rain reads as snow when its streaks are short, wide, white or few. A streak is therefore long and as thin as the picture
   can show, and what a drop does not fill of that width makes it fainter. Its light is that of the air, not white, its line is
   even, and one that would be a dot, as it points at the camera or is too far away, is not drawn. Few fall close to the camera.
+  In a turn motion blur widens every streak, so only the longer ones are drawn.
 - At its real pace a car at 100 km/h would only meet rain from straight ahead. The rain is met at no more than 10 m/s; above
   that, it is carried along with the camera. Streaks and their motion agree, tilt gradually and still come from above.
 - A look back or a cut to another camera does not change the streaks: the camera's speed only changes at a car's pace.

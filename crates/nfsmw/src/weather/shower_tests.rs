@@ -108,6 +108,21 @@ fn every_streak_is_a_long_line_in_the_picture_and_none_a_dash_or_a_dot() {
 }
 
 #[test]
+fn a_turn_leaves_only_the_streaks_that_its_blur_cannot_make_flakes_of() {
+    let shortest = |shower: &Shower| {
+        let all = drops(shower, Vec3::ZERO).into_iter().filter(|streak| streak.opacity > 0.05);
+        all.map(|streak| axis(&streak).length() / streak.middle.length()).fold(f32::MAX, f32::min)
+    };
+    let mut shower = driven(Vec3::ZERO, Vec3::ZERO, 0.1);
+    let still = shortest(&shower);
+    for _ in 0..60 {
+        shower.turn(STEP, 0.6 * STEP);
+    }
+    let turning = shortest(&shower);
+    assert!(turning > still * 2.0 && turning < 1.0, "{still} {turning}");
+}
+
+#[test]
 fn a_cut_or_a_look_back_does_not_disturb_the_rain() {
     let mut shower = driven(Vec3::X * 40.0, Vec3::ZERO, 3.0);
     let before = lean(&shower);

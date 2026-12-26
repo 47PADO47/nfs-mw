@@ -23,7 +23,7 @@ const SHEET_SEED: f32 = 3000.0;
 /// What a sheet covers where its drops are, by day and at night, when there is little behind it to hide it.
 const SHEET_COVER: [f32; 2] = [0.8, 0.6];
 /// What a single drop's streak covers: whole streaks show more than the number of them would suggest.
-const DROP_COVER: f32 = 0.7;
+const DROP_COVER: f32 = 0.55;
 
 /// What the falling rain is drawn for.
 pub(super) struct RainView<'a> {

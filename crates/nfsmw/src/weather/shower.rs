@@ -22,6 +22,8 @@ const SHUTTER: [f32; 2] = [1.0 / 21.0, 1.0 / 15.0];
 const FASTEST: f32 = 10.0;
 /// How fast the camera's speed can change, metres a second squared. A crash stays below it; a cut takes effect slowly.
 const CHANGE: f32 = 60.0;
+/// Motion blur draws the picture out over about this many seconds. In a turn that makes flakes of streaks that are not long.
+const BLUR: f32 = 0.005;
 /// Half the width of the widest streak that is still clear, as a share of its distance. A distant layer's drop that comes
 /// closer would be a bright bar.
 const CLEAR_WIDTH: f32 = 0.0016;
@@ -168,6 +170,8 @@ impl Shower {
             // A drop that is drawn out covers each place for a shorter time.
             (path, (fall * shutter / path.length()).min(1.0).powf(0.15))
         });
+        // How wide the narrowest streak ends up, in pixels.
+        let wide = 1.5 + self.turn * BLUR / pixel;
         // Even small drops can be seen in light rain; in heavy rain there are so many that each may be fainter.
         let clear = 1.3 - 0.3 * self.amount;
         let mut drops = self.drops.as_slice();
@@ -198,7 +202,8 @@ impl Shower {
                 // A streak that points at the camera is a dot, one far away a dash of a few pixels, and both are snow.
                 let long = across.length() / (axis.length() * distance);
                 let pixels = 2.0 * across.length() / (distance * distance * pixel);
-                let shown = shown * ((long - 0.2) / 0.4).clamp(0.0, 1.0) * ((pixels - 6.0) / 8.0).clamp(0.0, 1.0);
+                let shown =
+                    shown * ((long - 0.2) / 0.4).clamp(0.0, 1.0) * ((pixels / wide - 8.0) / 8.0).clamp(0.0, 1.0);
                 let side = side * drawn;
                 let shown = shown * (CLEAR_WIDTH * distance / width).min(1.0).powf(1.5);
                 let share = shown * smear * (width / drawn) * (0.45 + 0.55 * vary[1]);
