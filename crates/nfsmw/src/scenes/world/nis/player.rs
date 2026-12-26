@@ -76,6 +76,7 @@ struct Playing {
     focus: Anchor,
     camera: Option<Track>,
     camera_key: Option<usize>,
+    shot: Option<usize>,
     run: Playback,
     /// The scene's car tracks (`cars.rs`), one per car slot that has both its clips.
     cars: Vec<CarTrack>,
@@ -251,6 +252,7 @@ impl NisPlayer {
             focus: plan.focus,
             camera: plan.camera,
             camera_key: None,
+            shot: None,
             run,
             cars,
             links: None,
@@ -287,6 +289,7 @@ impl NisPlayer {
         let dt = dt - held;
         let before = playing.run.elapsed();
         let finished = playing.run.advance(dt * speed) == PlaybackState::Finished;
+        self.cut |= playing.enters_shot();
         let step = playing.run.elapsed() - before;
         let mut events = playing.advance_events(step);
         events.retain(|event| {
@@ -451,7 +454,7 @@ impl NisPlayer {
         self.play.as_ref().map(|playing| playing.name.as_str())
     }
 
-    /// Whether the camera jumped since this was last called: a scene began or ended.
+    /// Whether the camera jumped since this was last called: a scene began, ended or cut to another shot.
     pub fn take_cut(&mut self) -> bool {
         std::mem::take(&mut self.cut)
     }

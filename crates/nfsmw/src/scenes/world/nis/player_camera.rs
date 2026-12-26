@@ -6,11 +6,21 @@ mod shake;
 
 use blackbox_chunk::ice::CameraSample;
 
-use super::{NisPlayer, camera};
+use super::{NisPlayer, Playing, camera};
 use crate::scenes::world::scene_space::{place_on_car, roll};
 use crate::viewer::camera::Lens;
 use crate::viewer::camera::original;
 use glam::Vec3;
+
+impl Playing {
+    /// Whether the camera is in another shot than when this was last asked. Joined keys are one shot: its picture
+    /// goes on, and only a cut may drop what the renderer keeps of the frames before.
+    pub(super) fn enters_shot(&mut self) -> bool {
+        let sample = self.camera.as_ref().and_then(|track| camera::track_sample(track, self.run.scene_time()));
+        let shot = sample.map(|sample| sample.shot);
+        std::mem::replace(&mut self.shot, shot) != shot
+    }
+}
 
 impl NisPlayer {
     /// The camera sample of the scene now, from its track. `None` with no track, or when the track has no sample.

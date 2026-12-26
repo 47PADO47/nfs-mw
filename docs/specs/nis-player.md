@@ -192,6 +192,9 @@ own time against the game clock (the camera cut at 8.0 s shows at about 8.5 s, a
 half a second late) **[reference frames]**, which fits 31 ticks at 60 Hz. The rewrite holds a scene's first pose for
 31/60 s of real time before its clock runs **[ours]** (`nis/player.rs`).
 
+**Cuts.** A camera key that starts another shot is a cut: the renderer drops what it keeps of the frames before
+(temporal history, the exposure it eases) as it does when a scene starts. Joined keys are one shot. **[ours]**
+
 ## 5. The scene frame and the placement **[decomp: `AnimLocator.cpp`, `AnimScene::Init`, `NISActivity::StartLocation`;
 derived for the axes]**
 
