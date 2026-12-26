@@ -148,3 +148,14 @@ fn photo_pulses_only_in_duels_and_restarts_on_each_exposure() {
     screen.end();
     assert!(screen.photo_age().is_none());
 }
+
+#[test]
+fn road_noise_cue_is_cleared_on_release_or_scene_end() {
+    let mut screen = NisScreen::default();
+    for off in [true, false, true] {
+        assert_eq!(dispatch(NisEvent::RoadNoise(off), &mut screen), None);
+        assert_eq!(screen.road_noise_off(), off);
+    }
+    screen.end();
+    assert!(!screen.road_noise_off());
+}

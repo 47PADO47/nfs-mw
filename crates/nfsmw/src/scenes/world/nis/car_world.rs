@@ -291,6 +291,7 @@ impl WorldScene {
             Target::Traffic(_) | Target::Spawned(_) => Vec3::ZERO,
         };
         self.nis.set_camera_car(CarSpot { position: spot.position + spot.rotation * centre, ..spot });
+        self.nis.update_camera_motion(self.residency.collision());
     }
 
     /// Gives the car of `target` the pose `spot`, its wheels rolled with the distance the scene moved it

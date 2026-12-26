@@ -37,7 +37,10 @@ Release all overrides on scene exit.
 treatment pulse using the current effect's own duration. The PC sound pause
 function reached here returns immediately. Keep the stream running. The
 sound control change is separate and its audible result remains unverified.
-Use the installed pulse curve on real time. Each new trigger restarts it.
+Use the installed `camera_flash` curve on real time. Each new trigger restarts it.
+The two-racer intro uses a 0.2 s pulse at magnitude 1 in the PC install. The
+pursuit's `uves_pulse` has the same graph with a different scale (0.6 s,
+magnitude 4). If the camera effect is unavailable, keep normal brightness.
 End it with the scene and leave the chase grade and heat history alone.
 
 ## Starts
