@@ -299,15 +299,13 @@ pub trait Scene {
     fn second_car_sound(&mut self) -> Option<crate::audio::CarSoundState> {
         None
     }
-    /// The engine controller's visual RPM, as a fraction of idle..redline, for player 0 or 1.
-    /// `None` clears feedback when the voice is stopped or unavailable.
+    /// Set normalized visual engine RPM for player 0 or 1. None clears unavailable feedback.
     fn note_car_visual_rpm(&mut self, _player: usize, _fraction: Option<f32>) {}
     /// The chase the cops run this frame, for the pursuit music and the speech; `None` without one.
     fn pursuit_feed(&self) -> Option<crate::audio::PursuitFeed> {
         None
     }
-    /// What the speech machine reads of the world while no cop chases (the free-roam 911 call's inputs); `None` with a
-    /// chase on. Taking it clears what the player did since the last call.
+    /// Take free-roam 911 inputs since the last call, or None during a chase.
     fn roam_feed(&mut self) -> Option<crate::audio::RoamFeed> {
         None
     }
@@ -340,8 +338,11 @@ pub trait Scene {
     fn race_active(&self) -> bool {
         false
     }
-    /// The rap sheet's jump: the car goes to the point (render space x and y) and stands on the road nearest it. Returns
-    /// whether there was a car to move.
+    /// The finale always uses the career main menu exit, including on a replay.
+    fn final_pursuit_active(&self) -> bool {
+        false
+    }
+    /// Move to the road nearest this render-space point. Return false when there is no car.
     fn jump_player(&mut self, _point: crate::career::JumpPoint) -> bool {
         false
     }
@@ -369,8 +370,7 @@ pub trait Scene {
     fn prepare_safe_house(&mut self) -> bool {
         false
     }
-    /// The game is on but frozen (the pause menu is up): there is no car sound, yet the game is still being
-    /// played, so the radio goes on.
+    /// While paused the car sound stops and the radio keeps playing.
     fn paused(&self) -> bool {
         false
     }

@@ -128,8 +128,14 @@ impl WorldScene {
         let markers = data.final_race.clone().ok_or("the install has no markers for the final race")?;
         let win = markers.win_trigger.as_ref().ok_or("the final race has no win trigger")?;
         let facing = world_heading(win.heading_deg);
-        let given =
-            self.career.handle.with(|career| career.settings.flags.contains(Flags::E3_CAR_GIVEN)).unwrap_or(false);
+        let given = self
+            .career
+            .handle
+            .with(|career| {
+                let flags = career.settings.flags;
+                flags.contains(Flags::E3_CAR_GIVEN) || flags.contains(Flags::CAREER_COMPLETE)
+            })
+            .unwrap_or(false);
         let car = (race.story.special_setup && !given).then_some(SPECIAL_CAR);
         Ok(FinalRun::new(markers, facing, car, place))
     }
