@@ -115,6 +115,8 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
         key if hud::is_key(key) => hud::get(&settings.hud_options, key),
         "motion_blur" => on_off(settings.motion_blur).to_owned(),
         "motion_blur_strength" => settings.motion_blur_strength.to_string(),
+        "motion_blur_style" => settings.blur_style().to_string().to_lowercase(),
+        "motion_blur_modern" => settings.modern_blur.strength.to_string(),
         "grading_strength" => settings.grading_strength.to_string(),
         "post_tonemap" => settings.post_tonemap.to_string(),
         "auto_exposure" => on_off(settings.appearance.auto_exposure).to_owned(),
@@ -276,6 +278,10 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
         "manual_clutch" => settings.manual_clutch = parse_bool(value)?,
         "h_shifter" => settings.h_shifter = parse_bool(value)?,
         "motion_blur" => settings.motion_blur = parse_bool(value)?,
+        "motion_blur_style" => settings.set_blur_style(value.parse()?),
+        "motion_blur_modern" => {
+            settings.modern_blur.strength = crate::settings::motion_blur::parse_strength(value)?.min(1.0);
+        }
         "motion_blur_strength" => settings.motion_blur_strength = crate::settings::motion_blur::parse_strength(value)?,
         "grading_strength" => settings.grading_strength = crate::settings::grading::parse_strength(value)?,
         "post_tonemap" => settings.post_tonemap = PostTonemap::from_str(value)?,
@@ -448,6 +454,8 @@ fn syntax(key: &str) -> Option<&'static str> {
         "traffic" => "<cars, 0 = off>",
         "cop_share" => "<0-100>",
         "motion_blur_strength" => "<0-2>",
+        "motion_blur_style" => "<off|original|modern>",
+        "motion_blur_modern" => "<0-1>",
         "grading_strength" => "<0-1>",
         key if net::is_key(key) => return net::syntax(key),
         key if hud::is_key(key) => return hud::syntax(key),

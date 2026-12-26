@@ -1,7 +1,7 @@
 use super::kit::driver;
 use super::tests::{choose, click, pass};
 use super::*;
-use crate::settings::{GraphicsQuality, Partial, RendererKind, TextureFiltering, VisualStyle};
+use crate::settings::{GraphicsQuality, Partial, RendererKind, TextureFiltering, VisualStyle, VisualTreatment};
 
 #[test]
 fn video_vsync_control_is_live_and_participates_in_comparison_and_reset() {

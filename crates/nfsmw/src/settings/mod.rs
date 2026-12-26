@@ -78,6 +78,7 @@ mod load;
 pub mod look;
 mod minimap;
 pub use nfsmw_config::settings::mods;
+pub mod modern_blur;
 pub mod mods_load;
 pub mod motion_blur;
 #[cfg(test)]
@@ -170,6 +171,7 @@ pub use graphics_preset::GraphicsPreset;
 pub use hud_layout::HudLayout;
 pub use language::LanguageTag;
 pub use minimap::{MinimapContext, MinimapMode};
+pub use modern_blur::{BlurStyle, ModernBlur};
 pub use motion_blur::MotionBlur;
 pub use partial::{Partial, Percent, parse_bool};
 pub use post::{PostAa, PostBloom, PostTonemap, VisualTreatment, post_effects};
@@ -403,6 +405,8 @@ pub struct Settings {
     pub motion_blur: bool,
     /// The radial blur's strength multiplier, 0 to 2 (`motion_blur_strength`); 1 is the curve as it is.
     pub motion_blur_strength: f32,
+    /// The velocity blur that can take the radial one's place (`[modern_motion_blur]`).
+    pub modern_blur: ModernBlur,
     /// How far the colour grading of a mod's variant goes from the frame's own colour, 0 to 1 (`grading_strength`); 1 is the
     /// grade as the mod made it. Without a grading variant chosen (`grading_variant`) it does nothing.
     pub grading_strength: f32,

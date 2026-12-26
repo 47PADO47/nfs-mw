@@ -241,6 +241,9 @@ pub trait RenderBackend {
     /// radial blur (strength and centre). A backend without the blur ignores it; `Capabilities::radial_blur`
     /// says whether it draws it.
     fn set_focus_filter(&mut self, _filter: crate::FocusFilter) {}
+    /// The velocity motion blur of the next frame, or `None` while the scene draws without one. `Some` with no exposure
+    /// keeps the vectors running, so the blur can start on any frame. A backend without motion vectors ignores it.
+    fn set_motion_blur(&mut self, _blur: Option<crate::MotionBlur>) {}
     /// Capture local surroundings for glossy surfaces, or restore the supplied static environment.
     /// Backends without local captures keep their static environment.
     fn set_reflection_scene(&mut self, _scene: Option<crate::ReflectionScene<'_>>) {}

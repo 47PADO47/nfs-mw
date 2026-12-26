@@ -267,6 +267,7 @@ impl Gpu {
             output_size: size,
             temporal: None,
             guides: None,
+            motion: None,
             frame_generation: false,
             secondary_view: false,
             flash: chain.exposure_flash(level),

@@ -131,6 +131,7 @@ impl Renderer {
             scene,
             output_size: size,
             temporal: self.temporal.current(),
+            motion: self.temporal.moving().filter(|_| targets.is_none()),
             guides: self.surfaces.as_ref().map(|s| &s.targets).filter(|t| t.material.is_some() && targets.is_none()),
             frame_generation,
             secondary_view,

@@ -321,6 +321,7 @@ fn assemble(
         render: size,
         passes: false,
         hdr: false,
+        motion_blur: false,
         temporal: false,
         surface_format: format,
         hdr_format,

@@ -29,6 +29,9 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     let mut put = |key: &str, value: Value| {
         table.insert(key.to_owned(), value);
     };
+    if let Some(blur) = changes.modern_blur {
+        put(super::modern_blur::TABLE, Value::try_from(blur)?);
+    }
     if let Some(style) = changes.spark_tuning {
         put("spark_tuning", style.to_value()?);
     }

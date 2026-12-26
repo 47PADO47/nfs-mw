@@ -1,8 +1,8 @@
 //! Particle and camera effects are independent of visual style and quality presets.
 use super::kit::{self, Fmt};
 use crate::settings::{
-    CarShading, RendererKind, Settings, SmokeQuality, SparkStyle, SpeedTrailStyle, TailPreview, TailTrailStyle,
-    TrailPreset, TrailShape,
+    BlurStyle, CarShading, RendererKind, Settings, SmokeQuality, SparkStyle, SpeedTrailStyle, TailPreview,
+    TailTrailStyle, TrailPreset, TrailShape,
 };
 
 pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Option<TailPreview>) {
@@ -38,11 +38,7 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
         let help = "Use each cutscene camera’s focus distance to soften the foreground and background.";
         kit::toggle(ui, "Scene depth of field", &mut settings.scene_depth_of_field, d.scene_depth_of_field, help);
     });
-    kit::toggle(ui, "Motion blur", &mut settings.motion_blur, d.motion_blur, "");
-    kit::needs(ui, settings.motion_blur, "Motion blur is off.", |ui| {
-        let value = &mut settings.motion_blur_strength;
-        kit::slider(ui, "Blur strength", value, 0.0..=2.0, d.motion_blur_strength, Fmt::TIMES, "");
-    });
+    motion_blur(ui, settings, &d);
     kit::toggle(ui, "Speed trails", &mut settings.speed_trails, d.speed_trails, "Streaks past the car at high speed.");
     kit::needs(ui, settings.speed_trails, "Speed trails is off.", |ui| {
         let all = [SpeedTrailStyle::Streaks, SpeedTrailStyle::Car];
@@ -84,6 +80,7 @@ pub(super) fn reset(settings: &mut Settings, d: &Settings) {
     settings.enhanced_lamps = d.enhanced_lamps;
     settings.motion_blur = d.motion_blur;
     settings.motion_blur_strength = d.motion_blur_strength;
+    settings.modern_blur = d.modern_blur;
     settings.speed_trails = d.speed_trails;
     settings.speed_trail_style = d.speed_trail_style;
     settings.tail_trail_style = d.tail_trail_style;
@@ -91,6 +88,34 @@ pub(super) fn reset(settings: &mut Settings, d: &Settings) {
     settings.race_checkpoints = d.race_checkpoints;
     settings.gps_guidance = d.gps_guidance;
     settings.scene_depth_of_field = d.scene_depth_of_field;
+}
+
+fn motion_blur(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
+    blur_style(ui, settings, d);
+    kit::needs(ui, settings.motion_blur, "Motion blur is off.", |ui| match settings.blur_style() {
+        BlurStyle::Modern => {
+            let (blur, usual) = (&mut settings.modern_blur, &d.modern_blur);
+            let help = "How long the streaks are. Full is a shutter of 1/60 second at any frame rate.";
+            kit::slider(ui, "Blur strength", &mut blur.strength, 0.0..=1.0, usual.strength, Fmt::NUMBER, help);
+            let help = "How much looking round and turning blur the picture. Travel always counts in full.";
+            let turns = &mut blur.camera_turns;
+            kit::slider(ui, "Blur from camera turns", turns, 0.0..=1.0, usual.camera_turns, Fmt::NUMBER, help);
+        }
+        _ => {
+            let value = &mut settings.motion_blur_strength;
+            kit::slider(ui, "Blur strength", value, 0.0..=2.0, d.motion_blur_strength, Fmt::TIMES, "");
+        }
+    });
+}
+
+/// The choice between the blurs, as on the Video page.
+pub(super) fn blur_style(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
+    let mut style = settings.blur_style();
+    let help =
+        "Original smears the edges of the picture. Modern streaks what really moves past and keeps your car sharp.";
+    if kit::pick(ui, "Motion blur", &mut style, &BlurStyle::ALL, d.blur_style(), help) {
+        settings.set_blur_style(style);
+    }
 }
 
 fn sparks(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {

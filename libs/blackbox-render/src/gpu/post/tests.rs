@@ -79,6 +79,49 @@ impl Gpu {
             Some(_) => FrameTargets::with_motion(device, HDR_FORMAT, size),
             None => FrameTargets::new(device, HDR_FORMAT, size),
         };
+        self.picture(out, |encoder, view, format| {
+            drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("post test scene"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &scene.color_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(color), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            }));
+            let ctx = PassContext {
+                device,
+                queue: &self.queue,
+                scene: &scene,
+                output_size: out,
+                temporal,
+                motion: temporal,
+                guides: None,
+                frame_generation,
+                secondary_view: false,
+                flash: Default::default(),
+                night: 0.0,
+                dlss_model: 0,
+                reconstruction_preset: 0,
+                warming: false,
+                prefix: None,
+                rain: None,
+            };
+            chain.encode(&ctx, encoder, (view, format));
+        })
+    }
+
+    /// What `draw` leaves in an output of `out` pixels.
+    pub(super) fn picture(
+        &self,
+        out: (u32, u32),
+        draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView, wgpu::TextureFormat),
+    ) -> Vec<[u8; 4]> {
+        let device = &self.device;
         let target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("post test output"),
             size: wgpu::Extent3d { width: out.0, height: out.1, depth_or_array_layers: 1 },
@@ -91,37 +134,7 @@ impl Gpu {
         });
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("post test scene"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &scene.color_view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(color), store: wgpu::StoreOp::Store },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        }));
-        let ctx = PassContext {
-            device,
-            queue: &self.queue,
-            scene: &scene,
-            output_size: out,
-            temporal,
-            guides: None,
-            frame_generation,
-            secondary_view: false,
-            flash: Default::default(),
-            night: 0.0,
-            dlss_model: 0,
-            reconstruction_preset: 0,
-            warming: false,
-            prefix: None,
-            rain: None,
-        };
-        chain.encode(&ctx, &mut encoder, (&view, OUTPUT_FORMAT));
+        draw(&mut encoder, &view, OUTPUT_FORMAT);
         let row = (out.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let readback = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("post test readback"),
@@ -268,7 +281,7 @@ impl PostPass for Sizes {
     }
 }
 
-fn temporal_frame() -> TemporalFrame {
+pub(super) fn temporal_frame() -> TemporalFrame {
     TemporalFrame {
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         projection: glam::Mat4::IDENTITY,

@@ -52,6 +52,42 @@ pub struct DepthOfField {
     pub clip: f32,
 }
 
+/// The velocity motion blur of one frame: every pixel smeared along its own movement while a shutter is open. The
+/// scene gives it anew each frame, since the times and the car change.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct MotionBlur {
+    /// How long the shutter is open, in seconds. It does not depend on the frame rate; 0 blurs nothing this frame.
+    pub exposure: f32,
+    /// The time between the last drawn frame and this one, in seconds.
+    pub frame_time: f32,
+    /// How much a turning camera blurs, 0 to 1. Travel always counts in full.
+    pub camera_turns: f32,
+    /// The car that stays sharp.
+    pub car: Option<SharpCar>,
+}
+
+/// The box around the player's car. What moves along with it stays sharp.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SharpCar {
+    /// The box's own axes to the world.
+    pub to_world: glam::Mat4,
+    /// Half its size along those axes, metres.
+    pub half: glam::Vec3,
+}
+
+impl MotionBlur {
+    /// The values in their ranges; `None` when one of them is not a number.
+    pub fn sanitized(self) -> Option<Self> {
+        let finite = self.exposure.is_finite() && self.frame_time.is_finite() && self.camera_turns.is_finite();
+        finite.then(|| Self {
+            exposure: self.exposure.clamp(0.0, 0.1),
+            frame_time: self.frame_time.max(0.0),
+            camera_turns: self.camera_turns.clamp(0.0, 1.0),
+            car: self.car.filter(|car| car.to_world.is_finite() && car.half.is_finite()),
+        })
+    }
+}
+
 /// The screen effects a scene asks for. The default asks for none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FocusFilter {
