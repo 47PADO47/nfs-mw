@@ -189,7 +189,13 @@ impl Normal {
                 ) as f32,
                 u8::from(water.1.puddle_ripples) as f32,
             ],
-            [water.0.dampness, water.0.pooling, water.0.time, water.0.rain],
+            // It rains on a road or it dries, so one number serves both (`normal.wgsl`: `road_rain`, `road_drying`).
+            [
+                water.0.dampness,
+                water.0.pooling,
+                water.0.time,
+                if water.0.rain > 0.0 { water.0.rain } else { -water.0.drying },
+            ],
             [
                 // Wet mode 0 is off, 1 uses the uniform field, 2 adds strip drainage.
                 match (water.1.enhanced_wet_surfaces, water.1.road_drainage) {

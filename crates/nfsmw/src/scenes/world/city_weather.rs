@@ -46,7 +46,6 @@ pub(super) struct CityWeather {
     share: f32,
     /// How far the camera is into a tunnel, 0 to 1.
     tunnel: f32,
-    pub steam: super::effects::steam::Steam,
 }
 
 impl Default for CityWeather {
@@ -58,7 +57,6 @@ impl Default for CityWeather {
             fog: 0.0,
             share: 0.0,
             tunnel: 0.0,
-            steam: Default::default(),
         }
     }
 }

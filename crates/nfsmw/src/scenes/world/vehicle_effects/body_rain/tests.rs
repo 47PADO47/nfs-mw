@@ -15,7 +15,7 @@ fn run(rain: &mut BodyRain, on: RainOnCar, seconds: f32) {
     }
 }
 
-const POURING: RainOnCar = RainOnCar { rain: 1.0, speed: 0.0, open: [1.0; 3] };
+const POURING: RainOnCar = RainOnCar { rain: 1.0, kept: 0.0, speed: 0.0, open: [1.0; 3] };
 
 #[test]
 fn heavier_rain_makes_more_splashes_and_a_dry_sky_none() {

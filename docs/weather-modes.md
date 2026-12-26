@@ -18,7 +18,7 @@ World > Weather (F5), the home page (F7) or `set weather <mode>`. The choice is 
   headlights a short beam. It softens the sun and its shadows, and stays out of tunnels. Only the enhanced sky fades with
   it; the original's painted sky does not. Police and racers see as far as ever.
 - After the rain, the sun comes through broken clouds over a drying road: puddles stay in its low spots, drops on the cars,
-  and thin steam drifts over the warm asphalt, less of it without the sun. No rain falls. In Continuous it only follows
+  and a low, thin haze lies over wet asphalt in the sun, none in shade or at night. No rain falls. In Continuous it only follows
   light rain, and the last of the water goes in about three minutes once the weather moves on.
 - Continuous brings fog mostly between half past four and half past eight in the morning, and rarely at other hours.
 - Trees dim along with the ground under clouds: the extra light that the enhanced sky and ground light gives leaves goes

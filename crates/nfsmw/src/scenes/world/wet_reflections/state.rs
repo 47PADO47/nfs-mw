@@ -127,6 +127,7 @@ impl WetRoad {
             pooling: self.override_amount.unwrap_or((self.pooling * self.look().pooling).clamp(0.0, 1.0)),
             time: self.time,
             rain: if self.sheltered { 0.0 } else { self.rain },
+            drying: self.fresh,
             ..Default::default()
         }
     }

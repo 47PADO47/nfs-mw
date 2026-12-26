@@ -127,7 +127,6 @@ impl WorldScene {
         let mut water_light =
             WaterLight::new(self.fog_colour(), night, &self.street_glows[..self.street_glows.len().min(12)]);
         water_light.ambient += self.storm.ambient() * 0.7;
-        let steam_colour = water_light.ambient;
         let wind = if options.enhanced_wet_surfaces { self.rain.wind() } else { glam::Vec3::ZERO };
         let rain = self.rain_effects(&RainView {
             camera: position,
@@ -161,7 +160,6 @@ impl WorldScene {
                 traffic.rain_particles(position, forward, &self.residency.shared.materials, &mut layer);
                 traffic.lamp_glows(position, forward, self.residency.props(), &mut layer.glows);
             }
-            self.city_weather.steam.draw(steam_colour, position, forward, &mut layer.particles);
             rain.append(&mut layer);
             self.rain_splash.geometry(forward, wind, &mut layer);
             self.local_scratch.submit(renderer, &[], self.impact_fx.wall.spill(position));
@@ -264,7 +262,6 @@ impl WorldScene {
                 ),
             }
         }
-        self.city_weather.steam.draw(steam_colour, position, forward, &mut layer.particles);
         rain.append(layer);
         if let Some(traffic) = &self.traffic {
             traffic.spike_geometry(&mut layer.streaks);

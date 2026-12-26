@@ -340,6 +340,7 @@ const SOAKED: blackbox_gfx::SurfaceWater = blackbox_gfx::SurfaceWater {
     car_rain: 1.0,
     car_wet: 1.0,
     car_flow: 3.0,
+    drying: 0.0,
 };
 
 #[test]
