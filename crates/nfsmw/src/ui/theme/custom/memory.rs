@@ -14,6 +14,7 @@ use super::drag::calls::Calls;
 use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
 use super::mode::{HudMode, ModeClock, resolve};
+use super::pursuit::backup::Backup;
 use super::pursuit::goal_track::Goals;
 use super::pursuit::parting::Parting;
 use super::pursuit::takedown::{self, Hit};
@@ -65,6 +66,8 @@ pub struct Marks {
     pub calls: Calls,
     /// Whether the chase shows its cooldown bar, while one runs.
     pub cooling: Option<Mark<bool>>,
+    /// The backup the police called.
+    pub backup: Backup,
     /// The takedown whose card is up.
     pub takedown: Option<Hit>,
     /// The last speed camera the player drove past.
@@ -92,6 +95,7 @@ impl Marks {
         self.count = mark(self.count, count, now);
         self.calls.update(hud, now);
         self.cooling = mark(self.cooling, hud.pursuit.map(|chase| chase.cooldown_shown()), now);
+        self.backup.update(hud, now);
         self.takedown = takedown::hit(self.takedown, hud.message.as_ref(), now);
         self.shot = camera_card::shot(self.shot, hud, now);
         self.wrecked = mark(self.wrecked, hud.pursuit.map(|chase| chase.cops_destroyed), now);

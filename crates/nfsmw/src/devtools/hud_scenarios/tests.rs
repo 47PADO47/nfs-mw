@@ -208,6 +208,24 @@ fn notify_preempt_steps_a_critical_event_in_after_the_first_ones() {
 }
 
 #[test]
+fn the_backup_is_called_counts_down_and_comes() {
+    let eta = |frame| HudScenario::Backup.state(frame, VIEWPORT).pursuit.unwrap().backup_eta;
+    assert_eq!([CALLED - 1, CALLED, THERE - 60, THERE].map(eta), [0.0, 14.0, 1.0, 0.0]);
+}
+
+#[test]
+fn the_police_chase_a_racer_and_stay_when_the_race_is_over() {
+    let at = |frame| HudScenario::RaceChase.state(frame, VIEWPORT);
+    for (frame, phase, raced) in
+        [(0, PursuitPhase::Active, true), (COOLS, PursuitPhase::Cooldown, true), (OVER, PursuitPhase::Cooldown, false)]
+    {
+        let state = at(frame);
+        assert_eq!((state.pursuit_phase, state.race.is_some()), (phase, raced), "frame {frame}");
+        assert!(state.pursuit.is_some());
+    }
+}
+
+#[test]
 fn the_detector_goes_from_nothing_to_a_cop_close_by_and_a_camera() {
     let seen = |step: u64| HudScenario::Detector.state(step * DETECTOR_FRAMES, VIEWPORT).radar;
     let distance = |step: u64| seen(step).map(|radar| radar.distance);

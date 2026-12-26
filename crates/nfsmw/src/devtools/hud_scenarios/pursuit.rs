@@ -6,6 +6,7 @@ use blackbox_pursuit::{EndReason, Fines, Infraction, InfractionLog};
 use blackbox_text::label_hash;
 
 use super::common::{HEADING, at, car, career};
+use super::race;
 use crate::hud::{
     BoardSlot, COP, HELICOPTER, HelicopterIntel, HudContext, HudEvent, HudState, HudTelemetry, LastKnown, MapBlip,
     Message, MilestoneBoard, MilestoneDisplay, PoliceIntel, PursuitEndCard, PursuitHud, PursuitPhase, ROADBLOCK,
@@ -144,6 +145,43 @@ pub fn takedown(frame: u64, viewport: [f32; 2]) -> HudState {
         context: HudContext { chase_bounty: Some(12_500 + earned), ..state.context.clone() },
         ..state
     }
+}
+
+/// The frames of [`backup`]'s round: when it is called, when it is there, and when the round starts again.
+pub const CALLED: u64 = 60;
+pub const THERE: u64 = 900;
+const BACKUP_ROUND: u64 = 1140;
+
+/// The chase under way with the police closing in: backup is called for in 14 seconds, comes, and rests for a while.
+pub fn backup(frame: u64, viewport: [f32; 2]) -> HudState {
+    let at = frame % BACKUP_ROUND;
+    let backup_eta = match at >= CALLED {
+        true => THERE.saturating_sub(at) as f32 / 60.0,
+        false => 0.0,
+    };
+    let busted = 0.1 + 0.6 * at.min(THERE) as f32 / THERE as f32;
+    let state = active(viewport);
+    HudState { busted, pursuit: state.pursuit.map(|chase| PursuitHud { busted, backup_eta, ..chase }), ..state }
+}
+
+/// The frames of [`race_chase`]'s round: when the police lose the player, when the race is over, and when it starts again.
+pub const COOLS: u64 = 240;
+pub const OVER: u64 = 480;
+const RACE_CHASE_ROUND: u64 = 720;
+
+/// The race of [`race::racing`] with the police in sight of the player, then with the cool-down, and at last that same
+/// chase with the race behind it.
+pub fn race_chase(frame: u64, viewport: [f32; 2]) -> HudState {
+    let at = frame % RACE_CHASE_ROUND;
+    let chase = match at < COOLS {
+        true => backup(CALLED + at, viewport),
+        false => cooldown(viewport),
+    };
+    if at >= OVER {
+        return chase;
+    }
+    let race = race::racing(viewport);
+    HudState { race: race.race, leaders: race.leaders, race_info: race.race_info, ..chase }
 }
 
 /// The frames of [`speedbreaker`]'s round: when it is used, when it is let go, and when the round starts again.

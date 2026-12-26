@@ -12,7 +12,7 @@ use super::meter::{Gauge, lit};
 use super::model::{Cops, PanelModel, Status};
 use crate::hud::{
     BoardSlot, HudContext, HudState, LastKnown, MilestoneBoard, MilestoneDisplay, PoliceIntel, PursuitEndCard,
-    PursuitHud, PursuitPhase,
+    PursuitHud, PursuitPhase, RaceHud,
 };
 use crate::settings::hud::HudSettings;
 use crate::ui::theme::custom::feed::{CustomFeed, CustomFeedCell};
@@ -81,20 +81,9 @@ fn the_panel_says_what_the_originals_board_says() {
     let original = PanelModel::of(&hud, Detail::Original, true).expect("a chase");
     assert_eq!((original.heat, original.duration, original.bounty), (Some(3), Some(134.0), Some(12500)));
     assert_eq!(original.cops, Some(Cops { engaged: 4, damaged: 3, wrecked: 2 }));
-    assert_eq!((original.backup, original.cost_to_state), (None, None), "no backup on its way");
+    assert_eq!(original.cost_to_state, None);
     let advanced = PanelModel::of(&hud, Detail::Advanced, true).expect("a chase");
     assert_eq!(advanced.cost_to_state, Some(25000));
-}
-
-#[test]
-fn the_backup_shows_while_it_is_on_its_way_and_not_in_cooldown() {
-    let backup = |phase| {
-        let mut hud = chase(phase);
-        hud.pursuit = hud.pursuit.map(|chase| PursuitHud { backup_eta: 24.0, ..chase });
-        PanelModel::of(&hud, Detail::Original, true).expect("a chase").backup
-    };
-    assert_eq!(backup(PursuitPhase::Active), Some(24.0));
-    assert_eq!(backup(PursuitPhase::Cooldown), None);
 }
 
 #[test]
@@ -216,6 +205,44 @@ fn the_cooldown_has_its_own_bar_from_its_first_moment() {
     assert_eq!(bar(false, 0.4), Some(Gauge::Cooldown { fill: 0.4, hiding: false }), "without the details as well");
     assert_eq!(gauge(PursuitPhase::Active, false, |chase| chase.busted = 0.5), None, "a detail");
     assert!(matches!(gauge(PursuitPhase::Active, true, |_| ()), Some(Gauge::Meter(_))), "seen again");
+}
+
+/// The words of the chase's layout after a second of each of `states`, one after another.
+fn words_after(states: &[HudState]) -> Vec<String> {
+    let cell = CustomFeedCell::new();
+    let mut panel = PursuitPanel::new(cell.clone());
+    let skin = skin(CustomLook::default(), [255, 200, 80, 255]);
+    for frame in 0..60 * states.len() {
+        let (hud, now) = (Arc::new(states[frame / 60].clone()), frame as f32 / 60.0);
+        cell.set(CustomFeed { hud, elapsed_s: now, delta_s: 1.0 / 60.0, ..CustomFeed::default() });
+        panel.layout(&LayoutCx::new(&skin, now), Rect::SCREEN);
+    }
+    let mut out = DrawList::new();
+    panel.build(&mut out);
+    out.iter().filter_map(|node| node.text.clone()).map(|text| text.to_string()).collect()
+}
+
+#[test]
+fn a_race_shows_nothing_of_the_chase_and_free_roam_and_a_pursuit_event_all_of_it() {
+    let race = RaceHud { place: 2, racers: 4, lap: Some((1, 3)), clock: 12.0, progress: 0.2, count: None };
+    let backup =
+        |hud: HudState| HudState { pursuit: hud.pursuit.map(|chase| PursuitHud { backup_eta: 24.0, ..chase }), ..hud };
+    for (phase, bar) in [
+        (PursuitPhase::Active, "BUSTED"),
+        (PursuitPhase::Active, "BACKUP IN"),
+        (PursuitPhase::Search, "BUSTED"),
+        (PursuitPhase::Cooldown, "COOLDOWN"),
+    ] {
+        let free = backup(chase(phase));
+        let raced = HudState { race: Some(race), ..free.clone() };
+        let event = HudState { pursuit_event: true, ..raced.clone() };
+        let shown = |states: &[HudState]| words_after(states).iter().any(|word| word == bar);
+        assert!(shown(std::slice::from_ref(&free)), "{phase:?} {bar} in free roam");
+        assert!(shown(&[event]), "{phase:?} {bar} in a pursuit event");
+        assert_eq!(words_after(std::slice::from_ref(&raced)), Vec::<String>::new(), "{phase:?} in a race");
+        assert_eq!(words_after(&[free.clone(), raced.clone()]), Vec::<String>::new(), "a chase taken into a race");
+        assert!(shown(&[raced, free]), "{phase:?} {bar} is back when the chase outlives the race");
+    }
 }
 
 #[test]
