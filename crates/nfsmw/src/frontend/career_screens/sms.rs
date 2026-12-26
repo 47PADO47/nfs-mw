@@ -263,6 +263,12 @@ impl InboxLogic {
         }
         let rows = self.entries.len();
         scroll_bar::refresh(cx, Span { window: ROWS, rows, first: self.first, selected: self.at });
+        if rows > ROWS
+            && let Some(handle) = cx.named("scrollbar_Handle")
+            && cx.rt.script_of(handle) != Some(SHOW)
+        {
+            cx.rt.run_script(handle, SHOW);
+        }
     }
 
     /// Puts the corner frame and the pulse on the selected tab, as the package's scripts for the two tabs do.

@@ -294,12 +294,14 @@ fn rim_brands(model: &Model, backroom: bool) -> Vec<Item> {
     brands.sort_unstable();
     brands.dedup();
     result.push(Item::stock(0x0f39_90b6));
+    let fixed = !backroom && !model.selected().is_some_and(|car| nfsmw_data::car::mods::is_mod_car(&car.folder));
     for (label, brand, texture) in RIM_BRANDS {
-        if brand == 0 || !brands.contains(&brand) {
+        let available = brands.contains(&brand);
+        if brand == 0 || (!fixed && !available) {
             continue;
         }
         let radius = initial_radius(model, brand);
-        result.push(Item::page(label, texture, Page::Rims { brand, radius, backroom }, true));
+        result.push(Item::page(label, texture, Page::Rims { brand, radius, backroom }, available));
     }
     for brand in
         brands.into_iter().filter(|brand| *brand != 0 && !RIM_BRANDS.iter().any(|(_, known, _)| known == brand))
@@ -384,12 +386,19 @@ fn vinyl_groups(model: &Model, backroom: bool) -> Vec<Item> {
     let Some(catalog) = model.selected().and_then(|car| car.parts.as_ref()) else { return result };
     let mut groups: Vec<u8> = catalog.choices[Part::Vinyl as usize]
         .iter()
-        .filter_map(|choice| catalog.part_groups.get(&choice.hash).copied())
+        .map(|choice| catalog.part_groups.get(&choice.hash).copied().unwrap_or(0))
         .collect();
     groups.sort_unstable();
     groups.dedup();
     let custom_car = model.selected().is_some_and(|car| nfsmw_data::car::mods::is_mod_car(&car.folder));
-    for group in groups {
+    let fixed = !custom_car && !backroom;
+    if fixed {
+        for (group, &(label, texture)) in VINYLS.iter().enumerate() {
+            let group = group as u8;
+            result.push(Item::page(label, texture, Page::Vinyls { group, backroom }, groups.contains(&group)));
+        }
+    }
+    for group in groups.into_iter().filter(|&g| !fixed || usize::from(g) >= VINYLS.len()) {
         let (label, texture) = vinyl_group(group, custom_car);
         result.push(Item::page(label, texture, Page::Vinyls { group, backroom }, true));
     }

@@ -31,6 +31,9 @@ pub(in crate::frontend::garage_ui) fn part(model: &Model, row: Row, option: usiz
 /// The marker of `item`; `None` for an entry that is neither locked nor new, or that is a choice itself.
 pub(in crate::frontend::garage_ui) fn mark(item: &Item, model: &Model) -> Option<Mark> {
     let page = item.next?;
+    if !item.enabled && matches!(page, Page::Rims { .. } | Page::Vinyls { .. }) {
+        return Some(Mark::Locked);
+    }
     let mut view = model.unlocks.clone()?;
     if let Filter::Career { .. } = view.filter {
         view.filter = Filter::Career { backroom: model.backroom };
