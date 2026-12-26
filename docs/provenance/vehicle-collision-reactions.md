@@ -52,3 +52,12 @@ the first matching goal is selected, but an invalid resulting profile falls back
 to `PlayerCollisionsDefault`. It does not search a later duplicate matching key.
 The parser keeps nullable references; native profile selection now applies that
 fallback. Tests retain first-match order and cover missing default independently.
+
+2026-12-26 follow-up, race opponents: every two-body reaction of a live original
+race start was recorded once per physics tick (PC 1.3), with the player's car
+pushed into an opponent at 12 and 22 m/s. The opponent's temporary mass and
+inertia were doubled for contacts behind its middle and unchanged for contacts in
+front of it, its centre of gravity was unchanged, and the player's car kept its
+own mass with the grounded roll centre. This is the profile named by the
+opponent's racer goal. The rewrite passed no goal for opponents and so read the
+default profile. Data values stay in the installation.

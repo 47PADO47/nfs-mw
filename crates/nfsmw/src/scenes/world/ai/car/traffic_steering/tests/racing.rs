@@ -23,6 +23,18 @@ fn the_racer_controller_reads_the_advanced_body() {
 }
 
 #[test]
+fn an_opponent_answers_hits_with_its_racer_goal_and_a_person_on_its_car_does_not() {
+    let (mut car, _, _, _) = fixture(false, 20.0);
+    assert_eq!(car.collision_goal(), None, "traffic keeps the default profile");
+    let limits = Performance { top_speed: 60.0, acceleration: [4.0; TABLE_SIZE], start_grip: 1.0, end_grip: 1.0 };
+    car.role = Role::Racer(Box::new(RacerState::new(1, limits, Default::default(), limits, [1.0; 3], 0.5, 20.0)));
+    assert_eq!(car.collision_goal(), Some(blackbox_attrib::vlt_hash("AIGoalRacer")));
+    let Role::Racer(racer) = &mut car.role else { unreachable!() };
+    racer.human = Some(Default::default());
+    assert_eq!(car.collision_goal(), None);
+}
+
+#[test]
 fn the_patrol_controller_reads_the_advanced_body() {
     let (car, net, collision, surfaces) = fixture(true, 20.0);
     check_feedback(car, net, collision, surfaces, DriveFlags::SIMPLE);
