@@ -6,7 +6,7 @@ lap time. The Player page's Split Time option switches it (`[player_options] spl
 ## Split points
 
 A sprint and a tollbooth race have one at every 25 percent, a circuit and a knockout at every 50 percent of a lap. Other
-race types have none, and neither the start nor the finish is one.
+race types have none, and neither the start nor the finish is one. The end of a lap is one: its line comes after the lap time.
 
 Each row of the leaderboard (the first four places) keeps the race time at which its racer passed a point: the first frame
 in which the whole percent of the lap is a multiple of the spacing. A row keeps the first time per point.
