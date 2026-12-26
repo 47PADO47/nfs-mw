@@ -248,34 +248,64 @@ fn roadblock_cars_do_not_look_for_the_player_themselves() {
     assert!(!world.sighting(9).seen, "a roadblock car is not a sighting cop; the roadblock's own rule sees");
 }
 
-/// A chase with a roaming patrol 330 m down the road from the player, unseen for `unseen` seconds.
-fn chase_with_a_far_patrol(unseen: f32) -> TrafficWorld {
-    let mut world = chase(5);
+/// Roaming patrols beyond the site. At heat one the site always takes a two-car plain layout.
+fn chase_with_far_patrols(unseen: f32) -> TrafficWorld {
+    let mut world = chase(1);
     let mut renderer = NullBackend::new(Capabilities::baseline("null", GraphicsApi::Vulkan));
     super::free_roam::patrol(&mut world, &mut renderer, Vec3::new(2.0, 0.0, 180.0));
+    super::free_roam::patrol(&mut world, &mut renderer, Vec3::new(2.0, 0.0, 160.0));
     for _ in 0..(unseen * 60.0) as usize {
-        world.cars[0].note_views(1.0 / 60.0, |_, _| false);
+        for car in &mut world.cars {
+            car.note_views(1.0 / 60.0, |_, _| false);
+        }
     }
     world
 }
 
+fn retry_lottery(world: &mut TrafficWorld) -> usize {
+    for _ in 0..6 {
+        match build(world, Cause::Lottery) {
+            Ok(placed) => return placed,
+            Err(error) => assert_eq!(error, "waiting for roadblock cars"),
+        }
+    }
+    panic!("a roadblock should have enough cars by now");
+}
+
+#[test]
+fn the_lottery_keeps_loading_cars_between_retries_and_uses_spares_first() {
+    let mut world = chase(1);
+    for _ in 0..3 {
+        assert_eq!(build(&mut world, Cause::Lottery).unwrap_err(), "waiting for roadblock cars");
+        assert!(world.cars.is_empty());
+    }
+    assert_eq!(build(&mut world, Cause::Lottery).unwrap(), 2);
+    world.cars.clear();
+    run(&mut world, 0.6, -150.0);
+    // Two of the four requests were left over. Add a third, as if a patrol had retired.
+    world.roadblocks.reserve.retire("copx");
+    assert_eq!(build(&mut world, Cause::Lottery).unwrap(), 2);
+    world.roadblocks.end_chase();
+    assert_eq!(build(&mut world, Cause::Lottery).unwrap_err(), "waiting for roadblock cars");
+}
+
 #[test]
 fn a_lottery_roadblock_takes_a_cop_that_has_been_out_of_view_and_far_away() {
-    let mut world = chase_with_a_far_patrol(6.0);
+    let mut world = chase_with_far_patrols(6.0);
     let patrol_key = world.cars[0].key();
     let before = world.cars.len();
-    let placed = build(&mut world, Cause::Lottery).unwrap();
+    let placed = retry_lottery(&mut world);
     assert!(!world.cars.iter().any(|car| car.key() == patrol_key), "the patrol was taken for the roadblock");
     assert_eq!(world.cars.len(), before - 1 + placed, "one of the roadblock's cars is the stolen one");
 }
 
 #[test]
 fn a_cop_seen_a_moment_ago_or_a_console_roadblock_takes_nothing() {
-    let mut world = chase_with_a_far_patrol(2.0);
+    let mut world = chase_with_far_patrols(2.0);
     let before = world.cars.len();
-    let placed = build(&mut world, Cause::Lottery).unwrap();
+    let placed = retry_lottery(&mut world);
     assert_eq!(world.cars.len(), before + placed, "a cop out of view for 2 s stays");
-    let mut world = chase_with_a_far_patrol(6.0);
+    let mut world = chase_with_far_patrols(6.0);
     let before = world.cars.len();
     let placed = build(&mut world, Cause::Console).unwrap();
     assert_eq!(world.cars.len(), before + placed, "the console builds new cars");
