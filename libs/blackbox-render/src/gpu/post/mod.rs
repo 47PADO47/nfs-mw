@@ -36,6 +36,7 @@ mod fsr3;
 mod fusion;
 mod fxaa;
 mod grade;
+mod picture;
 mod plan;
 mod radial_blur;
 #[cfg(test)]
@@ -87,6 +88,8 @@ pub(super) struct PassContext<'a> {
     pub secondary_view: bool,
     /// Transient lighting in the scene and in the subsequent colour treatment.
     pub flash: auto_exposure::Flash,
+    /// How far the world is into the night, 0 to 1.
+    pub night: f32,
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
     pub dlss_model: u32,
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
@@ -126,6 +129,8 @@ pub(super) trait PostPass {
     }
     /// The film effects; only the pass that draws them reads it.
     fn set_film(&mut self, _film: blackbox_gfx::FilmEffects) {}
+    /// The look of the picture; only the pass that draws it reads it.
+    fn set_picture(&mut self, _picture: blackbox_gfx::PictureGrade) {}
     fn set_bloom(&mut self, _settings: &crate::PostSettings) {}
     fn set_focus(&mut self, _settings: blackbox_gfx::FocusFilter) {}
     /// The per-frame change of the scene's colour profile (see `RenderBackend::set_colour_look`).

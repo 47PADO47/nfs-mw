@@ -92,6 +92,11 @@ options-surface-wear = Wear and Dirt
 options-rain-on-lens = Rain on the Lens
 options-treatment-subtle = Subtle
 options-treatment-reference = Reference (mod)
+options-look-subtle = MW subtle
+options-look-untouched = Untouched
+options-look-natural = Natural
+options-look-modern = Modern
+options-look-film = Film
 # A treatment strength set from the console or the config file. $percent is a whole number.
 options-treatment-custom = Custom ({ $percent }%)
 

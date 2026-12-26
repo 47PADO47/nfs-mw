@@ -121,6 +121,11 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
         "film_grain" => (settings.appearance.film.grain * 100.0).round().to_string(),
         "lens_bend" => (settings.appearance.film.lens * 100.0).round().to_string(),
         "colour_fringe" => (settings.appearance.film.fringe * 100.0).round().to_string(),
+        "colour_look" => settings.colour_look().to_string(),
+        "colour_look_strength" => {
+            settings.colour_strength().map_or_else(|| "none".to_owned(), |v| (v * 100.0).round().to_string())
+        }
+        "brighter_nights" => on_off(settings.appearance.colour.brighter_nights).to_owned(),
         "post_bloom" => settings.post_bloom.to_string(),
         "post_aa" => settings.post_aa.to_string(),
         "visual_treatment" => settings.visual_treatment.to_string(),
@@ -276,6 +281,9 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
         "film_grain" => settings.appearance.film.grain = value.parse::<Percent>()?.amplitude(),
         "lens_bend" => settings.appearance.film.lens = value.parse::<Percent>()?.amplitude(),
         "colour_fringe" => settings.appearance.film.fringe = value.parse::<Percent>()?.amplitude(),
+        "colour_look" => settings.select_colour_look(value.parse()?),
+        "colour_look_strength" => settings.set_colour_strength(value.parse::<Percent>()?.amplitude()),
+        "brighter_nights" => settings.appearance.colour.brighter_nights = parse_bool(value)?,
         "post_bloom" => settings.post_bloom = PostBloom::from_str(value)?,
         "post_aa" => settings.post_aa = PostAa::from_str(value)?,
         "visual_treatment" => settings.visual_treatment = value.parse()?,
@@ -409,7 +417,9 @@ fn syntax(key: &str) -> Option<&'static str> {
         "post_tonemap" => "<off|aces>",
         "auto_exposure" => "<on|off>",
         "physical_bloom" => "<0..100>",
-        "sun_glare" | "film_grain" | "lens_bend" | "colour_fringe" => "<0..100>",
+        "sun_glare" | "film_grain" | "lens_bend" | "colour_fringe" | "colour_look_strength" => "<0..100>",
+        "colour_look" => "<original|subtle|untouched|natural|modern|film>",
+        "brighter_nights" => "<on|off>",
         "post_bloom" => "<off|low|medium|high>",
         "post_aa" => "<off|fxaa|smaa|taa>",
         "visual_treatment" => "<off|low|high>",

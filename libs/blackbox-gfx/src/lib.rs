@@ -21,6 +21,7 @@ pub use distortion::{DistortionRegion, ScreenDistortion, WaterDrop};
 pub mod error;
 pub mod film;
 pub mod fireball;
+pub mod picture;
 pub use fireball::Fireball;
 pub mod experiments;
 pub mod focus;
@@ -83,6 +84,7 @@ pub use normal::{
     MAX_ROAD_LOOKS, MAX_SHELTERED_ROADS, NormalMaterialDesc, NormalModel, RoadLook, RoadSurface, RoadTraits,
     ShelteredRoad, SurfaceDetail,
 };
+pub use picture::{PictureGrade, PictureLook};
 pub use reflection::{ReflectionQuality, ReflectionScene};
 pub use settings::{
     Antialiasing, AoMethod, AoQuality, AoSettings, DEFAULT_BLOOM_THRESHOLD, DEFAULT_RENDER_SCALE,

@@ -1,6 +1,7 @@
-//! The picture as a whole: exposure, bloom, and the original's colour treatment.
+//! The picture as a whole: exposure, bloom, and the colour look.
 use super::kit::{self, Fmt};
 use super::*;
+use crate::settings::appearance::colour::{Look, NewLook};
 use crate::settings::appearance::film::Film;
 
 /// The strength an effect starts with when it is switched on.
@@ -8,10 +9,15 @@ const FIRST_STRENGTH: f32 = 0.3;
 
 pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings) {
     let d = profiles::defaults(settings);
+    kit::heading(ui, "Colours");
+    colours(ui, settings, &d);
     kit::heading(ui, "Exposure and bloom");
-    let tones = [PostTonemap::Off, PostTonemap::Aces];
-    let help = "Fits bright light into the picture. HDR output uses its own.";
-    kit::pick(ui, "Tone mapping", &mut settings.post_tonemap, &tones, d.post_tonemap, help);
+    let own_curve = settings.appearance.colour.modern_look != NewLook::None;
+    kit::needs(ui, !own_curve, "The colour look has a curve of its own.", |ui| {
+        let tones = [PostTonemap::Off, PostTonemap::Aces];
+        let help = "Fits bright light into the picture. HDR output uses its own.";
+        kit::pick(ui, "Tone mapping", &mut settings.post_tonemap, &tones, d.post_tonemap, help);
+    });
     let value = &mut settings.appearance.auto_exposure;
     kit::toggle(ui, "Auto exposure", value, d.appearance.auto_exposure, "Adapts to dark and bright places.");
     let blooms = [PostBloom::Off, PostBloom::Low, PostBloom::Medium, PostBloom::High];
@@ -27,7 +33,6 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings) {
     let value = &mut settings.appearance.vignette;
     kit::slider(ui, "Vignette", value, 0.0..=1.0, d.appearance.vignette, Fmt::NUMBER, help);
     film(ui, settings);
-    treatment(ui, settings, &d);
 }
 
 /// The film camera: a shortcut for all of it, and a strength for each. All off by default.
@@ -68,24 +73,34 @@ fn strength(ui: &mut egui::Ui, label: &str, value: &mut f32, default: f32, help:
     }
 }
 
-/// The original's yellow look.
-fn treatment(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
-    kit::heading(ui, "Visual treatment");
-    let all = [VisualTreatment::Off, VisualTreatment::Low, VisualTreatment::High, VisualTreatment::Reference];
-    let name = |treatment: &VisualTreatment| match treatment {
-        VisualTreatment::Low => "Subtle".to_owned(),
-        VisualTreatment::High => "Original".to_owned(),
-        VisualTreatment::Reference => "Mod".to_owned(),
-        _ => "Off".to_owned(),
+/// The colours of the whole picture: one list, a strength, and the lift of the nights.
+pub(super) fn colours(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
+    let name = |look: &Look| {
+        match look {
+            Look::Original => "Original",
+            Look::Subtle => "MW subtle",
+            Look::Untouched => "Untouched",
+            Look::Natural => "Natural",
+            Look::Modern => "Modern",
+            Look::Film => "Film",
+        }
+        .to_owned()
     };
-    let help = "The colours the original gives the city by day. Mod uses the curves of the reference mod.";
-    let value = &mut settings.visual_treatment;
-    if kit::pick_named(ui, "Colours", value, &all, d.visual_treatment, name, help) {
-        settings.appearance.treatment_strength = None;
+    let mut look = settings.colour_look();
+    let help = "Original has the yellow haze of the game, MW subtle a little of it, Untouched none. Natural, Modern and Film \
+                are new colours for the picture without the haze.";
+    if kit::pick_named(ui, "Colour look", &mut look, &Look::ALL, d.colour_look(), name, help) {
+        settings.select_colour_look(look);
     }
-    let mut strength = settings.appearance.treatment_strength.unwrap_or_else(|| settings.visual_treatment.strength());
-    let default = settings.visual_treatment.strength();
-    if kit::slider(ui, "Strength", &mut strength, 0.0..=1.0, default, Fmt::NUMBER, "") {
-        settings.appearance.treatment_strength = (strength != default).then_some(strength);
+    if let Some(mut strength) = settings.colour_strength() {
+        let mut usual = *d;
+        usual.select_colour_look(look);
+        if kit::slider(ui, "Look strength", &mut strength, 0.0..=1.0, usual.colour_strength(), Fmt::NUMBER, "") {
+            settings.set_colour_strength(strength);
+        }
     }
+    let nights = &mut settings.appearance.colour.brighter_nights;
+    let usual = d.appearance.colour.brighter_nights;
+    let help = "Lifts the dark parts of a night, with any look. The day stays as it is.";
+    kit::toggle(ui, "Brighter nights", nights, usual, help);
 }

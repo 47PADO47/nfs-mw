@@ -20,6 +20,8 @@ mod focus_tests;
 mod fusion_tests;
 #[path = "grade_tests.rs"]
 mod grade_tests;
+#[path = "picture_tests.rs"]
+mod picture_tests;
 #[path = "treatment_tests.rs"]
 mod treatment_tests;
 
@@ -238,6 +240,11 @@ impl Gpu {
     }
 
     fn run_with_lightning(&self, chain: &mut PostChain, size: (u32, u32), body: &str, level: f32) -> Vec<[u8; 4]> {
+        self.run_at(chain, size, body, level, 0.0)
+    }
+
+    /// [`Self::run`] with a lightning flash and an hour of the night.
+    fn run_at(&self, chain: &mut PostChain, size: (u32, u32), body: &str, level: f32, night: f32) -> Vec<[u8; 4]> {
         let device = &self.device;
         let scene = FrameTargets::new(device, HDR_FORMAT, size);
         let target = device.create_texture(&wgpu::TextureDescriptor {
@@ -263,6 +270,7 @@ impl Gpu {
             frame_generation: false,
             secondary_view: false,
             flash: chain.exposure_flash(level),
+            night,
             dlss_model: 0,
             reconstruction_preset: 0,
             warming: false,

@@ -124,6 +124,7 @@ impl Renderer {
             frame_generation,
             secondary_view,
             flash: self.post.exposure_flash(self.sky.as_ref().map_or(0.0, |s| s.lighting_state().lightning[3])),
+            night: self.night_blend.unwrap_or(f32::from(self.experiments.experimental_night)),
             dlss_model: self.graphics.dlss_model,
             reconstruction_preset: self.graphics.ray_reconstruction.preset,
             warming: self.post.warming(),

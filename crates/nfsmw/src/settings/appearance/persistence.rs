@@ -98,6 +98,7 @@ struct Stored {
     optics: Optics,
     vignette: f32,
     film: super::film::Film,
+    colour: super::colour::Colour,
     dlss_model: DlssModel,
     ray_reconstruction: super::reconstruction::RayReconstruction,
     lighting: Lighting,
@@ -114,6 +115,7 @@ impl Default for Stored {
             optics: Default::default(),
             vignette: 0.0,
             film: Default::default(),
+            colour: Default::default(),
             dlss_model: DlssModel::Auto,
             ray_reconstruction: Default::default(),
             lighting: Default::default(),
@@ -153,6 +155,7 @@ pub(super) fn read(value: &toml::Value, origin: &str) -> Option<Appearance> {
         auto_exposure: stored.auto_exposure,
         optics: stored.optics,
         film: stored.film.sanitized(),
+        colour: stored.colour.sanitized(),
         vignette: match stored.vignette.is_finite() {
             true => stored.vignette.clamp(0.0, 1.0),
             false => 0.0,
@@ -172,6 +175,7 @@ pub(super) fn value(value: Appearance) -> anyhow::Result<toml::Value> {
         auto_exposure: value.auto_exposure,
         optics: value.optics,
         film: value.film.sanitized(),
+        colour: value.colour.sanitized(),
         vignette: match value.vignette.is_finite() {
             true => value.vignette.clamp(0.0, 1.0),
             false => 0.0,

@@ -180,6 +180,7 @@ impl GraphicsSetting {
             Self::VisualTreatment => {
                 s.visual_treatment = super::post_options::pick(&VisualTreatment::ALL, s.visual_treatment, forward);
                 s.appearance.treatment_strength = None;
+                s.appearance.colour.modern_look = Default::default();
                 changed.appearance = Some(s.appearance);
                 changed.visual_treatment = Some(s.visual_treatment);
             }

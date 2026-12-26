@@ -7,6 +7,7 @@ pub struct Optics {
     pub physical_bloom: f32,
     pub sun_glare: f32,
 }
+pub mod colour;
 pub mod film;
 mod persistence;
 pub mod reconstruction;
@@ -143,6 +144,7 @@ pub struct Appearance {
     pub optics: Optics,
     pub vignette: f32,
     pub film: film::Film,
+    pub colour: colour::Colour,
     pub dlss_model: DlssModel,
     pub ray_reconstruction: reconstruction::RayReconstruction,
 }
@@ -157,6 +159,7 @@ impl Default for Appearance {
             optics: Optics::default(),
             vignette: 0.0,
             film: Default::default(),
+            colour: Default::default(),
             dlss_model: DlssModel::Auto,
             ray_reconstruction: Default::default(),
             lighting: RenderExperiments {
@@ -202,6 +205,7 @@ impl Settings {
         self.appearance.auto_exposure = false;
         self.appearance.optics = Default::default();
         self.appearance.treatment_strength = None;
+        self.appearance.colour = Default::default();
         self.graphics_preset = GraphicsPreset::Custom;
         self.car_shading = CarShading::Glossy;
         self.post_bloom = PostBloom::Off;

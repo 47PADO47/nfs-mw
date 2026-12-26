@@ -59,6 +59,7 @@ pub fn post_effects(settings: &Settings) -> PostSettings {
         settings.appearance.style != super::VisualStyle::OriginalPc
             && settings.renderer == super::RendererKind::Blackbox,
     );
+    let colours = settings.colour_steps();
     PostSettings {
         auto_exposure: settings.appearance.auto_exposure.then_some(blackbox_gfx::settings::post::AutoExposure {
             compensation_ev: 0.0,
@@ -74,13 +75,10 @@ pub fn post_effects(settings: &Settings) -> PostSettings {
         physical_bloom: settings.appearance.optics.physical_bloom * enhanced,
         vignette: settings.appearance.vignette,
         film: settings.film_effects(),
-        colour_treatment_override: settings.visual_treatment.parameter_override(),
-        colour_treatment: settings
-            .appearance
-            .treatment_strength
-            .unwrap_or_else(|| settings.visual_treatment.strength())
-            .clamp(0.0, 1.0),
-        tonemap: match settings.post_tonemap {
+        picture: colours.picture,
+        colour_treatment_override: colours.replacement,
+        colour_treatment: colours.treatment,
+        tonemap: match colours.tonemap {
             PostTonemap::Off => Tonemap::Off,
             PostTonemap::Aces => Tonemap::Aces,
         },
