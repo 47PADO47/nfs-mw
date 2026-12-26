@@ -78,13 +78,14 @@ pub fn lean(frame: &SwayFrame, at: [f32; 2]) -> Option<[f32; 2]> {
     // would swing it past at the far end of the map.
     let (px, py) = (at[0] - frame.blown[0], at[1] - frame.blown[1]);
     let gust = 0.5 + 0.32 * (px * 0.085 + py * 0.062).sin() + 0.18 * (px * -0.12 + py * 0.24 + 1.7).sin();
-    let angle = (LEAN[0] + LEAN[1] * gust).to_radians() * strength;
+    // Most of it comes at the height of a gust: a tree stands, bows and comes up again.
+    let angle = (LEAN[0] + LEAN[1] * gust * gust).to_radians() * strength;
     // Turned about the level axis to the left of the wind, up goes with the wind.
     Some([-y * angle, x * angle])
 }
 
 /// Degrees in a steady wind, and what a gust adds.
-const LEAN: [f32; 2] = [0.8, 3.0];
+const LEAN: [f32; 2] = [0.8, 6.0];
 
 /// `degrees` through the engine's 16-bit binary angle, in radians.
 fn binary_angle(degrees: f32) -> f32 {
@@ -222,7 +223,7 @@ mod tests {
             assert!(x.abs() < 1e-6 && y > 0.0);
             (least, most) = (least.min(y), most.max(y));
         }
-        assert!(most > least + 0.02 && most < 4.0_f32.to_radians(), "{least} {most}");
+        assert!(most > least + 0.02 && most < 7.0_f32.to_radians(), "{least} {most}");
     }
 
     #[test]
