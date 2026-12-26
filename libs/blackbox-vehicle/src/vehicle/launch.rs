@@ -63,6 +63,13 @@ impl Vehicle {
         )
     }
 
+    /// Hands the engine the launch it drives this tick with.
+    pub(super) fn share_launch(&mut self) {
+        self.powertrain.set_launch_context(self.launch.staging(), self.launch.strength());
+    }
+
+    /// Runs after the engine, so a release is graded by the revs this tick ended with and a gear change that starts
+    /// this tick already holds the timer.
     pub(super) fn update_launch(&mut self, dt: f32, speed: f32) {
         let engine = self.powertrain.engine_spec();
         self.launch.update(&LaunchInput {
@@ -75,7 +82,6 @@ impl Vehicle {
             speed,
             shifting: self.powertrain.shifting(),
         });
-        self.powertrain.set_launch_context(self.launch.staging(), self.launch.strength());
     }
 }
 
@@ -121,6 +127,36 @@ mod tests {
         assert!(!car.launch());
         car.begin_tires(0.0);
         assert_eq!(car.tires[0].traction_boost, ordinary);
+    }
+
+    #[test]
+    fn a_release_is_graded_by_the_revs_on_the_gauge() {
+        let mut car = Vehicle::new(VehicleSpec::example());
+        assert!(car.place_on_ground(&crate::ground::FlatGround::new(0.0), 0.0, 0.0, 5.0, 0.0));
+        car.set_launch_config(Some(LaunchConfig {
+            band_fraction: 0.25,
+            redline_margin: 500.0,
+            duration: 4.5,
+            speed_cutoff: 26.8218,
+            traction_gain: 0.25,
+            staging_traction_scale: 0.25,
+            cancel_on_shift: false,
+        }));
+        car.set_staging(true);
+        let (lower, width) = car.staged_launch_band().unwrap();
+        let pedals = crate::InputState { throttle: 1.0, ..Default::default() };
+        for _ in 0..600 {
+            car.step(crate::FIXED_STEP, &pedals, &crate::ground::FlatGround::new(0.0));
+            if car.powertrain.rpm_display() > lower {
+                break;
+            }
+        }
+        let shown = car.powertrain.rpm_display();
+        assert!(shown > lower && shown < lower + width, "{shown} in {lower} + {width}");
+        // The gauge entered the band in this very step; graded by the step before there would be no launch.
+        assert!(car.launch());
+        car.set_staging(false);
+        assert!((car.launch_strength() - 0.5 * (1.0 + (shown - lower) / width)).abs() < 1e-6);
     }
 
     #[test]

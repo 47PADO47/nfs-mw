@@ -36,6 +36,7 @@ mod tests {
         let skin = paint.texture("TEST_SKIN1");
         CarModel {
             driving_lods: Default::default(),
+            indicators: None,
             flare_profiles: Default::default(),
             window_tint_material: None,
             finishes: Default::default(),

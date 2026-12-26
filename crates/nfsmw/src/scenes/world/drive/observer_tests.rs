@@ -31,6 +31,7 @@ pub(super) fn fixture() -> (Drive, NullBackend) {
         name: "TEST".into(),
         car_type: None,
         driving_lods: Default::default(),
+        indicators: None,
         flare_profiles: Default::default(),
         solids: Default::default(),
         placements: Vec::new(),

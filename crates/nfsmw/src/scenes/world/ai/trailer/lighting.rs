@@ -15,7 +15,7 @@ impl TrailerCar {
     pub(in crate::scenes::world::ai) fn flares(
         &self,
         alpha: f32,
-        indicators: [f32; 2],
+        indicators: [Option<f32>; 2],
         view: FlareView,
         out: &mut Vec<TexturedEffect>,
     ) {

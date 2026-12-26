@@ -127,6 +127,7 @@ fn model(tire_integration: blackbox_vehicle::tires::TireIntegration) -> TrafficM
     };
     let model = CarModel {
         driving_lods: Default::default(),
+        indicators: None,
         flare_profiles: Default::default(),
         name: "trafx".into(),
         finishes: Default::default(),

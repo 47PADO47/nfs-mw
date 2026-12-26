@@ -172,7 +172,7 @@ fn installed_trailer_lamps_follow_their_own_body_and_brakes_after_release() {
     }
     let rear = view(trailer.pose(1.0), false);
     let mut authored = Vec::new();
-    trailer.flares(1.0, [0.0; 2], rear, &mut authored);
+    trailer.flares(1.0, [None; 2], rear, &mut authored);
     assert!(authored.is_empty(), "a stock trailer without markers must not gain inferred flare positions");
     assert_eq!(trailer.sim.lamp_brake(), 1.0);
     // The installed geometry cannot witness marker-driven trailer output because it has no
@@ -196,7 +196,7 @@ fn installed_trailer_lamps_follow_their_own_body_and_brakes_after_release() {
     trailer.rig = Rc::new(CarRig::upload(&mut renderer, 999, probe, CarShading::default(), sun::to_sun()));
     assert_eq!(trailer.rig.lights().lamps().iter().filter(|lamp| lamp.kind == Kind::Tail).count(), 1);
     let mut braking = Vec::new();
-    trailer.flares(1.0, [0.0; 2], rear, &mut braking);
+    trailer.flares(1.0, [None; 2], rear, &mut braking);
     assert!(
         !braking.is_empty(),
         "the synthetic marker reaches installed-profile flare output through the real trailer adapter"
@@ -207,7 +207,7 @@ fn installed_trailer_lamps_follow_their_own_body_and_brakes_after_release() {
     trailer.step(&mut tractor, Brakes { brake: 1.0, handbrake: true }, &collision, &mut props, &data.surfaces);
     assert_eq!(trailer.sim.lamp_brake(), 0.0, "former tractor braking cannot keep the trailer lamps bright");
     let mut released = Vec::new();
-    trailer.flares(1.0, [0.0; 2], view(trailer.pose(1.0), false), &mut released);
+    trailer.flares(1.0, [None; 2], view(trailer.pose(1.0), false), &mut released);
     assert!(!released.is_empty(), "the released trailer keeps the synthetic probe at its own pose");
     assert!(released[0].vertices[0].color[3] < braking[0].vertices[0].color[3]);
 }

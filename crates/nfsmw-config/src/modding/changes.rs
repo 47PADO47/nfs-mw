@@ -48,7 +48,7 @@ impl FileChange {
     pub fn sharing(&self) -> String {
         let name = match self.path.as_str() {
             "global/globalb.lzc" => "the car parts list",
-            "global/attributes.bin" => "the attributes database",
+            "global/attributes.bin" => "car settings",
             _ => &self.path,
         };
         match self.shared_with.len() {

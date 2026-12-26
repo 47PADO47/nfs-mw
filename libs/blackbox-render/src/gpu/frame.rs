@@ -123,6 +123,7 @@ impl Renderer {
             guides: self.surfaces.as_ref().map(|s| &s.targets).filter(|t| t.material.is_some() && targets.is_none()),
             frame_generation,
             secondary_view,
+            flash: self.post.exposure_flash(self.sky.as_ref().map_or(0.0, |s| s.lighting_state().lightning[3])),
             dlss_model: self.graphics.dlss_model,
             reconstruction_preset: self.graphics.ray_reconstruction.preset,
             warming: self.post.warming(),

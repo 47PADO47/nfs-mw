@@ -416,8 +416,13 @@ impl Manners {
         )
     }
 
-    /// How bright the left and the right indicators are, 0 to 1.
-    pub fn indicator_levels(&self) -> [f32; 2] {
+    /// Shows the indicators of `signal` lit all the time: a debug aid.
+    pub fn hold_indicator(&mut self, signal: Option<Signal>) {
+        self.indicator.hold(signal);
+    }
+
+    /// How bright the left and the right indicators are, 0 to 1; `None` for a side that does not signal.
+    pub fn indicator_levels(&self) -> [Option<f32>; 2] {
         self.indicator.levels(self.style.blink)
     }
 }

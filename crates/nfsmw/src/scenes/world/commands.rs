@@ -65,7 +65,10 @@ pub(super) const LIST: &[(&str, &str)] = &[
         "start a chase at a heat, end it, or show it; cop puts a police car ahead, heli sends the helicopter",
     ),
     ("roadblock", "ask the running chase for a roadblock ahead"),
-    ("signals [props|force <red|amber|green|off>]", "the traffic lights: show them, or hold them on a colour"),
+    (
+        "signals [props|force <red|amber|green|off>|hold <left|right|both|off>]",
+        "the traffic lights and the cars' indicators: show or hold them",
+    ),
     ("tire-effects [status|clear|smoke on/off|marks on/off]", "tire visual controls and bounded resource counts"),
     ("vehicle-effects [status|clear]", "collision spark and speed-trail resource counts"),
     (
