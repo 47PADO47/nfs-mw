@@ -51,6 +51,8 @@ const PRICE: f32 = 16.0;
 const PRICE_DROP: f32 = 14.0;
 const PRICE_GAP: f32 = 16.0;
 const BARS_WIDTH: f32 = 128.0;
+/// The shade behind the bars: its alpha, how far left of them it starts, and how far below them it ends.
+const BARS_SHADE: (f32, f32, f32) = (0.62, 84.0, 46.0);
 /// How long new words in the corner take to come in.
 const COME: f32 = 0.16;
 
@@ -272,8 +274,28 @@ impl Parts<'_, '_> {
         if card.ratings.is_some() {
             let width = BARS_WIDTH * frame.scale();
             let last = y + sizing.units(bars::SMALL.name_up + bars::SMALL.pitch * (BARS.len() - 1) as f32 + 4.0);
+            self.bars_shade(frame.safe().max_x() - width, last);
             self.car_bars((frame.safe().max_x() - width, last, width), bars, card.installed, bars::SMALL);
         }
+    }
+
+    /// The soft shade behind the bars from `left` on, the last of them at `last`: the sky over a garage can be as bright
+    /// as they are. It has no edge of its own.
+    fn bars_shade(&mut self, left: f32, last: f32) {
+        let frame = self.frame();
+        let (s, window) = (frame.scale(), frame.window());
+        let ink = self.colour(keys::INK, BARS_SHADE.0);
+        let none = clear(ink);
+        let (open, top, far) = (left - BARS_SHADE.1 * s, window.min_y(), window.max_x());
+        let bottom = last + BARS_SHADE.2 * s;
+        // The corners of a blend: top left, top right, bottom right, bottom left.
+        let shade = Shape::new()
+            .upright()
+            .across(edges(open, top, left, last), none, ink)
+            .across(edges(left, top, far, last), ink, ink)
+            .blend(edges(open, last, left, bottom), [none, ink, none, none])
+            .down(edges(left, last, far, bottom), ink, none);
+        self.shape(shade);
     }
 
     /// The name, where the row does not say it: a colour's, or the car's.
