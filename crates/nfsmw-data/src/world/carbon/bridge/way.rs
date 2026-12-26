@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 use super::line::Station;
+use super::near::Nearest;
 use super::road::Road;
 use super::{bridge, exit, tunnel};
 
@@ -62,6 +63,7 @@ pub enum Kind {
 struct Stretch {
     road: &'static Road,
     stations: Vec<Station>,
+    nearest: Nearest,
     kind: Kind,
     margin: f32,
     /// Low and high corner.
@@ -116,7 +118,8 @@ static STRETCHES: LazyLock<Vec<Stretch>> = LazyLock::new(|| {
         };
         let (low, high) = (corner(f32::INFINITY, f32::min), corner(f32::NEG_INFINITY, f32::max));
         let bounds = [low.map(|v| v - reach), high.map(|v| v + reach)];
-        all.push(Stretch { road, stations, kind, margin, bounds });
+        let nearest = Nearest::new(&stations, bounds, reach + STEP);
+        all.push(Stretch { road, stations, nearest, kind, margin, bounds });
     };
     let (tunnel, end) = (&exit.tunnel, exit.line.length);
     add(exit, 0.0..LEAVING, Kind::Beside, 0.0);
@@ -149,7 +152,8 @@ impl Stretch {
             return None;
         }
         let distance = |s: &Station| (s.position[0] - p[0]).powi(2) + (s.position[1] - p[1]).powi(2);
-        let nearest = self.stations.iter().min_by(|a, b| distance(a).total_cmp(&distance(b)))?;
+        let stations = self.nearest.to(p).map(|index| &self.stations[index]);
+        let nearest = stations.min_by(|a, b| distance(a).total_cmp(&distance(b)))?;
         let (sin, cos) = nearest.heading.sin_cos();
         let by = [p[0] - nearest.position[0], p[1] - nearest.position[1]];
         let (right, onward) = (by[0] * sin - by[1] * cos, by[0] * cos + by[1] * sin);
@@ -190,6 +194,24 @@ mod tests {
         assert!(way.kind == Kind::Bored && way.on_deck && (way.deck - station.position[2]).abs() < 0.1);
         assert!(!place(half + 0.2).unwrap().on_deck);
         assert!(place(half + 4.0).is_none() && place(-half - 4.0).is_none());
+    }
+
+    #[test]
+    fn the_nearest_station_is_the_one_of_all_of_them() {
+        for stretch in STRETCHES.iter() {
+            let ([low, high], reach) = (stretch.bounds, stretch.road.half_widths()[1] + stretch.margin + STEP);
+            let across = |i: usize, step: usize| low[i] + (high[i] - low[i]) * step as f32 / 300.0;
+            for p in (0..=300 * 301).map(|n| [across(0, n % 301), across(1, n / 301)]) {
+                let distance = |i: &usize| {
+                    let at = stretch.stations[*i].position;
+                    (at[0] - p[0]).powi(2) + (at[1] - p[1]).powi(2)
+                };
+                let nearest = |a: &usize, b: &usize| distance(a).total_cmp(&distance(b));
+                let of_all = (0..stretch.stations.len()).min_by(nearest).filter(|i| distance(i) < reach * reach);
+                let found = stretch.nearest.to(p).min_by(nearest).filter(|i| distance(i) < reach * reach);
+                assert_eq!(found, of_all, "{p:?}");
+            }
+        }
     }
 
     #[test]

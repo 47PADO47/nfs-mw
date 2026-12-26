@@ -15,6 +15,7 @@ mod lamps;
 mod line;
 mod mesh;
 mod model;
+mod near;
 mod rail;
 mod road;
 mod routes;
