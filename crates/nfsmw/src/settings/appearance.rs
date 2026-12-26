@@ -422,6 +422,7 @@ impl Settings {
             exhaust_flames: Some(self.exhaust_flames),
             enhanced_exhaust: Some(self.enhanced_exhaust),
             enhanced_event_rings: Some(self.enhanced_event_rings),
+            race_checkpoints: Some(self.race_checkpoints),
             enhanced_lamps: Some(self.enhanced_lamps),
             exhaust_style: Some(self.exhaust_style),
             enhanced_weather: Some(self.enhanced_weather),

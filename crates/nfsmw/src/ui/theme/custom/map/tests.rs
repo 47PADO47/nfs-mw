@@ -236,7 +236,7 @@ fn a_roadblock_is_marked_only_once_reported() {
 }
 
 #[test]
-fn places_and_the_race_are_marked_and_the_next_gate_once() {
+fn world_map_checkpoint_setting_controls_the_next_gate_without_hiding_places() {
     let place = |kind, discovered| NavMarker { kind, position: [0.0, 0.0], name: None, discovered };
     let markers = vec![place(NavMarkerKind::SafeHouse, true), place(NavMarkerKind::AutoShop, false)];
     let race = RaceInfo {
@@ -248,8 +248,10 @@ fn places_and_the_race_are_marked_and_the_next_gate_once() {
         rival_gap: None,
     };
     let blips = vec![MapBlip { style: CHECKPOINT, position: [50.5, 60.0], active: true, heading: None }];
-    let hud = HudState { markers, race_info: Some(race), blips, ..HudState::default() };
+    let mut hud = HudState { markers, race_info: Some(race), blips, ..HudState::default() };
     assert_eq!(kinds(&hud), [MarkKind::SafeHouse, MarkKind::NextCheckpoint], "an undiscovered shop is not shown");
+    hud.blips.clear();
+    assert_eq!(kinds(&hud), [MarkKind::SafeHouse], "race info alone does not put a checkpoint on the map");
 }
 
 #[test]

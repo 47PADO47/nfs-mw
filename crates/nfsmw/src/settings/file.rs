@@ -137,6 +137,10 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         exhaust_flames: field(&table, origin, "exhaust_flames", boolean),
         enhanced_exhaust: field(&table, origin, "enhanced_exhaust", boolean),
         enhanced_event_rings: field(&table, origin, "enhanced_event_rings", boolean),
+        race_checkpoints: table
+            .get("navigation")
+            .and_then(Value::as_table)
+            .and_then(|nav| field(nav, origin, "race_checkpoints", boolean)),
         enhanced_lamps: field(&table, origin, "enhanced_lamps", boolean),
         exhaust_style: super::exhaust_style::parse(&table),
         enhanced_weather: super::enhanced_weather::parse(&table),
@@ -306,6 +310,21 @@ mod tests {
         assert_eq!(p.vsync, Some(false));
         assert_eq!(p.max_fps, Some(MaxFps::from_str("144").unwrap()));
         assert_eq!(parse("max_fps = 'unlocked'", "test").max_fps, Some(MaxFps::default()));
+    }
+
+    #[test]
+    fn world_map_checkpoint_setting_defaults_off_and_preserves_other_navigation_settings() {
+        use crate::settings::{Settings, WorldTuning, write};
+        let original = "[navigation]\nother = 17\n";
+        let defaults = Settings::from(parse(original, "test"));
+        assert!(!WorldTuning::from(&defaults).race_checkpoints);
+        let layer = Partial { race_checkpoints: Some(true), ..Default::default() };
+        let saved = write::merge(original, &layer).unwrap();
+        assert!(saved.contains("other = 17"));
+        assert_eq!(parse(&saved, "test"), layer);
+        let changed = Settings::from(layer);
+        assert!(WorldTuning::from(&changed).race_checkpoints);
+        assert_eq!(changed.graphics_layer().race_checkpoints, Some(true));
     }
 
     #[test]

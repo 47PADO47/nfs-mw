@@ -282,6 +282,8 @@ pub struct Settings {
     pub enhanced_exhaust: bool,
     /// Draw the activity marker rings as glowing shells instead of the original textured bands (blackbox only).
     pub enhanced_event_rings: bool,
+    /// Show the next race gate on the map.
+    pub race_checkpoints: bool,
     /// Enhanced lamp surfaces and marker glow in custom car shading.
     pub enhanced_lamps: bool,
     pub exhaust_style: ExhaustStyle,

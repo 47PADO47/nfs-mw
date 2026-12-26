@@ -46,6 +46,13 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
     });
     tail_trails(ui, &mut settings.tail_trail_style, &d.tail_trail_style, preview);
     kit::heading(ui, "World");
+    kit::toggle(
+        ui,
+        "Race checkpoints on map",
+        &mut settings.race_checkpoints,
+        d.race_checkpoints,
+        "Mark the next race gate on the minimap and world map. Speed traps keep their camera icons.",
+    );
     kit::needs(ui, native, "Needs the native renderer.", |ui| {
         let help = "Race, shop and safehouse markers glow as soft rings on the ground.";
         kit::toggle(ui, "Enhanced markers", &mut settings.enhanced_event_rings, d.enhanced_event_rings, help);
@@ -69,6 +76,7 @@ pub(super) fn reset(settings: &mut Settings, d: &Settings) {
     settings.speed_trail_style = d.speed_trail_style;
     settings.tail_trail_style = d.tail_trail_style;
     settings.enhanced_event_rings = d.enhanced_event_rings;
+    settings.race_checkpoints = d.race_checkpoints;
 }
 
 fn sparks(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
