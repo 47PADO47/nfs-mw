@@ -158,7 +158,7 @@ impl Page {
             | Self::Checkout { .. }
             | Self::MaxPerformance
             | Self::InsufficientFunds => "Dialog.fng",
-            Self::TuningDiscard | Self::TuningError => "InGameDialog.fng",
+            Self::TuningDiscard | Self::TuningError => crate::frontend::ids::screen::IN_GAME_DIALOG,
             Self::Showcase => "Showcase.fng",
         }
     }

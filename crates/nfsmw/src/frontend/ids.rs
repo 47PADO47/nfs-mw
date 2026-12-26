@@ -10,6 +10,7 @@ pub mod screen {
     pub const MAIN_MENU: &str = "MainMenu.fng";
     /// The generic two-answer dialog (`confirm.rs`).
     pub const DIALOG: &str = "Dialog.fng";
+    pub const IN_GAME_DIALOG: &str = "InGameDialog.fng";
     pub const MAIN_MENU_SUB: &str = "MainMenu_Sub.fng";
     pub const OPTIONS: &str = "Options.fng";
     pub const PAUSE_MENU: &str = "Pause_Main.fng";

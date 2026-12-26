@@ -83,7 +83,8 @@ so the page has no help panel. A press of the pointer on a balance sets it there
 ### Questions
 
 Checkout, delete, leave, not enough cash and maximum performance publish the `Dialog` list of [menus.md](menus.md), under
-every look that draws lists.
+every look that draws lists. The tuning page's two (the changes are dropped, the save failed) run on `InGameDialog.fng`: only
+the look that draws the garage's pages takes them over, the others keep that package.
 
 ## 3. Input
 
