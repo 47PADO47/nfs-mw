@@ -1,4 +1,4 @@
-//! Road guidance preview. The GPS owns the path. Only the visible part needs
+//! Road guidance. The GPS owns the path. Only the visible part needs
 //! contact queries, and the surface pass already depth-tests against traffic.
 
 mod lane;
@@ -8,7 +8,7 @@ use blackbox_gfx::EffectVertex;
 use blackbox_roads::{Gps, GpsState, RoadNetwork};
 use glam::Vec3;
 
-use super::super::{WorldScene, ai, drive, space};
+use super::super::{ai, drive, space};
 use super::Guide;
 
 const ICE: [u8; 3] = [88, 206, 255];
@@ -33,18 +33,6 @@ struct Sample {
     distance: f32,
 }
 
-impl WorldScene {
-    pub(in crate::scenes::world) fn trail_preview(&mut self, colour: &str) -> Result<String, String> {
-        self.guide.trail.enabled = match colour {
-            "off" => false,
-            "ice" => true,
-            _ => return Err("choose ice or off".into()),
-        };
-        self.guide.trail.reset();
-        Ok(format!("GPS trail {colour}"))
-    }
-}
-
 impl Guide {
     pub(in crate::scenes::world) fn draw_trail(
         &mut self,
@@ -64,7 +52,14 @@ impl Guide {
 }
 
 impl Trail {
-    pub(super) fn active(&self) -> bool {
+    pub(super) fn set_enabled(&mut self, enabled: bool) {
+        if enabled != self.enabled {
+            self.enabled = enabled;
+            self.reset();
+        }
+    }
+
+    fn active(&self) -> bool {
         self.enabled
     }
 

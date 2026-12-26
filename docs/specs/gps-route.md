@@ -24,7 +24,7 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
 - **Every frame.** The navigator is re-placed on the car. If the car is on the route, the route is **tracking**. If not,
   it is **searching**: the navigator is placed on the route's point closest to the car. The deviation is the distance
   from the car to the arrow's look-ahead point; above `MAX_DEVIATION` (200 m) the route is **lost** and cleared.
-- **Look-ahead.** `clamp(speed × 3 s, 20 m, 80 m)`, the speed being the velocity's part along the route, moved towards at 10 m/s. The arrow points at the navigator, advanced
+- **Look-ahead.** `clamp(speed Ã— 3 s, 20 m, 80 m)`, the speed being the velocity's part along the route, moved towards at 10 m/s. The arrow points at the navigator, advanced
   by the look-ahead along the route. The advance is walked on a copy of the navigator: a path navigator retires the
   route's segments it walks past, and walking the car's own navigator ate the route ahead of the car each frame, so the
   car fell off its route, was snapped onto what was left, and within seconds the arrow pointed straight at the target
@@ -54,9 +54,9 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
     **[ours]** Use the vertex-lit material for this camera marker only. Apply the authored vertex colour
     once and exclude it from shadow casting and receiving. This avoids illuminating it as a building or
     tinting it red from the car's lights. Post-processing still affects the result.
-  - **[verified]** At rest in a Punto outside the safe house the original camera reported 77.98°.
-    The widescreen projection of that view gives an optical vertical FOV of about 67.27°. Inferring the
-    native angle from this vertical angle and 4:3 gives about 83°, moving the marker too high.
+  - **[verified]** At rest in a Punto outside the safe house the original camera reported 77.98Â°.
+    The widescreen projection of that view gives an optical vertical FOV of about 67.27Â°. Inferring the
+    native angle from this vertical angle and 4:3 gives about 83Â°, moving the marker too high.
     **[ours]** Use the finalized angle of the presented camera sample for original car views. Keep the
     4:3 conversion for custom cameras and the second player, which lack that sample. Camera movement
     between drawn frames drives the forward aim. The first frame uses car speed until there are two samples.
@@ -79,12 +79,15 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
 - The target height is the car's height, not a surveyed road height.
 - The look-ahead, arrival and deviation numbers are the pathfinder spec's **[decomp]** constants.
 
-## Road trail preview **[ours]**
+## GPS guidance **[ours]**
 
-The console can replace the arrow with an ice-blue road cue for this drive only.
-Use `gps trail ice` with an active target. `gps trail off` restores the arrow.
-There is no menu setting. Split screen keeps its individual arrows. The preview
-does not introduce a route when the game has none.
+F8 → Effects → World and Custom → HUD → Map share the profile preference
+`[navigation].gps_guidance`. Arrow (`arrow`) is the default. Road trail
+(`road-trail`) draws only the ice-blue route. Both (`both`) adds the arrow.
+Off (`off`) hides the two driving cues. Every choice keeps the destination
+and the map route. Split views retain per-player arrows for enabled guidance
+because a shared surface cannot show two different paths. Only an active
+GPS route in a driving view can draw guidance.
 
 - Read the two endpoint profiles in the direction of travel. Use the innermost forward traffic lane.
   On roads without traffic lanes use an explicit road or drivable strip on that side. Skip sections

@@ -101,6 +101,8 @@ impl WorldScene {
     /// world loses their guide.
     pub(super) fn update_route(&mut self, dt: f32) {
         let Some(traffic) = self.traffic.as_ref() else { return };
+        let visible = self.tuning.gps_guidance.trail(self.split_on());
+        self.guide.trail.set_enabled(visible);
         keep_present(&mut self.guide.guests, |id| self.players.get(id).is_some());
         if let Some(drive) = self.players.lead() {
             follow(&mut self.guide, drive, traffic, dt);
@@ -123,7 +125,7 @@ impl WorldScene {
     /// the time since it was last drawn. `None` without a route for them, or when the game's arrow model is not in the
     /// install.
     pub(super) fn draw_route_arrow(&mut self, id: PlayerId, lens: &Lens) -> Option<Instance> {
-        if self.guide.trail.active() && !self.split_on() {
+        if !self.tuning.gps_guidance.arrow(self.split_on()) {
             return None;
         }
         let mesh = self.residency.shared.meshes.get(&bstring_hash(ARROW_MODEL))?.0;

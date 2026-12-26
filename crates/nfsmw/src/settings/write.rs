@@ -13,12 +13,7 @@ use super::{custom_fonts, fe_shadows, hd_content, partial::Partial};
 pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     let mut table: Table = existing.parse().context("the config file is not valid TOML")?;
     table.remove("traffic_avoidance");
-    if let Some(enabled) = changes.race_checkpoints {
-        let nav = table.entry("navigation").or_insert_with(|| Value::Table(Table::new()));
-        nav.as_table_mut()
-            .context("navigation must be a table")?
-            .insert("race_checkpoints".into(), Value::Boolean(enabled));
-    }
+    super::navigation::write(&mut table, changes)?;
     let traffic = changes.traffic_policy.map(|v| v.merge(table.get("traffic_tuning"))).transpose()?;
     let pursuit = changes.pursuit_options.map(|v| v.merge(table.get("pursuit_options"))).transpose()?;
     let moments = changes.game_moments.map(|v| v.merge(table.get("game_moments"))).transpose()?;
