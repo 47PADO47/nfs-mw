@@ -28,7 +28,8 @@ fn road() -> TrafficWorld {
             end_handle: Vec3::ZERO,
         })
         .collect();
-    let zones = [-2.0, 2.0].map(|offset| Zone { kind: zone::TRAFFIC, width: 4.0, offset }).to_vec();
+    // RoadProfile applies the sign on the left of the middle.
+    let zones = vec![Zone { kind: zone::TRAFFIC, width: 4.0, offset: 2.0 }; 2];
     TrafficWorld::new(RoadNetwork { nodes, segments, profiles: vec![RoadProfile { middle: 1, zones }], roads: vec![] })
 }
 
@@ -52,11 +53,15 @@ fn roadblock_walk_still_rejects_a_destination_inside_a_junction() {
 }
 
 #[test]
-fn narrow_road_preserves_the_navigation_corridor_minimum() {
+fn narrow_road_refuses_spikes_but_still_fits_a_plain_roadblock() {
+    use blackbox_pursuit::roadblock::{NORMAL, SPIKES, cars_asked, pick};
     // Two four-metre lanes leave only three metres after clearance, so the five-metre minimum applies.
     let site = road().roadblock_site(Vec3::Z * -150.0, Vec3::Z).unwrap();
     assert!((site.cr_width - 6.0).abs() < 0.01, "{site:?}");
     assert!((site.road.left.distance(site.road.right) - 8.0).abs() < 0.01);
+    let cars = cars_asked(site.cr_width);
+    assert!(pick(&SPIKES, site.cr_width, cars).is_none());
+    assert_eq!(pick(&NORMAL, site.cr_width, cars).unwrap().min_width, 5.5);
 }
 
 #[test]
