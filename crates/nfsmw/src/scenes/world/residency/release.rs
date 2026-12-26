@@ -11,6 +11,9 @@ impl Residency {
         if let Some(upload) = self.shared_upload.take() {
             upload.release(renderer);
         }
+        if let Some(tile) = self.begun.take() {
+            tile.resources.release(renderer);
+        }
         self.sky.release(renderer);
         self.shared_textures.release(renderer);
         self.release_shared_models(renderer);

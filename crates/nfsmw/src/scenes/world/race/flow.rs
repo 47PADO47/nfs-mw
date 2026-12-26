@@ -82,7 +82,7 @@ impl WorldScene {
         if self.race.is_some() || self.players.is_empty() {
             return;
         }
-        let Some((query, options)) = self.queued_race.take() else { return };
+        let Some((query, options)) = self.queued_race.take() else { return self.prepared_cars.clear() };
         if options.career
             && let Err(error) = self.prepare_career_car(renderer, &query)
         {

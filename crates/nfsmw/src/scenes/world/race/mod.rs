@@ -12,6 +12,7 @@ mod blips;
 mod candidates;
 mod card;
 mod career_car;
+pub(in crate::scenes::world) use career_car::story_car;
 mod catch_up;
 mod challenge;
 pub(in crate::scenes::world) mod chase_fade;
