@@ -24,7 +24,8 @@ Carbon's track has the same chunks as this game's. Its layouts differ where [the
 
 - **Place.** Palmont moves by (-9500, 0, 0), which puts it west of Rockport with water between them.
 - **Numbers.** Its section numbers rise by 10,000 (`JOINED`), so a section keeps its letter and no number is taken twice. Its
-  scenery override indices have bit 15 set.
+  scenery override indices have bit 15 set, and the ids of its placed props bit 30. Both games number their props from 0,
+  and a prop is known by that id: with the same id a prop of one city stands without a body while the other's is loaded.
 - **Tables.** Sections, zones, loading sections, prop shapes, prop hierarchies and roads are appended to Rockport's. No index,
   number or place of Rockport's changes, so races, triggers, speed traps and the career are as they were. Where both games
   have a prop by the same name, Rockport's shape and parts stay.

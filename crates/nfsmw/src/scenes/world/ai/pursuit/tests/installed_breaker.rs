@@ -10,11 +10,27 @@ use crate::viewer::Scene;
 use bevy_input::keyboard::KeyCode;
 use game_install::GameDir;
 
+mod amphitheatre;
+
 /// A gas station of the installed city: physics position of its roof (`docs/specs/pursuit-breakers.md`).
 const GAS_STATION: [f32; 3] = [-2147.85, 157.14, 1156.97];
 
 fn flat(v: Vec3) -> Vec2 {
     Vec2::new(v.x, v.z)
+}
+
+/// The game, with the mods of `NFSMW_TEST_MODS_DIR` when it is set.
+fn install() -> GameDir {
+    use clap::Parser;
+    let path = std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR");
+    let Some(mods) = std::env::var_os("NFSMW_TEST_MODS_DIR") else { return GameDir::open(path).unwrap() };
+    let args = ["nfsmw".into(), "view-world".into(), "--mods-dir".into(), mods];
+    let Some(crate::cli::Command::ViewWorld { view, .. }) =
+        crate::cli::Cli::parse_from::<_, std::ffi::OsString>(args).command
+    else {
+        unreachable!()
+    };
+    crate::modding::open_install(Some(path.as_ref()), &view).unwrap().0
 }
 
 /// The streamed city around the gas station, a chase running, one patrol car inside the zone and one far outside it.
@@ -33,8 +49,13 @@ impl Fixture {
     }
 
     fn open_at_station(car: &str, pursuit: bool) -> Self {
-        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
-        let roof = Vec3::from_array(GAS_STATION);
+        Self::open_at_structure(GAS_STATION, car, pursuit)
+    }
+
+    /// The city streamed around a structure at `place` (physics position).
+    fn open_at_structure(place: [f32; 3], car: &str, pursuit: bool) -> Self {
+        let dir = install();
+        let roof = Vec3::from_array(place);
         let map = space::to_render(roof.to_array());
         let mut scene = WorldScene::open(
             &dir,

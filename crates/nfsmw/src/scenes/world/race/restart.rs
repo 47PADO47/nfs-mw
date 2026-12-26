@@ -89,7 +89,7 @@ impl WorldScene {
     /// Readies the world and the lead's car for a start, the first as much as a restart: every prop is back in place
     /// and every breaker icon shown, and the car goes to `spawn` repaired, with a full nitrous tank and a full
     /// Speedbreaker meter, as the original prepares every racer (`docs/specs/race-restart.md` section 2).
-    pub(super) fn ready_race_start(&mut self, spawn: Spawn, speed: f32, held: bool, drag: bool) {
+    pub(in crate::scenes::world) fn ready_race_start(&mut self, spawn: Spawn, speed: f32, held: bool, drag: bool) {
         let (_, props) = self.residency.world_parts();
         props.restore_all();
         self.breaker_icons.show_all();
