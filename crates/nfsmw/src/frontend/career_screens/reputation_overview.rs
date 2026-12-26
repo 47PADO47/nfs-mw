@@ -25,6 +25,7 @@ use crate::frontend::disabled;
 use crate::frontend::icon_strip::Hit;
 use crate::frontend::ids::{EXIT_STARTED, screen};
 use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, Plain, ScreenLogic};
+use crate::settings::UiStyle;
 use crate::ui::theme::MenuList;
 use crate::ui::{Text, UiAssets};
 
@@ -111,6 +112,8 @@ struct Overview {
     args: Args,
     /// The Blacklist is a list (`ListScreen::Blacklist`): the page is driven as a list and `cursor` is the entry on it.
     vertical: bool,
+    /// The rows of that list have the pictures of the package's icon row.
+    pictured: bool,
     challenge_available: bool,
     cursor: usize,
     row: Row,
@@ -144,6 +147,7 @@ pub fn make(name: &str, args: Args) -> Option<Box<dyn ScreenLogic>> {
         sheet: args.overview_sheet.min(SHEETS.len() - 1),
         args: Args { pause: args.pause || package(true).eq_ignore_ascii_case(name), overview_sheet: 0, ..args },
         vertical: false,
+        pictured: false,
         challenge_available: false,
         cursor: args.overview_sheet.min(SHEETS.len() - 1),
         row: Row::default(),
@@ -159,6 +163,7 @@ impl Overview {
     /// Asks the look in use whether it draws the page as a list, whose way to the next rival the package has no answer for.
     fn ask_look(&mut self, cx: &mut Cx) {
         self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        self.pictured = self.vertical && cx.settings.ui_style == UiStyle::Custom;
         cx.rt.set_host_directions(cx.package, self.vertical);
     }
 

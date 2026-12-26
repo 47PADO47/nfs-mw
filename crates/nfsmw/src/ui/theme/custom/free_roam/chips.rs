@@ -168,7 +168,7 @@ fn chip_card(parts: &mut Parts<'_>, rect: Rect, chip: &Chip, feed: &CustomFeed) 
     parts.text(Label::label(line, CHIP_LINE).colour(keys::TEXT_SECONDARY).justify(left()), row(0.52, 0.94));
 }
 
-/// The icon of a kind of place (`notify/icon.rs`).
+/// The icon of a kind of place (`notify/icon/`).
 fn chip_icon(kind: NavMarkerKind) -> &'static str {
     match kind {
         NavMarkerKind::Race(_) => "lap",

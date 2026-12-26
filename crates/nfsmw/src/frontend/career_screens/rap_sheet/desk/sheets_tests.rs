@@ -50,6 +50,8 @@ fn every_page_is_read_beside_its_row() {
     for (at, count) in rows.into_iter().enumerate() {
         let list = main(&career, at);
         assert_eq!((list.entries.len(), list.selected), (6, at));
+        let icons: Vec<u32> = list.entries.iter().filter_map(|entry| entry.icon).map(|icon| icon.texture).collect();
+        assert!(icons.len() == 6 && icons.iter().all(|icon| *icon != key("entry")), "each page has an icon of its own");
         let shown = card(&list, at).expect("the selected page has a sheet");
         assert_eq!(shown.table.rows.len(), count, "page {at}");
         assert_eq!((0..6).filter(|&row| card(&list, row).is_some()).count(), 1);

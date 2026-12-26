@@ -15,8 +15,10 @@ use crate::ui::theme::custom::tokens::keys;
 use crate::ui::theme::{CarFact, MenuEntry, MenuList, MenuValue, PartCard, PartMark, PartRow};
 
 /// A mark's side, its distance from the row's end, and the word before it.
-const MARK: f32 = 13.0;
-const MARK_IN: f32 = 18.0;
+const MARK: f32 = 14.0;
+const MARK_IN: f32 = 19.0;
+/// The least of its colour a mark keeps on a dimmed row: it tells why the row is dim.
+const MARK_SEEN: f32 = 0.72;
 const NEW_SIZE: f32 = 10.0;
 const ROW_PRICE: f32 = 14.0;
 /// The money: how far below the safe area's top its names stand, its values' drop and size, and the gap between two.
@@ -113,7 +115,7 @@ impl Parts<'_, '_> {
                 (false, PartMark::InCart) => keys::ACCENT,
                 _ => own,
             };
-            let colour = self.colour(key, alpha * come);
+            let colour = self.colour(key, alpha.max(MARK_SEEN) * come);
             self.add(icon(pictogram, Rect::new(right - side / 2.0, y, side, side), colour, DEFAULT_Z));
             right -= MARK_IN * s;
         }

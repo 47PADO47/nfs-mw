@@ -1,21 +1,21 @@
 //! The picture of a menu entry, beside its label. The menus that have pictures (the main menu, the option categories,
 //! the pause menu, the safe house and the career and race menus, whose entries carry the game's own icon textures) show
 //! them whatever the HUD theme is: the picture is part of the screen, not a palette's choice. A list in which some
-//! entry has a picture gives every entry the room for one, and an entry with none draws the pictogram of the HUD's icon
-//! set (`notify/icon.rs`) in its place, so the labels stay in one column and no row is left bare.
+//! entry has a picture gives every entry the room for one, and an entry with none draws the icon the look has for that
+//! (`notify/icon/`) in its place, so the labels stay in one column and no row is left bare. A page the game has no
+//! pictures for gives its entries the look's own icons by their texture keys.
 
 use blackbox_ui::{Component, DEFAULT_Z, Image, Rect};
 
 use super::Parts;
 use super::list::row_colour;
-use crate::ui::theme::custom::notify::icon::icon;
+use crate::ui::theme::custom::notify::icon::{icon, painted};
 use crate::ui::theme::{MenuEntry, MenuList};
 
 /// A picture's side and the gap after it, at scale 1.
 pub(super) const SIZE: f32 = 22.0;
 const GAP: f32 = 9.0;
-/// The catalogue id of the pictogram an entry with no picture draws (an id with no pictogram of its own is the ringed
-/// dot).
+/// The id of the icon an entry with no picture draws: the ringed dot.
 const FALLBACK: &str = "entry";
 /// The game's picture of the Blacklist has a 15 on it, whatever the rank in the row's own words: the list pictogram takes
 /// its place.
@@ -51,6 +51,10 @@ impl Parts<'_, '_> {
             self.add(icon(LIST, rect_of(rect, 0.82), tint, DEFAULT_Z));
             return;
         }
+        if let Some(own) = painted(icon_texture.texture, rect_of(rect, 0.82), tint, DEFAULT_Z) {
+            self.add(own);
+            return;
+        }
         let mut image = Image::raw(icon_texture.texture).with_uv(icon_texture.uv).with_tint(tint);
         image.layout(self.cx(), rect);
         self.add(image);
@@ -66,6 +70,7 @@ fn rect_of(rect: Rect, share: f32) -> Rect {
 mod tests {
     use super::*;
     use crate::ui::theme::custom::menu::tests::{built, list, text_at};
+    use crate::ui::theme::custom::notify::icon::key;
     use crate::ui::theme::{ElementId, MenuIcon, MenuStyle};
     use blackbox_ui::{NodeKind, UiNode};
 
@@ -98,13 +103,18 @@ mod tests {
 
     #[test]
     fn an_entry_without_a_picture_in_a_pictured_list_draws_the_fallback_pictogram() {
-        let with = built(ElementId::MainMenu, pictured()).len();
-        let mut all = pictured();
-        all.entries[1] = with_picture("Challenge Series", 4444);
-        let full = built(ElementId::MainMenu, all).len();
-        assert!(with > full, "the bare row's pictogram strokes outnumber a picture's one quad");
-        let bare = built(ElementId::MainMenu, list(MenuStyle::Main, 0)).len();
-        assert!(with > bare, "a list with pictures draws more than one without");
+        let nodes = built(ElementId::MainMenu, pictured());
+        assert_eq!(textured(&nodes, key(FALLBACK)), 1, "the bare row has the dot, the other two their own");
+        let bare = built(ElementId::MainMenu, list(MenuStyle::Main, 0));
+        assert_eq!(textured(&bare, key(FALLBACK)), 0, "a list without pictures stays without");
+    }
+
+    #[test]
+    fn an_entry_can_have_one_of_the_looks_own_icons() {
+        let mut own = pictured();
+        own.entries[1] = with_picture("Challenge Series", key("timer"));
+        let nodes = built(ElementId::MainMenu, own);
+        assert_eq!((textured(&nodes, key("timer")), textured(&nodes, key(FALLBACK))), (1, 0));
     }
 
     #[test]

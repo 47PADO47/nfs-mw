@@ -15,13 +15,17 @@ use super::super::pages::{ranking_detail, rankings, vehicles as database};
 use crate::career::Career;
 use crate::i18n::t;
 use crate::ui::Text;
+use crate::ui::theme::custom::notify::icon::key;
 use crate::ui::theme::{
-    CarFact, DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle, MenuValue, PartCard, PartRow, Table, TableRow,
+    CarFact, DEFAULT_ASPECT, MenuEntry, MenuIcon, MenuList, MenuStyle, MenuValue, PartCard, PartRow, Table, TableRow,
 };
 
 /// The six pages in the order of the main page's buttons, by the game's names of them.
 const PAGES: [&str; 6] =
     ["RAP_MAIN_SUMMARY", "RAP_MAIN_VD", "RAP_MAIN_INFRACTIONS", "RAP_MAIN_CTS", "RAP_MAIN_TEP", "RAP_MAIN_RANKINGS"];
+/// The icons beside them, which the game has none of, and the one of the warrant.
+const PAGE_ICONS: [&str; 6] = ["summary", "car", "infraction", "cost", "pursuits", "rankings"];
+pub(super) const WARRANT_ICON: &str = "warrant";
 /// Texts the original's packages have in place, by the hash of their labels: "RAP SHEET", and the names of the columns of
 /// the cost page.
 const RAP_SHEET: u32 = 0x9316_DBC0;
@@ -57,6 +61,11 @@ pub(super) fn row(label: String, price: String, card: Option<PartCard>) -> MenuE
     MenuEntry { value, ..MenuEntry::plain(label, true) }
 }
 
+/// `entry` with the icon `id` of the look's own set.
+pub(super) fn with_icon(entry: MenuEntry, id: &str) -> MenuEntry {
+    MenuEntry { icon: Some(MenuIcon { texture: key(id), uv: [0.0, 0.0, 1.0, 1.0] }), ..entry }
+}
+
 /// The only row of a list with nothing in it.
 fn nothing(label: &str) -> MenuEntry {
     MenuEntry::plain(caption(label), false)
@@ -67,7 +76,7 @@ pub(super) fn main(career: &Career, at: usize) -> MenuList {
     let page = |(i, label): (usize, &&str)| {
         let name = caption(label);
         let card = (i == at).then(|| PartCard { name: name.clone(), ..aloud(career, main_button_page(i as u8 + 1)) });
-        row(name, String::new(), card)
+        with_icon(row(name, String::new(), card), PAGE_ICONS[i])
     };
     list(word(RAP_SHEET), PAGES.iter().enumerate().map(page).collect(), at)
 }
