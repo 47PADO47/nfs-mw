@@ -33,29 +33,29 @@ salazar = "Renee Salazar"
 id = "arrival"
 wins = 0
 [[chapter.messages]]
-id = "arrival-list"
+id = "arrival-papers"
 from = "marcy"
-subject = "Your car"
-body = "You don't know me. A tow company here has your plate number, and you've been in town for ten minutes."
+subject = "They're selling your car"
+body = "This is Marcy Dolan. I run a title office in Palmont. A tow company, Hale Recovery, just sent me the papers to sell your car. You're still driving it. They'll pick it up tonight, unless you win two street races first. The races are on your map. Go."
 [[chapter.messages]]
-id = "arrival-win"
+id = "arrival-bets"
 from = "marcy"
-subject = "Your car, part two"
-body = "It's called Hale Recovery. They take cars from people who can't race. Win a couple this week and I'll explain the rest."
+subject = "Why racing helps"
+body = "Victor Hale owns the tow trucks. He also takes the bets on the races here, and he never tows a car people are betting on. So give them a reason to bet on you. Two wins should do it. Until then, don't park anywhere nice."
 
 [[chapter]]
 id = "pruitt"
 wins = 2
 [[chapter.messages]]
-id = "pruitt-who"
+id = "pruitt-next"
 from = "marcy"
-subject = "Nick Pruitt"
-body = "Okay, you can drive. Hale runs the races too, with his own drivers. If one of them loses he has to pay, in front of everyone. It's the only honest thing about him. Start with Pruitt. He's big, he's polite, and he is not slow."
+subject = "You're off the list"
+body = "Two wins. Hale took your car off tonight's list. But you're costing him money now, so he'll send his own drivers, three of them. Beat all three and he has nobody left. Nick Pruitt is first. He loads the stolen cars at the docks. Nice guy, actually."
 [[chapter.messages]]
-id = "pruitt-invite"
+id = "pruitt-call"
 from = "pruitt"
 subject = "Tonight"
-body = "Marcy's new driver, right? Hillside, from the bottom to the top. Has to be before eight, my kid's got a game."
+body = "Hi, Nick Pruitt. I'm supposed to race you. Hillside, from the bottom to the top, Hale's money. I'm on your map. Can we do it before eight? My daughter has a softball game."
 [chapter.duel]
 race = "palmont.4.2.2"
 name = "PRUITT"
@@ -64,24 +64,24 @@ difficulty = 50
 heat = 0
 cash = 8000
 [[chapter.won]]
-id = "pruitt-lost"
+id = "pruitt-beaten"
 from = "pruitt"
-subject = "Fair enough"
-body = "Clean race. Money's in your account and I told Hale it was the tires. It wasn't the tires. We won eleven to four, by the way."
+subject = "Good race"
+body = "Good race. The money's in your account. I told Hale it was the tires. It wasn't the tires. Keep winning and he'll send Todd Brandt. Sorry in advance. The girls won eleven to four, by the way."
 
 [[chapter]]
 id = "brandt"
 wins = 4
 [[chapter.messages]]
-id = "brandt-who"
+id = "brandt-next"
 from = "marcy"
-subject = "Todd Brandt"
-body = "Next one is Todd Brandt. Sells condos that aren't built yet. He'll tell you people call him Viper. Nobody calls him Viper. He drives a Gallardo."
+subject = "Todd Brandt is next"
+body = "Hale's sending Todd Brandt. Todd sells condos that aren't built yet, and he bet the deposits on himself. He'll tell you people call him Viper. Nobody does. The Gallardo is real, though, and it's fast. Beat him and there's one driver left."
 [[chapter.messages]]
-id = "brandt-invite"
+id = "brandt-call"
 from = "brandt"
 subject = "Quick one"
-body = "Heard you beat Pruitt. Good for you, honestly. I've got forty minutes between showings. Downtown, two laps, bring the title."
+body = "Todd Brandt. You've probably heard of me. Viper. Downtown, two laps, I'm on your map. I've got forty minutes between showings and some clients who'd love to watch me win, so don't be late."
 [chapter.duel]
 race = "palmont.3.3.1"
 name = "VIPER"
@@ -90,29 +90,29 @@ difficulty = 60
 heat = 1
 cash = 14000
 [[chapter.won]]
-id = "brandt-lost"
+id = "brandt-beaten"
 from = "brandt"
 subject = "Re: payment"
-body = "So the cash is tied up until closing. What I can do is put you down for a one-bedroom, partial ocean view. It's a better deal, long term."
+body = "About the money. It's tied up until closing. What I can do is put you down for a one-bedroom, partial ocean view. Honestly, long term, that's the better deal."
 [[chapter.won]]
-id = "brandt-paid"
+id = "brandt-cash"
 from = "marcy"
 subject = "Do not take the condo"
-body = "I called Hale's office. You've been paid in money. Todd is three payments behind on that car, so it may come up for sale."
+body = "Don't take the condo. I called Hale's office and you've been paid in cash. That leaves Renee Salazar, and she doesn't race just anyone. Win a little more and she'll get in touch."
 
 [[chapter]]
 id = "salazar"
 wins = 6
 [[chapter.messages]]
-id = "salazar-who"
+id = "salazar-next"
 from = "marcy"
-subject = "Renee Salazar"
-body = "Salazar did stunts for the movies until her knees quit. She's the best he has. She also reads everything she signs, so watch what you say to her."
+subject = "The last one"
+body = "Renee Salazar wants to race you. She did car stunts for the movies until her knees gave out, and she's the best driver Hale has. Beat her and he has nobody left to send. She also likes to talk. Don't believe all of it."
 [[chapter.messages]]
-id = "salazar-invite"
+id = "salazar-call"
 from = "salazar"
 subject = "The boardwalk"
-body = "Two laps along the water. I should mention the police come by around then. I don't mind them. My lawyer says I should."
+body = "It's Renee Salazar. Two laps along the water, I'm on your map. The police usually come by. I don't mind them. My lawyer says I should. Has Marcy told you yet what she does for Hale?"
 [chapter.duel]
 race = "palmont.2.1.1"
 name = "SALAZAR"
@@ -121,12 +121,12 @@ difficulty = 70
 heat = 2
 cash = 22000
 [[chapter.won]]
-id = "salazar-lost"
+id = "salazar-beaten"
 from = "salazar"
-subject = "The stamp"
-body = "Your money's good, I checked. Now check the notary stamp on Hale's titles. All of them. Then ask your friend with the office how her week is going."
+subject = "Look at the signature"
+body = "You earned that, the money's sent. Now something for free. I've seen the papers Hale had made to sell your car. They were signed and stamped before you'd won a single race. The signature is Marcy Dolan's. Ask her."
 [[chapter.won]]
-id = "salazar-marcy"
+id = "marcy-stamp"
 from = "marcy"
-subject = "Before you call"
-body = "Yes. It's my stamp. I did it for the money, and then I did it because I had already done it. I'll tell you the rest in person. Keep racing. It's the one thing he can't put new papers on."
+subject = "It's my signature"
+body = "It's mine. I've signed for Hale's stolen cars for three years. He paid on time and I didn't ask. I signed yours too. Then I saw you drive past my office in it, and I texted you instead of filing it. He's out of drivers now. He isn't out of trucks. Keep winning and he can't touch your car."

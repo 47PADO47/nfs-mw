@@ -205,7 +205,7 @@ mod tests {
     #[test]
     fn a_story_with_a_mistake_is_refused() {
         let text = include_str!("story.toml");
-        assert!(Story::parse(&text.replace("id = \"arrival-win\"", "id = \"arrival-list\"")).is_err());
+        assert!(Story::parse(&text.replace("id = \"arrival-bets\"", "id = \"arrival-papers\"")).is_err());
         assert!(Story::parse(&text.replace("brandt = \"Todd Brandt\"", "")).is_err());
     }
 }
