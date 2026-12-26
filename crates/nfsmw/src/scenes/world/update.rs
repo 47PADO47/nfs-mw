@@ -217,6 +217,7 @@ impl WorldScene {
         // Scene weather eases while the gameplay simulation is held.
         let weather_dt = nis_weather_dt.unwrap_or(sim_dt);
         self.step_city_weather(weather_dt);
+        self.city_weather.step_tunnel(environment.tunnel, camera_dt);
         let rain_dt = self.settled_weather_seconds(weather_dt, camera_dt);
         let spray = self.traffic.as_ref().map_or(0.0, |traffic| traffic.lens_spray(lens.position, lens.forward));
         self.rain.set_lens(renderer.aspect_ratio(), if options.enhanced_wet_surfaces { spray } else { 0.0 });

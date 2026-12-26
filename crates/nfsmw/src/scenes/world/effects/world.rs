@@ -88,9 +88,12 @@ impl WorldScene {
         let mut street_glows = Vec::with_capacity(self.street_glows.len() * 18);
         let mut street_lenses = Vec::with_capacity(self.street_glows.len() * 30);
         let glow_strength = options.local_street_glow;
+        // Lamps and beams show further into fog than into rain.
+        let fog = self.city_weather.fog();
+        let haze = weather.max(fog);
         let night_optics = if options.street_optics && options.local_street_lights { night } else { 0.0 };
         // The volume already scales density with weather. Keep the F8 gain independent of lamp glare.
-        let fog_strength = options.local_light_fog;
+        let fog_strength = options.local_light_fog * (1.0 + fog);
         let shelters = match fog_strength > 0.0 && weather > 0.0 {
             true => fog_shelters(
                 &self.camera_environment.regions,
@@ -114,7 +117,7 @@ impl WorldScene {
                 lamp,
                 flare_view,
                 glow_strength,
-                options.street_optics.then_some(weather),
+                options.street_optics.then_some(haze),
             );
         }
         if let Some(lens) = self.searchlight.lens() {
@@ -136,7 +139,7 @@ impl WorldScene {
             entry_rings::rings(&icons, &self.residency.shared.marker_shapes, position, self.clock, &mut rings);
         }
         let Some(drive) = self.players.lead_mut() else {
-            let mut layer = EffectLayer { light_fog: [fog_strength, weather], night_optics, ..EffectLayer::default() };
+            let mut layer = EffectLayer { light_fog: [fog_strength, haze], night_optics, ..EffectLayer::default() };
             layer.fog_shelters = shelters;
             layer.flares = lamp_flares;
             layer.marker_rings = rings;
@@ -208,7 +211,7 @@ impl WorldScene {
         };
         let braking = drive.visible_brake() > 0.1;
         let layer = drive.effects.build(position, forward);
-        layer.light_fog = [fog_strength, weather];
+        layer.light_fog = [fog_strength, haze];
         layer.night_optics = night_optics;
         layer.fog_shelters = shelters;
         layer.flares = lamp_flares;

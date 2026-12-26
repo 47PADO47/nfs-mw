@@ -8,7 +8,8 @@ use blackbox_gfx::LocalLight;
 
 use crate::{SoftDraw, WorldBindings, world::write_mask};
 
-pub(crate) const GRID_SHADER: &str = include_str!("shaders/light_fog_grid.wgsl");
+pub(crate) const GRID_SHADER: &str =
+    concat!(include_str!("shaders/light_fog_grid.wgsl"), "\n", include_str!("shaders/weather_fog.wgsl"));
 
 mod grid;
 mod params;

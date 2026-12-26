@@ -109,6 +109,7 @@ impl Renderer {
                 [0.0; 4]
             },
             clip_plane,
+            air: frame.scattering.map_or([0.0; 4], |s| [s.bank.base, s.bank.thinning, s.bank.sight, s.bank.glow]),
         }
     }
 }

@@ -53,6 +53,7 @@ impl WorldScene {
                 distance_scale: inputs.distance_scale,
                 in_scatter_scale: inputs.in_scatter_scale,
                 fog: 0.0,
+                bank: Default::default(),
             },
             self.sun.preset_height(),
         );

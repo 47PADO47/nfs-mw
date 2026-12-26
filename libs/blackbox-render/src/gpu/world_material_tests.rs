@@ -173,6 +173,7 @@ fn original_world_and_tree_fog_differ_and_are_interpolated_from_vertices() {
         distance_scale: 0.75,
         in_scatter_scale: 1.0,
         fog: 0.0,
+        bank: Default::default(),
     });
     for (shading, expected, center, right) in [
         (Shading::World, [46, 73, 84], [47, 71, 75], [47, 72, 79]),
@@ -207,6 +208,7 @@ fn every_family_fades_into_the_same_grey_in_fog_and_added_light_just_goes() {
         distance_scale: 1.0,
         in_scatter_scale: 0.72 * 4.0 * std::f32::consts::PI,
         fog: 1.0,
+        bank: Default::default(),
     });
     for shading in [
         Shading::World,

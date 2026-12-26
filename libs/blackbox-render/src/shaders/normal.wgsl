@@ -6,7 +6,7 @@ struct Globals {
     view_proj: mat4x4<f32>, camera_pos: vec4<f32>, light_dir: vec4<f32>,
     fog_color: vec4<f32>, fog_range: vec4<f32>, scatter_rayleigh: vec4<f32>,
     scatter_mie: vec4<f32>, to_sun: vec4<f32>, surface_ambient: vec4<f32>, surface_diffuse: vec4<f32>,
-    camera_right: vec4<f32>, clip_plane: vec4<f32>,
+    camera_right: vec4<f32>, clip_plane: vec4<f32>, water: vec4<f32>, air: vec4<f32>,
 };
 struct Offset { value: vec4<f32>, material: vec4<f32>, road: vec4<f32> };
 // parallax: depth in metres (0 off), most samples, fade distance. road: detail strength (0 off), repeats per metre, fade
@@ -230,7 +230,9 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         surface += 2.0*tex.rgb*local.diffuse + spec_tex.rgb*local.specular;
         if road_paint > 0.0 { surface += road_retroreflection(in.world,shading_normal,globals.camera_pos.xyz-in.world,tex.rgb); }
     }
-    var rgb = surface*in.extinction+in.scatter*mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
+    let clear = clamp(2.0-globals.scatter_rayleigh.w,0.0,1.0);
+    var rgb = surface*mix(vec3(1.0),in.extinction,clear)+in.scatter*clear*mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
+    rgb = weather_fogged(rgb,in.world,1.0,shadow_data.local_options.w);
     if globals.scatter_rayleigh.w<0.5 {
         let distance = length(in.world-globals.camera_pos.xyz);
         let fog = clamp((distance-globals.fog_range.x)/max(globals.fog_range.y-globals.fog_range.x,0.001),0.0,1.0);

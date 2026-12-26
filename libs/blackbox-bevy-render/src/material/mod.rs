@@ -440,6 +440,7 @@ mod tests {
             distance_scale: 0.8,
             in_scatter_scale: 0.9,
             fog: 0.0,
+            bank: Default::default(),
         });
         let params = Params::of(&frame);
         assert_eq!(params.surface_ambient.w, 0.4);

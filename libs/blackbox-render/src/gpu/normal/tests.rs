@@ -165,6 +165,7 @@ fn capture(renderer: &mut Renderer, f: &Fixture, blend: BlendMode) -> RgbaImage 
         distance_scale: 0.75,
         in_scatter_scale: 1.0,
         fog: 0.0,
+        bank: Default::default(),
     });
     let frame = FrameParams {
         // D3D9 samples integer pixel centers. Shift this 64px fixture by half a pixel

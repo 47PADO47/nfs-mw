@@ -40,6 +40,9 @@ struct Globals {
     surface_diffuse: vec4<f32>,
     camera_right: vec4<f32>,
     clip_plane: vec4<f32>,
+    water: vec4<f32>,
+    // Ground fog (`weather_fog.wgsl`).
+    air: vec4<f32>,
 };
 
 const PI_F: f32 = 3.14159265358979;
@@ -50,7 +53,7 @@ fn scatter_fog(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let offset = world - globals.camera_pos.xyz;
     let far = length(offset);
     let fog = globals.scatter_rayleigh.w - 1.0;
-    let d = far * mix(1.0, globals.to_sun.w, fog);
+    let d = mix(far, fog_path(world) * globals.to_sun.w, fog);
     let view = offset / max(far, 1e-4);
     let c = dot(view, globals.to_sun.xyz);
     let br = globals.scatter_rayleigh.xyz;
@@ -60,7 +63,7 @@ fn scatter_fog(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let e = exp(-(br + bm) * d);
     let hg = (1.0 - g) * (1.0 - g) / (4.0 * PI_F * pow(max(1.0 + g * g - 2.0 * g * c, 1e-6), 1.5));
     let rayleigh = 3.0 / (16.0 * PI_F) * (1.0 + c * c);
-    let inscatter = (br * rayleigh + bm * hg) * (vec3<f32>(1.0) - e) / sum * mix(1.0, globals.surface_diffuse.w, fog);
+    let inscatter = (br * rayleigh + bm * hg) * (vec3<f32>(1.0) - e) / sum * mix(1.0, globals.surface_diffuse.w, fog) * mix(vec3(1.0), fog_glow(view), fog);
     return colour * e + inscatter * mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
 }
 

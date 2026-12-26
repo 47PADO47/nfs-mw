@@ -1,5 +1,5 @@
 // Camera-aligned fog cells share light evaluation between nearby pixels.
-struct Globals { view_proj: mat4x4<f32>, camera_pos: vec4<f32>, light_dir: vec4<f32>, fog_color: vec4<f32>, fog_range: vec4<f32>, rayleigh: vec4<f32>, mie: vec4<f32>, to_sun: vec4<f32>, surface_ambient: vec4<f32>, surface_diffuse: vec4<f32> };
+struct Globals { view_proj: mat4x4<f32>, camera_pos: vec4<f32>, light_dir: vec4<f32>, fog_color: vec4<f32>, fog_range: vec4<f32>, scatter_rayleigh: vec4<f32>, scatter_mie: vec4<f32>, to_sun: vec4<f32>, surface_ambient: vec4<f32>, surface_diffuse: vec4<f32>, camera_right: vec4<f32>, clip_plane: vec4<f32>, water: vec4<f32>, air: vec4<f32> };
 struct Shelter { bounds: vec4<f32>, info: vec4<f32>, points: array<vec4<f32>,8> };
 struct Params { inverse: mat4x4<f32>, options: vec4<f32>, grid: vec4<u32>, previous_view_proj: mat4x4<f32>, previous_camera: vec4<f32>, temporal: vec4<f32>, shadow_indices: array<vec4<u32>,32>, positions: array<vec4<f32>,128>, directions: array<vec4<f32>,128>, colors: array<vec4<f32>,128>, uppers: array<vec4<f32>,128>, shelters: array<Shelter,24> };
 struct ShadowData {
@@ -171,6 +171,8 @@ fn build_volume(@builtin(global_invocation_id) id:vec3<u32>) {
         let far_weight=1.0-0.60*smoothstep(55.0,210.0,t);
         source*=mix(1.0,near_weight*far_weight,params.temporal.w);
     }
+    // Fog lies in front of the light as well. This light is added to the picture, so it fades here.
+    source=weather_fogged(source,p,0.0,0.0);
     let extinction=amount*0.004;
     let current=vec4(source,extinction);
     // An unlit cell takes no history colour (any lit history fails the confidence test), so skip its loads.

@@ -58,7 +58,7 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
             rgb *= mix(vec3(1.0), vec3(0.30, 0.35, 0.45), shadow_data.local_options.w);
             if globals.fog_range.w < 0.5 { rgb += shadow_data.local_options.w * 2.0 * texel.rgb * local_lighting(in.world, receiver_normal(in.world, in.normal)); }
         }
-        return extended_output(vec4<f32>(fogged(rgb, in.world, FOG_SHARE), alpha));
+        return extended_output(vec4<f32>(weather_fogged(rgb, in.world, FOG_SHARE, shadow_data.local_options.w), alpha));
     }
     let receiver = receiver_normal(in.world, in.normal);
     if globals.fog_range.w < 0.5 && shadow_data.debug.x > 0.5 {
@@ -102,19 +102,9 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
         let fog = clamp((d - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
         rgb = mix(rgb, globals.fog_color.rgb * mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w), fog);
     }
-    return extended_output(vec4<f32>(fogged(distant_night(rgb, in.world), in.world, FOG_SHARE), alpha));
+    return extended_output(vec4<f32>(weather_fogged(distant_night(rgb, in.world), in.world, FOG_SHARE, shadow_data.local_options.w), alpha));
 }
 
-// Weather fog takes the place of the authored scattering, whose rules differ per material family: `rgb` fades into one
-// grey. `share` is how much of the grey the surface itself brings; added and subtracted light only fades.
-fn fogged(rgb: vec3<f32>, world: vec3<f32>, share: f32) -> vec3<f32> {
-    let fog = globals.scatter_rayleigh.w - 1.0;
-    if fog <= 0.0 { return rgb; }
-    let sum = globals.scatter_rayleigh.xyz + globals.scatter_mie.xyz;
-    let left = exp(-sum * distance(world, globals.camera_pos.xyz) * globals.to_sun.w);
-    let grey = globals.fog_color.rgb * mix(vec3(1.0), vec3(0.30, 0.35, 0.45), shadow_data.local_options.w);
-    return mix(rgb, grey * share, fog * (vec3(1.0) - left));
-}
 // What stays of the authored scattering.
 fn clear_air() -> f32 { return clamp(2.0 - globals.scatter_rayleigh.w, 0.0, 1.0); }
 

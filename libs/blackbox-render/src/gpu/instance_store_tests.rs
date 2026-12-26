@@ -193,6 +193,8 @@ fn store_shader_variants_validate() {
         ("motion", instance_source(include_str!("../shaders/motion.wgsl"), Some(2))),
     ];
     for (name, source) in sources {
+        let fogged = ["scene", "normal", "window"].contains(&name);
+        let source = if fogged { source + blackbox_gpu_passes::WEATHER_FOG_WGSL } else { source };
         assert!(source.contains("instance_models"), "{name} reads the store");
         let module =
             naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&source)));

@@ -65,7 +65,8 @@ pub use effects::{
 pub use error::RenderError;
 pub use focus::{FocusFilter, ScreenGrade};
 pub use frame::{
-    Fog, FrameParams, FrameStatus, Instance, InstanceKey, Projection, Scattering, SceneReuse, ShadowFlags, SurfaceLight,
+    Fog, FogBank, FrameParams, FrameStatus, Instance, InstanceKey, Projection, Scattering, SceneReuse, ShadowFlags,
+    SurfaceLight,
 };
 pub use grading::{CUBE_SIZE_RANGE, ColourCube, ColourGrade};
 pub use handles::{
