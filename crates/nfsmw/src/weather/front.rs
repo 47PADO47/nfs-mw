@@ -224,8 +224,9 @@ mod tests {
         front.choose(WeatherMode::Changing, Air { clouds: 1.0, rain: 1.0, fog: 0.0 });
         assert_eq!(front.kind, WeatherMode::Storm);
         let mut seen = Vec::new();
-        for _ in 0..360_000 {
-            front.step(0.5, 12.0);
+        for i in 0..360_000 {
+            // Five days, as fog is for the mornings.
+            front.step(0.5, i as f32 / 3000.0 % 24.0);
             if !seen.contains(&front.kind) {
                 seen.push(front.kind);
             }
