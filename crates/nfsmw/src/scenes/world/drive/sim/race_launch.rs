@@ -29,8 +29,8 @@ impl CarSim {
         self.vehicle.powertrain().drag_shifts()
     }
 
-    /// The drag outcome holds both brakes while the body continues to coast through the shot.
-    pub(in crate::scenes::world) fn disable_for_drag_loss(&mut self, disabled: bool) {
+    /// A race loss holds both brakes while the body continues to coast through the shot.
+    pub(in crate::scenes::world) fn disable_for_race_loss(&mut self, disabled: bool) {
         self.vehicle.disabled = disabled;
     }
 

@@ -79,7 +79,7 @@ impl WorldScene {
     /// own results screen.
     pub(in crate::scenes::world) fn report_race_bust(&mut self) {
         let caught = self.traffic.as_mut().is_some_and(|traffic| traffic.take_race_bust());
-        if !caught || !self.race_in_progress() {
+        if !caught || !self.race_in_progress() || self.final_loss_camera().is_some() {
             return;
         }
         log::info!("busted in a race: the restart menu follows");
@@ -245,7 +245,7 @@ mod tests {
     }
 
     #[test]
-    fn the_final_pursuit_restarts_after_a_bust_but_a_wreck_is_already_a_loss() {
+    fn the_final_pursuit_restarts_until_it_has_entered_results() {
         let options = RaceOptions { career: true, ..Default::default() };
         let mut run = session(Stage::Running, options, None);
         run.origin.race.name = "race_bin_01/epic_pursuit".into();

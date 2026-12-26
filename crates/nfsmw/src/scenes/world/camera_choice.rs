@@ -27,6 +27,9 @@ impl WorldScene {
         if let Some(lens) = self.garage_lens(aspect) {
             return lens;
         }
+        if let Some(camera) = self.final_loss_camera() {
+            return camera.lens(aspect);
+        }
         if let Some(lens) = self.moment.lens(aspect) {
             return lens;
         }
@@ -97,6 +100,9 @@ impl WorldScene {
     /// The selected retained shot on the physical body, independent of render interpolation.
     pub(super) fn simulation_lens(&self, aspect: f32) -> Lens {
         let _trace = blackbox_trace::scope("World: simulation lens");
+        if let Some(camera) = self.final_loss_camera() {
+            return camera.lens(aspect);
+        }
         if let Some(lens) = self.moment.lens(aspect) {
             return lens;
         }
