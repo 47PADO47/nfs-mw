@@ -55,8 +55,8 @@ picture and nothing is pushed over the road.
   setting, the same 0.6 s fade-in, gone where the package hides it.
 - **Solid:** the HUD's opacity does not apply to it. A mirror one can see through shows two roads at once.
 - **The detector** is a row of the same 23 lights along the lower edge, left to right the same bearings as the fan, with the
-  arrowhead under the light at the target. The row stands on a dark strip that hangs from the rim, as dark as the fan's
-  band, so its lights stay readable on a blue sky. A camera's sign stands there with a small arrowhead at its outer side.
+  arrowhead under the light at the target. The row stands on a dark strip with round corners that comes
+  out from behind the glass, so its lights stay readable on a blue sky. A camera's sign stands there with a small arrowhead at its outer side.
 - **The calls** stand under the row, or right under the mirror in a chase. The countdown, the end of a chase and the cards
   keep the place they have without the mirror.
 
