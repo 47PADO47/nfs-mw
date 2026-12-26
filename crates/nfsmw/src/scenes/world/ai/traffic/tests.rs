@@ -9,6 +9,7 @@ fn straight_net() -> RoadNetwork {
     RoadNetwork {
         nodes: vec![node(0.0), node(400.0)],
         segments: vec![RoadSegment {
+            packed_xz: None,
             nodes: [0, 1],
             length: 400.0,
             road: Some(0),

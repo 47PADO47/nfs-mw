@@ -17,6 +17,7 @@ fn road() -> TrafficWorld {
         .collect();
     let segments = (0..3)
         .map(|i| RoadSegment {
+            packed_xz: None,
             nodes: [i, i + 1],
             length: [470.0, 60.0, 470.0][i as usize],
             road: None,
@@ -79,7 +80,7 @@ fn installed_roadblock_width_uses_the_driving_bounds_at_the_destination() {
     ] {
         let site = world.roadblock_site(Vec3::from_array(at), Vec3::from_array(direction).normalize()).unwrap();
         println!("target {at:?}, layout width {:.3} m", site.cr_width);
-        assert!((site.cr_width - width).abs() < 0.25, "{site:?}");
+        assert!((site.cr_width - width).abs() < 0.005, "{site:?}");
         let layout = pick(&SPIKES, site.cr_width, cars_asked(site.cr_width)).unwrap();
         assert_eq!(layout.cars, cars, "{site:?}");
     }
@@ -100,6 +101,6 @@ fn installed_roadblock_walk_reaches_the_recorded_highway_sites() {
     ] {
         let site = world.roadblock_site(Vec3::from_array(at), Vec3::from_array(direction).normalize()).unwrap();
         let actual = centre(layout, &site.corridor);
-        assert!(actual.distance(Vec3::from_array(expected)) < 0.25, "{at:?} -> {actual:?}");
+        assert!(actual.distance(Vec3::from_array(expected)) < 0.01, "{at:?} -> {actual:?}");
     }
 }

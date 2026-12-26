@@ -19,6 +19,7 @@ fn course() -> (TrafficWorld, Route, Goal) {
     net.segments[2].length = 20.0;
     net.segments[2].road = Some(1);
     let segment = |nodes, length, road| RoadSegment {
+        packed_xz: None,
         nodes,
         length,
         road: Some(road),

@@ -479,3 +479,17 @@ Tags: **[verified]** by a test that ran here, **[headless]** by the synthetic wo
   `MMICON_ROADBLOCK_%d` pool belongs to the full-screen map's legend builder (`FUN_00531350`, listed in
   [../provenance/world-map-ghidra.md](../provenance/world-map-ghidra.md)); whether the map screen draws standing
   roadblocks was not examined. The pursuit board has a `PursuitAddsRoadblock` string (a HUD/tip hook) that was not traced.
+
+### Bounds at the ends of the roadblock walk
+
+The PC places an offset point at each node by multiplying the lateral
+offset by a quarter turn of the stored tangent's horizontal components.
+Keep those signed bytes divided by 127 without normalizing the horizontal
+projection. The end handle points into the curve. Reverse both directions
+and swap the ends on a reverse traversal. Curved handles still use the
+new endpoint chord, and the next segment takes the previous endpoints.
+
+Apply this to the dedicated road-position cursor. Synthetic roads with no
+packed tangent keep the geometric normal. Ordinary steering, traffic lane
+choice, route searches, layout counts and the strip safety margin do not
+change. See [endpoint evidence](../provenance/roadblock-bounds.md).

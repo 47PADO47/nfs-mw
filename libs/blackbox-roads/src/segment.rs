@@ -53,6 +53,9 @@ pub struct RoadSegment {
     pub start_handle: Vec3,
     /// Bézier handle at the end node, pointing back into the segment (metres).
     pub end_handle: Vec3,
+    /// Horizontal direction bytes of the start and end handles, before scaling by handle length.
+    /// Procedural roads have no packed directions.
+    pub packed_xz: Option<[[i8; 2]; 2]>,
 }
 
 impl RoadSegment {
@@ -74,6 +77,7 @@ impl RoadSegment {
             flags: r.u16(at + 0x0A)?,
             end_handle: handle(at + 0x0C, at + 0x10)?,
             start_handle: handle(at + 0x0E, at + 0x13)?,
+            packed_xz: Some([[r.i8(at + 0x13)?, r.i8(at + 0x15)?], [r.i8(at + 0x10)?, r.i8(at + 0x12)?]]),
         })
     }
 

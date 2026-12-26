@@ -24,7 +24,15 @@ fn node(x: f32, z: f32, profile: u16) -> RoadNode {
 }
 
 fn segment(nodes: [u16; 2], flags: u16, handles: [Vec3; 2]) -> RoadSegment {
-    RoadSegment { nodes, length: 0.0, road: None, flags, start_handle: handles[0], end_handle: handles[1] }
+    RoadSegment {
+        packed_xz: None,
+        nodes,
+        length: 0.0,
+        road: None,
+        flags,
+        start_handle: handles[0],
+        end_handle: handles[1],
+    }
 }
 
 /// A quarter circle of radius 50 m from the origin heading +z to (50, 0, 50) heading +x.

@@ -45,6 +45,7 @@ fn a_probe_outside_the_exclusion_radius_cannot_spawn_on_a_closer_road() {
     let net = RoadNetwork {
         nodes: vec![node(0.0), node(140.0)],
         segments: vec![RoadSegment {
+            packed_xz: None,
             nodes: [0, 1],
             length: 140.0,
             road: Some(0),
@@ -130,6 +131,7 @@ fn straight_road() -> RoadNetwork {
     RoadNetwork {
         nodes: vec![node(0.0), node(140.0)],
         segments: vec![RoadSegment {
+            packed_xz: None,
             nodes: [0, 1],
             length: 140.0,
             road: Some(0),

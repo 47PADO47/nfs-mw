@@ -50,7 +50,7 @@ mod tests {
 
     fn segment(nodes: [u16; 2], flags: u16) -> RoadSegment {
         let [start_handle, end_handle] = [Vec3::ZERO; 2];
-        RoadSegment { nodes, length: 60.0, road: None, flags, start_handle, end_handle }
+        RoadSegment { packed_xz: None, nodes, length: 60.0, road: None, flags, start_handle, end_handle }
     }
 
     #[test]

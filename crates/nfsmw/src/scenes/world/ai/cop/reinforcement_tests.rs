@@ -7,6 +7,7 @@ use blackbox_vehicle::performance::TABLE_SIZE;
 pub(super) fn road() -> blackbox_roads::RoadNetwork {
     let node = |z, segments| RoadNode { position: Vec3::Z * z, profile: 0, segments };
     let segment = |nodes| RoadSegment {
+        packed_xz: None,
         nodes,
         length: 600.0,
         road: Some(0),

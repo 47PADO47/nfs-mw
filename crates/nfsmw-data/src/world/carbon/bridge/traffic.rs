@@ -52,6 +52,7 @@ fn link(net: &mut RoadNetwork, line: &Line) -> Result<()> {
         let sides = turned(mirrored[if at == 0 { 0 } else { narrow }], flags::START_INVERTED)
             | turned(mirrored[if at + 1 == segments { 1 } else { narrow }], flags::END_INVERTED);
         let segment = RoadSegment {
+            packed_xz: None,
             nodes: [from, to],
             length,
             road: None,

@@ -19,6 +19,7 @@ const LANES: [usize; 2] = [3, 4];
 
 fn crossing() -> RoadNetwork {
     let segment = |nodes: [u16; 2], length, flags| RoadSegment {
+        packed_xz: None,
         nodes,
         length,
         road: Some(0),

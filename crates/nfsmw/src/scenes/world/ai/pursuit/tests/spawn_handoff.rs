@@ -54,6 +54,7 @@ fn an_explicit_cop_keeps_its_spawn_pose_but_can_drive_through_the_next_junction(
         .collect();
     world.network.segments = (0..3)
         .map(|i| blackbox_roads::RoadSegment {
+            packed_xz: None,
             nodes: [i, i + 1],
             length: [500.0, 10.0, 490.0][usize::from(i)],
             flags: match i {
