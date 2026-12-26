@@ -122,7 +122,7 @@ fn batch12_pause_safe_house_rechecks_context_then_enters_the_room() {
             assert!(rest.distance(entry) > 1.0);
             fe.career.set_prelude(false);
             fe.in_safe_house = false;
-            let world = WorldProbe { race: false, pursuit: false, prepared: prepared.clone() };
+            let world = WorldProbe { finale: false, race: false, pursuit: false, prepared: prepared.clone() };
             assert!(fe.replace_scene(host, Box::new(world), true));
             fe.stage = Stage::Paused;
             fe.apply(vec![Command::JumpToSafeHouse], host, env);
