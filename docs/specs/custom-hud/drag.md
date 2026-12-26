@@ -21,7 +21,8 @@ The map's corner stays empty, so the radio card stands on the foot of the screen
 
 ## 2. The shift lights
 
-Ten upright lamps in a row, 52 units over the middle of the screen. They fill in pairs from both ends as the revs climb to
+Ten upright lamps in a row, 52 units over the middle of the screen. They come with GO: on the line there is no shift to
+time, and dark lamps under the count would only be in its way. They fill in pairs from both ends as the revs climb to
 the window of the next gear (`DragReadout::window`):
 
 | Lit | When | Colour |

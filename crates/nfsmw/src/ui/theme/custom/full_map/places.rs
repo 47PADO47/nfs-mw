@@ -1,7 +1,6 @@
 //! What the full-screen map lists, as data: the blip the cursor is focused on and the legend's rows, under the frontend's
 //! filter (the categories Locations, Races, Pursuit). `art.rs` draws the blips themselves as the game's icons.
 
-use crate::frontend::world_map::control::style_name;
 use crate::frontend::world_map::{PlacedBlip, WorldMapFrame};
 
 /// The blip the cursor is focused on, if any.
@@ -25,7 +24,7 @@ pub fn legend_rows(frame: &WorldMapFrame) -> Vec<LegendRow> {
         .iter()
         .map(|&style| LegendRow {
             style,
-            name: style_name(style),
+            name: frame.session.icon_label(style),
             count: frame.blips.iter().filter(|blip| blip.style == style).count(),
         })
         .collect()

@@ -13,6 +13,7 @@ use crate::viewer::Scene;
 
 struct WorldProbe {
     race: bool,
+    finale: bool,
     pursuit: bool,
     prepared: Arc<AtomicUsize>,
 }
@@ -26,6 +27,9 @@ impl Scene for WorldProbe {
     fn update(&mut self, _: &mut dyn blackbox_gfx::RenderBackend, _: &crate::input::ActionState, _: f32) {}
     fn frame(&mut self, _: f32) -> (blackbox_gfx::FrameParams, &[blackbox_gfx::Instance]) {
         unreachable!()
+    }
+    fn final_pursuit_active(&self) -> bool {
+        self.finale
     }
     fn race_active(&self) -> bool {
         self.race
@@ -81,14 +85,14 @@ fn batch12_pause_safe_house_rechecks_context_then_enters_the_room() {
         rig.with(|fe, host, env| {
             assert!(fe.replace_scene(
                 host,
-                Box::new(WorldProbe { race: true, pursuit, prepared: prepared.clone() }),
+                Box::new(WorldProbe { finale: false, race: true, pursuit, prepared: prepared.clone() }),
                 false
             ));
             fe.stage = Stage::Paused;
             assert_eq!(fe.pause_safe_house(host), Some(true), "a career race can be given up for the safe house");
             assert!(fe.replace_scene(
                 host,
-                Box::new(WorldProbe { race: false, pursuit, prepared: prepared.clone() }),
+                Box::new(WorldProbe { finale: false, race: false, pursuit, prepared: prepared.clone() }),
                 false
             ));
             if pursuit {
@@ -110,6 +114,21 @@ fn batch12_pause_safe_house_rechecks_context_then_enters_the_room() {
             assert_ne!(resumed_phase, parked_phase, "the sun moves while the safe house menu is open");
             fe.apply(vec![Command::JumpToSafeHouse], host, env);
             assert_eq!(prepared.load(Ordering::Relaxed), 1, "repeated commands cannot repeat the jump");
+
+            // Leave with the camera at rest. The second jump restores the actual parked scene.
+            let entry = fe.camera.pose().expect("safe house entry").eye();
+            fe.camera.advance(4.0);
+            let rest = fe.camera.pose().unwrap().eye();
+            assert!(rest.distance(entry) > 1.0);
+            fe.career.set_prelude(false);
+            fe.in_safe_house = false;
+            let world = WorldProbe { finale: false, race: false, pursuit: false, prepared: prepared.clone() };
+            assert!(fe.replace_scene(host, Box::new(world), true));
+            fe.stage = Stage::Paused;
+            fe.apply(vec![Command::JumpToSafeHouse], host, env);
+            assert_eq!(prepared.load(Ordering::Relaxed), 2);
+            assert_eq!(fe.screens.top(), Some(screen::MAIN_MENU_SUB));
+            assert!(fe.camera.pose().unwrap().eye().distance(entry) < 1e-3);
         });
     }
     CareerHandle::shared().clear();
@@ -152,7 +171,11 @@ fn installed_pause_follows_the_career_and_a_bust_opens_the_restart_menu() {
     let mut rig = rig();
     let prepared = Arc::new(AtomicUsize::new(0));
     rig.with(|fe, host, env| {
-        assert!(fe.replace_scene(host, Box::new(WorldProbe { race: true, pursuit: false, prepared }), false));
+        assert!(fe.replace_scene(
+            host,
+            Box::new(WorldProbe { finale: false, race: true, pursuit: false, prepared }),
+            false
+        ));
         let race = fe.pause_context(host);
         assert!(race.free_roam && race.safe_house == Some(true) && !race.busted);
         stage(fe, 16);
@@ -188,4 +211,59 @@ fn installed_pause_follows_the_career_and_a_bust_opens_the_restart_menu() {
         assert_eq!(fe.stage, Stage::Playing, "free roam goes on");
     });
     CareerHandle::shared().clear();
+}
+
+#[test]
+fn world_map_from_pause_keeps_the_world_frozen_and_returns_to_pause() {
+    use crate::frontend::world_map::{Chrome, MapInput, PlacedBlip, WorldMapOverlay, control};
+    use crate::input::{Bindings, InputDevice};
+    let Some(mut rig) = install_rig() else { return };
+    rig.with(|fe, host, env| {
+        fe.stage = Stage::Playing;
+        fe.pause(host, env);
+        for _ in 0..90 {
+            let commands = fe.screens.update(1.0 / 60.0, 0, env);
+            fe.apply(commands, host, env);
+        }
+        assert!(fe.screens.offers_pause_map());
+        let mut overlay = WorldMapOverlay::default();
+        control::open(fe, &mut overlay, host, env);
+        assert!(fe.paused.get() && overlay.from_pause);
+        overlay.blips = vec![PlacedBlip { style: crate::hud::SAFE_HOUSE, world: [20.0; 2], map: [0.5; 2] }];
+        let pad = MapInput { pad_delta: Some([0.0; 2]), ..Default::default() };
+        for _ in 0..90 {
+            control::step(fe, &mut overlay, pad, 1.0 / 60.0, Chrome::Original, host, env);
+        }
+        let pages = fe.screens.presented(&Bindings::default(), InputDevice::Xbox);
+        let tree = &pages.last().unwrap().tree;
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|node| node.visible && node.text.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("Set GPS")))
+        );
+        let back = MapInput { back: true, ..pad };
+        control::step(fe, &mut overlay, back, 1.0 / 60.0, Chrome::Original, host, env);
+        assert!(fe.paused.get() && !overlay.open);
+        assert_eq!(fe.screens.top(), Some(screen::PAUSE_MENU));
+        assert_eq!(fe.stage, Stage::Paused);
+    });
+}
+
+#[test]
+#[ignore = "requires installed menu/career tables; set NFSMW_GAME_DIR"]
+fn installed_replayed_final_pursuit_has_no_roam_or_safe_house_exit() {
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rig = rig();
+    rig.with(|fe, host, _| {
+        let prepared = Arc::new(AtomicUsize::new(0));
+        fe.career.with(|career| career.settings.flags.insert(nfsmw_career::settings::Flags::CAREER_COMPLETE));
+        assert!(fe.replace_scene(
+            host,
+            Box::new(WorldProbe { race: true, finale: true, pursuit: false, prepared }),
+            false
+        ));
+        let ctx = fe.pause_context(host);
+        assert!(ctx.race && !ctx.free_roam && ctx.safe_house.is_none());
+        assert_eq!(ctx.quit, QuitTo::Career);
+    });
 }

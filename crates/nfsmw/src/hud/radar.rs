@@ -2,12 +2,14 @@
 
 use blackbox_feng::{ObjectRef, PackageId, Runtime};
 
-use super::HudState;
+use super::{HudState, RadarTarget};
 
 pub(super) const INIT: u32 = blackbox_feng::runtime::INIT_SCRIPT;
 pub(super) const HIDE: u32 = 0x0016_A259;
 pub(super) const APPEAR: u32 = 0x5079_C8F8;
 pub(super) const LEAVE: u32 = 0x0331_13AC;
+/// The orange of a speed camera, on the icon, the arrow and both rows of lights; [`INIT`] has the colour for a cop.
+pub(super) const CAMERA: u32 = 0xFA44_E387;
 
 pub(super) fn script(rt: &mut Runtime, object: Option<ObjectRef>, id: u32) {
     let Some(object) = object else { return };
@@ -99,12 +101,16 @@ impl Binding {
         {
             crate::audio::menu::request_radar_click(range);
         }
+        let colour = match target.map(|radar| radar.target) {
+            Some(RadarTarget::Camera) => CAMERA,
+            Some(RadarTarget::Cop) | None => INIT,
+        };
         for &led in self.leds.iter().flatten() {
             rt.set_mask_uv(led, [0.0, 0.0, reveal, 1.0]);
-            script(rt, Some(led), INIT);
+            script(rt, Some(led), colour);
         }
-        script(rt, self.icon, INIT);
-        script(rt, self.direction, if target.is_some() { INIT } else { HIDE });
+        script(rt, self.icon, colour);
+        script(rt, self.direction, target.map_or(HIDE, |_| colour));
         if let Some(arrow) = self.direction {
             // Also supports a minimal HUD fixture without authored scripts.
             rt.set_hidden(arrow, target.is_none());

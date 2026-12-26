@@ -127,7 +127,8 @@ mod tests {
     fn a_speed_trap_shows_the_speed_and_names_the_camera() {
         let photo = PhotoReport { kind: PhotoKind::SpeedTrap, speed: 50.0, bounty: 5000, ..PhotoReport::sample() };
         let logic = PhotoLogic { listed: true, faded: true, ..PhotoLogic::for_trap(photo) };
-        assert!(logic.page().title.is_empty() && !logic.page().message.is_empty());
+        assert!(logic.page().title.is_empty());
+        assert_eq!(logic.page().message, Text::Game(CAMERA).show());
         assert_eq!(shown(photo).figure, "180");
     }
 }

@@ -26,10 +26,41 @@ pub struct NisScreen {
     photo_age: Option<f32>,
     overlay: Option<Overlay>,
     fade: Option<Fade>,
+    pulse: Option<PanelPulse>,
     /// The scene ended black, and the world has not taken the black over yet.
     held_black: bool,
     /// The scene switched the motion blur off (`ENISMotionBlur` 0); the original's flag is on outside scenes.
     blur_off: bool,
+    road_noise_off: bool,
+}
+
+/// Short scripts of the black fade package, in its original tick units.
+#[derive(Debug, Clone, PartialEq)]
+struct PanelPulse {
+    white: bool,
+    fade_in: bool,
+    ticks: f32,
+}
+
+impl PanelPulse {
+    fn new(message: &str) -> Option<Self> {
+        let (white, fade_in) = match message.to_ascii_uppercase().as_str() {
+            "FLASH" => (false, true),
+            "WHITE_FLASH" => (true, true),
+            "FADE_FROM_WHITE_3SEC" => (true, false),
+            _ => return None,
+        };
+        Some(Self { white, fade_in, ticks: 0.0 })
+    }
+
+    fn alpha(&self) -> f32 {
+        if !self.fade_in {
+            return (1.0 - self.ticks / 3600.0).max(0.0);
+        }
+        let rise = self.ticks / 120.0;
+        let fall = (480.0 - self.ticks) / 300.0;
+        rise.min(fall).clamp(0.0, 1.0)
+    }
 }
 
 /// A fade of the black panel of [`BLACK_FADE_PACKAGE`]: its opacity goes from `from` to `to` over `length` seconds.
@@ -92,7 +123,14 @@ impl NisScreen {
     pub fn show_overlay(&mut self, package: String, message: String) {
         let fade = black_fade(&message).filter(|_| package.eq_ignore_ascii_case(BLACK_FADE_PACKAGE));
         if let Some((from, to, length)) = fade {
+            self.pulse = None;
             self.fade = Some(Fade { from, to, length, elapsed: 0.0 });
+        }
+        if package.eq_ignore_ascii_case(BLACK_FADE_PACKAGE)
+            && let Some(pulse) = PanelPulse::new(&message)
+        {
+            self.fade = None;
+            self.pulse = Some(pulse);
         }
         let serial = self.overlay.as_ref().map_or(0, |overlay| overlay.serial.wrapping_add(1));
         self.overlay = Some(Overlay { package, message, serial });
@@ -101,6 +139,11 @@ impl NisScreen {
     /// `ENISMotionBlur`: the frame's motion blur on or off for the rest of the scene.
     pub fn set_motion_blur(&mut self, on: bool) {
         self.blur_off = !on;
+    }
+
+    /// A road-noise cue gates only the road loops, including when a movie ends.
+    pub fn road_noise_off(&self) -> bool {
+        self.road_noise_off
     }
 
     /// Whether the scene has switched the motion blur off.
@@ -112,6 +155,9 @@ impl NisScreen {
     pub fn advance(&mut self, dt: f32) {
         if let Some(age) = &mut self.photo_age {
             *age += dt.max(0.0);
+        }
+        if let Some(pulse) = self.pulse.as_mut() {
+            pulse.ticks += dt.max(0.0) * blackbox_feng::runtime::TICKS_PER_SECOND;
         }
         if let Some(fade) = self.fade.as_mut() {
             fade.elapsed += dt.max(0.0);
@@ -160,7 +206,7 @@ impl NisScreen {
     /// Whether a flash or a black fade shows, so [`Self::draw`] puts something over the frame. The other overlay packages
     /// are the HUD's.
     pub fn is_showing(&self) -> bool {
-        self.flash.is_some() || self.black_alpha() > 0.0
+        self.flash.is_some() || self.black_alpha() > 0.0 || self.pulse.as_ref().is_some_and(|p| p.alpha() > 0.0)
     }
 
     /// Clears the flash, the fade and the overlay: a new scene starts.
@@ -189,6 +235,14 @@ impl NisScreen {
         let black = self.black_alpha();
         if black > 0.0 {
             painter.rect_filled(screen, 0.0, egui::Color32::from_black_alpha((black * 255.0).round() as u8));
+        }
+        if let Some(pulse) = &self.pulse {
+            let alpha = (255.0 * pulse.alpha()).round() as u8;
+            let colour = match pulse.white {
+                true => egui::Color32::from_white_alpha(alpha),
+                false => egui::Color32::from_black_alpha(alpha),
+            };
+            painter.rect_filled(screen, 0.0, colour);
         }
         if let Some(alpha) = self.flash_alpha() {
             painter.rect_filled(screen, 0.0, egui::Color32::from_white_alpha((alpha * 255.0) as u8));
@@ -266,7 +320,7 @@ pub(super) fn dispatch(event: NisEvent, screen: &mut NisScreen) -> Option<Reques
         NisEvent::PhotoFinish => Some(Request::PhotoPulse),
         NisEvent::DDaySpeech => Some(Request::DDaySpeech),
         NisEvent::RoadNoise(off) => {
-            log::debug!("NIS road noise off {off}: the cars' road noise is not changed");
+            screen.road_noise_off = off;
             None
         }
         NisEvent::Inert(name) => {

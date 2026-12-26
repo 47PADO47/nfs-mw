@@ -98,8 +98,7 @@ impl CityWeather {
         // A twentieth of the light is left at the end of sight.
         let drops = 3.0 * fog * fog / (self.sight() * clear.distance_scale.max(1e-3));
         let night = night.clamp(0.0, 1.0);
-        let low_sun =
-            0.55 * (sun_height / 0.06).clamp(0.0, 1.0) * (1.0 - 0.5 * (sun_height / 0.6).clamp(0.0, 1.0));
+        let low_sun = 0.55 * (sun_height / 0.06).clamp(0.0, 1.0) * (1.0 - 0.5 * (sun_height / 0.6).clamp(0.0, 1.0));
         let [red, green, blue] = grey(sun_height, night);
         // The renderer spreads the light over the sphere.
         let full = (red + green + blue) / 3.0 * 4.0 * std::f32::consts::PI;

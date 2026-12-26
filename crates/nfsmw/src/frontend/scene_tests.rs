@@ -356,7 +356,8 @@ fn every_menu_has_its_own_surroundings_and_the_world_has_its_back_in_its_first_f
     let menus: [Box<dyn Scene>; 2] =
         [Box::new(MenuScene::default()), Box::new(Pausable::new(Box::new(MenuScene::default()), flag.clone()))];
     for mut menu in menus {
-        assert_eq!(surroundings(menu.as_mut()), indoors(), "the night and the rain stay outside");
+        assert_eq!(surroundings(menu.as_mut()), indoors(), "the night, the rain and the fog stay outside");
+        assert_eq!(menu.frame(1.5).0.scattering, None, "the air of a room is clear");
         assert_eq!(surroundings(&mut world), outside, "back at once outside");
     }
     flag.set(true);

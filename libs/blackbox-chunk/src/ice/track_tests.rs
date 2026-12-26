@@ -188,3 +188,17 @@ fn a_shot_runs_over_joined_keys_and_a_cut_starts_a_new_one() {
     let shots = [0.1, 0.3, 0.6, 0.8].map(|t| track.sample(t).unwrap()).map(|s| (s.shot, s.keeps_orientation));
     assert_eq!(shots, [(0, false), (0, false), (2, true), (3, true)], "another space and a jump of the eye are cuts");
 }
+
+#[test]
+fn a_linear_zoom_interpolates_angles_instead_of_millimetres() {
+    let t = track(
+        vec![key_bytes(|k| {
+            k[2] = 0;
+            put(k, 0x54, &[24.0, 100.0]);
+        })],
+        2.0,
+    );
+    let sample = t.sample(0.5).unwrap();
+    assert_eq!(sample.fov, (fov_of_lens(24.0) + fov_of_lens(100.0)) / 2);
+    assert_ne!(sample.fov, fov_of_lens(sample.lens));
+}

@@ -47,14 +47,14 @@ impl Cart {
         let label = names::label(row, &state.model, &state.cart);
         let card = (at == self.picked).then(|| {
             let money = finance::facts(self.page, &state.model, &state.baseline, &state.cart, state.section);
-            let (kind, name) = label.split_once(": ").unwrap_or(("", &label));
+            let name = label.split_once(": ").map_or(label.as_str(), |(_, name)| name);
             let fact = |name: String, value: u32| CarFact { name, value: grouped(i64::from(value)), short: false };
             let back = back.filter(|back| *back > 0).map(|back| fact(t!("garage-trade-in"), back));
             Box::new(PartCard {
                 name: name.to_owned(),
-                lines: Some(kind.to_owned()).filter(|kind| !kind.is_empty()).into_iter().collect(),
                 refusal: chrome::notice(&state.model),
-                price: back.into_iter().chain(price.map(|price| fact(t!("garage-price"), price))).collect(),
+                // The row has the price.
+                price: back.into_iter().collect(),
                 wallet: money.wallet,
                 ..PartCard::default()
             })

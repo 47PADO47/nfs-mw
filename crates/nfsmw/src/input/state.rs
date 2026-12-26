@@ -19,6 +19,11 @@ pub struct ActionState {
     typing: bool,
     /// Physical wheel movement in lines, separate from viewer Zoom bindings such as the D-pad.
     menu_scroll: f32,
+    /// Map controls keep the analog cursor separate from the digital directions
+    /// that share its menu bindings. The active seat and UI focus still apply.
+    pub(crate) map_stick: [f32; 2],
+    map_buttons: [bool; 4],
+    pub(crate) map_edges: [bool; 4],
     /// The shift up and shift down values (in that order) from everything but a pad's stick or other analog axis (keys, buttons,
     /// paddles), summed and held to 0..1 as the action is: what [`ActionState::without_stick_shift`] leaves. Subtracting the
     /// stick's part from the clamped sum would be wrong (a key and the stick together clamp to 1).
@@ -32,6 +37,9 @@ impl Default for ActionState {
             before: [0.0; Action::ALL.len()],
             typing: false,
             menu_scroll: 0.0,
+            map_stick: [0.0; 2],
+            map_buttons: [false; 4],
+            map_edges: [false; 4],
             shift_without_stick: [0.0; 2],
         }
     }
@@ -84,6 +92,8 @@ impl ActionState {
     pub fn capture_ui(&mut self) {
         self.typing = true;
         self.menu_scroll = 0.0;
+        self.map_stick = [0.0; 2];
+        self.map_edges = [false; 4];
         for action in Action::ALL {
             if !action.works_in_ui() {
                 self.now[action.index()] = 0.0;
@@ -170,6 +180,19 @@ impl ActionState {
         self.menu_scroll = if ui_focus { 0.0 } else { snapshot.scroll };
         self.now = [0.0; Action::ALL.len()];
         self.shift_without_stick = [0.0; 2];
+        let previous = self.map_buttons;
+        self.map_buttons = [false; 4];
+        self.map_stick = [0.0; 2];
+        if !ui_focus {
+            use bevy_input::gamepad::GamepadAxis::{LeftStickX, LeftStickY, RightStickX, RightStickY};
+            let stick = |x, y| glam::Vec2::new(snapshot.pad_axis(x), -snapshot.pad_axis(y));
+            let left = stick(LeftStickX, LeftStickY);
+            let right = stick(RightStickX, RightStickY);
+            self.map_stick = match right.length_squared() >= left.length_squared() {
+                true => right.to_array(),
+                false => left.to_array(),
+            };
+        }
         for b in &bindings.0 {
             // Alt+Enter is the fullscreen chord (`app/window/hotkey.rs`): the Enter in it is not the interact press.
             if b.action == Action::Interact && is_alt_enter(b, snapshot) {
@@ -184,11 +207,21 @@ impl ActionState {
                 continue;
             }
             let value = b.value(snapshot);
+            if !ui_focus && value > PRESSED {
+                match b.action {
+                    Action::MenuLeft => self.map_buttons[0] = true,
+                    Action::MenuRight => self.map_buttons[1] = true,
+                    Action::MenuUp => self.map_buttons[2] = true,
+                    Action::MenuDown => self.map_buttons[3] = true,
+                    _ => {}
+                }
+            }
             self.now[b.action.index()] += value;
             if !matches!(b.source, Source::PadAxis(_)) && matches!(b.action, Action::ShiftUp | Action::ShiftDown) {
                 self.shift_without_stick[usize::from(b.action == Action::ShiftDown)] += value;
             }
         }
+        self.map_edges = std::array::from_fn(|i| self.map_buttons[i] && !previous[i]);
         self.shift_without_stick = self.shift_without_stick.map(|sum| sum.clamp(0.0, 1.0));
         for a in Action::ALL {
             if a.is_bounded() {

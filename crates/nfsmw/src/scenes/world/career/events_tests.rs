@@ -112,3 +112,14 @@ fn the_script_of_a_bin_watches_the_races_only_while_its_rival_is_locked() {
     bl.race_finished("15.1.1", true, &mut flags);
     assert_eq!(locked_bin(&bl), None, "the rival is open");
 }
+
+#[test]
+fn the_last_rival_replay_guard_is_limited_to_already_won_legs() {
+    let bl = blacklist(0);
+    assert!(!final_leg_won(&bl, "1.5.1", false));
+    assert!(final_leg_won(&bl, "1.5.1", true));
+    assert!(!final_leg_won(&bl, "1.1.1", true));
+    assert!(!final_leg_won(&bl, "15.5.1", true));
+    assert!(!final_leg_won(&bl, "1.8.1", false));
+    assert!(final_leg_won(&bl, "1.8.1", true));
+}

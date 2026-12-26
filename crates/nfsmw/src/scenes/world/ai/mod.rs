@@ -61,7 +61,7 @@ mod race_route;
 mod racer;
 mod racer_route;
 mod racers;
-mod radar;
+pub(super) mod radar;
 mod release;
 mod rival;
 mod road_barriers;
@@ -72,6 +72,8 @@ mod search;
 mod seek_spawn;
 mod shading;
 pub(super) mod signal_props;
+#[cfg(test)]
+mod signal_survey;
 mod simulation;
 mod sirens;
 mod spawn;
@@ -417,6 +419,11 @@ impl TrafficWorld {
     /// Show every lit signal lamp in `light` (or in the colour of its own approach with `None`): a debug aid, not the cars' lights.
     pub fn force_signal(&mut self, light: Option<blackbox_roads::Light>) {
         self.junctions.force = light;
+    }
+
+    /// Shows the indicators of the cars that drive now lit all the time: a debug aid to check where their lamps are.
+    fn hold_indicators(&mut self, signal: Option<manners::Signal>) {
+        self.cars.iter_mut().for_each(|car| car.hold_indicator(signal));
     }
 
     /// Which junction manners the cars have (rewrite extensions: the original has none).

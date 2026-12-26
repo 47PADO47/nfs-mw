@@ -57,12 +57,17 @@ impl Frontend {
             Command::RestartRace => self.restart_race(host),
             Command::Resume if self.career.is_prelude() => self.start_from_safe_house(host, env),
             Command::Resume => self.resume_driving(host, env),
+            Command::PhotoMoment(moment) => host.scene.photo_moment(moment),
             Command::AcceptTrapPhoto => {
-                host.scene.dismiss_trap_photo();
+                host.scene.photo_moment(crate::viewer::PhotoMoment::Dismissed);
                 self.resume_driving(host, env);
                 self.free_roam_autosave(nfsmw_career::savefile::Trigger::SpeedTrapPhotoAccepted);
             }
             Command::EndCoop => self.end_coop_from_pause(host, env),
+            Command::ClearWaypoint => {
+                host.scene.set_waypoint(None);
+                self.resume_driving(host, env);
+            }
             Command::SetWaypoint(target) => {
                 host.scene.set_waypoint(Some(target));
                 self.resume_driving(host, env);

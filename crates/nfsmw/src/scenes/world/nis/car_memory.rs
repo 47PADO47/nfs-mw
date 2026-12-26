@@ -37,6 +37,7 @@ pub struct CarMemory {
     repairs: Vec<(Target, u32)>,
     /// The placed car the camera's car-space keys follow (`docs/specs/nis-player-2.md` section 10.3).
     pub(super) camera_car: Option<super::cars::CarSpot>,
+    pub(super) camera_motion: super::camera_motion::Motion,
     /// The camera's shot now (its first key) and that car's rotation as the shot began.
     pub(super) shot_car: Option<(usize, glam::Quat)>,
 }

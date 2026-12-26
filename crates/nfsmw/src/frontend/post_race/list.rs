@@ -15,10 +15,9 @@ pub(super) fn list_of(report: &RaceReport, page: Page, shown: usize, units: Spee
         Page::Standings => 0,
         Page::Statistics | Page::Stages => shown,
     };
-    let named = shows.filter && report.racers.len() > 1;
-    let name = report.racers.get(about).filter(|_| named).map(|racer| racer.name.clone()).unwrap_or_default();
-    let mut entries =
-        vec![MenuEntry { value: MenuValue::Headline(headline(report, about, units)), ..MenuEntry::plain("", true) }];
+    let racers = report.racers.iter().filter(|_| shows.filter).map(|racer| racer.name.clone()).collect();
+    let headline = Headline { racers, racer: about, ..headline(report, about, units) };
+    let mut entries = vec![MenuEntry { value: MenuValue::Headline(headline), ..MenuEntry::plain("", true) }];
     let columns = shows.headers.map(|header| header.map(label_text).unwrap_or_default());
     let has_columns = shows.headers.iter().any(Option::is_some);
     if has_columns {
@@ -43,7 +42,7 @@ pub(super) fn list_of(report: &RaceReport, page: Page, shown: usize, units: Spee
     }
     MenuList {
         title: label_text(shows.title),
-        message: name,
+        message: String::new(),
         entries,
         selected: 0,
         first: 0,
@@ -73,6 +72,7 @@ fn headline(report: &RaceReport, about: usize, units: SpeedUnits) -> Headline {
         of: format!("/{}", report.racers.len()),
         won: racer.place == 1,
         facts: facts.into_iter().filter(|(_, value)| !value.is_empty()).collect(),
+        ..Headline::default()
     }
 }
 

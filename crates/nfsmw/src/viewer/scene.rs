@@ -1,16 +1,13 @@
 //! Scene interface shared by the game and its viewers.
 
 use super::{
-    CameraReadout, Clip, Environment, Fullscreen, HandlingFeed, HandlingMakers, PhotoReport, PlayerCar, RaceAnswer,
-    RaceReport, RewardsReport, VehicleScene, WorldInfo,
+    CameraReadout, Clip, Environment, Fullscreen, HandlingFeed, HandlingMakers, PhotoMoment, PhotoReport, PlayerCar,
+    RaceAnswer, RaceReport, RewardsReport, VehicleScene, WorldInfo,
 };
 use anyhow::Result;
 use blackbox_gfx::{FrameParams, Instance, RenderBackend};
 
-use crate::extra_options::Action as ExtraAction;
-use crate::garage::View;
-use crate::hud::MapBlip;
-use crate::input::ActionState;
+use crate::{extra_options::Action as ExtraAction, garage::View, hud::MapBlip, input::ActionState};
 
 pub trait Scene {
     fn extra_options(&mut self) -> Option<&mut crate::extra_options::State> {
@@ -22,7 +19,6 @@ pub trait Scene {
     fn screenshot_ui_hidden(&self) -> bool {
         false
     }
-
     /// Live population diagnostics for the graphics lab, where a world is present.
     fn traffic_status(&self) -> Option<String> {
         None
@@ -53,8 +49,11 @@ pub trait Scene {
     }
     /// A mod's request of the player's engine switch (`bb.engine`). Scenes without a driven car ignore it.
     fn engine_command(&mut self, _command: crate::engine_switch::EngineCommand) {}
-    /// Sets the GPS route to a point on the road (render space x, y), or clears it with `None`. Returns whether the
-    /// route is set. Scenes without a road network refuse. The world map, the console and the mods come through here.
+    /// Pause route drawing under the menu. True invalidates the frozen effects.
+    fn pause_navigation(&mut self, _paused: bool) -> bool {
+        false
+    }
+    /// Sets or clears the GPS route (render space x, y). Scenes without a road network refuse.
     fn set_waypoint(&mut self, _target: Option<[f32; 2]>) -> bool {
         false
     }
@@ -94,12 +93,10 @@ pub trait Scene {
     fn spawn_traffic_at(&mut self, _at: [f32; 2], _heading: f32) -> bool {
         false
     }
-
     /// The vehicle on show, for the developer tools' vehicle panel and the `vehicle` console command (`vehicle.rs`).
     fn vehicle(&mut self) -> Option<&mut dyn VehicleScene> {
         None
     }
-
     /// Installed car choices for the runtime garage; scenes without driving return None.
     fn garage(&mut self) -> Option<&mut crate::garage::Model> {
         None
@@ -291,6 +288,10 @@ pub trait Scene {
     fn hud_state(&self) -> Option<crate::hud::HudState> {
         None
     }
+    /// The map reads the frozen world even while the pause screen masks the HUD.
+    fn world_map_state(&self) -> Option<crate::hud::HudState> {
+        self.hud_state()
+    }
     /// The car being driven, for the engine sound; `None` is silence.
     fn car_sound(&mut self) -> Option<crate::audio::CarSoundState> {
         None
@@ -299,15 +300,13 @@ pub trait Scene {
     fn second_car_sound(&mut self) -> Option<crate::audio::CarSoundState> {
         None
     }
-    /// The engine controller's visual RPM, as a fraction of idle..redline, for player 0 or 1.
-    /// `None` clears feedback when the voice is stopped or unavailable.
+    /// Set normalized visual engine RPM for player 0 or 1. None clears unavailable feedback.
     fn note_car_visual_rpm(&mut self, _player: usize, _fraction: Option<f32>) {}
     /// The chase the cops run this frame, for the pursuit music and the speech; `None` without one.
     fn pursuit_feed(&self) -> Option<crate::audio::PursuitFeed> {
         None
     }
-    /// What the speech machine reads of the world while no cop chases (the free-roam 911 call's inputs); `None` with a
-    /// chase on. Taking it clears what the player did since the last call.
+    /// Take free-roam 911 inputs since the last call, or None during a chase.
     fn roam_feed(&mut self) -> Option<crate::audio::RoamFeed> {
         None
     }
@@ -331,7 +330,7 @@ pub trait Scene {
     fn take_trap_photo(&mut self) -> Option<PhotoReport> {
         None
     }
-    fn dismiss_trap_photo(&mut self) {}
+    fn photo_moment(&mut self, _moment: PhotoMoment) {}
     /// The milestones a finished chase banked, once, when the front end should show the rewards screen.
     fn take_rewards_report(&mut self) -> Option<RewardsReport> {
         None
@@ -340,8 +339,11 @@ pub trait Scene {
     fn race_active(&self) -> bool {
         false
     }
-    /// The rap sheet's jump: the car goes to the point (render space x and y) and stands on the road nearest it. Returns
-    /// whether there was a car to move.
+    /// The finale always uses the career main menu exit, including on a replay.
+    fn final_pursuit_active(&self) -> bool {
+        false
+    }
+    /// Move to the road nearest this render-space point. Return false when there is no car.
     fn jump_player(&mut self, _point: crate::career::JumpPoint) -> bool {
         false
     }
@@ -369,8 +371,7 @@ pub trait Scene {
     fn prepare_safe_house(&mut self) -> bool {
         false
     }
-    /// The game is on but frozen (the pause menu is up): there is no car sound, yet the game is still being
-    /// played, so the radio goes on.
+    /// While paused the car sound stops and the radio keeps playing.
     fn paused(&self) -> bool {
         false
     }

@@ -13,13 +13,8 @@ mod finish;
 mod highlight;
 use finish::page_for;
 
-struct Swatch {
-    hash: Option<u32>,
-    rgb: [u8; 3],
-    option: usize,
-}
-
 mod page;
+use page::Swatch;
 mod pointer;
 
 pub(super) struct Palette {
@@ -131,6 +126,7 @@ impl Palette {
             self.colors.extend(catalog.color_palettes[self.color() - 2].iter().map(|color| Swatch {
                 hash: Some(color.hash),
                 rgb: color.rgb,
+                shades: None,
                 option: 0,
             }));
             let rgb = Row::Color(self.color()).color(&model);
@@ -152,11 +148,12 @@ impl Palette {
             _ => Part::Paint,
         };
         let family = self.extra_finish().map_or(self.families[self.family].as_str(), |_| "GLOSS");
+        let shades = |hash: &u32| catalog.paint_shades.get(hash).copied();
         if let Some(hash) = catalog.stock[category as usize]
             && (self.color() == 1 || page_for(catalog, hash) == Some(family))
             && let Some(rgb) = catalog.colors.get(&hash).copied()
         {
-            self.colors.push(Swatch { hash: None, rgb, option: 0 });
+            self.colors.push(Swatch { hash: None, rgb, shades: shades(&hash), option: 0 });
         }
         for (index, choice) in catalog.choices[category as usize].iter().enumerate() {
             if self.color() == 0 && page_for(catalog, choice.hash) != Some(family) {
@@ -165,7 +162,7 @@ impl Palette {
             let Some(rgb) = catalog.colors.get(&choice.hash).copied() else {
                 continue;
             };
-            self.colors.push(Swatch { hash: Some(choice.hash), rgb, option: index + 1 });
+            self.colors.push(Swatch { hash: Some(choice.hash), rgb, shades: shades(&choice.hash), option: index + 1 });
         }
         self.sort_swatches(catalog, category);
         if self.apply_finish(catalog, model.draft.color) {

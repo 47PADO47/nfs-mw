@@ -5,6 +5,7 @@ use blackbox_vehicle::performance::Performance;
 use nfsmw_data::gameplay::ChallengeCops;
 use nfsmw_data::pursuit::{ground_cops, wave_names};
 
+use super::manners::Signal;
 use super::models::{load_cop_models, load_helicopter_model};
 use super::traffic_events::{Sighting, starts_pursuit};
 use crate::modding::cop_rows::{with_heat_overrides, without_models};
@@ -364,9 +365,9 @@ pub(in crate::scenes::world) fn scripted_cops(scene: &mut WorldScene, renderer: 
 }
 
 /// `signals [props]`: the traffic lights of the signalled approaches, matched to the real traffic-light props of the map
-/// or not. An approach with no matched prop shows no light.
+/// or not. An approach with no matched prop shows no light. `hold` keeps the indicators of the cars that drive now lit.
 pub(in crate::scenes::world) fn signals_command(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
-    const USAGE: &str = "usage: signals [props | near <x> <y> | force red|amber|green|off]";
+    const USAGE: &str = "usage: signals [props | near <x> <y> | force red|amber|green|off | hold left|right|both|off]";
     let traffic = scene.traffic.as_mut().ok_or("this track has no road network")?;
     match args {
         [] | ["props"] => Ok(traffic.signal_props_status()),
@@ -386,6 +387,17 @@ pub(in crate::scenes::world) fn signals_command(scene: &mut WorldScene, args: &[
             };
             traffic.force_signal(light);
             Ok(format!("signal lamps: {colour}"))
+        }
+        ["hold", side] => {
+            let signal = match *side {
+                "left" => Some(Signal::Left),
+                "right" => Some(Signal::Right),
+                "both" => Some(Signal::Hazard),
+                "off" => None,
+                _ => return Err(USAGE.into()),
+            };
+            traffic.hold_indicators(signal);
+            Ok(format!("indicators of the cars here: {side}"))
         }
         _ => Err(USAGE.into()),
     }

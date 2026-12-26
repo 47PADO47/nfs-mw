@@ -3,22 +3,23 @@
 The `[custom_hud]` and `[hud_extras]` tables of the config file hold the options of the Custom HUD (`ui_style = "custom"`): a preset, the
 display size, the map, which information shows, notifications, accessibility, the camera and feedback. By
 default the HUD shows what the original's shows; `[hud_extras]` holds what goes past that. Code:
-`crates/nfsmw/src/settings/hud/`. The tables are set on the **HUD** page of the options (in every style; see below), in
-the config file, or from the console.
+`crates/nfsmw/src/settings/hud/`. You can edit these settings in the game, in the config file or from the console.
 
-## The HUD options page
+## Where to find the settings
 
-Options, then HUD (after Player, in the main menu's and the pause menu's categories). One row per key, in the table's
-order, with the map's orientation (the `minimap` setting, North up or Heading up) and the speed units after the map's
-zoom. Numbers step in fixed amounts and stop at their ends (scale by 0.05; opacity, text size and the 0 to 1 rows by
-0.1; map opacity by 0.05; map zoom by 0.25); the camera shake, speed FOV intensity and HUD volume rows are sliders.
-Choices cycle; switches flip. The map mode row offers off, compact (a small, fainter map and the turn-cue chip) and centered (the map at the top centre of the screen; the name is kept from when it was in the middle); the expanded view
-stays the `MapExpand` action's. Picking a preset applies its six options at once. Every row applies on the next frame and is
-written to its table when the page is left, and a saved profile keeps the tables too.
+Choose **Gameplay → Interface style** to change the menus and driving display together.
+**Show HUD** hides the whole driving display. **Player → Gauges** controls the instruments alone.
 
-Under the Custom style the page's last line sums the result up ("Minimap, information like the original, high
-contrast"); under another style it says that most rows are for the Custom style. `nfsmw view-screen Options.fng
---options --category hud --screenshot out.png` shows the page offscreen.
+- **Original** has no separate HUD page. Gameplay offers HUD placement and Gauge pack. Player has
+  Free roam map and Race map alongside the race readout and leaderboard.
+- **Custom** adds **HUD** after Player. Set the size, colours and detail here. The Map group includes
+  separate free roam and race settings. Driving groups the race panels, police information, markers and alerts.
+  Accessibility changes colour vision, contrast and motion. Alert sounds and their volume are in Audio.
+- In both styles, change the camera, shake, widening at speed and speed units in **Player**.
+  **Control Options** includes controller vibration. Remastered keeps its existing layout.
+
+The menu saves changed values when you leave the page. A saved profile keeps the tables too.
+For the Custom page use `nfsmw view-screen Options.fng --ui-style custom --options --category hud --screenshot out.png`.
 
 ```toml
 [custom_hud]
@@ -69,18 +70,20 @@ are not read; they stay in the file. The one exception is `preset = "advanced"`,
 A number outside its range is clamped. A value of the wrong kind (a string for a number, an unknown name) is reported
 in the log and only that key is ignored; the others still apply. A config file without the table changes nothing.
 
-The map's orientation is not a key of the table: it is the existing `minimap` setting (`fixed`, `rotating`, `off`).
-The speed unit is the existing `speed_units` setting.
-The accent colour of every Custom surface, the menus included, is the **HUD theme** (`ui_theme`: `bevy` cyan or
-`remastered` gold, the HUD theme row of the options), not a key of the table; the route and the checkpoints stay the
-signal yellow ([HUD_DESIGN_SYSTEM.md](HUD_DESIGN_SYSTEM.md) section 2).
+Free roam and races each have a map choice. North up keeps the map fixed, Turn with car rotates it
+and Off hides it in that situation. Both fall back to `minimap` if unset. Custom's Map position selects
+the bottom-left dial or top-centre overlay. Off here hides both maps. The expand shortcut uses the larger overlay.
+The global map orientation shortcut changes both contexts for the session.
+
+Speed units use `speed_units`. Accent colour uses `ui_theme`. Amber stores `bevy` and Gold stores `remastered`.
+Colour blind mode uses `palette` for routes, warnings and gauges.
 
 ## Presets
 
 A preset fills only the options the player has not set: its values sit under the player's own, so an explicit value
 always wins. Every preset covers the same six options:
 
-| Option | Original | Advanced |
+| Option | Basic (`original`) | Detailed (`advanced`) |
 |---|---|---|
 | `advanced_telemetry` | `false` | `true` |
 | `free_roam_extras` | `false` | `true` |
@@ -89,13 +92,13 @@ always wins. Every preset covers the same six options:
 | `pursuit_info` | `true` | `true` |
 | `notifications` | `off` | `all` |
 
-Original is the defaults. Advanced also adds rows to the race and pursuit boards. Picking a preset applies its values to
+Basic is the default. Detailed also adds race and pursuit details. Picking a preset applies its values to
 those six options at once, and leaves the other options (the map, the sounds) as they are.
 
 ## The `hud` switch
 
 The top-level `hud = false` still hides the HUD in every style. It is a separate key from the `[custom_hud]` table,
-which holds only the Custom style's options.
+which also holds shared camera and vibration preferences.
 
 ## Console
 

@@ -177,6 +177,8 @@ keys-action-dismiss-notification = Dismiss a notification
 
 controls-controller-configuration = Controller Configuration
 controls-keyboard-configuration = Keyboard Configuration
+controls-tab-keyboard = Keyboard
+controls-tab-controller = Controller
 
 controls-connect-controller = Connect controller
 controls-release-input = Release controls

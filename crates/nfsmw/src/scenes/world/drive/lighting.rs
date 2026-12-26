@@ -6,6 +6,10 @@ use crate::scenes::world::{
 use glam::Mat4;
 
 impl Drive {
+    pub(in crate::scenes::world) fn lamp_frame(&self) -> Mat4 {
+        self.render_pose().transform() * Mat4::from_quat(self.body_tilt())
+    }
+
     /// The car's lamps, with the car frame and what lights them. Copied, so the caller can hold the effect layer.
     pub fn lamp_source(&self) -> (CarLights, CarLightFlares, Mat4, LampState) {
         let dark = self.lights_dark();
@@ -24,11 +28,11 @@ impl Drive {
             optics: self.lamp_sensor.optics,
             blend: self.nis_headlights.is_none().then(|| self.lamp_sensor.blend(self.headlights)).flatten(),
             separate: self.rig.lights().has_daytime(),
-            indicators: [0.0; 2],
+            indicators: [None; 2],
             dark,
             time: self.lamp_time,
         };
-        let frame = self.render_pose().transform() * Mat4::from_quat(self.body_tilt());
+        let frame = self.lamp_frame();
         (self.rig.lights().clone(), self.rig.flares().clone(), frame, state)
     }
 }

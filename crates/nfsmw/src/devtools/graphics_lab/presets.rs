@@ -188,6 +188,8 @@ pub(super) fn restore_graphics(settings: &mut Settings, snapshot: &Settings) {
     settings.exhaust_flames = snapshot.exhaust_flames;
     settings.enhanced_exhaust = snapshot.enhanced_exhaust;
     settings.enhanced_event_rings = snapshot.enhanced_event_rings;
+    settings.race_checkpoints = snapshot.race_checkpoints;
+    settings.scene_depth_of_field = snapshot.scene_depth_of_field;
     settings.enhanced_lamps = snapshot.enhanced_lamps;
     settings.exhaust_style = snapshot.exhaust_style;
     settings.enhanced_weather = snapshot.enhanced_weather;

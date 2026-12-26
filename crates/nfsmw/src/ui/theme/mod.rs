@@ -37,6 +37,7 @@ pub mod modded;
 pub mod original;
 mod part_card;
 pub mod remastered;
+mod tabs;
 #[cfg(test)]
 mod tests;
 
@@ -44,13 +45,14 @@ pub use car_card::{CarCard, CarFact, CarHeat, CarRace, CarRival, HeatStep};
 #[cfg(test)]
 pub use compose::hud_layer;
 pub use compose::{hud_layer_without, slot_layer};
-pub use part_card::{PartCard, PartMark, PartRow, RivalNeed, RivalSheet, Table, TableRow};
+pub use part_card::{PartCard, PartMark, PartRow, RivalNeed, RivalSheet, Sheen, Table, TableRow};
+pub use tabs::Tabs;
 
 pub use element::ElementId;
 pub use lan::{LanCell, LanHud, LanLine, LanLineKind, LanPage, LanSpectator};
 pub use menu_list::{
-    DEFAULT_ASPECT, EntryFlags, Headline, MenuEntry, MenuHint, MenuIcon, MenuList, MenuListCell, MenuNudge, MenuStyle,
-    MenuValue, ResultLine, ResultMark, RivalInfo, RivalStatus,
+    DEFAULT_ASPECT, EntryFlags, Headline, HintPlace, MenuEntry, MenuHint, MenuIcon, MenuList, MenuListCell, MenuNudge,
+    MenuStyle, MenuValue, ResultLine, ResultMark, RivalInfo, RivalStatus,
 };
 
 use bevy_ecs::prelude::*;
@@ -82,7 +84,9 @@ pub fn sync_active_theme(settings: Res<Settings>, mut themes: ResMut<UiThemes>) 
     themes.bypass_change_detection().select(settings.ui_style);
     themes.bypass_change_detection().set_ui_theme(settings.ui_theme);
     themes.bypass_change_detection().set_custom_look(CustomLook::of(&settings.hud_options));
-    themes.bypass_change_detection().set_menu_look(MenuLook::of(&settings.hud_options));
+    themes
+        .bypass_change_detection()
+        .set_menu_look(MenuLook::of(&settings.hud_options).calmed(settings.enhanced_weather.reduced_flashes));
 }
 
 /// Keeps the mod themes and the player's mod theme choice in step with the mods, every frame. The mods are a non-send

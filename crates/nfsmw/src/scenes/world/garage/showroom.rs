@@ -82,6 +82,7 @@ impl WorldScene {
         self.update_shadow_casters(renderer);
         self.update_reflections(renderer);
         self.shadow_feed.cars.invalidate();
+        self.expose_photo(renderer);
         self.upload_effects(renderer);
     }
 

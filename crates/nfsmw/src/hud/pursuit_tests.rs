@@ -302,11 +302,7 @@ fn radar_direction_is_hidden_without_a_target_and_shows_for_a_nearby_patrol() {
     step(
         &mut rt,
         &mut binding,
-        &HudState {
-            radar: Some(super::RadarHud { angle: 0.5, distance: 30.0 }),
-            cop_nearby: true,
-            ..Default::default()
-        },
+        &HudState { radar: Some(super::RadarHud::cop(0.5, 30.0)), cop_nearby: true, ..Default::default() },
     );
     assert!(visible(&rt, id, 24));
     step(&mut rt, &mut binding, &chase(3.0, 0.0));
@@ -426,7 +422,7 @@ fn the_detector_clicks_while_a_cop_is_in_range() {
             })
             .count()
     };
-    let near = HudState { radar: Some(crate::hud::RadarHud { angle: 0.0, distance: 30.0 }), ..Default::default() };
+    let near = HudState { radar: Some(crate::hud::RadarHud::cop(0.0, 30.0)), ..Default::default() };
     assert_eq!(clicks(&HudState::default()), 0, "no cop");
     assert!(clicks(&near) > 5, "a cop close by");
     let hunted = HudState { radar: near.radar, ..chase(3.0, 0.0) };

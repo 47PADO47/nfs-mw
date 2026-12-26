@@ -1,4 +1,4 @@
-//! The HUD's sounds and pad rumbles (`docs/specs/custom-hud/feedback.md` sections 2 and 3): once a frame the cues and
+//! The HUD's sounds and pad rumbles (`docs/specs/custom-hud/feedback.md` sections 3 and 4): once a frame the cues and
 //! rumbles the notifications raised (`signals.rs`) are played.
 //!
 //! - **Sound.** Each cue is a front-end bank trigger (`audio::menu::request_hud`), played in the HUD's volume group
@@ -91,7 +91,7 @@ pub fn output(
     mut notifications: ResMut<HudNotifications>,
 ) {
     let cues = notifications.take_cues();
-    let haptics = notifications.take_haptics();
+    let haptics = notifications.take_haptics(settings.ui_style);
     if plays_cues(&settings, &state) {
         for cue in cues {
             crate::audio::menu::request_hud(trigger(cue));

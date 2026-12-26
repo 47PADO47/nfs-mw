@@ -10,8 +10,8 @@
 //!
 //! A kind with no text is feedback only: it has its sound and rumble but no notice, since another part of the HUD says it
 //! already (the nitrous, whose bar pulses; the heat, the cooldown and the escape, which the pursuit layout shows; the
-//! checkpoint and the place, which the race's status shows). A
-//! kind in the feedback lane (the near misses, the speed traps, the bounty gains) is a short chip above the cluster
+//! checkpoint and the place, which the race's status shows; the speed camera, which has its own card). A
+//! kind in the feedback lane (the near misses, the bounty gains) is a short chip above the cluster
 //! (`feedback.rs`), not a notice of the queue, so it never competes with a warning
 //! (`docs/specs/custom-hud/notifications.md` section 5). The phase changes have no entry: they change the HUD's layout
 //! instead.
@@ -39,7 +39,6 @@ pub enum NoticeId {
     Position,
     NearMiss,
     SpeedTrap,
-    SpeedTrapSlow,
     Bounty,
     BountyGain,
     TirePunctured,
@@ -237,14 +236,10 @@ pub fn spec(event: &HudEvent) -> Option<NoticeSpec> {
             lane: true,
             ..entry(Id::NearMiss, Driving, Low, "hud-notify-near-miss", "near-miss", 1.5)
         },
-        HudEvent::SpeedTrap { passed: true, .. } => NoticeSpec {
-            audio: Some(AudioCue::Checkpoint),
-            lane: true,
-            ..entry(Id::SpeedTrap, Career, Medium, "hud-notify-speed-trap", "speed-trap", 2.5)
-        },
-        HudEvent::SpeedTrap { passed: false, .. } => NoticeSpec {
-            lane: true,
-            ..entry(Id::SpeedTrapSlow, Career, Medium, "hud-notify-speed-trap-slow", "speed-trap", 2.5)
+        HudEvent::SpeedTrap { passed, .. } => NoticeSpec {
+            text: None,
+            audio: passed.then_some(AudioCue::Checkpoint),
+            ..entry(Id::SpeedTrap, Career, Medium, "", "speed-trap", 2.5)
         },
         HudEvent::BountyMilestone { .. } => {
             NoticeSpec { dedupe: 5.0, ..entry(Id::Bounty, Career, Low, "hud-notify-bounty", "bounty", 3.0) }

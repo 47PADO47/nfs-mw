@@ -23,7 +23,7 @@ pub(super) const NITROUS: [u32; 2] = [0x87c3_8e97, 0xedfb_6d37];
 const MIRROR: [u32; 1] = [0x9ee0_6631];
 /// The standalone backing and detector objects. Authored scripts select the mirror/standalone poses.
 const RADAR: [u32; 2] = [0x839e_7d77, 0x0627_43f5];
-/// The radar's green laser (`Radar_Icon.tga`): it shows over the base radar while a cop is nearby.
+/// The radar's laser (`Radar_Icon.tga`): it shows over the base radar while the detector has a target.
 const LASER: [u32; 1] = [0x6ccb_bbf1];
 /// The pursuit board (`PursuitBoardGroup`): the backing, the timer and the bounty row. Shown while a chase runs.
 pub(super) const PURSUIT_BOARD: [u32; 2] = [0xde89_e070, 0x7b42_2ba3];
@@ -90,7 +90,7 @@ pub struct Layout {
     mirror: Vec<usize>,
     radar: Vec<usize>,
     heat: Vec<usize>,
-    /// The green laser over the radar, shown while a cop is nearby.
+    /// The laser over the radar, shown while the detector has a target.
     laser: Vec<usize>,
     pursuit: Vec<usize>,
     pursuit_cops: Vec<usize>,

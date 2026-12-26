@@ -15,7 +15,7 @@ choices of the Settings page) is in `crates/nfsmw-config`. Disc images are read 
 - **Settings**: window, resolution, graphics preset, ray tracing, frame rate limit, vsync and where the game starts. The rest stays
   in the game. A value set in the game that is not one of the choices is shown and kept. "Advanced graphics" opens a
   second page, and Export and Import keep or share the settings (both below).
-- **Mods**: see [mod-manager.md](specs/mod-manager.md).
+- **Mods**: see [mod-manager.md](specs/mod-manager.md) and [public mod sources](modding/sources.md).
 - **Updates**: see below.
 
 The first start goes through three steps: the game, the screen, the extras. Each can be skipped.

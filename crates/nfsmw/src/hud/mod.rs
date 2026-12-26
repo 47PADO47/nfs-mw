@@ -50,7 +50,9 @@ mod leaderboard_tests;
 mod leaders;
 #[cfg(test)]
 mod leaders_tests;
-/// The game's map tiles redrawn for the Custom map.
+/// The game's minimap for a look with a frame of its own.
+mod map_face;
+/// The game's map tiles redrawn for the Custom on-screen map.
 mod map_ink;
 /// The Custom map's keys, applied to the settings.
 mod map_keys;
@@ -88,7 +90,7 @@ mod pursuit;
 #[cfg(test)]
 mod pursuit_install_tests;
 mod pursuit_meter;
-pub use police::RadarHud;
+pub use police::{RadarHud, RadarTarget};
 mod pursuit_end;
 #[cfg(test)]
 mod pursuit_tests;
@@ -130,6 +132,8 @@ pub use leaders::{
     Entry as LeaderEntry, LABEL_BUSTED, LABEL_FEET, LABEL_KMH, LABEL_KNOCKED_OUT, LABEL_METRES, LABEL_MPH, LeaderRow,
     Leaders, Words as LeaderWords, game_word,
 };
+pub use map_face::{MapFace, WINDOW as MAP_WINDOW};
+pub(crate) use map_mode::orientation as map_orientation;
 pub use map_picture::MapPicture;
 #[cfg(test)]
 pub use map_roads::MapRoad;
@@ -149,7 +153,7 @@ pub use notify::{Category as NoticeCategory, ChipKind, NoticeId};
 pub use plugin::HudPlugin;
 pub use pursuit::PursuitHud;
 pub use pursuit_end::{PursuitEndCard, SHOW_SECS as PURSUIT_END_SECS, show as show_pursuit_end};
-pub use race::{Count, Message, MessageKind, RaceHud, Wreck};
+pub use race::{Count, LABEL_TOO_SLOW, Message, MessageKind, RaceHud, Wreck};
 pub use race_card::{RaceCard, ResultCard, show as show_race_card};
 pub use radio::{Card, RadioHud};
 pub use state::{

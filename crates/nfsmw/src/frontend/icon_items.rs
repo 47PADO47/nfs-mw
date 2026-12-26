@@ -93,6 +93,10 @@ const fn icon(id: Id, texture: u32, name: u32, enabled: bool) -> Icon {
 
 /// The icons of a menu: `(texture, name label)` as the original screens give them.
 pub fn icons(kind: Kind) -> Vec<Icon> {
+    icons_for(kind, crate::settings::UiStyle::Original)
+}
+
+pub fn icons_for(kind: Kind, style: crate::settings::UiStyle) -> Vec<Icon> {
     match kind {
         // Challenge Series opens its grid of events. My Cars opens the normal garage; Online stays greyed out.
         // LAN opens the LAN menu (`lan/menu`, an egui panel: the original has no LAN screens).
@@ -123,10 +127,10 @@ pub fn icons(kind: Kind) -> Vec<Icon> {
                 icon(Id::Category(Category::Video), 0x8A00_6328, 0xE8E2_4508, true),
                 icon(Id::Category(Category::Gameplay), 0x4DF9_8FB2, 0xD0CF_6EE1, true),
                 icon(Id::Category(Category::Player), 0xD708_EFEF, 0xF760_EABE, true),
-                // The HUD page has no picture of its own in the install: it borrows Gameplay's, and its name is the
-                // rewrite's (`vertical.rs`, `special_text`).
-                icon(Id::Category(Category::Hud), 0x4DF9_8FB2, 0, true),
             ];
+            if style != crate::settings::UiStyle::Original {
+                list.push(icon(Id::Category(Category::Hud), 0x4DF9_8FB2, 0, true));
+            }
             list.push(icon(Id::Controls, 0xA04A_7B26, 0x04DC_6DB5, true));
             list.push(icon(Id::ControlOptions, crate::ui::input_icons::ATLAS, 0, true));
             list.push(icon(Id::Category(Category::Discord), crate::ui::discord_icon::TEXTURE, 0, true));
@@ -314,11 +318,7 @@ mod tests {
                 .all(|i| !i.enabled)
         );
         let categories = icons(Kind::Categories { pause: false, mods: false });
-        assert_eq!(
-            categories.len(),
-            10,
-            "the offline option list, HUD, Control Options and Discord, which the windowed row scrolls over"
-        );
+        assert_eq!(categories.len(), 9, "Original keeps Player, Control Options and Discord");
         let controls = categories.iter().find(|i| i.id == Id::Controls).expect("the Controls icon");
         assert_eq!(controls.texture, 0xA04A_7B26, "OMController's picture (docs/specs/frontend-menus.md, 2.2)");
         let options = categories.iter().position(|i| i.id == Id::ControlOptions).expect("Control Options");
@@ -327,9 +327,18 @@ mod tests {
         assert_eq!((player.texture, player.name), (0xD708_EFEF, 0xF760_EABE), "the original's Player icon");
         assert!(player.enabled);
         let pause = icons(Kind::Categories { pause: true, mods: false });
-        assert_eq!(pause.len(), 8, "Player and HUD are available; EA Trax and Credits remain absent in pause");
+        assert_eq!(pause.len(), 7, "EA Trax and Credits remain absent in pause");
         assert_eq!(pause[3].id, Id::Category(Category::Player));
-        assert_eq!(pause[4].id, Id::Category(Category::Hud), "the HUD page follows Player");
+        assert_eq!(pause[4].id, Id::Controls);
+        for pause in [false, true] {
+            for mods in [false, true] {
+                for style in crate::settings::UiStyle::ALL {
+                    let icons = icons_for(Kind::Categories { pause, mods }, style);
+                    let hud = icons.iter().position(|i| i.id == Id::Category(Category::Hud));
+                    assert_eq!(hud, (style != crate::settings::UiStyle::Original).then_some(4));
+                }
+            }
+        }
         assert!(pause[3].enabled);
         assert_eq!(icons(Kind::Pause)[0].name, 0x01BD_185C, "Resume Free Roam");
     }

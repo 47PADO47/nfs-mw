@@ -3,6 +3,8 @@
 //! at the same moments: always while driving free and in the cool-down, and nothing in a chase.
 //!
 //! - **Where the cop is:** the lights start at its side of the fan, and the arrowhead under them points at it.
+//! - **A speed camera:** the same run in the accent, which never turns to danger, round the sign of a camera; the arrowhead
+//!   is small and stands between the sign and the lights.
 //! - **How near it is:** the lights run out over the fan from there, faster the nearer the cop is, and turn from the
 //!   police's blue to the danger colour. Each run starts with the detector's click (`hud/radar.rs`).
 //! - **Nothing seen:** the fan is dark and dimmed, without the arrowhead.
@@ -20,11 +22,12 @@ use super::layout::{Anchor, HudBox};
 use super::map::draw::arrow as map_arrow;
 use super::memory::{Frame, Mark};
 use super::mode::HudMode;
+use super::notify::icon::icon;
 use super::parts::{Drawn, Parts};
 use super::pursuit::end_card::end_kind;
 use super::shape::{Rgba, Shape, mix};
 use super::tokens::{Motion, keys, ramp};
-use crate::hud::{HudState, RadarHud};
+use crate::hud::{HudState, RadarHud, RadarTarget};
 use crate::ui::theme::original::{FengSubtree, FrameCell};
 use crate::ui::theme::remastered::reveal;
 
@@ -42,6 +45,9 @@ const EDGE: (f32, f32) = (1.5, 0.5);
 /// The arrowhead: how far under the lights' outer ends its middle is, and its size.
 const ARROW_DOWN: f32 = 24.0;
 const ARROW: f32 = 15.0;
+/// The same for a camera, whose arrowhead goes round its sign: the arrowhead's place and size, then the sign's.
+const CAMERA_ARROW: (f32, f32) = (16.5, 8.0);
+const CAMERA_SIGN: (f32, f32) = (29.0, 13.0);
 /// The dark band the lights stand on: how far it goes round them, how round its corners are and how dark it is; then how far
 /// its shadow reaches past it, and the shadow's share of the dark.
 const BAND: f32 = 2.8;
@@ -76,7 +82,7 @@ pub enum Detector {
     Off,
     /// It sees nothing.
     Idle,
-    /// It sees a cop.
+    /// It sees a cop or a speed camera.
     Seen,
 }
 
@@ -136,7 +142,7 @@ impl Component for PoliceRadar {
 }
 
 /// How far under the safe area's top the fan starts, at scale 1.
-fn down(feed: &CustomFeed, frame: &HudBox) -> f32 {
+pub fn down(feed: &CustomFeed, frame: &HudBox) -> f32 {
     match feed.mirror {
         true => (MIRROR_FOOT - frame.safe().min_y()) / frame.scale() + GAP,
         false => 0.0,
@@ -145,9 +151,18 @@ fn down(feed: &CustomFeed, frame: &HudBox) -> f32 {
 
 /// How much of the top centre is taken at scale 1, for the calls under it.
 pub fn taken(feed: &CustomFeed) -> f32 {
+    let mirror = down(feed, &feed.frame());
     match Detector::of(&feed.hud) {
-        Detector::Off => 0.0,
-        Detector::Idle | Detector::Seen => down(feed, &feed.frame()) + SIZE.1,
+        Detector::Off => mirror,
+        Detector::Idle | Detector::Seen => mirror + SIZE.1,
+    }
+}
+
+/// How much of the fan is left beside the card of a speed camera, which has its place when the mirror is on.
+fn beside_card(feed: &CustomFeed, frame: &Frame, motion: &Motion) -> f32 {
+    match (feed.mirror, frame.marks.shot) {
+        (true, Some(shot)) => 1.0 - shot.opacity(frame.now, motion),
+        _ => 1.0,
     }
 }
 
@@ -161,7 +176,7 @@ fn strength(mark: Option<Mark<Detector>>, now: f32, motion: &Motion) -> f32 {
 /// The fan of the frame.
 fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let motion = Motion::for_settings(&feed.settings);
-    let strength = strength(frame.marks.radar, frame.now, &motion);
+    let strength = strength(frame.marks.radar, frame.now, &motion) * beside_card(feed, frame, &motion);
     if strength <= 0.0 || frame.mode() == HudMode::Hidden {
         return Drawn::default();
     }
@@ -176,19 +191,41 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let sight = feed.hud.radar.filter(|_| Detector::of(&feed.hud) == Detector::Seen);
     let run = sight.map(|radar| Run::of(radar, feed.radar_beat));
     let off = parts.colour(keys::TEXT, OFF);
-    let hue = run.map_or(off, |run| mix(parts.colour(keys::POLICE, 1.0), parts.colour(keys::DANGER, 1.0), run.danger));
+    let hue = sight.zip(run).map_or(off, |(radar, run)| match radar.target {
+        RadarTarget::Cop => mix(parts.colour(keys::POLICE, 1.0), parts.colour(keys::DANGER, 1.0), run.danger),
+        RadarTarget::Camera => parts.colour(keys::ACCENT, 1.0),
+    });
     let edge = parts.colour(keys::INK, EDGE.1);
     for at in lights() {
         let lit = run.map_or(0.0, |run| run.light(at));
         let longer = run.filter(|run| run.starts_at(at)).map_or(0.0, |_| LONGER);
         parts.shape(light(hub, at, longer, unit, (mix(off, hue, lit), edge)));
     }
-    if let Some(run) = run {
+    if let Some((radar, run)) = sight.zip(run) {
         let flash = 1.0 - ramp(feed.radar_beat, motion.pulse / 2.0);
-        let middle = Vec2::new(place.x, place.min_y() + ARROW_DOWN * unit);
-        arrow(&mut parts, middle, run.bearing, (hue, flash), motion.pulse_moves);
+        let look = (hue, flash);
+        let middle = |down: f32| Vec2::new(place.x, place.min_y() + down * unit);
+        match radar.target {
+            RadarTarget::Cop => arrow(&mut parts, (middle(ARROW_DOWN), ARROW), run.bearing, look, motion.pulse_moves),
+            RadarTarget::Camera => {
+                let at = hub + way(run.bearing) * (RADIUS - CAMERA_ARROW.0) * unit;
+                arrow(&mut parts, (at, CAMERA_ARROW.1), run.bearing, look, motion.pulse_moves);
+                sign(&mut parts, middle(CAMERA_SIGN.0), hue);
+            }
+        }
     }
     parts.finish()
+}
+
+/// The sign of a camera round `middle`, over a copy of itself in the dark.
+fn sign(parts: &mut Parts<'_>, middle: Vec2, hue: Rgba) {
+    let unit = parts.scale();
+    let side = CAMERA_SIGN.1 * unit;
+    let at = Rect::new(middle.x, middle.y, side, side);
+    let under = Rect { x: at.x + 0.8 * unit, y: at.y + 0.8 * unit, ..at };
+    let ink = parts.colour(keys::INK, 0.8);
+    parts.push(icon("speed-trap", under, ink, EDGE_Z));
+    parts.push(icon("speed-trap", at, mix(hue, parts.colour(keys::TEXT, 1.0), 0.35), LIGHT_Z));
 }
 
 /// The dark band behind the lights round `hub`. It is solid with high contrast.
@@ -223,10 +260,10 @@ fn lights() -> impl Iterator<Item = f32> {
     (0..=2 * SIDE).map(|i| OPEN * (i as f32 / SIDE as f32 - 1.0))
 }
 
-/// One run of the lights for the cop in sight.
+/// One run of the lights for the target in sight.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Run {
-    /// Where the cop is, degrees clockwise from straight ahead.
+    /// Where the target is, degrees clockwise from straight ahead.
     bearing: f32,
     /// How much of the fan is lit, 0 to 1.
     share: f32,
@@ -259,7 +296,7 @@ impl Run {
         }
     }
 
-    /// Whether the light at `at` is the one nearest to the cop's bearing.
+    /// Whether the light at `at` is the one nearest to the target's bearing.
     fn starts_at(self, at: f32) -> bool {
         let step = OPEN / SIDE as f32;
         (at / step).round() == (self.bearing / step).round()
@@ -278,17 +315,13 @@ fn light(hub: Vec2, at: f32, longer: f32, unit: f32, (colour, edge): (Rgba, Rgba
         .tile(middle, out * long * unit, LIGHT.0 * unit, colour)
 }
 
-/// The arrowhead round `middle` that points at `bearing`, over a copy of itself in the dark. `flash` goes from 1 to 0 after
+/// The arrowhead of `size` round `middle` that points at `bearing`, over a copy of itself in the dark. `flash` goes from 1 to 0 after
 /// a click: a light behind the arrowhead, which is also larger then if it `moves`.
-fn arrow(parts: &mut Parts<'_>, middle: Vec2, bearing: f32, (hue, flash): (Rgba, f32), moves: bool) {
+fn arrow(parts: &mut Parts<'_>, (middle, size): (Vec2, f32), bearing: f32, (hue, flash): (Rgba, f32), moves: bool) {
     let unit = parts.scale();
     let mut glow = hue;
     glow[3] = (f32::from(hue[3]) * 0.55 * flash).round() as u8;
-    parts.shape(Shape::new().at_depth(EDGE_Z + 0.1).light(
-        middle.into(),
-        (1.5 * ARROW * unit, 1.2 * ARROW * unit),
-        glow,
-    ));
+    parts.shape(Shape::new().at_depth(EDGE_Z + 0.1).light(middle.into(), (1.5 * size * unit, 1.2 * size * unit), glow));
     let grown = match moves {
         true => 1.0 + 0.18 * flash,
         false => 1.0,
@@ -296,7 +329,7 @@ fn arrow(parts: &mut Parts<'_>, middle: Vec2, bearing: f32, (hue, flash): (Rgba,
     let dark = parts.colour(keys::INK, 0.7);
     let bright = mix(hue, parts.colour(keys::TEXT, 1.0), 0.12);
     let look = ((bright, dark), (LIGHT_Z, &parts.cx()));
-    for image in map_arrow(middle, way(bearing), ARROW * grown * unit, look.0, look.1) {
+    for image in map_arrow(middle, way(bearing), size * grown * unit, look.0, look.1) {
         parts.push(image);
     }
 }

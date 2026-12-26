@@ -198,3 +198,14 @@ with the preset's equipment. This explains why a completed-career replay can kee
 recording is evidence for replay only. The first handoff is established by the PC code and installed tables.
 The host defers setting the flag until the car can be loaded and added. It stores a reference to the installed
 preset for part expansion like the other career rewards.
+
+## Start marker height and scene camera
+
+**[installed data and host check]** The route surface diagnostic loaded all spatial collision packs for
+212 race starts. Twelve markers have no drivable surface between 2 m above and 10 m below, even with
+all sections present. In `1.7.3` the marker is 15.65 m above its road. The first two car slots are
+15.43 and 15.42 m above theirs. The grid already reaches that road. Other starts include buried markers
+and one higher than the entire car placement ray. Use the same height correction as the grid before
+testing the scene anchor. Eight markers have stacked hits in the survey. Keep the first hit under the
+probe origin, without casting from above an overpass. This is a placement repair in the host, not a
+claim about the PC ray length. The diagnostic checks the camera and grid against the same surface.

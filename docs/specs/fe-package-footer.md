@@ -165,3 +165,14 @@ In the presented finish photo draw the picture behind the result strip, includin
 and worn texture can otherwise mask parts of the letters. The keyboard and pad share this rule. Keep
 the foreground of the pad page caption over its offset shadow on both the photo and the standings.
 Neither change should affect the text chosen by the active page or which device copy is visible.
+
+## Reassigned controls on package buttons
+
+**[host]** Keep the package's complete button and its original key picture while the keyboard binding
+matches the default. When a binding changes, replace the picture within the same space with the current
+key name. Keep the original caption, animation and click rectangle. A controller binding that has no
+available icon also needs its current text. Refresh these on device and binding changes even if the
+screen never closes. Do not create another row of buttons for a package already drawing one.
+
+On car selection, the controller Back button and its hit area belong to the footer.
+Only button art takes a controller glyph. Keep the shading behind Showcase.

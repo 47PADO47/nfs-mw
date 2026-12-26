@@ -93,7 +93,6 @@ impl Parts<'_, '_> {
     /// What stands beside the rows of a list of races.
     pub(super) fn track(&mut self, list: &MenuList) {
         let Some(card) = shop::card(list) else { return };
-        self.filters(card);
         self.wallet(&card.wallet);
         if let Some(rival) = &card.rival {
             self.rival_sheet(rival);
@@ -177,7 +176,10 @@ impl Parts<'_, '_> {
     fn track_facts(&mut self, card: &PartCard, about: About, mark: PartMark, sheet: Rect, come: f32) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = come.min(ease_out(self.pace().moved, 0.18));
+        let fresh = |age: f32| come.min(ease_out(age, 0.18));
+        let facts_come = fresh(self.told("facts", &card.price));
+        let lines_come = fresh(self.told("lines", (&about.refusal, &about.lines)));
+        let come = fresh(self.told("name", (&card.name, mark)));
         let pad = PAD * s;
         let (left, right) = (sheet.min_x() + pad, sheet.max_x() - pad);
         let room = right - left;
@@ -185,12 +187,12 @@ impl Parts<'_, '_> {
         if about.rows > 0 {
             y -= about.rows as f32 * sizing.units(FACTS);
             match about.columns {
-                true => self.facts_grid(&card.price, (left, room, y), come),
+                true => self.facts_grid(&card.price, (left, room, y), facts_come),
                 false => {
                     let mut edge = right;
                     for fact in card.price.iter().rev() {
                         let at = (edge, y + sizing.units(9.0));
-                        edge -= self.fact_column(fact, at, (FACT_DROP, FACT_SIZE), come) + FACT_GAP * s;
+                        edge -= self.fact_column(fact, at, (FACT_DROP, FACT_SIZE), facts_come) + FACT_GAP * s;
                     }
                 }
             }
@@ -200,7 +202,7 @@ impl Parts<'_, '_> {
         for (text, key) in [(about.refusal, keys::DANGER), (about.lines, keys::TEXT)] {
             for line in text.into_iter().rev() {
                 y -= pitch;
-                let label = Label::label(line, LINE_SIZE).colour(key).opacity(0.88 * come);
+                let label = Label::label(line, LINE_SIZE).colour(key).opacity(0.88 * lines_come);
                 self.text(label, (left, y + pitch / 2.0), Align::Left);
             }
         }
@@ -232,9 +234,9 @@ impl Parts<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{ASPECT, built, list, text_at, texts};
+    use super::super::tests::{ASPECT, built, list, tab_hints, text_at, texts};
     use super::*;
-    use crate::ui::theme::{CarFact, ElementId, MenuEntry, MenuIcon, MenuStyle, PartRow};
+    use crate::ui::theme::{CarFact, ElementId, MenuEntry, MenuIcon, MenuStyle, PartRow, Tabs};
 
     fn page(mark: PartMark, refusal: Option<&str>) -> MenuList {
         let card = PartCard {
@@ -248,7 +250,9 @@ mod tests {
         };
         let row = PartRow { part: true, mark, card: Some(Box::new(card)), ..PartRow::default() };
         let entry = MenuEntry { value: MenuValue::Part(row), ..MenuEntry::plain("Ironwood estates", true) };
-        MenuList { title: "Circuit".into(), entries: vec![entry], ..list(MenuStyle::Tracks, 0) }
+        let page = MenuList { title: "Circuit".into(), entries: vec![entry], ..list(MenuStyle::Tracks, 0) };
+        let hints = Tabs::of(&page).map(tab_hints).unwrap_or_default();
+        MenuList { hints, ..page }
     }
 
     #[test]

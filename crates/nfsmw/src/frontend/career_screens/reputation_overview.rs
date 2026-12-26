@@ -122,7 +122,7 @@ use row::Row;
 
 #[path = "reputation_overview_page.rs"]
 mod page;
-use crate::ui::theme::custom::menu::shop::FIRST_FILTER;
+use crate::ui::theme::custom::menu::tabs::FIRST_TAB;
 
 #[cfg(test)]
 #[path = "reputation_return_tests.rs"]
@@ -389,8 +389,8 @@ impl ScreenLogic for Overview {
     }
 
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
-        if row >= FIRST_FILTER {
-            return self.pick_rival(cx, row - FIRST_FILTER, pick);
+        if row >= FIRST_TAB {
+            return self.pick_rival(cx, row - FIRST_TAB, pick);
         }
         if row >= self.list_entries().len() {
             return;

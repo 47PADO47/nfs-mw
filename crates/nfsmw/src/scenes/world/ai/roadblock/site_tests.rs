@@ -28,7 +28,8 @@ fn road() -> TrafficWorld {
             end_handle: Vec3::ZERO,
         })
         .collect();
-    let zones = [-2.0, 2.0].map(|offset| Zone { kind: zone::TRAFFIC, width: 4.0, offset }).to_vec();
+    // RoadProfile applies the sign on the left of the middle.
+    let zones = vec![Zone { kind: zone::TRAFFIC, width: 4.0, offset: 2.0 }; 2];
     TrafficWorld::new(RoadNetwork { nodes, segments, profiles: vec![RoadProfile { middle: 1, zones }], roads: vec![] })
 }
 
@@ -49,4 +50,37 @@ fn roadblock_walk_starts_at_the_target_inside_a_junction() {
 fn roadblock_walk_still_rejects_a_destination_inside_a_junction() {
     let result = road().roadblock_site(Vec3::Z * -260.0, Vec3::Z);
     assert!(result.is_err_and(|reason| reason.contains("junction")));
+}
+
+#[test]
+fn narrow_road_refuses_spikes_but_still_fits_a_plain_roadblock() {
+    use blackbox_pursuit::roadblock::{NORMAL, SPIKES, cars_asked, pick};
+    // Two four-metre lanes leave only three metres after clearance, so the five-metre minimum applies.
+    let site = road().roadblock_site(Vec3::Z * -150.0, Vec3::Z).unwrap();
+    assert!((site.cr_width - 6.0).abs() < 0.01, "{site:?}");
+    assert!((site.road.left.distance(site.road.right) - 8.0).abs() < 0.01);
+    let cars = cars_asked(site.cr_width);
+    assert!(pick(&SPIKES, site.cr_width, cars).is_none());
+    assert_eq!(pick(&NORMAL, site.cr_width, cars).unwrap().min_width, 5.5);
+}
+
+#[test]
+#[ignore = "requires installed road profiles"]
+fn installed_roadblock_width_uses_the_driving_bounds_at_the_destination() {
+    use blackbox_pursuit::roadblock::{SPIKES, cars_asked, pick};
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let track = nfsmw_data::world::WorldIndex::open(&dir, nfsmw_data::world::DEFAULT_TRACK).unwrap();
+    let mut world = TrafficWorld::new(track.road_network.clone().unwrap());
+    // The bend, a second approach on the same road, and the wide stretch beyond it.
+    for (at, direction, width, cars) in [
+        ([-2149.085, 227.019, -16.237], [-0.2795, 0.0, -0.95992], 10.520, 1),
+        ([-2167.535, 227.508, -94.728], [-0.16807, 0.0, -0.98578], 9.948, 1),
+        ([-2214.866, 229.587, -200.517], [-0.75581, 0.0, -0.65304], 31.793, 4),
+    ] {
+        let site = world.roadblock_site(Vec3::from_array(at), Vec3::from_array(direction).normalize()).unwrap();
+        println!("target {at:?}, layout width {:.3} m", site.cr_width);
+        assert!((site.cr_width - width).abs() < 0.25, "{site:?}");
+        let layout = pick(&SPIKES, site.cr_width, cars_asked(site.cr_width)).unwrap();
+        assert_eq!(layout.cars, cars, "{site:?}");
+    }
 }

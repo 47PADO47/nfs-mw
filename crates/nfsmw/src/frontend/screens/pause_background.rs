@@ -13,9 +13,12 @@ pub(super) const NAME: &str = "InGameBackground.fng";
 
 impl Screens {
     /// Marks the stack as opened over the running game: the flow calls it before it opens a screen over the frozen game.
-    /// It holds until the stack empties (`clear`, or the last screen closing).
+    /// It holds until the stack empties (`clear`, or the last screen closing). A pause menu opened now starts at its first
+    /// option, as the original's: what it remembers lasts for one pause.
     pub fn set_in_game(&mut self) {
         self.in_game = true;
+        let pause = format!("{}:", screen::PAUSE_MENU.to_ascii_lowercase());
+        self.memory.retain(|key, _| !key.starts_with(&pause));
     }
 
     /// Puts the dim panel on top of the stack, under the screen `name` that is about to open, when the rule asks for it.

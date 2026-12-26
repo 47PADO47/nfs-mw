@@ -43,7 +43,7 @@ impl AiCar {
             self.speed = self.manners.drive(&scene, &self.nav).unwrap_or(think.speed);
         }
         if ctx.lights.is_some() {
-            self.manners.signal(&state.body, &self.nav, self.accident != Accident::None);
+            self.manners.signal(&state.body, self.accident != Accident::None);
         }
     }
 
@@ -69,5 +69,47 @@ impl AiCar {
     /// The side the car signals, as the other drivers see it.
     pub(in crate::scenes::world::ai) fn signalled_side(&self) -> Option<TurnSide> {
         self.manners.side()
+    }
+
+    /// Where a traffic car is, what its cursor does and what it signals, as a row of the signal survey.
+    #[cfg(test)]
+    pub(in crate::scenes::world::ai) fn signal_row(
+        &self,
+        net: &blackbox_roads::RoadNetwork,
+        index: &blackbox_roads::SegmentIndex,
+    ) -> Option<String> {
+        if !matches!(self.role, Role::Traffic) || self.is_police() || self.is_wrecked() {
+            return None;
+        }
+        let body = self.body();
+        let (at, way, nav) = (body.position, body.forward, &self.nav);
+        // Where the car is across the road it is on: metres to the right of the middle line, for its own way of driving.
+        let filter = blackbox_roads::SegmentFilter { traffic: true, no_decision: true, ..Default::default() };
+        let heading = glam::Vec3::new(way.x, 0.0, way.y);
+        let hit = blackbox_roads::closest_segment(net, index, at, heading, 1.0, filter);
+        let (road, across) = hit.map_or((-1, 0.0), |hit| {
+            let forward = blackbox_roads::centre_line(net, hit.segment, 1).tangent(hit.t);
+            let forward = forward * forward.dot(heading).signum();
+            (i32::from(hit.segment), (at - hit.point).dot(blackbox_roads::right_of(forward)))
+        });
+        Some(format!(
+            "{},{:.2},{:.2},{:.4},{:.4},{:.2},{},{},{},{:.2},{:.2},{:.4},{:.4},{},{},{},{road},{across:.2}",
+            self.entity,
+            at.x,
+            at.z,
+            way.x,
+            way.y,
+            body.velocity.length(),
+            nav.segment,
+            nav.lane,
+            u8::from(self.blocked),
+            nav.position.x,
+            nav.position.z,
+            nav.forward.x,
+            nav.forward.z,
+            u8::from(self.accident != Accident::None),
+            self.tractor,
+            self.manners.survey(),
+        ))
     }
 }

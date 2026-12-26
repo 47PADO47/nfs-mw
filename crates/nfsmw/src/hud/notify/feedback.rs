@@ -3,7 +3,6 @@
 //!
 //! - **near miss:** each one while the chip is up refreshes it and counts up (`Near miss ×3`) without replaying its
 //!   entry; the world already throttles the events to one every 1.5 s (`scenes/world/feed/hud.rs`);
-//! - **speed trap:** the speed through the trap, or too slow;
 //! - **bounty gain:** a delta that counts up over [`COUNT_UP`] seconds, held for [`BOUNTY_HOLD`], then gone; gains while
 //!   it is up add up, and the count runs on from the value shown.
 //!
@@ -18,8 +17,6 @@ use crate::hud::HudEvent;
 /// Seconds a near-miss chip stays after its last near miss: a little longer than the world's 1.5 s throttle, so that a
 /// run of near misses counts up on one chip.
 pub const NEAR_MISS_HOLD: f32 = 2.0;
-/// Seconds a speed-trap chip stays.
-pub const SPEED_TRAP_HOLD: f32 = 2.5;
 /// Seconds the bounty delta takes to count up to its value.
 pub const COUNT_UP: f32 = 0.6;
 /// Seconds the bounty delta stays once counted up (the motion table's `delta_hold`).
@@ -33,7 +30,6 @@ pub const NITROUS_PULSE: f32 = 1.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChipKind {
     NearMiss,
-    SpeedTrap,
     Bounty,
 }
 
@@ -42,7 +38,6 @@ impl ChipKind {
     pub fn of(event: &HudEvent) -> Option<Self> {
         match event {
             HudEvent::NearMiss => Some(Self::NearMiss),
-            HudEvent::SpeedTrap { .. } => Some(Self::SpeedTrap),
             HudEvent::BountyGained { .. } => Some(Self::Bounty),
             _ => None,
         }
@@ -52,7 +47,6 @@ impl ChipKind {
     fn hold(self) -> f32 {
         match self {
             Self::NearMiss => NEAR_MISS_HOLD,
-            Self::SpeedTrap => SPEED_TRAP_HOLD,
             Self::Bounty => COUNT_UP + BOUNTY_HOLD,
         }
     }

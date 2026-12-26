@@ -22,7 +22,7 @@ pub enum Category {
     VideoAdvanced,
     Gameplay,
     Player,
-    /// The Custom HUD's options (`hud_options.rs`), shown in every style.
+    /// The HUD page for the Custom and Remastered interfaces.
     Hud,
     Controls,
     /// Discord Rich Presence: its own icon and sub-screen (the toggles are `options_rows.rs`'s rows).
@@ -131,6 +131,8 @@ pub enum Command {
     },
     /// Close the pause menu and go on driving.
     Resume,
+    /// The photo page took its photo: the world shows it as one.
+    PhotoMoment(crate::viewer::PhotoMoment),
     /// Resume driving and request the speed camera photo autosave.
     AcceptTrapPhoto,
     /// End co-op from the pause menu: player 2's car leaves the world, then the game goes on for player 1 alone.
@@ -147,6 +149,7 @@ pub enum Command {
     LeaveCarLot,
     /// Set the GPS route to a point on the road (render space x, y), then close the map and go on driving.
     SetWaypoint([f32; 2]),
+    ClearWaypoint,
     /// Show the lap table of a race (`PostRace_Results.fng`) in place of the screen on top (`photo.rs`).
     ShowResults(crate::viewer::RaceReport),
     /// Show the win photo of a race again, in place of the results the photo's Race Stats opened (`post_race/screen.rs`).

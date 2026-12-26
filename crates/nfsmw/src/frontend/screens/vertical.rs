@@ -4,11 +4,13 @@
 
 use glam::Vec2;
 
+use super::geometry::ListGeometry;
 use super::{Env, Pick, Screen, Screens};
 use crate::frontend::logic::{Footer, Way};
 use crate::frontend::prompts::HintLabel;
 use crate::input::Action;
-use crate::ui::theme::{MenuHint, MenuList, MenuStyle};
+use crate::ui::prompts::Prompt;
+use crate::ui::theme::{MenuHint, MenuList, MenuStyle, Tabs};
 
 impl Screens {
     /// The screen's list with the footer hints and the window's aspect filled in.
@@ -21,21 +23,37 @@ impl Screens {
         let mut list = screen.logic.list(&self.assets)?;
         list.hints = crate::frontend::prompts::hint_set(&screen.name, screen.logic.footer(), bindings, device)
             .into_iter()
-            .map(|(keys, label, action)| MenuHint { keys, label: label.text(), action })
+            .map(|(keys, label, action)| MenuHint { keys, label: label.text(), action, ..MenuHint::default() })
             .collect();
         list.aspect = self.aspect;
         if offers_accept(&list, screen.logic.footer()) {
             let keys = vec![crate::ui::prompts::for_action(bindings, Action::MenuAccept, device)];
             let label = HintLabel::Accept.text();
-            list.hints.insert(0, MenuHint { keys, label, action: Some(Action::MenuAccept) });
+            list.hints.insert(0, MenuHint { keys, label, action: Some(Action::MenuAccept), ..MenuHint::default() });
         }
+        let key = |action| (crate::ui::prompts::for_action(bindings, action, device), action);
+        self.add_tabs(screen, &mut list, [key(Action::MenuTriggerLeft), key(Action::MenuTriggerRight)]);
         Some(list)
+    }
+
+    /// Puts the page's tabs among its hints when the look in use has places for them.
+    fn add_tabs(&self, screen: &Screen, list: &mut MenuList, keys: [(Prompt, Action); 2]) {
+        if !matches!(self.geometry, ListGeometry::Custom { .. }) {
+            return;
+        }
+        let Some(tabs) = screen.logic.tabs().or_else(|| Tabs::of(list)) else { return };
+        // The keys at the ends of the tabs say what a hint at the foot would say again.
+        list.hints.retain(|hint| hint.keys != [keys[0].0.clone(), keys[1].0.clone()]);
+        list.hints.extend(tabs.hints(keys));
     }
 
     /// The entry of the top screen's vertical list under a point, when the top screen is one.
     pub(super) fn row_at(&self, point: Vec2) -> Option<usize> {
         let top = self.stack.last().filter(|top| top.logic.vertical())?;
-        let list = top.logic.list(&self.assets)?;
+        let mut list = top.logic.list(&self.assets)?;
+        // A tab lies where it does whatever key is beside it.
+        let key = |action| (Prompt::Key(String::new()), action);
+        self.add_tabs(top, &mut list, [key(Action::MenuTriggerLeft), key(Action::MenuTriggerRight)]);
         self.geometry.row_at(point, &list, self.aspect)
     }
 
@@ -50,7 +68,7 @@ impl Screens {
     }
 
     /// Whether the top screen is a vertical list: the package's own icons are not on screen then, so they take no clicks.
-    pub(super) fn top_is_vertical(&self) -> bool {
+    pub(in crate::frontend) fn top_is_vertical(&self) -> bool {
         self.stack.last().is_some_and(|top| top.logic.vertical())
     }
 

@@ -47,8 +47,10 @@ Do not reset wheel speed, engine speed, pedal input, or chassis orientation.
 Staging also bypasses the chassis low-speed sleep/damping rule, so released
 throttle or a driver's brake input cannot trigger its wheel-speed reset.
 
-The library evaluates launch state once per vehicle step from the previous
-displayed RPM and current gear/shift state. Race staging and release are supplied
+The library evaluates launch state once per vehicle step, after the engine: a
+release is graded by the displayed RPM the last tick ended with, and a gear
+change holds the timer from the tick it starts in. The engine and the tires use
+the state the tick began with. Race staging and release are supplied
 by the scene. Component numeric agreement does not alone establish countdown
 producer timing, complete drag behavior or full original race trajectories.
 

@@ -23,6 +23,9 @@ pub enum RejectReason {
     /// The mod does not declare support for this game.
     #[error("the mod supports other games, not {host}")]
     GameUnsupported { host: String },
+    /// The game's release is too old or unknown.
+    #[error("needs game version {minimum} or newer (this build is {current})")]
+    GameVersion { minimum: String, current: String },
     /// The ABI major differs, or the mod was built for a newer minor than this host.
     #[error("the mod is built for ABI {module}, this host speaks {host}")]
     AbiNotOffered { module: String, host: String },

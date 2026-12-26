@@ -4,15 +4,16 @@ use blackbox_ui::{BuildCx, DrawList, LayoutCx, NodeKind, Rect, Skin, Theme, UiNo
 use glam::Vec2;
 
 use super::layout::MenuFrame;
+use super::pace::Pace;
 use super::value::SEGMENTS;
-use super::{MenuLook, dialog_row_at, hint_at};
+use super::{MenuLook, Parts, dialog_row_at, garage, hint_at};
 use crate::input::Action;
 use crate::ui::input_icons::{ATLAS, Glyph};
 use crate::ui::prompts::Prompt;
-use crate::ui::theme::custom::tokens::{self, Colours, CustomLook};
+use crate::ui::theme::custom::tokens::{self, Colours, CustomLook, keys};
 use crate::ui::theme::custom::{CustomFeedCell, CustomTheme, RadioFeedCell, palette};
 use crate::ui::theme::{
-    ElementId, MenuEntry, MenuHint, MenuList, MenuListCell, MenuNudge, MenuStyle, MenuValue, default_skin,
+    ElementId, MenuEntry, MenuHint, MenuList, MenuListCell, MenuNudge, MenuStyle, MenuValue, Tabs, default_skin,
 };
 
 pub(super) const ASPECT: f32 = 16.0 / 9.0;
@@ -22,9 +23,25 @@ pub(super) const AT_REST: MenuLook = MenuLook::AT_REST;
 
 pub(super) fn hints() -> Vec<MenuHint> {
     vec![
-        MenuHint { keys: vec![Prompt::Key("Enter".into())], label: "Accept".into(), action: Some(Action::MenuAccept) },
-        MenuHint { keys: vec![Prompt::Icon(Glyph::B)], label: "Back".into(), action: Some(Action::MenuBack) },
+        MenuHint {
+            keys: vec![Prompt::Key("Enter".into())],
+            label: "Accept".into(),
+            action: Some(Action::MenuAccept),
+            ..MenuHint::default()
+        },
+        MenuHint {
+            keys: vec![Prompt::Icon(Glyph::B)],
+            label: "Back".into(),
+            action: Some(Action::MenuBack),
+            ..MenuHint::default()
+        },
     ]
+}
+
+/// `tabs` between two controller keys, as hints of a page.
+pub(super) fn tab_hints(tabs: Tabs) -> Vec<MenuHint> {
+    let key = |glyph, action| (Prompt::Icon(glyph), action);
+    tabs.hints([key(Glyph::Lt, Action::MenuTriggerLeft), key(Glyph::Rt, Action::MenuTriggerRight)])
 }
 
 pub(super) fn list(style: MenuStyle, selected: usize) -> MenuList {
@@ -270,6 +287,40 @@ fn the_dialog_is_a_centred_plate_with_its_answers() {
 }
 
 #[test]
+fn the_hints_of_a_photo_keep_off_its_line_as_the_text_does() {
+    let ends = |style| {
+        let page = MenuList { hints: hints(), ..list(style, 0) };
+        let frame = garage::frame_of(&page, ASPECT, 1.0);
+        let spots = super::footer::hint_spots(&page.hints, &frame);
+        let label = spots[1].area.max_x() - 2.0 * frame.scale();
+        (frame.safe().max_x() - label, frame.text_left() - frame.safe().min_x())
+    };
+    let (right, left) = ends(MenuStyle::Photo);
+    assert!((right - left).abs() < 0.5, "{right} at the right, {left} at the left");
+    assert!(ends(MenuStyle::Main).0.abs() < 0.5);
+}
+
+/// The words of a row are dark on the slab only: while it is on its way they are light, and the row it passes is dark.
+#[test]
+fn a_rows_words_follow_the_slab_and_not_the_selection() {
+    let frame = MenuFrame::new(ASPECT, 1.0);
+    let skin = skin(AT_REST);
+    let cx = LayoutCx::new(&skin, 0.0);
+    let page = list(MenuStyle::Main, 2);
+    let row = |at: f32| {
+        let mut parts = Parts::new(&cx, frame, Pace::REST);
+        parts.list(&page, Some(at));
+        let mut out = DrawList::new();
+        parts.finish().iter().for_each(|part| part.build(&mut out));
+        let nodes: Vec<_> = out.iter().cloned().collect();
+        ["CAREER", "QUICK RACE"].map(|name| text_at(&nodes, name).colour[..3] == colour(keys::ON_ACCENT)[..3])
+    };
+    assert_eq!(row(frame.row_y(0)), [true, false], "it has not left");
+    assert_eq!(row((frame.row_y(0) + frame.row_y(2)) / 2.0), [false, false], "it is between the two");
+    assert_eq!(row(frame.row_y(2)), [false, true]);
+}
+
+#[test]
 fn a_hint_click_presses_its_action() {
     let frame = MenuFrame::new(ASPECT, 1.0);
     let spots = super::footer::hint_spots(&hints(), &frame);
@@ -277,9 +328,9 @@ fn a_hint_click_presses_its_action() {
     assert!(spots[0].area.max_x() < spots[1].area.min_x(), "the hints follow each other");
     assert!(spots[1].area.max_x() <= frame.safe().max_x() + 4.0, "and end at the safe area's right edge");
     let at = |i: usize| Vec2::new(spots[i].area.x, spots[i].area.y);
-    assert_eq!(hint_at(&hints(), at(0), ASPECT, 1.0), Some(Action::MenuAccept));
-    assert_eq!(hint_at(&hints(), at(1), ASPECT, 1.0), Some(Action::MenuBack));
-    assert_eq!(hint_at(&hints(), Vec2::ZERO, ASPECT, 1.0), None);
+    assert_eq!(hint_at(&hints(), at(0), &frame), Some(Action::MenuAccept));
+    assert_eq!(hint_at(&hints(), at(1), &frame), Some(Action::MenuBack));
+    assert_eq!(hint_at(&hints(), Vec2::ZERO, &frame), None);
 }
 
 #[test]

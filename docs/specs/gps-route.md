@@ -33,8 +33,8 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
 - **Finished.** Within 30 m of the target the route is finished and cleared.
 - **Arrow [verified].** The game's own `MARKER_DIRECTION_AID` model (`GLOBAL/InGameA.bun`) at a fifth of its size, drawn by
   `Gps::Render` (`0x0041A7D0`; every number below is a constant of that function):
-  - *Place.* Fixed to the camera. With `h` half the camera's horizontal field of view (over a 4:3 picture; halved again in
-    split screen) and `s = 2 cos h`, it lies `s sin(h/2)` up and `s cos(h/2) d` ahead, in the middle from side to side.
+  - *Place.* Fixed to the camera. With `h` half the native camera's finalized angle (before widescreen projection,
+    halved again in split screen) and `s = 2 cos h`, it lies `s sin(h/2)` up and `s cos(h/2) d` ahead, in the middle from side to side.
     `d` is 1.5 while the rear-view mirror is on in the single picture and 1 otherwise. The size on screen so stays about the
     same when the field of view widens.
   - *Direction.* Flat in the world. It points from its own place to the look-ahead point, moved one second of the camera's
@@ -46,7 +46,20 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
     Turn and pulse run in real time.
   - The model is stored in physics axes: its point runs along -z, its thin axis is y (the installed model: thin along y,
     0.31 m; symmetric across x, 2.2 m; along z from the point at -1.78 m to the shaft's end at 1.24 m).
-  - The rewrite takes the car's speed for the camera's.
+  - **[verified]** In a PC free-roam drive with GPS active the arrow vanished while the pause menu was open
+    and returned on resume. The target stayed set for all three paused samples. The menu hides the guidance
+    for every seat without clearing its route or restarting its turn animation.
+  - **[verified]** Under daylight the original's underside has a stable dark gold face even by the car's lit
+    tail lamps. Its wide face, bevel and side use the same texture with three vertex brightnesses.
+    **[ours]** Use the vertex-lit material for this camera marker only. Apply the authored vertex colour
+    once and exclude it from shadow casting and receiving. This avoids illuminating it as a building or
+    tinting it red from the car's lights. Post-processing still affects the result.
+  - **[verified]** At rest in a Punto outside the safe house the original camera reported 77.98°.
+    The widescreen projection of that view gives an optical vertical FOV of about 67.27°. Inferring the
+    native angle from this vertical angle and 4:3 gives about 83°, moving the marker too high.
+    **[ours]** Use the finalized angle of the presented camera sample for original car views. Keep the
+    4:3 conversion for custom cameras and the second player, which lack that sample. Camera movement
+    between drawn frames drives the forward aim. The first frame uses car speed until there are two samples.
 - **Minimap.** The icon of the place the route leads to gets the package's pulsing `GPS_GLOW` under it and stays on the
   rim however far it is, while the route is set ([hud-minimap.md](hud-minimap.md) section 7).
 - **Trace.** An unattended career run records the route as it is set, its end and once a second the arrow against the
@@ -65,6 +78,24 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
 - "GPS finished" and "GPS lost" are logged, not shown on the HUD.
 - The target height is the car's height, not a surveyed road height.
 - The look-ahead, arrival and deviation numbers are the pathfinder spec's **[decomp]** constants.
+
+## Road trail preview **[ours]**
+
+The console can replace the arrow with a road cue for this drive only. Use
+`gps trail amber` or `gps trail ice` with an active target. `gps trail off` restores the arrow.
+There is no menu setting. Split screen keeps its individual arrows. The preview
+does not introduce a route when the game has none.
+
+- Sample the existing GPS path in travel order in three dimensions. Keep distance
+  along the curve stable as passed segments leave the route. Draw only the next
+  155 m. Fade in beyond the car and out beyond 87 m. A soft pulse moves forward
+  at 6 m/s. Turn markers use the bend ahead and do not depend on distinguishing hues.
+- The drivable collision surface must be within 1.65 m of the path height. Leave
+  a gap on a miss or a large jump. Use the existing depth-tested surface pass.
+- A sustained search fades the cue before trying a new route to the same point.
+  The original arrow mode keeps the game's ordinary route loss behaviour.
+- This is a centre-line preview. It does not choose lanes or avoid painted
+  medians. The minimap still reads the GPS route as before.
 
 ## Open items
 

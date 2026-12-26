@@ -14,6 +14,7 @@
 mod auto_exposure;
 mod bloom;
 mod colour_cube;
+mod depth_of_field;
 pub(in crate::gpu) mod display;
 #[cfg(test)]
 mod display_tests;
@@ -83,6 +84,8 @@ pub(super) struct PassContext<'a> {
     pub frame_generation: bool,
     /// A secondary view such as the rear-view mirror, not a capture of the main view.
     pub secondary_view: bool,
+    /// Transient lighting in the scene and in the subsequent colour treatment.
+    pub flash: auto_exposure::Flash,
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
     pub dlss_model: u32,
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
@@ -395,6 +398,9 @@ impl PostChain {
             chain.push(pass.as_mut());
         }
         for pass in passes.iter_mut().filter(|p| p.active()) {
+            if ctx.secondary_view && pass.name() == depth_of_field::NAME {
+                continue;
+            }
             if (ctx.secondary_view || *warming) && pass.name() == "auto-exposure" {
                 continue;
             }

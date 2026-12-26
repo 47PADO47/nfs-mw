@@ -36,7 +36,6 @@ impl Parts<'_, '_> {
     /// What stands beside the rows of the rap sheet.
     pub(super) fn record(&mut self, list: &MenuList) {
         let Some(card) = shop::card(list) else { return };
-        self.filters(card);
         let frame = self.frame();
         let Some(sheet) = tracks::sheet(&frame) else { return };
         let (s, sizing) = (frame.scale(), frame.sizing());
@@ -46,19 +45,22 @@ impl Parts<'_, '_> {
         let rule = Rect::new(sheet.min_x() + 26.0 * s, sheet.min_y(), 52.0 * s, 2.5 * s);
         self.shape(Shape::new().upright().slab(sheet, ink).slab(rule, accent));
 
-        let shown = come.min(ease_out(self.pace().moved, 0.18));
+        let shown = come.min(ease_out(self.told("name", &card.name), 0.18));
         let (left, right) = (sheet.min_x() + PAD * s, sheet.max_x() - PAD * s);
         let mut y = sheet.min_y() + PAD * s;
         let name = Label::display(card.name.to_uppercase(), NAME).fitted(right - left, sizing).opacity(shown);
         self.text(name, (left, y + sizing.units(NAME_ROOM) * 0.4), Align::Left);
         y += sizing.units(NAME_ROOM);
+        let shown = come.min(ease_out(self.told("lines", &card.lines), 0.18));
         let pitch = sizing.units(LINE_PITCH);
         for line in card.lines.iter().flat_map(|line| wrap(line, right - left, sizing)) {
             let label = Label::label(line, LINE).colour(keys::TEXT).opacity(0.8 * shown);
             self.text(label, (left, y + pitch / 2.0), Align::Left);
             y += pitch;
         }
+        let shown = come.min(ease_out(self.told("facts", &card.price), 0.18));
         y = self.record_facts(card, (left, right, y), shown);
+        let shown = come.min(ease_out(self.told("table", &card.table), 0.18));
         self.table(&card.table, Rect::new(sheet.x, (y + sheet.max_y()) / 2.0, sheet.w, sheet.max_y() - y), shown);
     }
 

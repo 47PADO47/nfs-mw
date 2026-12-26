@@ -21,6 +21,7 @@
 //!   remember across frames.
 //! - [`free_roam`], [`race`], [`pursuit`], [`banner`]: the discovery chips and extras, the race strip and leaderboard, the
 //!   pursuit panel and end cards, and the transient banner.
+//! - [`strike`]: the card of a takedown and, in [`camera_card`], of a speed camera.
 //! - [`markers`]: the world-space markers and the police threat indicators (`WorldMarkers`).
 //! - [`speedbreaker`]: the bar the HUD makes way for while the Speedbreaker runs.
 //! - [`radar`]: the police detector at the top centre, with the rear-view mirror's frame (`PoliceRadar`).
@@ -41,6 +42,7 @@
 
 pub mod art;
 mod banner;
+mod camera_card;
 mod cluster;
 mod dial;
 mod drag;
@@ -76,6 +78,7 @@ mod radio_placement;
 pub mod shape;
 mod skin;
 mod speedbreaker;
+mod strike;
 #[cfg(test)]
 mod tests;
 pub mod text;

@@ -47,7 +47,7 @@ pub fn active(viewport: [f32; 2]) -> HudState {
         police_intel: intel,
         blips,
         cop_nearby: true,
-        radar: Some(RadarHud { angle: 3.03, distance: 35.2 }),
+        radar: Some(RadarHud::cop(3.03, 35.2)),
         events: vec![
             HudEvent::PhaseChanged { from: PursuitPhase::None, to: PursuitPhase::Active },
             HudEvent::HeatUp { level: HEAT },

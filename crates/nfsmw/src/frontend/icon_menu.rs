@@ -258,6 +258,7 @@ impl ScreenLogic for IconMenu {
 
     fn footer(&self) -> Footer {
         match self.kind {
+            Kind::Pause if !self.restart_menu() && self.reacts && self.pending.is_none() => Footer::PauseMap,
             Kind::Career | Kind::SafeHouse | Kind::Categories { pause: false, .. } if !self.vertical => {
                 Footer::BackAccept
             }
@@ -288,30 +289,17 @@ impl ScreenLogic for IconMenu {
         match message {
             // The restart menu after a bust has no game to go back to.
             PAD_BACK | PAD_START if self.restart_menu() => {}
+            // A menu that is backed out of starts at its first option the next time, as the original's does.
+            PAD_BACK => {
+                cx.memory.remove(&self.memory_key(cx));
+                self.back(cx);
+            }
             PAD_LEFT => self.scroll_by(cx, -1),
             PAD_RIGHT => self.scroll_by(cx, 1),
             BUTTON_PRESSED => self.press(cx),
             TUTORIAL_BUTTON => self.play_tutorial(cx),
             ids::QUIT_CLICKED if self.kind == Kind::Main => cx.send(Command::Confirm(Confirm::quit_game())),
             profile::GAME_STATS_BUTTON => self.toggle_stats(cx),
-            PAD_BACK => match self.kind {
-                Kind::Main => {}
-                // The safe house menu that stands before the world goes back to the career menu; in the world it stays.
-                Kind::SafeHouse => cx.send(Command::LeaveSafeHouse),
-                Kind::Career | Kind::QuickRace | Kind::CustomRace | Kind::AliasManager if self.vertical => {
-                    self.act(cx, Pending::Back)
-                }
-                Kind::Career | Kind::QuickRace | Kind::CustomRace | Kind::AliasManager => {
-                    self.pending = Some(Pending::Back);
-                    self.reacts = false;
-                }
-                Kind::Categories { pause: false, .. } if self.vertical => self.act(cx, Pending::Back),
-                Kind::Categories { pause: false, .. } => {
-                    self.pending = Some(Pending::Back);
-                    self.reacts = false;
-                }
-                Kind::Categories { pause: true, .. } | Kind::Pause => self.leave_by_script(cx, Pending::Back),
-            },
             PAD_START => {
                 if self.pause() {
                     self.leave_by_script(cx, Pending::Start);

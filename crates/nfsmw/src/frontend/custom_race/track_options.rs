@@ -39,6 +39,10 @@ impl ScreenLogic for TrackOptions {
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
+        // The split-screen placement row is a player preference, unlike the race rules.
+        if matches!(message, PAD_ACCEPT | PAD_BACK) && state::with(|s| s.split.on) && cx.changed.hud_layout.is_some() {
+            cx.send(Command::SaveSettings);
+        }
         match message {
             PAD_BACK => cx.send(Command::Switch(screen::TRACK_SELECT.into(), Args::default())),
             PAD_ACCEPT => self.accept(cx),

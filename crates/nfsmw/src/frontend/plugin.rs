@@ -77,22 +77,7 @@ impl Plugin for FrontendPlugin {
     }
 }
 
-/// What the world map needs, grouped so the frame system stays within Bevy's parameter limit.
-#[derive(SystemParam)]
-struct MapParams<'w, 's> {
-    overlay: ResMut<'w, WorldMapOverlay>,
-    mouse: Res<'w, ButtonInput<MouseButton>>,
-    /// The theme registry: whether the active theme draws the map chrome, and the feed that chrome reads.
-    themes: Res<'w, UiThemes>,
-    /// The mods, for the rows of the options' Mods page (`bb.menus`); absent without mods.
-    mods: Option<NonSend<'w, crate::modding::Mods>>,
-    /// The keys typed this frame, for a screen that takes text.
-    typed: ResMut<'w, TypedKeys>,
-    /// Split screen: the device whose Start went down, and the seats of a race (`flow_split.rs`).
-    split: ResMut<'w, crate::input::SplitInput>,
-    /// The connected pads, for a co-op guest on a pad.
-    pads: Query<'w, 's, (Entity, &'static Gamepad)>,
-}
+use pointer_input::MapParams;
 
 #[allow(clippy::too_many_arguments)]
 fn update(
@@ -219,13 +204,16 @@ fn update(
     // The GPS Yes/No dialog is the one menu that opens over the map; it takes the menu click and pad handling too.
     let dialog_over_map = matches!(fe.stage, Stage::Map) && fe.screens.top() == Some(super::ids::screen::DIALOG);
     // The GPS dialog follows the pointer with its focus, so the answer under it shows as selected before a click.
-    if dialog_over_map && let Some(point) = pointer {
+    if dialog_over_map
+        && device == InputDevice::Keyboard
+        && let Some(point) = pointer
+    {
         fe.screens.hover(point, &mut env);
     }
     if !remapping && (matches!(fe.stage, Stage::Menus | Stage::Paused) || dialog_over_map) {
         // A vertical menu follows the pointer's movement: the row under it is selected, as the keys would.
         if !on_list {
-            fe.screens.hover_row(pointer, &mut env);
+            fe.screens.hover_row(pointer.filter(|_| !dialog_over_map || device == InputDevice::Keyboard), &mut env);
         }
         if actions.just_pressed(Action::Click)
             && !on_list
@@ -281,14 +269,7 @@ fn update(
         let commands = fe.screens.scroll(notches, &mut env);
         fe.apply(commands, host, &mut env);
     }
-    fe.latch |= remapping;
-    if fe.latch {
-        if mask != 0 || remapping {
-            mask = 0;
-        } else {
-            fe.latch = false;
-        }
-    }
+    mask = super::plugin_keys::after_transition(fe, mask, remapping, env.custom_look());
     match fe.stage {
         Stage::Boot(Boot::Movie { bypass, .. }) => {
             let skip = bypass
@@ -306,6 +287,7 @@ fn update(
             // The GPS dialog's Yes resumes the game; the map overlay it left open is cleared here.
             if map.overlay.open {
                 map.overlay.close(fe.screens.assets());
+                fe.screens.set_world_map(None);
                 map.themes.custom_world_map().clear();
                 map.themes.world_map_view().clear();
             }
@@ -331,11 +313,23 @@ fn update(
                 capture.0 = false;
                 fe.pause(host, &mut env);
             }
-            let map_key = actions.just_pressed(Action::Map) || script_key == Some(KeyCode::KeyM);
+            let map_key = actions.just_pressed(Action::Map)
+                || script_key == Some(KeyCode::KeyM)
+                || (device == InputDevice::Xbox && scripted.is_some() && mask & !fe.last_mask & pad::LEFT != 0);
             if playing && !pause && !console_had_it && map_key {
                 control::open(fe, &mut map.overlay, host, &mut env);
             }
             fe.poll_hud_keys(playing && !pause && !console_had_it && !map_key, &actions, script_key, host, &mut env);
+        }
+        Stage::Paused
+            if !console_had_it
+                && !fe.latch
+                && fe.screens.offers_pause_map()
+                && (mask & !fe.last_mask & (pad::BUTTON0 << 4) != 0
+                    || script_key == Some(KeyCode::KeyM)
+                    || (device == InputDevice::Keyboard && actions.just_pressed(Action::Map))) =>
+        {
+            control::open(fe, &mut map.overlay, host, &mut env);
         }
         Stage::Map if dialog_over_map => {
             // The GPS Yes/No dialog is over the map: it takes the input (handled above), the map stays frozen behind.
@@ -350,22 +344,13 @@ fn update(
             let picture = chrome.picture();
             let side = picture.side * window.height() / FENG_HEIGHT;
             let cursor = pointer.map(|point| picture.view_of(point));
-            let map_input = control::input(&actions, &keys, script_key, &map.mouse, cursor, side, chrome);
+            let controls =
+                control::Controls { key: script_key, script: scripted.map(|_| mask & !fe.last_mask), device, dt };
+            let map_input = control::input(&actions, &keys, controls, &map.mouse, cursor, side, chrome);
+            let custom = map.themes.custom_world_map();
+            let map_input = custom.take_click(map_input, pointer.filter(|_| env.custom_look()));
             control::step(fe, &mut map.overlay, map_input, dt, chrome, host, &mut env);
-            let (custom, view) = (map.themes.custom_world_map(), map.themes.world_map_view());
-            match (chrome, map.overlay.open) {
-                (Chrome::Drawn, true) => {
-                    // Each theme reads its own cell; the one not active is never drawn, so both carry the same frame.
-                    let (hints, aspect) = (control::hints(&bindings, device), window.width() / window.height());
-                    let frame = map.overlay.frame(chrome);
-                    custom.set(FullMapSnapshot { frame: frame.clone(), hints: hints.clone(), aspect });
-                    view.set(MapSnapshot { frame, hints, aspect });
-                }
-                _ => {
-                    custom.clear();
-                    view.clear();
-                }
-            }
+            pointer_input::present_map(&map, chrome, &bindings, device, window.width() / window.height());
         }
         Stage::Boot(Boot::Splash) | Stage::Menus | Stage::Paused => {
             if (actions.just_pressed(Action::MenuQuit) || press_quit)

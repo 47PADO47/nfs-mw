@@ -15,6 +15,7 @@ use crate::frontend::confirm::Confirm;
 use crate::frontend::logic::{Command, Cx, ListScreen, Pick, ScreenLogic};
 use crate::settings::SpeedUnits;
 use crate::ui::theme::MenuList;
+use crate::ui::theme::custom::menu::tabs::FIRST_TAB;
 use crate::ui::{Text, UiAssets};
 use crate::viewer::{RaceAnswer, RaceReport};
 use nfsmw_career::story::LossRule;
@@ -335,11 +336,10 @@ impl ScreenLogic for PostRaceLogic {
         self.listed.then(|| list::list_of(&self.report, self.page, self.shown, self.units))
     }
 
-    /// A press on one of the arrows beside the racer's name.
+    /// A press on a racer's tab.
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
-        if matches!(pick, Pick::Press(..)) {
-            self.step(cx, if row == 0 { -1 } else { 1 });
-        }
+        let Some(racer) = row.checked_sub(FIRST_TAB).filter(|_| matches!(pick, Pick::Press(..))) else { return };
+        self.step(cx, racer as isize - self.shown as isize);
     }
 
     /// The package's scripts show these again as the screen opens, so they are held every frame. A button the package pressed

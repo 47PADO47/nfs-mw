@@ -305,7 +305,8 @@ impl WorldScene {
             let pose = drive.pose().transform();
             drive.flames.advance_visual(sim_dt, pose);
             let style = self.tuning.tail_trail_style;
-            drive.tail_trails.advance_visual(sim_dt, pose, style.enabled && style.enhanced);
+            let lamp_frame = drive.lamp_frame();
+            drive.tail_trails.advance_visual(sim_dt, lamp_frame, style.enabled && style.enhanced);
         }
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.advance_flames(sim_dt);

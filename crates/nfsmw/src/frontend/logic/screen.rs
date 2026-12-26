@@ -12,6 +12,11 @@ pub trait ScreenLogic: Send + Sync {
         true
     }
 
+    /// Whether the screen waits for a key it takes itself, whatever that key does in the menus.
+    fn takes_raw_input(&self) -> bool {
+        false
+    }
+
     /// Filters or replaces a package sound's candidate trigger.
     fn sound_trigger(
         &mut self,
@@ -73,6 +78,12 @@ pub trait ScreenLogic: Send + Sync {
     /// The screen's entries as a list, for a theme that draws them its own way (the Remastered vertical menus). Only the
     /// icon menus have one. The hints and the aspect are filled in by [`Screens`](crate::frontend::screens::Screens).
     fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        None
+    }
+
+    /// The views the page is divided into, for a page whose list does not say so itself (`ui/theme/tabs.rs`). The menu's
+    /// two shoulder buttons go through them, and a press on one is a [`ScreenLogic::pick_row`] from `FIRST_TAB` on.
+    fn tabs(&self) -> Option<crate::ui::theme::Tabs> {
         None
     }
 

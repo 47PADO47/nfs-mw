@@ -157,9 +157,20 @@ const FLAG: &[Stroke] = &[
 const UP: &[Stroke] =
     &[Stroke::Line(&[(0.0, 0.9), (0.0, -0.8)]), Stroke::Line(&[(-0.55, -0.25), (0.0, -0.85), (0.55, -0.25)])];
 const NEAR_MISS: &[Stroke] = &[Stroke::Line(&[(-0.9, 0.5), (0.2, -0.6)]), Stroke::Line(&[(-0.2, 0.9), (0.9, -0.2)])];
-const GAUGE: &[Stroke] = &[
-    Stroke::Arc { centre: (0.0, 0.2), radius: 0.85, from: 150.0, to: 390.0 },
-    Stroke::Line(&[(0.0, 0.2), (0.5, -0.35)]),
+/// A camera from the front.
+const CAMERA: &[Stroke] = &[
+    Stroke::Line(&[
+        (-0.92, -0.42),
+        (-0.48, -0.42),
+        (-0.26, -0.75),
+        (0.26, -0.75),
+        (0.48, -0.42),
+        (0.92, -0.42),
+        (0.92, 0.72),
+        (-0.92, 0.72),
+        (-0.92, -0.42),
+    ]),
+    circle((0.0, 0.14), 0.32),
 ];
 const DIAMOND: &[Stroke] = &[
     Stroke::Line(&[(0.0, -0.9), (0.7, 0.0), (0.0, 0.9), (-0.7, 0.0), (0.0, -0.9)]),
@@ -213,7 +224,7 @@ fn strokes(id: &str) -> Option<&'static [Stroke]> {
         "lap" => FLAG,
         "position" => UP,
         "near-miss" => NEAR_MISS,
-        "speed-trap" => GAUGE,
+        "speed-trap" => CAMERA,
         "bounty" => DIAMOND,
         "tyre" => TYRE,
         "nitrous" => BOLT,

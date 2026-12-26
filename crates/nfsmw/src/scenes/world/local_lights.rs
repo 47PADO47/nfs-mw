@@ -47,6 +47,8 @@ pub(super) struct Scratch {
     candidates: Vec<Candidate>,
     owners: Vec<InstanceKey>,
     drawn: Vec<(InstanceKey, blackbox_gfx::MeshHandle)>,
+    /// The flash of a photo that was taken (`photo_flash.rs`). It comes before every other light.
+    pub(super) flash: Option<LocalLight>,
 }
 
 /// A low beam follows the vehicle pitch. The enhanced cycle aims it slightly below the lamp axis.
@@ -120,7 +122,7 @@ impl WorldScene {
         self.street_glows.clear();
         self.fixture_emission.clear();
         let mut scratch = std::mem::take(&mut self.local_scratch);
-        let Scratch { lights, tail, traffic, bars, candidates, owners, drawn } = &mut scratch;
+        let Scratch { lights, tail, traffic, bars, candidates, owners, drawn, .. } = &mut scratch;
         lights.clear();
         tail.clear();
         traffic.clear();
@@ -240,6 +242,9 @@ impl WorldScene {
         };
         let car = self.players.lead().map(|drive| drive.pose().position);
         let sight = car.zip(self.traffic.as_ref()).and_then(|(car, traffic)| traffic.searchlight_sight(car));
+        let covered =
+            |at| strength > 0.0 && self.car_environment.covered(self.residency.collision(), at + Vec3::Z * 0.5);
+        self.searchlight.cover(self.searchlight.aim().is_some_and(covered));
         self.searchlight.update(sight, self.clock, strength)
     }
 

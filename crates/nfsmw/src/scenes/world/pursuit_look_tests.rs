@@ -22,6 +22,7 @@ fn fixture() -> PursuitLook {
         look: Some(treatment(1.0)),
         transition: Some(effect(5.0, 1.0, 0.0, [1.0, 1.0, 0.5, 0.0])),
         pulse: Some(effect(0.6, 4.0, 0.1, [0.5, 2.0, -0.2, 0.0])),
+        camera_flash: Some(effect(0.2, 1.0, 11.0, [0.5, 2.0, -0.2, 0.0])),
         radial_blur: Some(effect(10.0, 1.0, 0.1, [1.0, 1.0, 0.6, 0.0])),
         arrest: Some(treatment(0.5)),
     })
@@ -159,7 +160,10 @@ fn a_frame_with_no_effect_is_not_changed_by_the_share() {
 fn a_scripted_pulse_uses_the_effect_curve_without_starting_a_pursuit() {
     let mut look = fixture();
     look.hold();
-    assert_eq!(look.photo_brightness(0.0), 3.0);
-    assert_eq!(look.photo_brightness(0.6), 1.0);
+    assert_eq!(look.photo_brightness(0.0), 1.5);
+    assert!(look.photo_brightness(0.1) > 1.0);
+    assert_eq!(look.photo_brightness(0.2), 1.0);
+    look.profile.camera_flash = None;
+    assert_eq!(look.photo_brightness(0.0), 1.0, "missing camera data cannot select the pursuit pulse");
     assert_eq!(look.update(3.0, true, 0.1, 0.1).look.brightness, 1.0);
 }

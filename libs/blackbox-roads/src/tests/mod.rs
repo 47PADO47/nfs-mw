@@ -3,6 +3,7 @@ mod gps;
 mod install;
 mod install_junction;
 mod junction;
+mod lane_shift;
 mod locate;
 mod nav;
 mod offset;

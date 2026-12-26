@@ -197,3 +197,25 @@ fn installed_cop_native_weight_and_goal_reactions_preserve_the_source_physical_b
         eprintln!("{name}: native mass={source_mass}, {} authored goal reaction overrides", reactions.goals.len());
     }
 }
+
+#[test]
+#[ignore = "needs installed racer collision reaction records"]
+fn installed_race_opponents_have_their_own_reaction_to_a_hit() {
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
+    let data = nfsmw_data::car::physics::PhysicsData::load(&dir).unwrap();
+    let goal = Some(blackbox_attrib::vlt_hash("AIGoalRacer"));
+    for name in ["bmwm3gtre46", "gti", "supra", "carreragt", "911turbo", "elise", "viper"] {
+        let physics = data.car(name).unwrap();
+        let reactions = physics.reactions.as_ref().expect("installed opponent collision profiles").clone();
+        let (racing, default) = (reactions.profile(goal).unwrap(), reactions.profile(None));
+        eprintln!("{name}: racing {racing:?} default {default:?}");
+        let mut sim = CarSim::new(physics, [0.3; 4]);
+        sim.configure_racer();
+        sim.collision_goal = goal;
+        let base = sim.object_hit(Vec3::NEG_Z, Vec3::X, false, false);
+        let hit = sim.object_hit(Vec3::NEG_Z, Vec3::X, false, true);
+        // Measured in the original: a player's push on the rear side meets twice the opponent's mass and inertia.
+        assert_eq!(hit.mass_scale, base.mass_scale * 2.0, "{name}");
+        assert_eq!(hit.inertia_scale, base.inertia_scale * 2.0, "{name}");
+    }
+}

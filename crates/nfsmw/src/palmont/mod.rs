@@ -10,6 +10,7 @@ use nfsmw_data::world::carbon::{CityRaces, REGION, SPEC, open_install};
 use crate::carbon_city::CarbonCity;
 use crate::i18n::{self, Args};
 
+pub mod drivers;
 pub mod mail;
 pub mod progress;
 pub mod story;

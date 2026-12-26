@@ -78,7 +78,7 @@ pub const EFFECTS_WGSL: &str = concat!(
 );
 
 pub use effects::{Effects, LocalFogShadows, ShadowReceiver, SoftDraw};
-pub use filter::{Blend, Draw, Filter, POST_COMMON_WGSL, Params, filter_source};
+pub use filter::{Blend, Draw, Filter, POST_COMMON_WGSL, Params, depth_filter_source, filter_source};
 pub use fsr1::{FSR1_EASU, FSR1_RCAS, Fsr1Io, Fsr1Pass, Fsr1Stage, RcasScale, fsr1_passes};
 pub use radial_blur::{RADIAL_MAX_TAPS, RadialBlur, RadialBlurIo, RadialBlurSettings};
 pub use soft_particles::SoftParticles;

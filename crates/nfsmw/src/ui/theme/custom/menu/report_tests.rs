@@ -1,28 +1,27 @@
-//! Tests for the results page: the figure and its facts, the player's line, the gaps, a checklist and the arrows beside
-//! the racer's name.
+//! Tests for the results page: the figure and its facts, the player's line, the gaps, a checklist and the racers' tabs.
 
-use super::layout::MenuFrame;
 use super::report::row_at;
-use super::tests::{ASPECT, accent, built, list, text_at, texts};
+use super::tabs::FIRST_TAB;
+use super::tests::{ASPECT, accent, built, list, tab_hints, text_at, texts};
 use crate::ui::theme::{
-    ElementId, EntryFlags, Headline, MenuEntry, MenuList, MenuStyle, MenuValue, ResultLine, ResultMark,
+    ElementId, EntryFlags, Headline, MenuEntry, MenuList, MenuStyle, MenuValue, ResultLine, ResultMark, Tabs,
 };
 
 fn line(about: &str, line: ResultLine) -> MenuEntry {
     MenuEntry { value: MenuValue::Result(line), ..MenuEntry::plain(about, true) }
 }
 
-fn page(entries: Vec<MenuEntry>, name: &str) -> MenuList {
+fn page(entries: Vec<MenuEntry>) -> MenuList {
     let headline = Headline {
         figure: "2".into(),
         of: "/4".into(),
         won: false,
         facts: vec![("Time".into(), "1:22.42".into()), ("Top speed".into(), "198 km/h".into())],
+        ..Headline::default()
     };
     let first = MenuEntry { value: MenuValue::Headline(headline), ..MenuEntry::plain("", true) };
     MenuList {
         title: "Standings".into(),
-        message: name.into(),
         entries: std::iter::once(first).chain(entries).collect(),
         ..list(MenuStyle::Report, 0)
     }
@@ -43,7 +42,7 @@ fn standings() -> MenuList {
         line("Player", racer("2", "1:22.40", "", true)),
         line("Izzy", racer("3", "1:25.10", "+2.70", false)),
     ];
-    page(entries, "")
+    page(entries)
 }
 
 #[test]
@@ -71,30 +70,29 @@ fn the_players_place_is_in_the_accent_and_the_lines_go_down() {
 #[test]
 fn a_checklist_draws_a_mark_for_each_line_and_dims_a_banked_one() {
     let mark = |about: &str, mark| line(about, ResultLine { mark, ..Default::default() });
-    let ticked = page(vec![mark("Speeding", ResultMark::Ticked)], "");
-    let empty = page(vec![mark("Speeding", ResultMark::None)], "");
+    let ticked = page(vec![mark("Speeding", ResultMark::Ticked)]);
+    let empty = page(vec![mark("Speeding", ResultMark::None)]);
     let nodes = |page: MenuList| built(ElementId::RaceResults, page).len();
     assert!(nodes(ticked) > nodes(empty), "the tick is drawn");
-    let both = page(vec![mark("At stake", ResultMark::Ticked), mark("Banked", ResultMark::Banked)], "");
+    let both = page(vec![mark("At stake", ResultMark::Ticked), mark("Banked", ResultMark::Banked)]);
     let nodes = built(ElementId::RaceResults, both);
     assert!(text_at(&nodes, "Banked").colour[3] < text_at(&nodes, "At stake").colour[3]);
 }
 
 #[test]
-fn the_arrows_beside_the_name_go_to_the_racer_before_and_after() {
-    let named = page(Vec::new(), "Ronnie");
-    let nodes = built(ElementId::RaceResults, named.clone());
-    let name = text_at(&nodes, "RONNIE").world.w_axis;
-    let frame = MenuFrame::new(ASPECT, 1.0);
-    let hit = |list: &MenuList| {
-        let across = |x: f32| row_at(glam::Vec2::new(x, frame.title_y()), list, ASPECT, 1.0);
-        let steps = (0..300).map(|x| name.x - 150.0 + x as f32);
-        steps.filter_map(across).collect::<Vec<_>>()
-    };
-    let hits = hit(&named);
-    assert!(hits.contains(&0) && hits.contains(&1), "both arrows take a click");
-    assert!(hits.is_sorted(), "the one before is on the left");
-    assert!(hit(&standings()).is_empty(), "the standings are about nobody to change");
+fn the_racers_a_page_can_be_about_are_its_tabs() {
+    let mut about = page(Vec::new());
+    let MenuValue::Headline(headline) = &mut about.entries[0].value else { panic!("the headline") };
+    headline.racers = ["You", "Ronnie", "Izzy"].map(String::from).to_vec();
+    headline.racer = 1;
+    about.hints = tab_hints(Tabs::of(&about).expect("three racers"));
+    let nodes = built(ElementId::RaceResults, about.clone());
+    let place = text_at(&nodes, "IZZY").world.w_axis;
+    let frame = super::garage::frame_of(&about, ASPECT, 1.0);
+    let on = glam::Vec2::new(place.x + 4.0, place.y);
+    assert_eq!(super::tabs::tab_at(on, &about.hints, &frame), Some(FIRST_TAB + 2));
+    assert!(place.y > text_at(&nodes, "STANDINGS").world.w_axis.y, "under the title");
+    assert_eq!(Tabs::of(&standings()), None, "the standings are about everybody");
 }
 
 #[test]
@@ -106,7 +104,7 @@ fn a_ticket_ends_in_its_two_payments_side_by_side_and_a_click_finds_them() {
     let fine = ResultLine { value: "750".into(), ..Default::default() };
     let entries =
         vec![line("Speeding", fine), pay("Pay with marker", "2 left", true), pay("Pay with cash", "750", true)];
-    let ticket = MenuList { selected: 3, ..page(entries, "") };
+    let ticket = MenuList { selected: 3, ..page(entries) };
     let nodes = built(ElementId::RaceResults, ticket.clone());
     let at = |text: &str| text_at(&nodes, text).world.w_axis;
     let (marker, cash, offence) = (at("PAY WITH MARKER"), at("PAY WITH CASH"), at("Speeding"));

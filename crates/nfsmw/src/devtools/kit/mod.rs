@@ -25,7 +25,7 @@ pub(crate) use buttons::{action, buttons, link};
 use changed::only_changed;
 pub(crate) use colour::{colour, colour_or};
 pub(crate) use controls::{Fmt, slider, text, toggle};
-pub(crate) use list::{Asked, Entry, list};
+pub(crate) use list::{Asked, Entry, filtered_list, list};
 pub(crate) use look::Look;
 pub(crate) use pick::{pick, pick_named};
 pub(crate) use row::stat;
@@ -118,4 +118,13 @@ pub(super) fn with<R>(ctx: &Context, f: impl FnOnce(&mut State) -> R) -> R {
 /// Whether rows are picked from every page, by a search or for being changed: a panel then draws all its sections, open.
 pub(crate) fn searching(ctx: &Context) -> bool {
     with(ctx, |state| !state.query.is_empty() || state.changed.is_some())
+}
+
+/// Keep controller focus on the selected item when returning past a list's filters.
+pub(super) fn before_selection(ui: &mut egui::Ui, selected: bool, filters: impl FnOnce(&mut egui::Ui)) {
+    let returning = selected && with(ui.ctx(), |state| std::mem::take(&mut state.focus_first));
+    filters(ui);
+    if returning {
+        with(ui.ctx(), |state| state.focus_first = true);
+    }
 }

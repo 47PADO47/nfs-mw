@@ -172,7 +172,7 @@ mod category_rows;
 
 #[path = "autosave_option.rs"]
 pub(super) mod autosave;
-#[cfg_attr(not(test), allow(unused_imports))]
+#[cfg(test)]
 pub use sections::{page, rows};
 #[path = "options_caps.rs"]
 mod caps_rows;
@@ -261,6 +261,9 @@ impl Setting {
             Setting::DiscordTimePlayed | Setting::DiscordJoin => s.discord,
             // The kinds of game moment are dimmed while the Game Moment Camera is off.
             Setting::GameMoment(_) => s.game_moments.camera,
+            Setting::Player(PlayerRow::RaceInformation | PlayerRow::Leaderboard) if s.ui_style == UiStyle::Custom => {
+                s.hud_options.race_info
+            }
             Setting::CustomHud(setting) => setting.enabled(s),
             Setting::RenderScale => matches!(s.upscaler, UpscaleMode::Bilinear | UpscaleMode::Fsr1),
             // The upscalers that sharpen: FSR 1 (its RCAS pass) and FSR 3 (the RCAS of its own pipeline).

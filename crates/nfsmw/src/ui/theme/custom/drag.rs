@@ -10,7 +10,8 @@
 //! - **Shift lights.** Five pairs of upright lamps fill from both ends to the middle as the revs climb to the next gear's
 //!   window. The gearbox's own verdict colours all that are lit: white while it is early, blue for a good shift, green for
 //!   a perfect one, when the middle pair closes the row, and blinking red past the red line. So the moment reads by how far the row has
-//!   closed and by its colour, in the corner of the eye.
+//!   closed and by its colour, in the corner of the eye. The row comes with the GO: no shift counts before it, and the
+//!   gauge marks the revs of the start.
 //! - **Heat.** The engine heats up past the red line and is lost at the end of the bar. The bar shows only while there is
 //!   heat, turns from amber to red half way, where the engine starts to be in danger, and pulses from there.
 //! - **Call.** The game's own words for the last shift, for as long as the original shows them ([`calls`]).
@@ -25,12 +26,14 @@ use blackbox_vehicle::drivetrain::{DragReadout, DragShift, DragWindow};
 use super::art;
 use super::feed::{CustomFeed, CustomFeedCell};
 use super::layout::Anchor;
+use super::memory::Frame;
 use super::mode::HudMode;
 use super::notify::icon::icon;
 use super::parts::{Drawn, Parts, centred, edges};
 use super::shape::{Shape, ease_back, mix};
 use super::text::Label;
 use super::tokens::{Motion, keys, ramp};
+use crate::hud::Count;
 use calls::{CALL_S, Call};
 
 /// The lamps of the row and the pairs they light in.
@@ -89,7 +92,7 @@ impl Component for Instruments {
         let feed = self.feed.get();
         let frame = self.feed.memory().frame(&feed);
         self.drawn = match (feed.hud.drag, frame.mode()) {
-            (true, HudMode::Racing | HudMode::RaceIntro) => draw(&feed, frame.marks.calls.up(frame.now), cx),
+            (true, HudMode::Racing | HudMode::RaceIntro) => draw(&feed, &frame, cx),
             _ => Drawn::default(),
         };
     }
@@ -145,20 +148,33 @@ fn blink(now: f32, motion: &Motion) -> bool {
     !motion.pulse_moves || now.rem_euclid(BLINK.0) < BLINK.1
 }
 
-/// The instruments of one frame of `feed`, with the shift call that is `up`.
-fn draw(feed: &CustomFeed, up: Option<(Call, f32)>, cx: &LayoutCx<'_>) -> Drawn {
+/// How much of the row shows, 0 to 1: it comes in with the GO of the countdown.
+fn started(feed: &CustomFeed, frame: &Frame, motion: &Motion) -> f32 {
+    let count = feed.hud.race.and_then(|race| race.count);
+    match (count, frame.mode()) {
+        (Some(Count::Go), _) => frame.marks.count.map_or(1.0, |mark| ramp(frame.age(mark.since), motion.fade_in)),
+        (None, HudMode::Racing) => 1.0,
+        _ => 0.0,
+    }
+}
+
+/// The instruments of one `frame` of `feed`.
+fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     let motion = Motion::for_settings(&feed.settings);
     let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     let hud = &feed.hud;
     if let Some(drag) = hud.telemetry.drag {
         let (pairs, verdict) = lamps(drag, hud.rpm, hud.red_line);
         let dark = verdict == DragShift::OverRev && !blink(feed.elapsed_s, &motion);
-        row(&mut parts, pairs, verdict, dark);
+        let started = started(feed, frame, &motion);
+        if started > 0.0 {
+            parts.dim(started, |parts| row(parts, pairs, verdict, dark));
+        }
         heat(&mut parts, drag.heat, feed.elapsed_s, &motion);
     }
     // The original's drag package keeps its messages up through the Speedbreaker.
     let mut calls = Parts::new(cx, feed.frame().with_shown(1.0), &feed.settings);
-    if let Some((call, age)) = up {
+    if let Some((call, age)) = frame.marks.calls.up(frame.now) {
         rate(&mut calls, call, age, &motion);
     }
     parts.finish().then(calls.finish())

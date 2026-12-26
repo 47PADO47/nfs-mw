@@ -102,6 +102,14 @@ fn straight_road(half: f32) -> RoadNetwork {
     }
 }
 
+/// Four 3.25 m lanes give a 9 m layout width after the navigator's clearance and the extra metre.
+fn roadblock_road() -> RoadNetwork {
+    let mut road = straight_road(1000.0);
+    let zones = [4.875, 1.625, 1.625, 4.875].map(|offset| Zone { kind: zone::TRAFFIC, width: 3.25, offset });
+    road.profiles[0] = RoadProfile { middle: 2, zones: zones.to_vec() };
+    road
+}
+
 /// The road of the wave tests: 140 m long.
 fn cop_road() -> RoadNetwork {
     straight_road(70.0)
@@ -216,6 +224,7 @@ fn cop_model(renderer: &mut NullBackend, name: &str, player: Performance) -> Cop
     };
     let model = CarModel {
         driving_lods: Default::default(),
+        indicators: None,
         flare_profiles: Default::default(),
         name: name.into(),
         finishes: Default::default(),

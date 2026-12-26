@@ -6,6 +6,7 @@ use glam::Vec3;
 use nfsmw_data::gameplay::{BoxTrigger, Character, GameplayData, Placement, Race, RaceType, world_heading};
 
 use super::names;
+use crate::palmont::drivers::Drivers;
 use crate::palmont::story::Duel;
 
 /// The length of the countdown board, seconds **[unconfirmed]**.
@@ -35,6 +36,9 @@ pub struct RaceOptions {
     /// Started from a menu with a load of the world, not engaged in the world: the original's startup race, which
     /// decides the cop lockout and the 911 call of the race (`docs/specs/ai-pursuit-context.md`, "Start").
     pub from_menu: bool,
+    /// How well the opponents drive, with the catch-up of a career race, instead of by `difficulty` (a race of Palmont
+    /// started on the street).
+    pub drivers: Option<Drivers>,
     /// The one driver to race, with the chapter of Palmont's story it belongs to.
     pub duel: Option<(&'static str, &'static Duel)>,
 }
@@ -164,7 +168,10 @@ pub fn opponents_of(
             Some(Opponent {
                 name: character.name.clone(),
                 name_label: names::fixed_label(options.career, boss_bin, character.racer_name.as_deref()),
-                skill: base_skill(character, quick, class, options.catch_up.unwrap_or(race.params.catch_up)),
+                skill: options.drivers.map_or_else(
+                    || base_skill(character, quick, class, options.catch_up.unwrap_or(race.params.catch_up)),
+                    |drivers| drivers.skill,
+                ),
                 bias: match quick {
                     true => 0.0,
                     false => character.min_performance,

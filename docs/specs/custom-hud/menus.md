@@ -19,9 +19,20 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   about the selected row; the keys (from the live bindings, `ui/prompts.rs`) at the bottom right, each of which can be
   clicked. Ten rows show at once.
 - **Title:** the stencil, over one brush stroke in the accent that is drawn as the page opens.
+- **Tabs:** a page that is divided into views (families of spoilers, finishes of paint, regions of a race list, the racers
+  of a results page, the lists of a car select, the tabs of the messages, the map's filter) shows them as one row under its
+  title, with room above and below (`menu/tabs.rs`). The open one is a chip of the accent that glides from tab to tab. The
+  keys that go through them stand at both ends as the player has them bound, for the device in use, and the pressed one
+  jumps with the chip; a key with nothing further is dim. Tabs that do not all fit show the open one with its neighbours
+  and say which of how many it is. A click opens a tab, or presses the key. The tabs travel with the page's hints
+  (`ui/theme/tabs.rs`, `HintPlace`), and the foot does not say the same keys again. The keys are the shoulder
+  buttons the original goes through its views with; the map keeps left and right.
 - **Rows:** a menu of places to go is set large in the display face, a page of settings in the label face on dark
   slats with the values in a column. The selected row is the one solid slab of the accent on the page; the slab glides
-  from row to row, leaves an afterglow, and a light crosses it once as it lands. A disabled row is dimmed.
+  from row to row, leaves an afterglow, and a light crosses it once as it lands. A row's words are dark only while
+  the slab is under them (`Parts::on_slab`), never ahead of it. A disabled row is dimmed.
+- **Words come in when they change.** A name, a line or a price fades in when it says something else, not when the
+  selection moves: the car's name stands still while the player goes through what can be done to it (`menu/pace.rs`).
 - **About the selection:** beside a page of settings a card says what the selected setting does
   (`frontend/options_about.rs`, `options-about.ftl`). In a narrow window it is a line at the bottom left.
 - **Pictures:** an entry that has a picture (the icon menus' own textures) shows it before its label in every HUD theme;
@@ -33,21 +44,36 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   the list (`CameraRig::make_room`).
 - **Results:** the pages after a race and after a pursuit start with the figure (the place, or the time) and a few
   facts, then the lines. The player's row stands on a tick of the accent, and every other racer has the gap to the
-  player. The racer a page is about changes with the shoulder buttons, left and right, or a click on the arrows beside
-  the name.
+  player. The racers a page can be about are its tabs.
 - **One rival:** the reputation overview, the rival's races, milestones and bounty, and the way into the next boss race are
   lists with the rival beside them: the picture, the car and what the rival still asks for (`menu/rival_sheet.rs`). A race
   shows its map, a milestone its goal and the time or the figure to beat.
 - **Marker cards:** a row of cards, as the package has, dealt from the left after the congratulations. Nothing can be picked
   until they are all there, and a card turns over before the next pick (`story-flow-2.md`, "The marker screen's timing").
   The selected one rises and says under the row what it is; a turned one shows its marker and a check (`menu/cards.rs`).
+  At the right of the title stands where the shop has something new, from the congratulations on (`story-flow-2.md`, "The
+  marker screen's timing"). The package has four pictures and lights some; here only those places are named.
   Left and right choose, as in the original.
 - **Told pages:** a region that opens and the end of the career are the game's picture over the whole window with the words
   at its foot (`menu/story.rs`). The win screen's texts change when the package's do and end on the logo.
-- **Photos:** a won race's photo and a speed trap's keep the frozen world as the picture (`menu/photo.rs`): a flash, a
-  print's thin frame or the police camera's corner marks, and the figures at the bottom left.
+- **Photos:** a won race's photo and a speed trap's keep the frozen world as the picture (`menu/photo.rs`), with a
+  print's thin frame or the police camera's corner marks and the figures at the bottom left. The prompts keep as far off
+  the frame at the right as the text does at the left. The page opens on the shutter's
+  sound, not at a fixed time: a white flash, then the frame, the title, its brush stroke, the figure and the facts within a
+  second. The picture settles from overexposed, and a flash at the camera lights the car at night
+  ([../race-finish-effects.md](../race-finish-effects.md) section 3.1). Only the corner with the text and the edge under the
+  prompts have a shade. For a win a light runs along the stroke every 5.5 s, with a little grain, and the picture moves in
+  slowly; a speed trap's photo has neither the stroke nor the movement. The buttons answer from the moment they do in the
+  original, whatever still moves. **Reduced flashes** (F8 > Sky) makes the flash one soft light.
 - **Title screen:** the game's own picture and logo, and the prompt on a stroke of paint once the button is taken.
 - **Motion:** the rows come in from the left 22 ms apart. Motion reduction: everything at rest.
+- **From page to page [ours]:** a press answers at once. The packages under the look are not on screen, so their entrance
+  and leave scripts (about half a second each, in which the original takes no input) are run ahead: the next page is up in
+  the frame of the press and listens a frame or two later (`frontend/screens/quick.rs`). A button held over from the page
+  before is dead until it is let go while the others work, so one press never goes two pages on. The last press made while
+  no page listens is kept for 0.4 s and carried out once, but never answers a question (a dialog). Pages that tell
+  something at their own pace (a photo, a message, the marker cards, the loading screen, results) keep the package's time.
+  Original and Remastered keep every wait.
 - **Scale:** menus have their own scale (1.0) and take `[custom_hud] text_size`, `high_contrast` and `palette`, not
   `[custom_hud] scale` ([visual-identity.md](visual-identity.md) section 6).
 
@@ -69,7 +95,7 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 | `RaceResults` (33) | the results of a race (`PostRace_Results.fng`), what a chase paid (`PostRace_MilestoneRewards.fng`), its statistics (`PostRace_Pursuit.fng`) and the ticket after a bust with its two payments (`Infractions.fng`), `menu/report.rs`. Remastered leaves them to the packages | |
 | `RaceResults` (33) | the marker cards of a beaten rival (`SafehouseMarkers.fng`), `menu/cards.rs`. Remastered draws the package | |
 | `CarLot` (41) | the car selects on `Car_Select.fng`: the career's, the car lot, the custom race's (also in split screen and for the LAN lobby) and the garage's Add Car, and Quick Play's brief, `menu/showroom.rs` ([car-select.md](car-select.md)). Remastered leaves them to the package | |
-| `Garage` (46) | the garage's pages of parts, `menu/shop.rs` ([garage.md](garage.md)). Remastered leaves them to the packages | |
+| `Garage` (46) | the garage's pages of parts, `menu/garage.rs` ([garage.md](garage.md)). Remastered leaves them to the packages | |
 | `TrackSelect` (24) | the lists of races (`Track_Select.fng`, `ChallengeSeries.fng`), the custom race's options (`Track_Options.fng`) and the pages about one rival (the reputation overview, `*RaceSheet.fng`, `*Milestones.fng`, `*Bounty.fng`, `InGameRivalChallenge.fng`), `menu/tracks.rs`, `menu/rival_sheet.rs`. Remastered leaves them to the packages | |
 | `RegionUnlock` (43) | a region that opens (`SafehouseRegionUnlock.fng`) and the win screen (`GameWon.fng`), `menu/story.rs`. Remastered leaves them to the packages | |
 | `Loading` (47) | the loading screens, `menu/loading.rs`, and the title screen (`MW_LS_Splash.fng`, `WS_MW_LS_Splash.fng`), `menu/story.rs` | |
@@ -88,41 +114,33 @@ retired.
 
 ## 4. The HUD options page
 
-A new **HUD** category in the options (PR 11a), with one row per `[custom_hud]` key ([settings.md](settings.md)) and the reused
-settings, in this order:
+The main menu and pause menu use the same category list. Gameplay opens with **Interface style** and
+**Show HUD** in Original and Custom. Changing style rebuilds the current page with focus on the same setting.
+When leaving the page, the category list follows the new style.
 
-| Row | Setting |
+| Page | Original | Custom |
+|---|---|---|
+| Gameplay | HUD placement and Gauge pack | Placement is part of split-screen setup only |
+| Player | Camera, Camera shake, Wider view at speed, Speed units, Gauges, race switches and both maps | Same camera, unit and gauge controls. Position and time, Leaderboard and both maps move to HUD |
+| Control Options | Controller vibration | Controller vibration |
+| Audio | Standard audio controls | Also Alert sounds and Alert volume |
+| HUD | No category | The groups below |
+
+The Remastered interface keeps its existing pages and controls. The config keys, limits, steps and save
+format stay the same in all three styles. [HUD settings](../../hud-settings.md) lists the keys.
+
+| Custom HUD group | Rows in display order |
 |---|---|
-| Preset | `preset`; picking one applies its six options at once (`HudSettings::apply_preset`) |
-| HUD scale | `scale` |
-| HUD opacity | `opacity` |
-| Text size | `text_size` |
-| Map mode | `map_mode` (`off`, `compact`, `centered`) |
-| Map opacity | `map_opacity` |
-| Map zoom | `map_zoom` |
-| Map orientation | `minimap` (`fixed` shown as North up, `rotating` as Heading up) |
-| Speed units | `speed_units` |
-| Advanced telemetry | `advanced_telemetry` |
-| World markers | `world_markers` |
-| Race information | `race_info` |
-| Pursuit information | `pursuit_info` |
-| Free-roam extras | `free_roam_extras` |
-| Notifications | `notifications` |
-| High contrast | `high_contrast` |
-| Colour palette | `palette` |
-| Reduce motion | `motion_reduction` |
-| Camera shake | `camera_shake` |
-| Speed FOV intensity | `fov_intensity` |
-| Controller vibration | `haptics` |
-| HUD volume | `hud_volume` |
+| First rows | HUD detail, HUD size, HUD opacity, Text size, Accent colour |
+| Map | Map position, Free roam map, Race map, Map zoom, Road visibility |
+| Driving | Race panels, Position and time, Leaderboard, Pursuit details, Free roam details, Markers on the road, Car readings, Driving alerts |
+| Accessibility | Colour blind mode, High contrast, Reduce motion |
 
-- Every row applies live through the existing options path (`frontend/options.rs`, `options_rows.rs`).
-- A **preview line** at the bottom summarises the result in words, for example "Minimap, information like the original,
-  high contrast". It updates as rows change.
-- The page shows in every style, because the camera, haptics and volume rows apply to every look; the Custom-only rows
-  say so in their description when another style is active.
-- The speech volume row elsewhere is relabelled `Police dispatch volume` ([feedback.md](feedback.md) section 2.1).
-- `view-screen … --options --category hud` renders the page offscreen for checks.
+Basic and Detailed apply the existing six preset options at once. The row reads Custom when those options
+differ from the selected preset. Turning off Race panels hides both panels without changing the two choices below it.
+The two map rows change only their own context. The shared orientation shortcut still sets both for the session.
+The help card explains the selected row. To inspect the page use
+`view-screen Options.fng --options --category hud --ui-style custom`.
 
 ## 5. Tests (PR 11a, PR 11b)
 

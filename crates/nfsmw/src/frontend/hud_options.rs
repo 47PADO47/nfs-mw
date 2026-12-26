@@ -1,12 +1,6 @@
-//! The rows of the HUD options page (`docs/specs/custom-hud/menus.md` section 4): one per `[custom_hud]`
-//! and `[hud_extras]` key, with the
-//! map's orientation (`minimap`) among them, in the spec's order. The page shows in every style: the camera, vibration
-//! and volume rows apply to every look, the rest to the Custom style (the page's note says so under another style).
-//!
-//! Each row changes `Settings::hud_options` at once, so the HUD and the menus follow on the next frame, and records the
-//! key in the changes the front end writes to the two tables. Numbers step in fixed amounts and stop at their
-//! range's ends; choices cycle; switches flip. Picking a preset applies the options it covers at once
-//! (`HudSettings::apply_preset`), and records them with it, so the file reads back as the page shows.
+//! Driving display settings shared across option pages. The chosen interface determines their placement
+//! (`options_rows.rs`). Changing a row updates live settings and records the existing config keys.
+//! A preset writes the six options it resets together with the underlying detail level.
 
 use crate::frontend::ids::LABEL_OFF;
 use crate::i18n::Args;
@@ -65,7 +59,7 @@ const PALETTES: [HudPalette; 3] = [HudPalette::Default, HudPalette::Deuteranopia
 const ORIENTATIONS: [MinimapMode; 2] = [MinimapMode::Fixed, MinimapMode::Rotating];
 
 impl HudSetting {
-    /// Every row, in the page's order (speed units sit after the map's orientation, `options_rows.rs`).
+    /// The page order retained by Remastered.
     pub const ALL: [HudSetting; 22] = [
         Self::Preset,
         Self::Scale,
@@ -90,6 +84,27 @@ impl HudSetting {
         Self::FovIntensity,
         Self::Haptics,
     ];
+
+    /// Retain the wording on the existing Remastered page.
+    pub fn remastered_title(self) -> Title {
+        Title::Key(match self {
+            Self::Preset => "options-remastered-preset",
+            Self::Scale => "options-remastered-scale",
+            Self::MapMode => "options-remastered-map-mode",
+            Self::MapOpacity => "options-remastered-map-opacity",
+            Self::AdvancedTelemetry => "options-remastered-telemetry",
+            Self::WorldMarkers => "options-remastered-markers",
+            Self::RaceInfo => "options-remastered-race",
+            Self::PursuitInfo => "options-remastered-pursuit",
+            Self::FreeRoamExtras => "options-remastered-roam",
+            Self::Notifications => "options-remastered-messages",
+            Self::Sounds => "options-remastered-sounds",
+            Self::Palette => "options-remastered-palette",
+            Self::FovIntensity => "options-remastered-fov",
+            Self::HudVolume => "options-remastered-volume",
+            _ => return self.title(),
+        })
+    }
 
     pub fn title(self) -> Title {
         Title::Key(match self {
@@ -174,11 +189,11 @@ impl HudSetting {
         }
     }
 
-    /// Whether the row can be changed now: the map's opacity and zoom are dimmed while the map is off, and the volume of
-    /// the HUD's sounds while those are.
+    /// Keep dependent settings visible without overwriting them when their parent is switched off.
     pub fn enabled(self, s: &Settings) -> bool {
         match self {
             Self::MapOpacity | Self::MapZoom => s.hud_options.map_mode != MapMode::Off,
+            Self::AdvancedTelemetry if s.ui_style == UiStyle::Custom => s.player_rows.gauges,
             Self::HudVolume => s.hud_options.sounds,
             _ => true,
         }
@@ -187,6 +202,30 @@ impl HudSetting {
     /// What the row's value reads.
     pub fn data(self, s: &Settings) -> Data {
         let h = &s.hud_options;
+        if s.ui_style == UiStyle::Remastered {
+            match self {
+                Self::Preset => {
+                    return message(match h.preset {
+                        HudPreset::Original => "options-remastered-basic",
+                        HudPreset::Advanced => "options-remastered-advanced",
+                    });
+                }
+                Self::MapMode if h.map_mode != MapMode::Off => {
+                    return message(match h.map_mode {
+                        MapMode::Compact => "options-hud-preview-compact-map",
+                        _ => "options-remastered-on-screen",
+                    });
+                }
+                Self::Palette => {
+                    return message(match h.palette {
+                        HudPalette::Default => "options-hud-palette-default",
+                        HudPalette::Deuteranopia => "options-remastered-red-green",
+                        HudPalette::Tritanopia => "options-remastered-blue-yellow",
+                    });
+                }
+                _ => {}
+            }
+        }
         if let Some(on) = self.switch(s) {
             return on_off(on);
         }
@@ -194,6 +233,9 @@ impl HudSetting {
             return Data::Text(percent((value * 100.0).round() as i64));
         }
         match self {
+            Self::Preset if s.ui_style == UiStyle::Custom && matching_preset(h) != Some(h.preset) => {
+                message("options-custom")
+            }
             Self::Preset => message(match h.preset {
                 HudPreset::Original => "options-hud-preset-original",
                 HudPreset::Advanced => "options-hud-preset-advanced",
@@ -212,6 +254,9 @@ impl HudSetting {
                 NotificationLevel::Important => message("options-hud-notifications-important"),
                 NotificationLevel::Off => Data::Label(LABEL_OFF),
             },
+            Self::Palette if h.palette == HudPalette::Default && s.ui_style == UiStyle::Custom => {
+                Data::Label(LABEL_OFF)
+            }
             Self::Palette => message(match h.palette {
                 HudPalette::Default => "options-hud-palette-default",
                 HudPalette::Deuteranopia => "options-hud-palette-deuteranopia",

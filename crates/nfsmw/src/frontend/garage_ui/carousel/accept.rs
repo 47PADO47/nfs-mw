@@ -39,11 +39,14 @@ impl Carousel {
     }
 
     pub(super) fn accept(&mut self, cx: &mut Cx) {
-        if self.handle.model().preview_loading {
-            cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
+        if self.leaving {
             return;
         }
-        if self.leaving {
+        // Only a choice for the car has to wait for the car that wears it: the way to another page does not.
+        let goes_on = self.entries.get(self.picked).is_some_and(|item| item.next.is_some());
+        if !goes_on && self.handle.model().preview_loading {
+            self.wanted = Some(self.picked);
+            cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
             return;
         }
         if self.row().is_some() && self.handle.model().selection_locked {
@@ -94,6 +97,16 @@ impl Carousel {
             return;
         }
         self.add(cx);
+    }
+
+    /// Carries out an Accept that waited for the car, once the car wears the choice it was pressed on.
+    pub(super) fn accept_wanted(&mut self, cx: &mut Cx) {
+        if self.wanted.is_none() || self.handle.model().preview_loading {
+            return;
+        }
+        if self.wanted.take() == Some(self.picked) {
+            self.accept(cx);
+        }
     }
 
     fn standing(&self) -> Standing {

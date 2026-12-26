@@ -65,21 +65,48 @@ Not modelled: right turn on red, give-way rules at junctions without lights, ped
 
 ## 4. Indicators
 
-- **When.** 28 to 65 m before a turn, depending on speed, until the car has come round. Also for a lane change of more than 1.6 m
-  on a straight road. At least three flashes. After a crash that stops the car: both sides.
+- **When: a turn.** The car takes another road at a junction: a bend of more than 40 degrees, or of more than 15 when another way
+  goes straighter. A road that closes to traffic still counts as another way; a corner without any other way is a bend of the
+  road and is not signalled. The signal starts 2.6 to 3.6 s (each driver's own) before the junction, counted with the car's
+  speed as it slows down, so it is nearer at low speed. A car that stands in the queue within 45 m of the junction signals from
+  there. It ends when the car points along the new road.
+- **When: a change of lane.** Only a lane that ends or that the car has to leave: the car comes in beside the start of its new lane
+  and also moves across the road by more than 2.2 m, on a road of at most 130 m. It ends at 70% of the way over. A bend, a lane that
+  drifts with its road and a road measured from another middle line are none (`RoadNav::lane_shift`).
+- **People.** 3% of the turns are not signalled, 10% are signalled 1.2 s late. Nobody signals and then goes straight on.
+- At least two flashes. After a crash that stops the car: both sides.
 - **Rate.** 0.62 to 0.76 s per flash, half of it lit, each car on its own clock.
-- **Where.** The models have no marker for them. `car_lights/indicators.rs` looks for an amber lens in the lamp art beside each head
-  and tail lamp marker of a traffic model: an amber patch of at least 20 cm² that is not larger than 45 cm. A model
-  without one flashes the outer end of the lamp. A broken lamp stays dark. A hitched trailer repeats its tractor.
-- **How it looks.** An additive amber lens that reads in sunlight, with a small glow that grows after dark
-  (`car_light_flares/indicators.rs`). While it is lit, the glow of the tail or brake lamp on that side drops to 15%, as on a car
-  with one lamp for both, so the amber reads while the car brakes.
+- **Where.** The models have no marker for them, so a car states its lenses (`nfsmw-data/src/car/indicators.rs`): boxes round the
+  painted lens in `INDICATORS.TOML` beside the model, or in the built-in table for the game's own traffic
+  ([car-lamps.md](../modding/car-lamps.md#indicators)). A traffic car that states none is searched
+  (`car_lights/indicators/search.rs`): an amber patch of at least 20 cm² and at most 45 cm in the lamp art beside each head and tail
+  lamp marker, or else the red of the tail lamp. A front without an amber lens gets no indicator: none is better than one in
+  a wrong place. A broken lamp stays dark. A hitched trailer repeats its tractor.
+- **How it looks.** The lens lights up in its own shape: the triangles of the car's surface in the box are cut into pieces of 13 mm
+  and the paint decides point by point how much light comes through (`car_lights/indicators/lens.rs`). They are drawn additively
+  just over the surface, so the body hides them as it hides the lens, with a small soft glow that grows after dark
+  (`car_light_flares/indicators.rs`). Farther away, where the lens is less than 6 pixels, a dot takes over.
+- **Colour.** Amber in front; amber or red at the rear, as the car had it. While an amber lamp is lit, the glow of the tail or brake lamp
+  on that side drops to 15%, so the amber reads while the car brakes. A red one is the brake lamp itself: while that side
+  signals its glow does not brake, only the lens flashes, and the other side shows the brakes.
 
 The player's car and racers do not signal.
+
+Known gaps:
+
+- The game's own police cars are not in the built-in table and are not searched, so a patrol shows no indicators. A mod's police car does
+  when it states its places.
+- Some of the game's models have no lamp to light at a corner and stay dark there: the front of `TRAF4DSEDC`, the rear of
+  `TRAFAMB`, `TRAFCEMTR`, `TRAFDMPTR` and `TRAFGARB`, all of `SEMI`, `TRAILERB` and `TRAILERCMT`.
+- That an indicator goes out with its broken lamp is covered by a test of the lookup only, not by a crash in the game.
 
 ## 5. Checks
 
 - `turn_ahead` and `signal` tests in `blackbox-roads`: the early choice is the turn the cursor then takes.
 - `ai/manners` tests: stops, gaps, giving way and the flasher as pure functions.
+- `turn_ahead` and `lane_shift` tests in `blackbox-roads`: a lone corner, a bend and a drifting lane are not signalled.
+- `ai/signal_survey.rs`: 14 minutes of traffic at junctions all over the installed map, Rockport and Palmont. Every signal is held
+  against what the car then did: at most one in twenty comes to nothing, and the typical one starts 2 to 4 s before the turn and
+  ends within about a second of it. Ignored by default (it needs the installed game); it runs on the CPU.
 - `traffic_steering::tests::lights`: a synthetic crossing with the real car simulation. A queue stops and leaves one by one, a
   chase releases it, and minutes of traffic from four sides pass without contact, without a red light run and without a jam.

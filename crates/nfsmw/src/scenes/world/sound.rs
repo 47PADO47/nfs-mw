@@ -54,7 +54,13 @@ impl WorldScene {
         let rev = self.nis.player_rev();
         let mut state = self.players.lead_mut()?.car_sound()?;
         let motion = self.nis.car_motion(super::nis::Target::Player).map(|(motion, _)| motion);
+        let road_off = self.nis.screen().road_noise_off();
         let apply = |input: &mut blackbox_carsound::CarInput| {
+            if road_off {
+                for wheel in &mut input.wheels {
+                    wheel.road_noise_loop = blackbox_carsound::NO_ROAD_NOISE;
+                }
+            }
             if let Some(motion) = motion {
                 input.nos_active = motion.nitro;
                 if let Some((rpm, throttle)) = motion.rev_input() {

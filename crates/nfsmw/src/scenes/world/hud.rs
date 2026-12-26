@@ -58,23 +58,20 @@ impl WorldScene {
                 let mut meter = 0.0;
                 if let Some(drive) = self.players.lead() {
                     let player = drive.player_view();
-                    state.radar = traffic.radar(player.position, player.forward);
                     meter = traffic.pursuit_meter(player.position, player.speed);
                 }
-                state.cop_nearby = state.radar.is_some();
                 state.vehicle_heat = traffic.vehicle_heat();
                 state.cops_engaged = traffic.cops_engaged();
                 state.cops_damaged = traffic.cops_damaged();
                 state.pursuit = pursuit_board(traffic, meter);
-                if traffic.arrest_active() {
-                    state.radar = None;
-                }
                 state.busted = self.busted_meter_for(LEAD, traffic);
                 state.busted_overlay = traffic.busted_overlay();
                 state.busted_summary = state.busted_overlay.then(|| chase_summary(traffic));
                 state.pursuit_phase = traffic.pursuit_phase();
                 state.police_intel = traffic.police_intel();
             }
+            state.radar = self.detector();
+            state.cop_nearby = state.radar.is_some();
             self.career.hud.apply(state);
             state.milestone_board = self.milestone_board(state.pursuit.is_some());
             state.race = self.race_hud();

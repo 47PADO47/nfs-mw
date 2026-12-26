@@ -1,12 +1,20 @@
 //! Tests for free roam: the discovery chips' memory (nearest first, at most two, never twice), the chips' words and the
 //! extras line.
 
+use std::sync::Arc;
+
+use blackbox_ui::{BuildCx, DrawList, LayoutCx, Rect, Theme};
 use nfsmw_data::gameplay::RaceType;
 
 use super::chips::chip_words;
 use super::discovery::{Discovery, MAX_CHIPS, RADIUS_M};
 use super::extras::ExtrasLine;
-use crate::hud::{HudState, NavMarker, NavMarkerKind};
+use crate::hud::{EntryPrompt, HudContext, HudState, NavMarker, NavMarkerKind};
+use crate::ui::present::Screen;
+use crate::ui::prompts::Prompt;
+use crate::ui::theme::ElementId;
+use crate::ui::theme::custom::tokens::{CustomLook, skin};
+use crate::ui::theme::custom::{CustomFeed, CustomFeedCell, CustomTheme, RadioFeedCell};
 
 const FADE: f32 = 0.25;
 
@@ -96,4 +104,37 @@ fn the_extras_line_shows_only_what_the_game_has() {
     let career = HudState { cash: Some(12500), career_bounty: Some(4500), ..HudState::default() };
     assert_eq!(ExtrasLine::of(&career), ExtrasLine { cash: Some(12500), bounty: Some(4500) });
     assert!(!ExtrasLine { cash: Some(0), bounty: None }.is_empty(), "no money is a value");
+}
+
+/// The words at the bottom centre `after` seconds in the state `arrived`, which came after its opposite.
+fn letter_words(arrived: bool, after: f32, entry: Option<EntryPrompt>) -> Vec<String> {
+    let cell = CustomFeedCell::new();
+    let screen = Screen { width: 1920.0, height: 1080.0, pixels_per_point: 1.0 };
+    for (now, message_arrived) in [(10.0, !arrived), (11.0, arrived), (11.0 + after, arrived)] {
+        let context = HudContext { message_arrived, entry: entry.clone(), ..HudContext::default() };
+        let hud = Arc::new(HudState { visible: true, context, ..HudState::default() });
+        let inbox = Some(Prompt::Key("Tab".into()));
+        cell.set(CustomFeed { hud, inbox, screen, elapsed_s: now, ..CustomFeed::default() });
+        cell.memory().frame(&cell.get());
+    }
+    let skin = skin(CustomLook::default(), [255, 200, 80, 255]);
+    let theme = CustomTheme::new(RadioFeedCell::default(), cell, Default::default());
+    let mut banner = theme.element(ElementId::Banner.slot(), &BuildCx::new(&skin)).expect("a component");
+    banner.layout(&LayoutCx::new(&skin, 0.0), Rect::SCREEN);
+    let mut out = DrawList::new();
+    banner.build(&mut out);
+    out.iter().filter_map(|node| node.text.as_deref().map(str::to_owned)).collect()
+}
+
+#[test]
+fn a_new_message_shows_its_key_and_gives_way_to_a_places_prompt() {
+    let up = letter_words(true, 1.0, None);
+    for text in ["NEW MESSAGE", "READ"] {
+        assert!(up.iter().any(|word| word == text), "{text} in {up:?}");
+    }
+    let gone = letter_words(false, 1.0, None);
+    assert!(!gone.iter().any(|word| word == "NEW MESSAGE"), "{gone:?}");
+    let place = EntryPrompt { title: "Shop".into(), line: "Closed".into(), action: None, opacity: 1.0 };
+    let beside = letter_words(true, 1.0, Some(place));
+    assert!(beside.iter().any(|word| word == "SHOP") && !beside.iter().any(|word| word == "NEW MESSAGE"), "{beside:?}");
 }

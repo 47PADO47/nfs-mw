@@ -10,7 +10,11 @@ use crate::ui::theme::remastered::menu::layout as remastered_layout;
 
 fn open(category: Category, style: UiStyle) -> Option<Harness> {
     let mut h = Harness::open(screen::OPTIONS, Args { category, ..Args::default() })?;
-    h.settings.ui_style = style;
+    if style != UiStyle::Original {
+        h.settings.ui_style = style;
+        let mut env = Env { settings: &mut h.settings, changed: &mut h.changed, caps: test_caps::native(), mods: None };
+        h.screens.open(screen::OPTIONS, Args { category, ..Args::default() }, true, &mut env);
+    }
     h.wait(1.5);
     Some(h)
 }
@@ -53,11 +57,11 @@ fn down_and_up_pass_over_the_titles_and_the_wrap_lands_on_a_row() {
     }
     h.press(pad::RIGHT);
     assert!(h.changed.traffic_lights.is_some(), "the press after the title's skip changes Traffic Lights");
-    // Up from it passes the title again, onto the last untitled row, then Camera above it.
+    // Up from it passes the title again, onto the last untitled row, then the last game moment above it.
     h.press(pad::UP);
     h.press(pad::UP);
     h.press(pad::RIGHT);
-    assert!(h.changed.camera_mode.is_some(), "two presses up from Traffic Lights are Camera, over the title");
+    assert!(h.changed.game_moments.is_some_and(|m| !m.crashes), "the last game moment is above Language");
     // Up from the first row wraps to the last row of the page, which is a row and not a title.
     let mut h = open(Category::Gameplay, UiStyle::Original).unwrap();
     h.press(pad::UP);
@@ -65,7 +69,7 @@ fn down_and_up_pass_over_the_titles_and_the_wrap_lands_on_a_row() {
     assert!(h.changed.clutch_fingers.is_some(), "the last row of the page, under RIDE 6");
     h.press(pad::DOWN);
     h.press(pad::RIGHT);
-    assert!(h.changed.hud_layout.is_some(), "and down from it wraps to the first row");
+    assert!(h.changed.ui_style.is_some(), "and down from it wraps to the first row");
 }
 
 #[test]
@@ -200,7 +204,7 @@ fn hover(h: &mut Harness, index: usize, first: usize) {
 fn the_remastered_list_marks_the_titles_and_never_selects_them() {
     let Some(mut h) = open(Category::Gameplay, UiStyle::Remastered) else { return };
     let list_now = list(&h);
-    let page = page_rows();
+    let page = options::sections::page_for(Category::Gameplay, &test_caps::native(), vec![], UiStyle::Remastered);
     assert_eq!(list_now.entries.len(), page.len(), "a title is an entry of the list");
     for (entry, row) in list_now.entries.iter().zip(&page) {
         assert_eq!(entry.flags.stops_scroll(), !row.setting.is_heading());
@@ -217,7 +221,7 @@ fn the_remastered_list_marks_the_titles_and_never_selects_them() {
 #[test]
 fn the_pointer_does_not_select_or_press_a_title_in_the_remastered_list() {
     let Some(mut h) = open(Category::Gameplay, UiStyle::Remastered) else { return };
-    let page = page_rows();
+    let page = options::sections::page_for(Category::Gameplay, &test_caps::native(), vec![], UiStyle::Remastered);
     let title = page.iter().position(|row| row.setting == Setting::Heading).unwrap();
     // Scroll the window so the title shows, then point at it.
     for _ in 0..title {
@@ -250,4 +254,69 @@ fn the_custom_list_marks_the_titles_the_same_way() {
         list_now.entries.iter().filter(|entry| entry.flags.centered).map(|entry| entry.label.as_str()).collect();
     assert_eq!(titles, ["Picture", "Effects", "Display", "Extras"]);
     assert!(list_now.entries.iter().all(|entry| entry.flags.centered == !entry.flags.stops_scroll()));
+}
+
+#[test]
+fn switching_styles_rebuilds_gameplay_and_keeps_the_style_selected() {
+    for (name, pause) in [(screen::OPTIONS, false), (screen::PAUSE_OPTIONS, true)] {
+        let args = Args { pause, category: Category::Gameplay, ..Default::default() };
+        let Some(mut h) = Harness::open(name, args) else { return };
+        h.wait(1.0);
+        for style in [UiStyle::Custom, UiStyle::Remastered, UiStyle::Original] {
+            h.press(pad::RIGHT);
+            h.wait(0.5);
+            assert_eq!(h.settings.ui_style, style);
+            if style == UiStyle::Original {
+                let tree = h.screens.trees().pop().unwrap();
+                assert!(tree.nodes.iter().any(|n| n.visible && n.text.as_deref() == Some("Gauge pack")));
+                continue;
+            }
+            let now = list(&h);
+            let expected = match style {
+                UiStyle::Custom => "Interface style",
+                _ => "HUD style",
+            };
+            assert_eq!(now.entries[now.selected].label, expected);
+            assert_eq!(now.entries.iter().any(|e| e.label == "CustomHUD skin"), style == UiStyle::Remastered);
+        }
+        assert_eq!(h.changed.ui_style, Some(UiStyle::Original));
+    }
+}
+
+#[test]
+fn custom_hud_main_and_pause_reach_the_colour_choice_and_save_it() {
+    use crate::settings::hud::HudPalette;
+    for (name, pause) in [(screen::OPTIONS, false), (screen::PAUSE_OPTIONS, true)] {
+        let args = Args { pause, category: Category::Gameplay, ..Default::default() };
+        let Some(mut h) = Harness::open(name, args) else { return };
+        h.wait(1.0);
+        h.press(pad::RIGHT);
+        h.wait(0.5);
+        h.press(pad::BACK);
+        h.wait(1.5);
+        let categories = list(&h);
+        let hud = categories.entries.iter().position(|row| row.label == "HUD").unwrap();
+        for _ in categories.selected..hud {
+            h.press(pad::DOWN);
+        }
+        h.press(pad::ACCEPT);
+        h.wait(1.5);
+        let page = list(&h);
+        assert_eq!(page.entries[page.selected].label, "HUD detail");
+        let colour = page.entries.iter().position(|row| row.label == "Colour blind mode").unwrap();
+        for row in page.entries.iter().take(colour).filter(|row| row.flags.stops_scroll()) {
+            let current = list(&h);
+            assert_eq!(current.entries[current.selected].label, row.label);
+            assert!(!current.message.is_empty());
+            h.press(pad::DOWN);
+        }
+        assert_eq!(list(&h).selected, colour);
+        h.press(pad::RIGHT);
+        assert_eq!(h.changed.hud_options.palette, Some(HudPalette::Deuteranopia));
+        h.commands.clear();
+        h.press(pad::BACK);
+        h.wait(1.5);
+        assert!(h.said(&Command::SaveSettings));
+        assert_eq!(list(&h).selected, hud);
+    }
 }

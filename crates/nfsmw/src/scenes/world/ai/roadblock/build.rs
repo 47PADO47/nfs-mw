@@ -157,7 +157,7 @@ impl TrafficWorld {
         let spikes = !cooling && self.rng.roadblock.next_f32() * 100.0 < self.police.roadblock_odds(level).spike_chance;
         let list: &[Layout] = if spikes { &SPIKES } else { &NORMAL };
         let layout = roadblock::pick(list, site.cr_width, asked).ok_or("no roadblock layout fits this road")?;
-        let mut placed = roadblock::place(layout, &site.road);
+        let mut placed = roadblock::place(layout, &site.corridor);
         let car_slots = placed.iter().filter(|slot| slot.kind == Element::Car).count();
         // The lottery's cars come from cops out of view first (the cop manager's steal rule), then are created.
         let mut thieves = match cause {
@@ -195,7 +195,7 @@ impl TrafficWorld {
         self.roadblocks.next_id = id;
         let mut block = Roadblock {
             id,
-            standing: roadblock::standing::Standing::new(roadblock::centre(layout, &site.road), site.forward, 0),
+            standing: roadblock::standing::Standing::new(roadblock::centre(layout, &site.corridor), site.forward, 0),
             strips: Vec::new(),
             strip_frames: Vec::new(),
             sawhorses: Vec::new(),

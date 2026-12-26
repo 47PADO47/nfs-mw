@@ -46,3 +46,11 @@ paint brand and vinyl group 8.
 vinyl colour channels of the four requested. Its catalogue and random stream
 do not reproduce the original part sequence or all of its exclusions. Bound
 the cached variants per car. If assembly fails, retain the same vehicle stock.
+
+## Checking exit placement
+
+Compare the physics body centre with the zone's exit placement. The drawn origin
+depends on the car's pivot. The road surface can shift the body slightly during
+settling. Require the car to face the exit heading, outside its own entry sphere,
+with the engine running, a stationary start and the chase eye behind the vehicle.
+Allow the destination collision to stream before checking a distant return.

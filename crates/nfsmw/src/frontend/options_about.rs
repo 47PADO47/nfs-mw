@@ -1,10 +1,10 @@
 //! What each option does, in a line or two: a list look shows it beside the rows (`ui/theme/custom/menu/list.rs`). The
 //! original's option pages have no such text.
 
-use super::options::Setting;
 use super::options::hd_options::HdSetting;
 use super::options::hud_options::HudSetting;
 use super::options::rider_options::RiderSetting;
+use super::options::{PlayerRow, Setting};
 use crate::frontend::graphics_options::GraphicsSetting;
 use crate::frontend::graphics_page::PageSetting;
 use crate::frontend::graphics_switches::Switch;
@@ -66,7 +66,12 @@ pub fn about(setting: Setting) -> String {
         Setting::Page(page) => about_page(page),
         Setting::Transmission => t!("options-about-transmission"),
         Setting::Camera => t!("options-about-camera"),
-        Setting::Hud => t!("options-about-gauges"),
+        Setting::Hud => t!("options-about-show-hud"),
+        Setting::Player(PlayerRow::Gauges) => t!("options-about-gauges"),
+        Setting::Player(PlayerRow::RaceInformation) => t!("options-about-race-readout"),
+        Setting::Player(PlayerRow::Leaderboard) => t!("options-about-leaderboard"),
+        Setting::Player(PlayerRow::Score) => t!("options-about-score"),
+        Setting::Player(PlayerRow::SplitTime) => t!("options-about-split-time"),
         Setting::HudLayout => t!("options-about-hud-layout"),
         Setting::UiStyle => t!("options-about-ui-style"),
         Setting::CustomHudSkin => t!("options-about-gauge-skin"),
@@ -146,7 +151,7 @@ fn about_switch(switch: Switch) -> String {
     }
 }
 
-/// The HUD page's rows. The preset has no line of its own: the page says what it comes to.
+/// Help for the driving display, including the settings on Player, Audio and Control Options.
 fn about_hud(setting: HudSetting) -> String {
     match setting {
         HudSetting::Preset => t!("options-about-hud-preset"),

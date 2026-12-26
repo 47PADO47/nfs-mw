@@ -73,6 +73,9 @@ fn shift(sim: &mut CarSim, gear: Option<GearRequest>) {
 /// The AI goal of a roadblock car, hashed once at compile time rather than per car per tick.
 const ROADBLOCK_GOAL: u32 = blackbox_attrib::vlt_hash("AIGoalStaticRoadBlock");
 
+/// The AI goal of a race opponent.
+const RACER_GOAL: u32 = blackbox_attrib::vlt_hash("AIGoalRacer");
+
 pub struct AiCar {
     pub name: String,
     rig: Rc<CarRig>,

@@ -4,6 +4,27 @@ use super::{PassContext, PassIo, PostPass};
 use blackbox_gfx::settings::post::AutoExposure;
 use std::time::Instant;
 
+#[derive(Default)]
+pub(in crate::gpu) struct Flash {
+    hold_meter: bool,
+    stops: f32,
+}
+
+impl super::PostChain {
+    pub(in crate::gpu) fn exposure_flash(&self, lightning: f32) -> Flash {
+        if self.settings.auto_exposure.is_none() {
+            return Flash::default();
+        }
+        // A look multiplies the graded image, so it never enters the histogram.
+        // Lightning is already in the scene. Ignore those samples until the strike fades.
+        let brightness = match self.settings.colour_treatment > 0.0 && self.profile.is_some() {
+            true => self.look.brightness.max(1.0),
+            false => 1.0,
+        };
+        Flash { hold_meter: lightning > 0.0, stops: (brightness + lightning.clamp(0.0, 1.0)).log2() }
+    }
+}
+
 /// The adapted exposure and its clock, handed from a pass to the one that replaces it when the chain is rebuilt
 /// (any post-setting change), so a rebuild neither resets nor re-adapts the exposure.
 pub(in crate::gpu) struct Carry {
@@ -49,10 +70,7 @@ impl Exposure {
             None => (buffer(4, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC), None),
         };
         let params = buffer(32, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
-        let shader = filter_source(
-            "@fragment fn apply(in: VsOut) -> @location(0) vec4<f32> {
-            let c = textureLoad(src, vec2<i32>(in.clip.xy), 0); return vec4<f32>(c.rgb * exp2(params.a.x), 1.0); }",
-        );
+        let shader = filter_source(include_str!("../../shaders/exposure_apply.wgsl"));
         let filter = Filter::new(device, "auto-exposure", &shader).with_pipeline_cache(cache.cloned());
         Self { meter, history, params, binding: None, filter, tuning, last }
     }
@@ -77,20 +95,13 @@ impl Exposure {
         self.binding = Some((ctx.scene.color_view.clone(), group.clone()));
         group
     }
-}
-
-impl PostPass for Exposure {
-    fn name(&self) -> &'static str {
-        "auto-exposure"
-    }
-    fn camera_cut(&mut self) {
-        self.last = None;
-    }
-    fn take_exposure(&mut self) -> Option<Carry> {
-        Some(Carry { history: self.history.clone(), last: self.last })
-    }
-    fn encode(&mut self, ctx: &PassContext<'_>, io: &PassIo<'_>, encoder: &mut wgpu::CommandEncoder) {
+    fn meter(&mut self, ctx: &PassContext<'_>, encoder: &mut wgpu::CommandEncoder) {
         let now = Instant::now();
+        if ctx.flash.hold_meter {
+            // Don't catch up by the duration of a flash, or consume a pending cut.
+            self.last = self.last.map(|_| now);
+            return;
+        }
         let dt = self.last.replace(now).map_or(-1.0, |last| now.duration_since(last).as_secs_f32());
         let t = self.tuning;
         let params = Params {
@@ -108,7 +119,26 @@ impl PostPass for Exposure {
             pass.set_bind_group(0, &group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
         }
-        self.filter.copy_param_prefix(encoder, &self.history, 4);
+    }
+}
+
+impl PostPass for Exposure {
+    fn name(&self) -> &'static str {
+        "auto-exposure"
+    }
+    fn camera_cut(&mut self) {
+        self.last = None;
+    }
+    fn take_exposure(&mut self) -> Option<Carry> {
+        Some(Carry { history: self.history.clone(), last: self.last })
+    }
+    fn encode(&mut self, ctx: &PassContext<'_>, io: &PassIo<'_>, encoder: &mut wgpu::CommandEncoder) {
+        self.meter(ctx, encoder);
+        let params = Params { a: [0.0, ctx.flash.stops, 0.0, 0.0], ..Default::default() };
+        self.filter.set_params(ctx.queue, &params);
+        if self.last.is_some() {
+            self.filter.copy_param_prefix(encoder, &self.history, 4);
+        }
         self.filter.draw(
             ctx.device,
             encoder,

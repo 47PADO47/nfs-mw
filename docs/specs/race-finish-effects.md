@@ -89,6 +89,22 @@ through a 0.75 s slowdown, then simulation freezes and the finish camera plays i
 The frame, animated text, footer and shutter follow [presentation follow-up](race-presentation-followup.md).
 The camera uses the human car's transform at the cut and ends with the race.
 
+### 3.1 The picture under a page of the look's own
+
+**[rewrite]** The original's page and the looks that keep it leave the picture as the world is. The Custom look's page says when
+its photo is taken (`PhotoMoment::Taken`), which is when the audio frame has started `FX_Camera`, or 0.1 s after it was asked
+for when there is no sound. From then on (`scenes/world/photo_flash.rs`):
+
+- the finished picture is multiplied by 2.15, which falls to 1 in 0.75 s;
+- in the dark (the night of the day cycle, and rain at 0.35 of a night) a warm light over the lens lights what is near it,
+  the car above all, brighter at the shutter and then steady, and the picture stays up to 30 percent brighter;
+- the picture of a win narrows its field of view by 8 percent over 9 s and then stands. A speed trap's does not.
+
+With **Reduced flashes** the picture starts 20 percent brighter and the light has no burst. The next driven frame sets the world's
+own look again, and the light goes out with the finish camera.
+
+A lost race has no photo, in the original as in the rewrite: it goes straight to the standings.
+
 ## 4. What is not done, or not known
 
 - **The car after the line.** The host uses neutral controls and a simulation ramp before freezing at the camera cut.

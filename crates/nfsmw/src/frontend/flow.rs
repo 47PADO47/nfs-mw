@@ -150,6 +150,8 @@ pub struct Frontend {
     pub(super) changed: Partial,
     /// A transition just happened: no screen listens until every pad button is let go.
     pub(super) latch: bool,
+    /// The buttons held since the last transition, under the Custom look (`plugin_keys::after_transition`).
+    pub(super) held_over: u32,
     pub(super) console_was_open: bool,
     pub(super) quit: bool,
     pub(super) graphics_requested: bool,
@@ -269,6 +271,7 @@ impl Frontend {
             changed: Partial::default(),
             career_settings: Default::default(),
             latch: true,
+            held_over: 0,
             console_was_open: false,
             quit: false,
             graphics_requested: false,
@@ -437,7 +440,7 @@ impl Frontend {
     /// The backdrop of a frame, with the main menu's camera making room for the list the Custom `style` has beside the car.
     pub(super) fn frame_backdrop(&mut self, host: &mut Host, style: UiStyle) {
         self.sync_backdrop(host);
-        self.camera.make_room(self.look == Look::Main && style == UiStyle::Custom);
+        self.camera.make_room(self.look.room_for_list(style, self.screens.top_is_vertical()));
         let own_board = style == UiStyle::Custom && self.look.stage() == super::stage::Stage::SafeHouse;
         self.camera.face_board(own_board, self.screens.faces_board());
     }

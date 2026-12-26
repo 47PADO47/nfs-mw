@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
-use super::{CarbonCity, open_install};
-use crate::world::{DEFAULT_TRACK, WorldIndex};
+use super::{CarbonCity, open_install, walls};
+use crate::world::{DEFAULT_TRACK, WorldIndex, load_section};
 
 #[test]
 #[ignore = "needs both games (set NFSMW_GAME_DIR and NFSC_GAME_DIR)"]
@@ -25,6 +25,17 @@ fn every_section_of_the_city_reads_and_finds_its_models() {
         all.iter().filter(|(i, _)| shared(*i)).flat_map(|(_, d)| d.textures.iter().map(|t| t.name_hash)).collect();
     let (mut placed, mut bare, mut used, mut plain, mut packs) = (0, 0, 0, HashSet::new(), 0);
     let mut nameless = HashSet::new();
+    let (rockports, mut pieces) = (walls::ROCKPORTS.map(blackbox_hash::bstring_hash), 0);
+    let mut stream = dir.open_file(&rockport.stream_file).unwrap();
+    let theirs: HashSet<u32> = rockport
+        .shared()
+        .flat_map(|i| load_section(&mut stream, i, &rockport.sections[i]).unwrap().solids)
+        .map(|solid| solid.name_hash)
+        .collect();
+    assert!(
+        rockports.iter().all(|key| theirs.contains(key)),
+        "Rockport has the pieces of its walls in a section that is always there"
+    );
     for (i, data) in all.iter().filter(|(i, _)| !shared(*i)) {
         let own: HashSet<u32> = data.solids.iter().map(|s| s.name_hash).collect();
         let pictures: HashSet<u32> = data.textures.iter().map(|t| t.name_hash).collect();
@@ -34,6 +45,10 @@ fn every_section_of_the_city_reads_and_finds_its_models() {
             assert!([zone, numbering.far_of(zone)].contains(&index.sections[*i].number));
             for instance in &section.instances {
                 let info = section.info_of(instance).expect("an instance names its info");
+                if walls::is_barrier(info) {
+                    pieces += usize::from(info.solid_keys == rockports);
+                    continue;
+                }
                 placed += 1;
                 let found = info.solid_keys.iter().any(|k| own.contains(k) || models.contains(k));
                 bare += usize::from(!found);
@@ -44,6 +59,7 @@ fn every_section_of_the_city_reads_and_finds_its_models() {
         }
         for hash in data.solids.iter().flat_map(|s| &s.texture_hashes) {
             used += 1;
+            assert!(!walls::PICTURES.contains(hash), "a picture of the walls is used by something else");
             if !pictures.contains(hash) && !textures.contains(hash) {
                 plain.insert(*hash);
             }
@@ -54,6 +70,7 @@ fn every_section_of_the_city_reads_and_finds_its_models() {
     // The files of Carbon have no model for 112 bins and pipes.
     assert!(placed > 50_000 && bare < 120);
     assert!(packs > 200);
+    assert!(pieces > 1_000, "{pieces} pieces of wall");
     let (net, old) = (index.road_network.unwrap(), rockport.road_network.unwrap());
     assert_eq!(net.segments[..old.segments.len()], old.segments[..]);
 }
