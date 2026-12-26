@@ -157,8 +157,11 @@ Back and Accept. The installed screens already push their own help panel
 on the fifth button message. Use the actual menu button 1 binding, which
 sends that message (1 on the keyboard or Y on an Xbox controller by default).
 Keep the keyboard's navigation hint. Only the help panel offers Back while
-it covers a sheet. The same Tips input also dismisses it. Keep the selection
-and restore its route when the panel closes.
+it covers a sheet, including the first frame of the transition. Hide the
+covered sheet's keyboard Back group as well as its controller prompts, even
+when a script makes that group visible during the fade. The same Tips input
+also dismisses the panel. Keep the selection and restore the sheet's route
+and prompts when the panel closes.
 
 ## 9. Open
 
