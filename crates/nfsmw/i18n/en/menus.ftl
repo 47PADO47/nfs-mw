@@ -10,6 +10,8 @@ menus-end-coop = End Co-op
 menus-mods = Mods
 # The word on the loading screens of the Custom look, in capitals.
 menus-loading = Loading
+# The start screen, while the graphics card's programs are made after an update: $built of $known are ready.
+menus-preparing-shaders = Preparing shaders, { $built } of { $known }. This happens once after an update.
 # The option category of the Custom HUD's options.
 menus-hud = HUD
 # The safe house's entry for one Blacklist rival's stage; $stage is its number, 15 down to 1.

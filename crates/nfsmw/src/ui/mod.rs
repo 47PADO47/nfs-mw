@@ -18,7 +18,7 @@ mod raster_text;
 pub(crate) mod rider_icon;
 mod shared;
 mod strings;
-mod system_fonts;
+pub(crate) mod system_fonts;
 mod text;
 pub mod theme;
 pub(crate) mod tips;
