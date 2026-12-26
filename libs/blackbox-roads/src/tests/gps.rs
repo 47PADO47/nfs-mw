@@ -15,8 +15,7 @@ fn the_arrow_points_a_look_ahead_distance_down_the_route() {
     assert_eq!(gps.update(&net, &index, car, Vec3::Z, Vec3::Z * 20.0, FRAME), None);
     let arrow = gps.arrow_point();
     assert!((arrow.z - car.z - 20.0).abs() < 2.0, "the look-ahead starts at 20 m: {arrow:?}");
-    // The navigator takes the lane centre (here 2 m to one side of the road's midline), not the car's exact x.
-    assert!((arrow.x - car.x).abs() < 2.5, "the arrow stays on the road lane: {arrow:?}");
+    assert!((arrow.x - car.x).abs() < 0.01, "the arrow stays on the road centre: {arrow:?}");
     let direction = gps.arrow_direction(car).expect("the arrow is ahead");
     assert!(direction.dot(Vec3::Z) > 0.99, "{direction:?}");
 }
@@ -147,4 +146,37 @@ fn the_arrow_heading_is_the_routes_direction_at_the_arrow_point() {
     let car = Vec3::new(0.0, 0.0, 95.0);
     let gps = Gps::engage(&net, &index, car, Vec3::Z, Vec3::new(90.0, 0.0, 100.0), 0.0).expect("a route");
     assert!(gps.arrow_heading().dot(Vec3::X) > 0.95, "past the corner: {}", gps.arrow_heading());
+}
+
+#[test]
+fn searching_aims_along_the_route_even_when_the_car_faces_away() {
+    let net = corner_road();
+    let index = SegmentIndex::build(&net);
+    let car = Vec3::Z * 30.0;
+    let target = Vec3::new(90.0, 0.0, 100.0);
+    let mut gps = Gps::engage(&net, &index, car, -Vec3::Z, target, 0.0).expect("a route");
+    assert_eq!(gps.update(&net, &index, car, -Vec3::Z, Vec3::ZERO, FRAME), None);
+    assert_eq!(gps.state(), GpsState::Searching);
+    assert!((gps.arrow_point().z - 50.0).abs() < 0.1, "{:?}", gps.arrow_point());
+}
+
+#[test]
+#[ignore = "needs a game install; set NFSMW_GAME_DIR"]
+fn installed_gps_safehouse_departure() {
+    let net = super::install::network().expect("set NFSMW_GAME_DIR");
+    let index = SegmentIndex::build(&net);
+    let start = Vec3::new(-2508.818, 148.34, 1762.762);
+    let forward = Vec3::new(0.903205, 0.001348, -0.429208);
+    let target = Vec3::new(-2318.015, 148.923, 1632.501);
+    let mut gps = Gps::engage(&net, &index, start, forward, target, 0.0).expect("a route");
+    assert_eq!(gps.path(), &[5628, 5626, 5625, 5624, 568, 3024, 3026, 491, 5585, 5584, 5569, 5566, 570, 494]);
+    let wall = Vec3::new(-2483.917, 148.397, 1751.02);
+    for (car, heading, x, z) in
+        [(start, forward, -2503.48, 1733.75), (wall, Vec3::new(0.85809, -0.0033, -0.51348), -2501.05, 1739.82)]
+    {
+        assert_eq!(gps.update(&net, &index, car, heading, Vec3::ZERO, FRAME), None);
+        assert_eq!(gps.state(), GpsState::Searching);
+        let aim = gps.arrow_point();
+        assert!((aim.x - x).hypot(aim.z - z) < 1.0, "aim at {car:?}: {aim:?}");
+    }
 }

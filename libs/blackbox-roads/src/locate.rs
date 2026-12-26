@@ -74,6 +74,19 @@ pub fn closest_segment_among(
     direction_weight: f32,
     allows: impl Fn(u16) -> bool,
 ) -> Option<Located> {
+    locate_with(net, index, point, heading, direction_weight, allows, crate::Bezier::closest_t)
+}
+
+/// Share road scoring while allowing a caller to choose how it projects onto each curve.
+pub(crate) fn locate_with(
+    net: &RoadNetwork,
+    index: &SegmentIndex,
+    point: Vec3,
+    heading: Vec3,
+    direction_weight: f32,
+    allows: impl Fn(u16) -> bool,
+    project: impl Fn(&crate::Bezier, Vec3, f32) -> f32,
+) -> Option<Located> {
     let mut best: Option<(f32, Located)> = None;
     let mut best_score = WORST_SCORE;
     for s in index.near(point, SEARCH_RADIUS) {
@@ -82,7 +95,7 @@ pub fn closest_segment_among(
         }
         let seg = net.segment(s);
         let curve = centre_line(net, s, 1);
-        let t = curve.closest_t(point, seg.length);
+        let t = project(&curve, point, seg.length);
         let on_road = curve.position(t);
         let mut score = on_road.distance(point);
         if direction_weight > 0.0 {
