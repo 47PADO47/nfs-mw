@@ -34,8 +34,9 @@ const RING_Z: f32 = 56.0;
 const REACH: f32 = 1.3;
 /// Where the heat's ring ends on both sides of the foot, degrees from the top: the level stands between the ends.
 const HEAT_END: f32 = 158.0;
-/// The level's text at scale 1.
+/// The level's text at scale 1, and how far under the ring its middle is: an icon on the map's edge passes over it.
 const LEVEL: f32 = 13.0;
+const LEVEL_DOWN: f32 = 6.0;
 
 /// Pushes what lies under `area` at `alpha` onto `out`.
 pub fn ground(
@@ -93,7 +94,7 @@ pub fn rim(
             let hot = parts.colour(keys::DANGER, 1.0);
             add(&mut parts, (-HEAT_END, HEAT_END * (2.0 * next - 1.0)), RING, hot, RING_Z);
             let size = LEVEL * u;
-            let foot = Rect::new(area.centre.x, area.centre.y + (RING_AT - 1.0) * u, 4.0 * size, 1.2 * size);
+            let foot = Rect::new(area.centre.x, area.centre.y + (RING_AT + LEVEL_DOWN) * u, 4.0 * size, 1.2 * size);
             parts.bare(Label::stencil(format!("×{level}"), LEVEL).justify(centred()), foot);
         }
         None => add(&mut parts, (-180.0, 180.0), RING, track, RING_Z),
