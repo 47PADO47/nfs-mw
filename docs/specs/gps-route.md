@@ -79,6 +79,24 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
 - The target height is the car's height, not a surveyed road height.
 - The look-ahead, arrival and deviation numbers are the pathfinder spec's **[decomp]** constants.
 
+## Road trail preview **[ours]**
+
+The console can replace the arrow with a road cue for this drive only. Use
+`gps trail amber` or `gps trail ice` with an active target. `gps trail off` restores the arrow.
+There is no menu setting. Split screen keeps its individual arrows. The preview
+does not introduce a route when the game has none.
+
+- Sample the existing GPS path in travel order in three dimensions. Keep distance
+  along the curve stable as passed segments leave the route. Draw only the next
+  155 m. Fade in beyond the car and out beyond 87 m. A soft pulse moves forward
+  at 6 m/s. Turn markers use the bend ahead and do not depend on distinguishing hues.
+- The drivable collision surface must be within 1.65 m of the path height. Leave
+  a gap on a miss or a large jump. Use the existing depth-tested surface pass.
+- A sustained search fades the cue before trying a new route to the same point.
+  The original arrow mode keeps the game's ordinary route loss behaviour.
+- This is a centre-line preview. It does not choose lanes or avoid painted
+  medians. The minimap still reads the GPS route as before.
+
 ## Open items
 
 - Mod API: `map.set_waypoint` / `map.clear_waypoint` in [modding/api-world.md](../modding/api-world.md) are not bound.

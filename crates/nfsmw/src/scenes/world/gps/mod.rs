@@ -7,6 +7,7 @@
 mod arrow;
 mod hud;
 mod trace;
+mod trail;
 
 use blackbox_gfx::{Instance, Shading, ShadowFlags};
 use blackbox_hash::bstring_hash;
@@ -36,6 +37,8 @@ pub(super) fn arrow_material(name: &str, groups: &mut [Option<Shading>]) {
 pub struct Guide {
     route: Option<Gps>,
     paused: bool,
+    trail: trail::Trail,
+    max_deviation: f32,
     motion: arrow::Motion,
     /// Real seconds since the arrow was last drawn.
     undrawn: f32,
@@ -120,6 +123,9 @@ impl WorldScene {
     /// the time since it was last drawn. `None` without a route for them, or when the game's arrow model is not in the
     /// install.
     pub(super) fn draw_route_arrow(&mut self, id: PlayerId, lens: &Lens) -> Option<Instance> {
+        if self.guide.trail.active() && !self.split_on() {
+            return None;
+        }
         let mesh = self.residency.shared.meshes.get(&bstring_hash(ARROW_MODEL))?.0;
         let picture = match (self.split_on(), self.tuning.rear_view_mirror) {
             (true, _) => arrow::Picture::Split,
@@ -174,6 +180,8 @@ fn engage(guide: &mut Guide, drive: &Drive, traffic: &ai::TrafficWorld, [x, y]: 
     };
     log::info!("gps: route to ({x:.0}, {y:.0}), {} segments", route.path().len());
     guide.motion = arrow::Motion::default();
+    guide.trail.reset();
+    guide.max_deviation = max_deviation;
     guide.route = Some(route);
     true
 }
@@ -187,6 +195,15 @@ fn follow(guide: &mut Guide, drive: &Drive, traffic: &ai::TrafficWorld, dt: f32)
     let heading = physics_direction(pose.rotation * Vec3::X);
     let velocity = physics_direction(drive.player_view().velocity);
     let ended = route.update(net, index, physics_point(pose.position), heading, velocity, dt);
+    if guide.trail.advance(dt, route.state())
+        && ended.is_none()
+        && let Some(replacement) =
+            Gps::engage(net, index, physics_point(pose.position), heading, route.target(), guide.max_deviation)
+    {
+        guide.trail.reset();
+        guide.route = Some(replacement);
+        return;
+    }
     if let Some(end) = ended {
         let text = match end {
             GpsEnd::Finished => "finished",
