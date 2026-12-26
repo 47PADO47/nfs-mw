@@ -102,14 +102,18 @@ impl WorldScene {
     fn shower(&self, light: &WaterLight<'_>, view: &RainView<'_>) {
         let car = self.players.lead().map(|drive| drive.render_pose().transform());
         let sheet_cover = SHEET_COVER[0] + (SHEET_COVER[1] - SHEET_COVER[0]) * light.night;
+        let amount = self.rain.visible_intensity();
         SHOWER.with_borrow_mut(|out| {
             self.rain.streaks(view.camera, view.pixel, |streak| {
-                let (colour, gain) = light.falling(streak.middle, car);
+                let (colour, gain) = light.falling(streak.middle, car, amount);
                 let (cover, detail) = match streak.kind {
                     // Rain is hardly seen against a bright sky, but it is against a night's: the shader takes the
                     // whole number for that. One drop after another changes over at dusk.
                     Kind::Drop(own) => (gain, [own + f32::from(u8::from(own < light.night)), -FALLING_SEED]),
-                    Kind::Sheet { fallen, seed } => (gain * sheet_cover, [fallen, -SHEET_SEED - seed]),
+                    // The whole number is the sheet's own, the rest how far its lines have run together.
+                    Kind::Sheet { fallen, seed, blur } => {
+                        (gain * sheet_cover, [fallen, -SHEET_SEED - seed - 0.25 - 0.5 * blur])
+                    }
                 };
                 let colour = colour.min(Vec3::ONE).extend((streak.opacity * cover).min(1.0));
                 let colour = (colour * 255.0).to_array().map(|channel| channel as u8);

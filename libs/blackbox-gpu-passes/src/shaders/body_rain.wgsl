@@ -15,7 +15,10 @@ fn rain_sheet_hash(p: vec2<f32>) -> f32 {
 }
 
 // Columns of drops, each with its own pace of long and short lines, in a soft-edged patch.
-fn rain_sheet(uv: vec2<f32>, fallen: f32, seed: f32) -> f32 {
+fn rain_sheet(uv: vec2<f32>, fallen: f32, own_seed: f32) -> f32 {
+    let seed = floor(own_seed);
+    // How far motion has run the lines together, in the rest of the number.
+    let blur = clamp((own_seed - seed - 0.25) * 2.0, 0.0, 1.0);
     let edge = max(vec2<f32>(0.0), vec2<f32>(1.0) - uv * uv);
     let patch_cover = edge.x * edge.x * edge.y * edge.y;
     let across = uv.x * 70.0;
@@ -29,7 +32,7 @@ fn rain_sheet(uv: vec2<f32>, fallen: f32, seed: f32) -> f32 {
     let thin = 1.0 - from_middle * from_middle;
     let drops = line * line * line * smoothstep(0.0, 0.25, within) * smoothstep(0.0, 0.45, 1.0 - within) * thin * 1.7;
     // Lines finer than the picture turn into their average.
-    let fine = smoothstep(0.35, 1.1, fwidth(across));
+    let fine = max(blur, smoothstep(0.35, 1.1, fwidth(across)));
     return patch_cover * (0.05 + 0.38 * mix(drops, 0.17, fine));
 }
 
