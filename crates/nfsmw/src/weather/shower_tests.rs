@@ -149,6 +149,7 @@ fn a_sheet_blurs_beside_a_fast_car_and_in_a_turn_but_not_before_a_standing_one()
         shower.turn(STEP, 0.6 * STEP);
     }
     assert!(blur(&shower)[0] > 0.9);
+    let before = shower.turn;
     shower.turn(STEP, std::f32::consts::PI);
-    assert!(blur(&shower)[0] < 0.95, "a look back does not turn the view");
+    assert!(shower.turn < before, "a look back does not turn the view");
 }
