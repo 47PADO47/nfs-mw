@@ -32,26 +32,31 @@ impl App {
                 }
                 false => drop(ui.label(eframe::egui::RichText::new(&item.row.title).font(theme::display(24.0)))),
             }
-            let by = if item.row.details.authors.is_empty() {
-                String::new()
-            } else {
-                format!(" by {}", item.row.details.authors)
-            };
-            widgets::quiet(ui, format!("Version {}{by}", item.row.version));
             let details = &item.row.details;
-            let inventory = details.inventory();
-            let timing = match item.row.live {
-                true => "Switches live in game",
-                false => "Restart to switch in game",
-            };
-            widgets::quiet(ui, format!("{}   /   {}   /   {timing}", item.row.category().label(), inventory.size()));
-            self.picture(ui, item);
             if !item.row.about.is_empty() {
-                widgets::text(ui, item.row.about.clone());
+                widgets::text(ui, &item.row.about);
             }
-            let (line, wrong) = super::mods::standing(item);
-            if wrong {
-                widgets::marked(ui, Mark::Bad, &line);
+            if !details.authors.is_empty() {
+                widgets::quiet(ui, format!("By {}", details.authors));
+            }
+            let timing = match item.row.live {
+                true => "Switches live",
+                false => "Restart to switch",
+            };
+            widgets::quiet(
+                ui,
+                format!(
+                    "v{}   /   {}   /   {}   /   {timing}",
+                    item.row.version,
+                    item.row.category().label(),
+                    details.inventory().size()
+                ),
+            );
+            self.picture(ui, item);
+            if item.row.enabled
+                && let Some(reason) = &item.row.reason
+            {
+                widgets::marked(ui, Mark::Bad, reason);
             }
             if item.has_code {
                 widgets::marked(ui, Mark::Off, "It runs program code of its own.");
@@ -89,6 +94,15 @@ impl App {
             {
                 self.look_at_mod(ui.ctx(), previous.clone());
             }
+            ui.add_space(18.);
+            ui.separator();
+            if widgets::button_sized(ui, Tone::Danger, "Remove", 15.0).clicked() {
+                self.dialog = Some(Dialog::Remove {
+                    name: item.row.title.clone(),
+                    dir: item.dir.clone(),
+                    linked_to: item.linked_to.clone(),
+                });
+            }
         });
     }
 
@@ -122,13 +136,6 @@ impl App {
             }
             if small(ui, "Open folder") {
                 open(&item.dir.display().to_string());
-            }
-            if widgets::button_sized(ui, Tone::Danger, "Remove", 15.0).clicked() {
-                self.dialog = Some(Dialog::Remove {
-                    name: item.row.title.clone(),
-                    dir: item.dir.clone(),
-                    linked_to: item.linked_to.clone(),
-                });
             }
         });
     }
@@ -223,19 +230,36 @@ fn shared(ui: &mut Ui, library: &Library, item: &Item) {
     if files.is_empty() && !item.replaces {
         return;
     }
-    let replaced = files.iter().filter(|file| file.stock && file.loses_to.is_none()).count();
     widgets::section(ui, "What it changes");
-    let count = |count: usize| if count == 1 { "1 file".to_owned() } else { format!("{count} files") };
-    if item.replaces {
-        widgets::text(ui, "Puts its own models or textures in the place of the game's.");
-    }
-    if !files.is_empty() {
-        let whose = match replaced {
-            0 => "none in place of the game's".to_owned(),
-            replaced if replaced == files.len() => "in place of the game's".to_owned(),
-            replaced => format!("{replaced} in place of the game's"),
-        };
-        widgets::text(ui, format!("{}, {whose}.", count(files.len())));
+    let count = |n: usize| match n {
+        1 => "1 file".to_owned(),
+        n => format!("{n} files"),
+    };
+    let cars = item.row.details.inventory().car_definitions;
+    if item.row.loaded {
+        if cars > 0 {
+            widgets::text(
+                ui,
+                match cars {
+                    1 => "Includes 1 car.".into(),
+                    n => format!("Includes {n} cars."),
+                },
+            );
+        }
+        let replaced = files.iter().filter(|f| f.stock && f.loses_to.is_none()).count();
+        let added = files.iter().filter(|f| !f.stock && f.loses_to.is_none()).count();
+        if item.replaces {
+            widgets::text(ui, "Includes model or texture replacements.");
+        }
+        let mut lines = Vec::new();
+        if added > 0 && cars == 0 {
+            lines.push(format!("Adds {}.", count(added)));
+        }
+        lines.push(match replaced {
+            0 => "Doesn't replace any original game files.".into(),
+            n => format!("Replaces {} from the game.", count(n)),
+        });
+        widgets::quiet(ui, lines.join(" "));
     }
     for (other, paths) in loses {
         ui.push_id(("lost", other), |ui| {

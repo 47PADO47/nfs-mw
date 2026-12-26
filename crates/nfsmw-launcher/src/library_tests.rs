@@ -69,6 +69,8 @@ fn the_list_has_every_mod_and_says_what_is_wrong() {
     let needy = find(&library, "needy");
     assert!(!needy.row.loaded && needy.row.reason.as_deref().unwrap().contains("not.there"));
     assert!(find(&library, "carbon").needs.iter().any(|need| !need.met && need.text.contains("Carbon")));
+    assert!(library.changes.shadowed("a.mod"));
+    assert!(!nfsmw_config::modding::catalog::Filter::Problems.accepts(&find(&library, "a.mod").row));
     let shared = library.changes.shared();
     assert_eq!((shared[0].winner.as_str(), shared[0].losers[0].as_str()), ("b.mod", "a.mod"));
 }

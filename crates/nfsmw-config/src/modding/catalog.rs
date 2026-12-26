@@ -89,12 +89,12 @@ impl Filter {
             Self::Restart => "Needs restart",
         }
     }
-    pub fn accepts(self, row: &Row, changes: &super::changes::Changes) -> bool {
+    pub fn accepts(self, row: &Row) -> bool {
         match self {
             Self::All => true,
             Self::On => row.enabled,
             Self::Off => !row.enabled,
-            Self::Problems => row.enabled && (row.reason.is_some() || changes.shadowed(&row.id)),
+            Self::Problems => row.enabled && row.reason.is_some(),
             Self::Restart => !row.live,
         }
     }
@@ -181,6 +181,7 @@ impl Row {
 /// Logical file sizes and distinct names, independent of which overlay wins.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Inventory {
+    pub car_definitions: usize,
     pub groups: BTreeMap<&'static str, BTreeSet<String>>,
     bytes: u64,
     partial: bool,
@@ -264,6 +265,7 @@ impl Inventory {
     fn track(&mut self, path: &str) {
         let Some(file) = path.strip_prefix("files/") else {
             if let Some(car) = path.strip_prefix("cars/").and_then(|s| s.strip_suffix(".toml")) {
+                self.car_definitions += 1;
                 self.add("Cars", car);
             }
             for (folder, kind) in [
@@ -383,15 +385,14 @@ mod tests {
 
     #[test]
     fn switches_and_problems_are_separate_from_running_state() {
-        let changes = super::super::changes::Changes::default();
         let mut row = Row { enabled: true, ..Row::default() };
-        assert!(Filter::On.accepts(&row, &changes));
-        assert!(Filter::Restart.accepts(&row, &changes));
-        assert!(!Filter::Problems.accepts(&row, &changes));
+        assert!(Filter::On.accepts(&row));
+        assert!(Filter::Restart.accepts(&row));
+        assert!(!Filter::Problems.accepts(&row));
         row.reason = Some("missing".into());
-        assert!(Filter::Problems.accepts(&row, &changes));
+        assert!(Filter::Problems.accepts(&row));
         row.enabled = false;
-        assert!(Filter::Off.accepts(&row, &changes));
-        assert!(!Filter::Problems.accepts(&row, &changes));
+        assert!(Filter::Off.accepts(&row));
+        assert!(!Filter::Problems.accepts(&row));
     }
 }

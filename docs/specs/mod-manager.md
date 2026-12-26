@@ -103,7 +103,7 @@ The launcher ([launcher.md](../launcher.md)) shows the winning mod first in Load
 
 - Both panels group by category. The category selector counts installed mods, including those switched off.
   Search matches the title, ID, version, authors, description or category. On and Off follow the switch.
-  Problems includes enabled mods that failed or have files overridden by another mod, plus unreadable folders.
+  Problems lists enabled mods that failed to load and unreadable folders. File overlaps appear in details.
   Needs restart selects mods that cannot be switched live. It describes the switch, independent of pending changes.
 - In the launcher, Load order returns to priority order for dragging. The details tell which mod wins and let
   the player move the selected mod. A game's current layers stay in use until restart.

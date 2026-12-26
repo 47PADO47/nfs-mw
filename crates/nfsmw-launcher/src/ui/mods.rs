@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use eframe::egui::{Align2, Rect, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2};
+use eframe::egui::{self, Align2, Rect, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2};
 
 use super::theme::{self, QUIET, SIGNAL, TEXT};
 use super::widgets::{self, Mark, Tone};
@@ -30,31 +30,30 @@ impl App {
             ui.disable();
         }
         let library = Rc::clone(&self.library);
-        widgets::title(ui, "Mods");
-        self.show_message(ui);
-        ui.horizontal_wrapped(|ui| {
-            if widgets::button(ui, Tone::Main, "Add a zip").clicked() {
-                self.pick(&ctx, Pick::ModArchive);
-            }
-            if widgets::button(ui, Tone::Plain, "Add a folder").clicked() {
-                self.pick(&ctx, Pick::ModFolder);
-            }
-            let hint = eframe::egui::RichText::new("Search").color(QUIET);
-            ui.add_sized(
-                vec2(200.0, 32.0),
-                TextEdit::singleline(&mut self.mods.search)
-                    .hint_text(hint)
-                    .font(theme::body(16.0))
-                    .vertical_align(eframe::egui::Align::Center),
-            );
-            if widgets::button_sized(ui, Tone::Plain, "Profiles", 15.).clicked() {
-                self.mods.profiles = !self.mods.profiles;
-                self.mods.sets = crate::config::read(&self.paths.config.with_file_name("mod-profiles.toml")).ok();
-            }
-            if library.is_ordered() && widgets::button_sized(ui, Tone::Plain, "Forget my order", 15.0).clicked() {
-                self.forget_order(&ctx);
-            }
+        ui.horizontal(|ui| {
+            widgets::title(ui, "Mods");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if widgets::button_sized(ui, Tone::Plain, "Profiles", 16.).clicked() {
+                    self.mods.profiles = !self.mods.profiles;
+                    self.mods.sets = crate::config::read(&self.paths.config.with_file_name("mod-profiles.toml")).ok();
+                }
+                let label = match self.mods.grouped {
+                    true => "Load order",
+                    false => "Group by category",
+                };
+                if widgets::button_sized(ui, Tone::Plain, label, 16.).clicked() {
+                    self.mods.grouped = !self.mods.grouped;
+                }
+                if !self.mods.grouped
+                    && library.is_ordered()
+                    && widgets::button_sized(ui, Tone::Plain, "Forget my order", 15.).clicked()
+                {
+                    self.forget_order(&ctx);
+                }
+            });
         });
+        self.show_message(ui);
+        self.toolbar(ui, &library);
         if let Some(job) = &self.adding {
             widgets::progress(ui, job.progress.part());
         }
@@ -77,27 +76,6 @@ impl App {
             widgets::text(ui, line);
             return;
         }
-        let categories = Category::choices(library.items.iter().map(|item| &item.row));
-        let current = categories.iter().find(|(cat, _)| *cat == self.mods.category).unwrap_or(&categories[0]);
-        self.mods.category = current.0;
-        ui.horizontal_wrapped(|ui| {
-            eframe::egui::ComboBox::from_id_salt("category").width(176.).selected_text(&current.1).show_ui(ui, |ui| {
-                for (category, text) in &categories {
-                    ui.selectable_value(&mut self.mods.category, *category, text);
-                }
-            });
-            let label = match self.mods.grouped {
-                true => "Load order",
-                false => "Group by category",
-            };
-            if widgets::button_sized(ui, Tone::Plain, label, 14.).clicked() {
-                self.mods.grouped = !self.mods.grouped;
-            }
-            let chosen = Filter::ALL.iter().position(|f| *f == self.mods.filter);
-            if let Some(i) = widgets::choices(ui, Filter::ALL.iter().map(|f| f.label()), chosen) {
-                self.mods.filter = Filter::ALL[i];
-            }
-        });
         let word = self.mods.search.trim().to_lowercase();
         let mut shown: Vec<_> = library
             .items
@@ -106,7 +84,7 @@ impl App {
             .filter(|(_, item)| {
                 let row = &item.row;
                 self.mods.category.is_none_or(|cat| row.category() == cat)
-                    && self.mods.filter.accepts(row, &library.changes)
+                    && self.mods.filter.accepts(row)
                     && (word.is_empty()
                         || row.title.to_lowercase().contains(&word)
                         || row.keywords().to_lowercase().contains(&word))
@@ -166,9 +144,7 @@ impl App {
                         widgets::section(ui, cat.label());
                         last = Some(cat);
                     }
-                    let done = ui
-                        .push_id(&item.row.id, |ui| self.row(ui, index, item, library.changes.shadowed(&item.row.id)))
-                        .inner;
+                    let done = ui.push_id(&item.row.id, |ui| self.row(ui, index, item)).inner;
                     act = act.take().or(done);
                 }
                 if shown.is_empty() {
@@ -178,7 +154,7 @@ impl App {
         act
     }
 
-    fn row(&self, ui: &mut Ui, index: usize, item: &Item, shadowed: bool) -> Option<Act> {
+    fn row(&self, ui: &mut Ui, index: usize, item: &Item) -> Option<Act> {
         let chosen = self.mods.chosen.as_deref() == Some(item.row.id.as_str());
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, ROW), Sense::click_and_drag());
         let lit = response.hovered() || response.has_focus();
@@ -207,11 +183,7 @@ impl App {
         let colour = if item.row.enabled { TEXT } else { QUIET };
         let left = rect.left_center() + vec2(66.0, 0.0);
         let width = rect.width() - 106.0;
-        let (mut line, mut wrong) = standing(item);
-        if !wrong && shadowed && item.row.enabled {
-            line = format!("v{}   /   Overridden files", item.row.version);
-            wrong = true;
-        }
+        let (line, wrong) = standing(item, self.mods.grouped);
         widgets::line(ui, left - vec2(0.0, 9.0), width, &item.row.title, theme::strong(15.5), colour);
         widgets::line(
             ui,
@@ -247,14 +219,102 @@ impl App {
 }
 
 /// The small line under a mod's name, and whether something is wrong.
-pub fn standing(item: &Item) -> (String, bool) {
+fn standing(item: &Item, grouped: bool) -> (String, bool) {
     let row = &item.row;
     if row.enabled && !row.loaded {
         return (row.reason.clone().unwrap_or_else(|| "it cannot load".to_owned()), true);
     }
-    let mut parts = vec![row.category().label().to_owned(), format!("v{}", row.version)];
+    let mut parts = vec![format!("v{}", row.version)];
+    if !row.details.authors.is_empty() {
+        parts.push(row.details.authors.clone());
+    }
+    if !grouped {
+        parts.push(row.category().label().to_owned());
+    }
     if !item.settings.is_empty() {
         parts.push("Settings".into());
     }
     (parts.join("   /   "), false)
+}
+
+impl App {
+    fn toolbar(&mut self, ui: &mut Ui, library: &Library) {
+        let categories = Category::choices(library.items.iter().map(|item| &item.row));
+        let current = categories.iter().find(|(cat, _)| *cat == self.mods.category).unwrap_or(&categories[0]);
+        self.mods.category = current.0;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6., 4.);
+            let width = (ui.available_width() - 664.).clamp(110., 260.);
+            let add = widgets::button_sized(ui, Tone::Main, "Add  +", 15.5);
+            popup(&add, |ui| {
+                for (text, kind) in [("Add a zip", Pick::ModArchive), ("Add a folder", Pick::ModFolder)] {
+                    if widgets::button_sized(ui, Tone::Plain, text, 16.).clicked() {
+                        self.pick(ui.ctx(), kind);
+                        ui.close();
+                    }
+                }
+            });
+            ui.add_sized(
+                vec2(width, 30.),
+                TextEdit::singleline(&mut self.mods.search)
+                    .hint_text(egui::RichText::new("Search mods").color(QUIET))
+                    .font(theme::body(16.))
+                    .vertical_align(egui::Align::Center),
+            );
+            let (rect, button) = ui.allocate_exact_size(vec2(185., 30.), Sense::click());
+            widgets::bar(ui.painter(), rect, theme::raised());
+            let edge = match button.hovered() || button.has_focus() {
+                true => SIGNAL,
+                false => theme::rule(),
+            };
+            widgets::bar_outline(ui.painter(), rect, Stroke::new(1.2, edge));
+            widgets::line(ui, rect.left_center() + vec2(15., 0.), 144., &current.1, theme::strong(15.5), TEXT);
+            let center = rect.right_center() - vec2(18., 0.);
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![center + vec2(-5., -3.), center + vec2(5., -3.), center + vec2(0., 3.)],
+                SIGNAL,
+                Stroke::NONE,
+            ));
+            popup(&button, |ui| {
+                ui.set_width(191.);
+                ui.spacing_mut().item_spacing.y = 1.;
+                for (cat, text) in &categories {
+                    let selected = *cat == self.mods.category;
+                    let response = ui.add_sized(
+                        vec2(190., 26.),
+                        egui::Button::selectable(selected, egui::RichText::new(text).font(theme::strong(15.5))),
+                    );
+                    if response.clicked() {
+                        self.mods.category = *cat;
+                        ui.close();
+                    }
+                }
+            });
+            for filter in Filter::ALL {
+                let selected = filter == self.mods.filter;
+                let ink = match selected {
+                    true => theme::INK,
+                    false => TEXT,
+                };
+                let label = ui.painter().layout_no_wrap(filter.label().into(), theme::strong(15.5), ink);
+                let (rect, response) = ui.allocate_exact_size(vec2(label.size().x + 27., 30.), Sense::click());
+                match selected {
+                    true => widgets::bar_blend(ui.painter(), rect, SIGNAL, theme::EMBER),
+                    false => widgets::bar(ui.painter(), rect, theme::raised()),
+                }
+                if response.hovered() || response.has_focus() {
+                    widgets::bar_outline(ui.painter(), rect, Stroke::new(1., TEXT));
+                }
+                ui.painter().galley(rect.center() - label.size() / 2., label, ink);
+                if response.clicked() {
+                    self.mods.filter = filter;
+                }
+            }
+        });
+    }
+}
+
+fn popup(button: &egui::Response, inside: impl FnOnce(&mut Ui)) {
+    let frame = egui::Frame::new().fill(theme::INK).inner_margin(7).stroke(Stroke::new(1., theme::rule()));
+    egui::Popup::menu(button).frame(frame).show(inside);
 }
