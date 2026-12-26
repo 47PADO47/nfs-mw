@@ -16,7 +16,7 @@ ahead. A cop behind the car is not in the original's signal, so it is not shown 
 | hot: all four arcs, their lights close together and at their brightest, in the danger colour | within 65 m. Before that they are a light police blue, thinner and dimmer, so the colour is not the only sign |
 | a light that runs down the arcs to the car | each click of the detector: every 1.5 s at 300 m, faster the nearer the cop is |
 | the camera's sign in the place of the car's mark, and the accent | a speed camera; it never turns to danger |
-| the dark edge round each light, and a soft shade behind all of it | keep it readable on a bright sky; there is no plate |
+| the dark edge round each light, and a soft shade that moves with the lights | keep it readable on a bright sky; there is no plate |
 
 The run of the light starts with the binding's own cycle (`HudBinding::radar_beat`), so it keeps step with the click. The
 detector has no sound of its own in this look.

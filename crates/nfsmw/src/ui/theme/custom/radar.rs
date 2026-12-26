@@ -55,8 +55,8 @@ const CALM: f32 = 0.92;
 /// How much white a cop's lights have, calm and hot: the police's blue by itself is lost on a blue sky.
 const CALM_WHITE: f32 = 0.42;
 const HOT_WHITE: f32 = 0.12;
-/// The soft shade behind all of it, with something in sight.
-const SHADE: f32 = 0.42;
+/// The soft shade behind the lights, which moves with them, and how far it goes past them.
+const SHADE: (f32, f32) = (0.45, 9.0);
 /// The dark edge round a light, which keeps it readable on a bright sky, and how dark it is.
 const EDGE: (f32, f32) = (1.5, 0.55);
 /// The outer arc where nothing is lit, and the car's mark with nothing in sight.
@@ -281,7 +281,7 @@ fn sensor(parts: &mut Parts<'_>, sight: Option<Sight>, hue: Rgba, moves: bool) {
     let place = parts.place(Anchor::TopCentre, (0.0, 0.0), SIZE);
     let unit = parts.scale();
     let hub = Vec2::new(place.x, place.min_y() + HUB * unit);
-    backdrop(parts, (hub, unit), sight.is_some());
+    backdrop(parts, (hub, unit), sight);
     let Some(sight) = sight else {
         let pale = parts.colour(keys::TEXT, FAINT_MARK);
         car(parts, hub, pale, FAINT_MARK);
@@ -315,14 +315,18 @@ fn sensor(parts: &mut Parts<'_>, sight: Option<Sight>, hue: Rgba, moves: bool) {
     }
 }
 
-/// What the lights stand on: the shade, and always the faint outer arc, from one end of what the detector sees to the other.
-fn backdrop(parts: &mut Parts<'_>, at: (Vec2, f32), seen: bool) {
+/// What the lights stand on: their shade, and always the faint outer arc, from one end of what the detector sees to the
+/// other.
+fn backdrop(parts: &mut Parts<'_>, at: (Vec2, f32), sight: Option<Sight>) {
     let (hub, unit) = at;
     let (radius, _) = ARCS[0];
-    if seen {
-        let ink = parts.colour(keys::INK, SHADE);
-        let middle = (hub.x, hub.y - 0.5 * radius * unit);
-        parts.shape(Shape::new().at_depth(EDGE_Z + 0.2).light(middle, (1.25 * radius * unit, radius * unit), ink));
+    if let Some(sight) = sight {
+        let ink = parts.colour(keys::INK, SHADE.0);
+        let deep = (1..ARCS.len()).map(|i| sight.arc(i).0 * (ARCS[i - 1].0 - ARCS[i].0)).sum::<f32>() / 2.0;
+        let middle = hub + way(sight.bearing) * (radius - deep) * unit;
+        let wide = (f32::from(ARCS[0].1) * APART / 2.0).max(deep) + SHADE.1;
+        let shade = Shape::new().at_depth(EDGE_Z + 0.2);
+        parts.shape(shade.light((middle.x, middle.y), (wide * unit, wide * unit), ink));
     }
     let faint = parts.colour(keys::TEXT, FAINT);
     let step = (APART / radius).to_degrees();
