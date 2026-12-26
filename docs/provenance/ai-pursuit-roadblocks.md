@@ -94,3 +94,13 @@ pursuit's active, undestroyed vehicles, and only when it is smaller is it compar
 rewrite now measures its live chase cops (not roadblock cars, not fleeing) and applies both tests. The helicopter,
 which the original also lists among the pursuit's vehicles, is not part of the rewrite's measurement **[unconfirmed
 effect]**. No recording was compared. No addresses, code or capture data are in the repository.
+
+## Layout width
+
+PC Black Edition. The manager uses a fresh direction navigator. Its reset supplies a
+one-metre half width. The zero passed before initialization selects the navigation
+mode and leaves the half width intact. After advancing, the manager reads both
+bound positions, takes the three-component distance and adds one metre before
+asking for cars and a layout. The [road navigation notes](../specs/ai-road-nav-trail.md)
+describe the endpoint clearance and minimum width. Checked against a narrow bend
+and a wide approach in the installed road network.
