@@ -30,10 +30,14 @@ const LINE_PITCH: f32 = 17.0;
 /// The scroll track: its gap from the rows and its width.
 const TRACK_GAP: f32 = 9.0;
 const TRACK_WIDTH: f32 = 3.0;
-/// How long a row takes to come in, how long after the one above it, and how far it travels.
-const ROW_SECS: f32 = 0.24;
-const ROW_STAGGER: f32 = 0.022;
+/// How long a row takes to come in and how far it travels, when the first one starts, and how long after it the last one
+/// of any list does at most: a page stands within a quarter of a second, however many rows it has.
+const ROW_SECS: f32 = 0.14;
 const ROW_TRAVEL: f32 = 46.0;
+const ROW_FROM: f32 = 0.04;
+const ROW_SPREAD: f32 = 0.07;
+/// The row that starts halfway through that time. The rows before it are further apart than the ones after.
+const ROW_HALF: f32 = 4.0;
 /// How far the selected label steps right of the others.
 const STEP: f32 = 7.0;
 /// The card about the selected setting: its gap from the rows, the least width it needs and the room inside it.
@@ -49,6 +53,11 @@ pub(super) fn row_colour(entry: &MenuEntry, selected: bool) -> (&'static str, f3
         (true, false) => (keys::TEXT, IDLE),
         (false, false) => (keys::TEXT, DISABLED),
     }
+}
+
+/// When row `i` of a page starts to come in, seconds after the page opened.
+pub(super) fn row_start(i: usize) -> f32 {
+    ROW_FROM + ROW_SPREAD * i as f32 / (i as f32 + ROW_HALF)
 }
 
 /// The size of the count over a list that scrolls, and the gap it keeps from the last key of a row of tabs.
@@ -135,7 +144,7 @@ impl Parts<'_, '_> {
 
     /// How far row `i` of the shown ones has come in, 0 to 1.
     pub(super) fn arrived(&self, i: usize) -> f32 {
-        ease_out(self.pace().open - 0.03 - i as f32 * ROW_STAGGER, ROW_SECS)
+        ease_out(self.pace().open - row_start(i), ROW_SECS)
     }
 
     /// The dark slat under every row of settings or of parts, so a row reads across to its value or its mark.

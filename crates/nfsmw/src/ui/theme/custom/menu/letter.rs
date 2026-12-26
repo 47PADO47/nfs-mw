@@ -40,7 +40,7 @@ impl Parts<'_, '_> {
     pub(super) fn letter(&mut self, list: &MenuList) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = ease_out(self.pace().open - 0.04, 0.26);
+        let come = ease_out(self.pace().open - 0.03, 0.18);
         self.backdrop(list.style, frame.plate_left() + WIDTH * s, true);
         self.title(&list.title);
 
@@ -66,8 +66,8 @@ impl Parts<'_, '_> {
         }
         let body = top + pad + sizing.units(HEAD);
         for (i, line) in text.iter().skip(first).take(LINES).enumerate() {
-            // The lines follow each other in, as if they were being sent.
-            let come = ease_out(self.pace().open - 0.10 - i as f32 * 0.03, 0.22);
+            // The lines follow each other in.
+            let come = self.arrived(i + 1);
             let label = Label::label(line.clone(), LINE_SIZE).colour(keys::TEXT).opacity(0.92 * come);
             self.text(label, (x, body + (i as f32 + 0.5) * pitch), Align::Left);
         }

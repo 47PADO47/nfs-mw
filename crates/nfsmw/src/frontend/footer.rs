@@ -54,6 +54,8 @@ pub enum Footer {
     /// Continue alone, or Accept alone: a theme's own list of what a chase paid, and of a bust's ticket.
     Continue,
     Ticket,
+    /// Start goes on, Back leaves: the notice of a lost controller as a theme's own dialog.
+    Unplugged,
     /// Continue, and the page the second button turns to: a pursuit's results as a theme's own list.
     PursuitResults {
         page: u32,

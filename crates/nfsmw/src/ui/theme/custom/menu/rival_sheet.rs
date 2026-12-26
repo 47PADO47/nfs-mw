@@ -42,7 +42,7 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let Some(sheet) = tracks::sheet(&frame) else { return };
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = ease_out(self.pace().open - 0.05, 0.28);
+        let come = ease_out(self.pace().open - 0.03, 0.20);
         let sheet = Rect { x: sheet.x + 26.0 * s * (1.0 - come), ..sheet };
         let (ink, accent) = (self.colour(keys::INK, 1.0), self.colour(keys::ACCENT, come));
         self.shape(Shape::new().upright().down(sheet, fade(ink, 0.90 * come), fade(ink, 0.80 * come)));

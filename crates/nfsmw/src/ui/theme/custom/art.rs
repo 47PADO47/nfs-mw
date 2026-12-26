@@ -39,6 +39,8 @@ pub const FAN: u32 = 0xE0C0_001A;
 /// The top left quarter of the rear-view mirror's rim with its shadows, and of the light line on it (`mirror.rs`).
 pub const MIRROR_RIM: u32 = 0xE0C0_001B;
 pub const MIRROR_LINE: u32 = 0xE0C0_001C;
+/// The strip the detector's lights stand on under the mirror, with its shadow (`mirror.rs`).
+pub const MIRROR_LIP: u32 = 0xE0C0_001D;
 
 /// The ring's thickness as a share of its radius.
 pub const RING_WIDTH: f32 = 0.11;
@@ -61,6 +63,7 @@ pub fn image(key: u32) -> Option<Image> {
         FAN => Some(paint(672, 264, radar::band_at)),
         MIRROR_RIM => Some(paint(mirror::ART.0, mirror::ART.1, mirror::rim_at)),
         MIRROR_LINE => Some(paint(mirror::ART.0, mirror::ART.1, mirror::line_at)),
+        MIRROR_LIP => Some(paint(mirror::LIP_ART.0, mirror::LIP_ART.1, mirror::lip_at)),
         _ => None,
     }
 }
@@ -186,7 +189,7 @@ mod tests {
 
     #[test]
     fn every_key_paints_a_picture_and_no_other_key_does() {
-        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE, FAN] {
+        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE, FAN, MIRROR_LIP] {
             let image = image(key).expect("one of the look's textures");
             assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
             assert!(image.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0), "{key:#x} shows something");

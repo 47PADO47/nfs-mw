@@ -105,6 +105,8 @@ pub struct CustomFeed {
     /// The game's minimap in the HUD's tree, for the round map (`map/game.rs`). `None` without one: the drag HUD, or an
     /// install without the map.
     pub map_face: Option<MapFace>,
+    /// The career's total bounty while the end of a chase tells it, and the seconds it has been up (`hud/total_bounty.rs`).
+    pub total_bounty: Option<(u32, f32)>,
     /// Whether the rear-view mirror is on (`Settings::rear_view_mirror`).
     pub mirror: bool,
     /// How far down the top-left corner the performance readout reaches (`devtools/overlay.rs`), canvas units from the
@@ -139,6 +141,7 @@ impl Default for CustomFeed {
             card_age: None,
             radar_beat: 0.0,
             map_face: None,
+            total_bounty: None,
             mirror: false,
             readout: 0.0,
             shown: 1.0,

@@ -19,6 +19,7 @@ mod career_settings;
 pub(crate) mod challenge_series;
 mod confirm;
 mod controller_remap;
+mod controller_unplugged;
 mod controls_layout;
 mod controls_pages;
 mod controls_screen;

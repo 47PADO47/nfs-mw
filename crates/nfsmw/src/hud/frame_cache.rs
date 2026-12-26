@@ -83,6 +83,11 @@ impl FrameCache {
         frame.clear(source);
     }
 
+    /// The layers composed last.
+    pub fn last(&self) -> Option<&[UiTree; 3]> {
+        self.layers.as_ref().map(|composed| &composed.trees)
+    }
+
     /// The composed layers for the cell at `generation`. `compose` runs unless the layers kept from an earlier frame
     /// were composed at the same generation and both frames are `reusable` (the slots read nothing but the cell).
     pub fn layers(&mut self, generation: u64, reusable: bool, compose: impl FnOnce() -> [UiTree; 3]) -> &[UiTree; 3] {

@@ -80,12 +80,12 @@ const STRUCK_GROWTH: f32 = 0.9;
 /// The Custom `PursuitMeter` component.
 pub struct PursuitPanel {
     feed: CustomFeedCell,
-    drawn: Drawn,
+    shown: DrawList,
 }
 
 impl PursuitPanel {
     pub fn new(feed: CustomFeedCell) -> Self {
-        Self { feed, drawn: Drawn::default() }
+        Self { feed, shown: DrawList::new() }
     }
 }
 
@@ -94,11 +94,14 @@ impl Component for PursuitPanel {
     fn layout(&mut self, cx: &LayoutCx<'_>, _bounds: Rect) {
         let feed = self.feed.get();
         let frame = self.feed.memory().frame(&feed);
-        self.drawn = draw(&feed, &frame, cx);
+        let mut drawn = DrawList::new();
+        draw(&feed, &frame, cx).build(&mut drawn);
+        let fade_out = Motion::for_settings(&feed.settings).fade_out;
+        self.shown = self.feed.memory().parting(|parting| parting.follow(drawn, frame.now, fade_out));
     }
 
     fn build(&self, out: &mut DrawList) {
-        self.drawn.build(out);
+        self.shown.iter().for_each(|node| out.push(node.clone()));
     }
 }
 

@@ -132,7 +132,7 @@ impl WorldScene {
 
     /// An available stock zone owns the event badge and the Interact action.
     fn update_stock_zone(&mut self, kind: ZoneKind, name: &str, icon: u32, pressed: bool, dt: f32) {
-        if pressed {
+        if pressed && !(kind == ZoneKind::Race && self.offer_road_event(name)) {
             self.enter_stock_zone(kind, name);
         }
         self.entry.popup.set_target(Some(Prompt { icon: Some(icon), ..prompt_for(kind) }));

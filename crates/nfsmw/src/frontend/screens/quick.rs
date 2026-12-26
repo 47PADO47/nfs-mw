@@ -8,7 +8,7 @@
 use super::{Env, Screens};
 use crate::frontend::ids::screen::DIALOG;
 use crate::frontend::logic::Command;
-use crate::ui::theme::MenuStyle;
+use crate::ui::theme::{MenuList, MenuStyle, MenuValue};
 use blackbox_feng::PackageId;
 
 /// What a page's scripts are run ahead by at a time, and how often in a frame at most: a whole leave in one frame.
@@ -85,6 +85,11 @@ impl Quick {
 }
 
 impl Screens {
+    /// Check before freezing the world for a screen which may be absent from an installation.
+    pub(in crate::frontend) fn has_package(&self, name: &str) -> bool {
+        self.catalog.find(name).is_some()
+    }
+
     fn is_quick(&self, env: &Env) -> bool {
         #[cfg(test)]
         if self.quick.off {
@@ -117,7 +122,8 @@ impl Screens {
         }
         self.give_control();
         let ready = self.listens() || (self.top_accepts_input() && self.quick.gives_up());
-        let asks = self.top() == Some(DIALOG) || self.stack.last().is_some_and(|top| top.logic.takes_raw_input());
+        let raw = self.stack.last().is_some_and(|top| top.logic.takes_raw_input());
+        let asks = self.top() == Some(DIALOG) || raw || (!ready && self.ends_in_a_choice());
         self.quick.pad(dt, pad, ready, asks)
     }
 
@@ -141,16 +147,26 @@ impl Screens {
         }
     }
 
+    /// Whether the page on top asks for a choice while the player may still be pressing at the car: the ticket after a bust,
+    /// and the race a marker on the road offers.
+    fn ends_in_a_choice(&self) -> bool {
+        let list = self.stack.last().and_then(|top| top.logic.list(&self.assets));
+        list.is_some_and(|list| match list.style {
+            MenuStyle::Report => has_answers(&list),
+            style => style == MenuStyle::Event,
+        })
+    }
+
     /// The page on top while it does not listen, when it is one of those a player goes through: the pages that tell
-    /// something at their own pace (a photo, a message, the loading screen) keep it.
+    /// something at their own pace (a photo, a message, the loading screen) keep it, and so does a ticket.
     fn in_between(&self) -> Option<PackageId> {
         let top = self.stack.last().filter(|top| top.logic.vertical() && !top.logic.takes_raw_input())?;
         if self.listens() {
             return None;
         }
-        let style = top.logic.list(&self.assets)?.style;
+        let list = top.logic.list(&self.assets)?;
         let passed = matches!(
-            style,
+            list.style,
             MenuStyle::Main
                 | MenuStyle::Sub
                 | MenuStyle::Pause
@@ -163,9 +179,14 @@ impl Screens {
                 | MenuStyle::Palette
                 | MenuStyle::Tracks
                 | MenuStyle::RapSheet
-        );
+        ) || (list.style == MenuStyle::Report && !has_answers(&list));
         passed.then_some(top.id)
     }
+}
+
+/// Whether `list` ends in answers to choose from.
+fn has_answers(list: &MenuList) -> bool {
+    list.entries.iter().any(|entry| matches!(entry.value, MenuValue::Choice { .. }))
 }
 
 #[cfg(test)]

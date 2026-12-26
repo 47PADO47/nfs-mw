@@ -30,6 +30,7 @@ mod prompt_tests;
 mod quick_play_screen_tests;
 #[path = "race_presentation_tests.rs"]
 mod race_presentation_tests;
+mod report_times;
 mod split_screen_tests;
 
 #[test]

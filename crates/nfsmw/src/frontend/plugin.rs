@@ -18,26 +18,27 @@ use super::flow::{Boot, Frontend, Stage, Start};
 use super::logic::{Command, Env};
 use super::plugin_keys::{TypedKeys, collect_typed, pad_mask, text_mask};
 use super::pointer::{self, feng_point};
-use super::screens::{MenuLayers, Presented};
 use super::script::{self, UiScript};
 use super::world_map::{Chrome, WorldMapOverlay, control, layout};
 use super::{browse::Browse, career_settings};
 use crate::app::{FrameSet, Host};
 use crate::devtools::Console;
-use crate::gui::UiOutput;
 use crate::hud::HudPresent;
 use crate::input::{Action, ActionState, Bindings, InputDevice, InputPresentation, MouseCapture};
 use crate::settings::Settings;
-use crate::ui::present::{FENG_HEIGHT, Screen};
+use crate::ui::SharedAssets;
+use crate::ui::present::FENG_HEIGHT;
+use crate::ui::theme::UiThemes;
 use crate::ui::theme::custom::FullMapSnapshot;
 use crate::ui::theme::remastered::MapSnapshot;
-use crate::ui::theme::{ElementId, UiThemes, slot_layer};
-use crate::ui::{Presenter, SharedAssets};
 
 #[path = "plugin_pointer.rs"]
 mod pointer_input;
 pub use pointer_input::map_pointer_on_picture;
 use pointer_input::{Press, press_at};
+#[path = "plugin_present.rs"]
+mod screens_on_frame;
+use screens_on_frame::present;
 
 /// Longest step the screens' clock takes, so a stall does not skip animations.
 const MAX_STEP: f32 = 0.1;
@@ -70,6 +71,13 @@ impl Plugin for FrontendPlugin {
             .init_resource::<Assets<Image>>()
             .init_resource::<TypedKeys>()
             .add_systems(Update, collect_typed.before(update).run_if(ready))
+            .add_systems(
+                Update,
+                super::career_screens::rep_sheets::engage::guard_input
+                    .before(update)
+                    .in_set(FrameSet::Frontend)
+                    .run_if(ready),
+            )
             .add_systems(Update, (update, career_settings::follow).chain().in_set(FrameSet::Frontend).run_if(ready))
             .add_systems(Update, present.in_set(FrameSet::Hud).before(HudPresent).run_if(ready).run_if(assets))
             .add_systems(Update, pointer::apply.run_if(assets));
@@ -312,6 +320,13 @@ fn update(
             if pause {
                 capture.0 = false;
                 fe.pause(host, &mut env);
+                if input.disconnected {
+                    use super::controller_unplugged::{PACKAGE, Unplugged};
+                    let connected = map.pads.iter().map(|(id, _)| id).collect();
+                    let seat = map.split.lost_pad(&connected).unwrap_or(0);
+                    let commands = fe.screens.open_with(PACKAGE, Box::new(Unplugged::new(seat)), false, &mut env);
+                    fe.apply(commands, host, &mut env);
+                }
             }
             let map_key = actions.just_pressed(Action::Map)
                 || script_key == Some(KeyCode::KeyM)
@@ -400,86 +415,4 @@ fn update(
         exit.write(AppExit::Success);
     }
     fe.changed = changed;
-}
-
-/// Draws the screens through the theme composer. Each screen with a menu slot fills that slot's cell once per frame
-/// (the tree the presenter gets), and a slot another screen already took keeps its own tree. The menu slots are cleared
-/// first, so a closed screen leaves no tree behind (`docs/specs/ui-themes-menus.md`, section 4).
-#[allow(clippy::too_many_arguments)]
-fn present(
-    fe: Res<Frontend>,
-    assets: Res<SharedAssets>,
-    mut presenter: ResMut<Presenter>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    mut out: ResMut<UiOutput>,
-    bindings: Res<Bindings>,
-    input: Res<InputPresentation>,
-    themes: Res<UiThemes>,
-    time: Res<Time>,
-    mut layers: Local<MenuLayers>,
-) {
-    let _trace = blackbox_trace::scope("Frontend: present");
-    let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
-    // The presenter puts what it draws below what is already there, so the top screen goes first.
-    let device = fe.script.as_ref().and_then(|s| s.device).unwrap_or(input.device);
-    let frame = themes.frame();
-    let lists = themes.menu_lists();
-    lists.clear();
-    let time_s = time.elapsed_secs();
-    // A theme that recolours the FEng map draws its chrome over it. The presenter puts each call below the calls before
-    // it (`movie` inserts its backdrop at the front for the same reason), so the chrome is presented FIRST to sit on top
-    // of the map screen, which the loop presents after it. A screen stacked over the map (the GPS Yes/No `Dialog.fng`)
-    // must stay on top, so the chrome is skipped while the map is not the top screen; the frozen map shows behind it.
-    // No built-in theme recolours the map today: Remastered and Custom draw it whole (below).
-    let map_on_top = fe.screens.top() == Some(super::ids::screen::WORLD_MAP);
-    let chrome = themes.world_map_chrome();
-    if chrome == Chrome::Recoloured && matches!(fe.stage, Stage::Map) && map_on_top {
-        let legend = slot_layer(&themes, ElementId::WorldMapChrome, time_s);
-        if !legend.nodes.is_empty() {
-            presenter.0.present(&legend, &assets.0, screen, &mut out);
-        }
-    }
-    // A LAN page covers the front end: it is drawn, the screens under it are composed (their cells stay current) but not
-    // presented (`frontend/lan`).
-    let lan_page = frame.lan().has_page();
-    if lan_page {
-        presenter.0.present(&slot_layer(&themes, ElementId::LanMenu, time_s), &assets.0, screen, &mut out);
-    }
-    let mut claimed: Vec<ElementId> = Vec::new();
-    let reusable = themes.menus_are_static();
-    let mut dumped = crate::parity::fe_dump::enabled().then(Vec::new);
-    for Presented { tree, serial, slot, list, name } in fe.screens.presented(&bindings, device).into_iter().rev() {
-        // The themed full-screen map replaces the FEng map screen, in its place in the stack (a dialog over it stays on top).
-        if chrome == Chrome::Drawn && name.eq_ignore_ascii_case(super::ids::screen::WORLD_MAP) {
-            presenter.0.present(&slot_layer(&themes, ElementId::WorldMapChrome, time_s), &assets.0, screen, &mut out);
-            continue;
-        }
-        let layer = match slot {
-            // The topmost screen on a slot takes it. A screen under it on the same slot is drawn as its own tree.
-            Some(slot) if !claimed.contains(&slot) => {
-                claimed.push(slot);
-                if let Some(list) = list {
-                    lists.set(slot.slot(), list);
-                }
-                frame.set_menu(slot.slot(), tree);
-                // Under the Original theme the layer is the screen's tree, so it is composed again only for a new tree.
-                layers.layer(slot, serial, reusable, || slot_layer(&themes, slot, time_s))
-            }
-            _ => tree,
-        };
-        if lan_page {
-            continue;
-        }
-        presenter.0.present(&layer, &assets.0, screen, &mut out);
-        if let Some(d) = dumped.as_mut() {
-            d.insert(0, (name, layer));
-        }
-    }
-    dumped.iter().for_each(|d| fe.screens.dump_frame(d));
-    // A closed screen leaves no tree behind: the menu slots no screen took this frame are emptied (a slot that is not
-    // set leaves the cell, and its generation, as it was).
-    layers.keep_only(&claimed);
-    for slot in ElementId::ALL.iter().filter(|slot| slot.is_menu() && !claimed.contains(slot)) {
-        frame.clear_menu(slot.slot());
-    }
 }

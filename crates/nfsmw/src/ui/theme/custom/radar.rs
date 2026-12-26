@@ -71,6 +71,9 @@ const NEAR: f32 = 0.22;
 /// In the mirror's edge: the size of the arrowhead, of a camera's and of its sign, and how far those two are apart.
 const ROW_ARROW: f32 = 10.0;
 const ROW_CAMERA: (f32, f32, f32) = (7.0, 10.0, 10.5);
+/// How dark the strip under the row is, and its depth: behind the mirror's glass.
+const LIP_DARK: f32 = 0.8;
+const LIP_Z: f32 = 54.9;
 /// The depths: over the on-screen map, under the calls.
 const BAND_Z: f32 = 54.0;
 const EDGE_Z: f32 = 53.5;
@@ -252,6 +255,7 @@ fn fan(parts: &mut Parts<'_>, seen: &Seen) {
 /// The detector as a row of lights along the mirror's lower edge in `frame`.
 fn row(parts: &mut Parts<'_>, frame: &HudBox, seen: &Seen) {
     let unit = parts.scale();
+    lip(parts, mirror::lip_picture(frame));
     let edge = parts.colour(keys::INK, EDGE.1);
     for at in lights() {
         let (colour, first) = seen.light(at);
@@ -274,6 +278,17 @@ fn row(parts: &mut Parts<'_>, frame: &HudBox, seen: &Seen) {
             arrow(parts, (under + beside, size), run.bearing, look, seen.moves);
         }
     }
+}
+
+/// The dark strip the row stands on, whose picture goes `at`. It comes out from behind the mirror. It is solid with high
+/// contrast.
+fn lip(parts: &mut Parts<'_>, at: Rect) {
+    let dark = match parts.high_contrast() {
+        true => 1.0,
+        false => LIP_DARK,
+    };
+    let ink = parts.colour(keys::INK, dark);
+    parts.shape(Shape::new().upright().at_depth(LIP_Z).texture(art::MIRROR_LIP, at, ink));
 }
 
 /// The sign of a camera round `middle`, `side` units wide, over a copy of itself in the dark.

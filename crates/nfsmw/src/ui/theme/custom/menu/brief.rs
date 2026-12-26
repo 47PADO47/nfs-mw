@@ -4,6 +4,7 @@
 
 use blackbox_ui::{Component, Image, Rect};
 
+use super::shade::Kind;
 use super::{Align, Parts};
 use crate::ui::theme::custom::parts::edges;
 use crate::ui::theme::custom::shape::{Shape, clear, ease_back, ease_out};
@@ -42,7 +43,9 @@ impl Parts<'_, '_> {
         let block = edges(left, top, right, frame.list_top() + FACTS_DOWN * s);
         let under = edges(left, block.max_y(), right, foot);
         // Clear at the right and at the foot, and so at the lower right corner too.
-        self.shape(Shape::new().upright().across(block, dark, none).blend(under, [dark, none, none, none]));
+        let [strength, ..] = self.shade(Kind::Showroom, [0.0; 4]);
+        let shade = Shape::new().upright().across(block, dark, none).blend(under, [dark, none, none, none]);
+        self.shape(shade.named(Kind::Showroom.name(), strength));
     }
 
     /// The race, from the first row's top down.

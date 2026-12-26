@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use blackbox_ui::SlotId;
 
 use super::pace::PaceCell;
+use super::shade::ShadeCell;
 use crate::ui::theme::custom::tokens::ramp;
 
 /// How long the plate takes to reach a new row, in seconds.
@@ -42,6 +43,8 @@ impl Track {
 pub struct GlideCell {
     /// When each menu opened and its selection last moved.
     pub pace: PaceCell,
+    /// The dark under the pages.
+    pub shades: ShadeCell,
     tracks: Arc<Mutex<HashMap<SlotId, Track>>>,
 }
 

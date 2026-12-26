@@ -36,6 +36,7 @@ fn the_lists_of_races_share_the_track_select_slot() {
     assert_eq!(slot_for("Track_Select.fng", &plain()), Some(ElementId::TrackSelect));
     assert_eq!(slot_for("Track_Options.fng", &plain()), Some(ElementId::TrackSelect));
     assert_eq!(slot_for("ChallengeSeries.fng", &plain()), Some(ElementId::TrackSelect));
+    assert_eq!(slot_for("EngageEventDialog.fng", &plain()), Some(ElementId::TrackSelect));
     assert_eq!(slot_for("Quick_Race_Brief.fng", &plain()), Some(ElementId::CarLot));
 }
 
@@ -94,6 +95,7 @@ fn screens_outside_the_catalogue_take_no_slot() {
 fn the_dialog_the_key_list_the_playlist_and_the_credits_have_their_own_slots() {
     assert_eq!(slot_for("Dialog.fng", &plain()), Some(ElementId::Dialog));
     assert_eq!(slot_for("InGameDialog.fng", &plain()), Some(ElementId::Dialog));
+    assert_eq!(slot_for("ControllerUnplugged.fng", &plain()), Some(ElementId::Dialog));
     assert_eq!(slot_for("Options_PC_Controller.fng", &plain()), Some(ElementId::ControlsList));
     assert_eq!(slot_for("Pause_PC_Controller.fng", &plain()), Some(ElementId::ControlsList));
     assert_eq!(slot_for("EA_Trax_Jukebox.fng", &plain()), Some(ElementId::Jukebox));

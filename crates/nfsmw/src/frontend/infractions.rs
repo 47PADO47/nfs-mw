@@ -291,7 +291,8 @@ impl ScreenLogic for InfractionsLogic {
     fn start(&mut self, cx: &mut Cx) {
         self.listed = cx.screen_list_look(ListScreen::Results);
         self.fill(cx);
-        self.choose(cx, false);
+        // A look that draws the ticket shows a choice from its first frame, so it starts on the one the entrance ends on.
+        self.choose(cx, self.listed && self.ticket.first);
     }
 
     fn vertical(&self) -> bool {

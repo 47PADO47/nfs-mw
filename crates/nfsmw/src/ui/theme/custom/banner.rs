@@ -5,14 +5,15 @@
 //! - **Bottom centre**: the entry prompt of the place the car stands in.
 //! - **Upper third, top-centre**: the countdown (`race/intro.rs`), the escape and busted cards (`pursuit/end_card.rs`), or
 //!   the card of a cop car wrecked (`pursuit/takedown.rs`) or of a speed camera (`camera_card.rs`).
-//! - **Top centre**: the calls: the race's banner line (a checkpoint, a lap, the race-over line) and a mod's line
-//!   (`bb.hud`), the lines the HUD package's message group and the world's egui card showed.
+//! - **Top centre**: the calls: the race's banner line (a checkpoint, a lap, the race-over line), the career's total bounty
+//!   after a chase and a mod's line (`bb.hud`), the lines the HUD package's message group and the world's egui card showed.
 //!
 //! A race's message card (`message_card.rs`) takes the whole window and stands alone.
 //!
 //! Under Custom the world leaves its egui cards out (`hud/cards.rs`), so this is where the player reads them. Nothing
 //! shows while the HUD is hidden.
 
+use blackbox_pursuit::EndReason;
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::camera_card;
@@ -31,7 +32,8 @@ use super::shape::ease_out;
 use super::strike;
 use super::text::Label;
 use super::tokens::{Motion, keys, ramp};
-use crate::hud::{Message, MessageKind, ModMessageTone};
+use super::words::grouped;
+use crate::hud::{Message, MessageKind, ModMessageTone, TOTAL_BOUNTY_SECS as TOTAL_SECS, game_word};
 
 /// A call's box at scale 1, how far down the first one sits, and the words' size, plain and big.
 const CALL_BOX: (f32, f32) = (340.0, 24.0);
@@ -43,6 +45,9 @@ const CALL_DOWN: f32 = 6.0;
 const CALL_PAD: f32 = 22.0;
 const CALL_SIZE: f32 = 18.0;
 const BIG_SIZE: f32 = 23.0;
+/// The career's total bounty after a chase: the game's word for it, and its size.
+const LABEL_TOTAL_BOUNTY: u32 = 0x7D01_71E4;
+const TOTAL_SIZE: f32 = 14.0;
 /// The longest call the stencil sets: more words than this are read, not glanced at, and take the plain face.
 const GLANCED: (usize, usize) = (3, 18);
 
@@ -159,6 +164,13 @@ fn calls(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Motio
         let age = frame.marks.message.map_or(0.0, |mark| frame.age(mark.since));
         parts.fade(ramp(age, motion.fade_in));
         down += call(parts, down, &message.text, (CALL_SIZE, keys::TEXT, keys::ACCENT), age, motion) + 5.0;
+    }
+    // The escape card has the total on its second line.
+    let escaped = hud.context.pursuit_end.as_ref().is_some_and(|end| end.reason == EndReason::Evaded);
+    if let Some((total, age)) = feed.total_bounty.filter(|_| !escaped && !hud.score_hidden) {
+        parts.fade(ramp(age, motion.fade_in).min(ramp(TOTAL_SECS - age, motion.fade_out)));
+        let text = format!("{} {}", game_word(LABEL_TOTAL_BOUNTY, "Total bounty:"), grouped(total));
+        down += call(parts, down, &text, (TOTAL_SIZE, keys::TEXT, keys::ACCENT), age, motion) + 5.0;
     }
     if let Some((text, tone)) = &hud.context.mod_message {
         parts.fade(1.0);

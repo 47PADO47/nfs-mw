@@ -35,9 +35,9 @@ const BEST: u32 = 0x8FD4_1BB4;
 /// The values of the average and the top speed (the labels beside them are the package's own).
 const AVERAGE: u32 = 0xEBD7_F926;
 const TOP: u32 = 0xDE91_45FB;
-const KMH_TO_MPH: f32 = 0.621_371;
-const KPH_LABEL: u32 = 0x8569_A25F;
-const MPH_LABEL: u32 = 0x8569_AB44;
+pub(super) const KMH_TO_MPH: f32 = 0.621_371;
+pub(super) const KPH_LABEL: u32 = 0x8569_A25F;
+pub(super) const MPH_LABEL: u32 = 0x8569_AB44;
 const CASH: [u32; 2] = [0xFFBB_BF24, 0x03A8_0495];
 /// The cash of the in-game twin: a group with the number and its shadow.
 const CASH_IN_GAME: u32 = 0x763F_4B5B;
@@ -46,13 +46,13 @@ const LAPS_GROUP: u32 = 0xEDE0_7C9B;
 const LAPS: u32 = 0x0018_B36F;
 const UNLOCK_LABEL: u32 = 0xBD56_3BE5;
 /// The package's own captions, for a look that sets them itself.
-const DISTANCE_LABEL: u32 = 0xB640_5466;
-const LAPS_LABEL: u32 = 0x4B5B_52C7;
-const BEST_LABEL: u32 = 0x5D40_B809;
-const AVERAGE_LABEL: u32 = 0x9592_D4FA;
-const TOP_LABEL: u32 = 0x79CE_88AF;
-const CASH_LABEL: u32 = 0xD7D1_B14F;
-const POLICE_LABEL: u32 = 0xDF69_0965;
+pub(super) const DISTANCE_LABEL: u32 = 0xB640_5466;
+pub(super) const LAPS_LABEL: u32 = 0x4B5B_52C7;
+pub(super) const BEST_LABEL: u32 = 0x5D40_B809;
+pub(super) const AVERAGE_LABEL: u32 = 0x9592_D4FA;
+pub(super) const TOP_LABEL: u32 = 0x79CE_88AF;
+pub(super) const CASH_LABEL: u32 = 0xD7D1_B14F;
+pub(super) const POLICE_LABEL: u32 = 0xDF69_0965;
 
 /// Every object of the in-game twin the page writes. It has no race icon and no track name.
 #[cfg(test)]
@@ -90,7 +90,7 @@ pub struct RaceRow {
 }
 
 impl RaceRow {
-    fn time(&self) -> Option<f32> {
+    pub(super) fn time(&self) -> Option<f32> {
         if self.status == Status::Locked
             || !matches!(
                 self.kind,
@@ -155,6 +155,10 @@ pub struct RacePage {
 }
 
 impl RacePage {
+    pub(super) fn event(bin: u8, event: &str) -> Option<RaceRow> {
+        Self::read(bin).rows.into_iter().find(|row| row.event == event && row.status == Status::Open)
+    }
+
     /// The page of bin `bin` from the career being played.
     pub fn read(bin: u8) -> RacePage {
         let board = quick_race::board();
@@ -173,12 +177,12 @@ impl RacePage {
 }
 
 /// The text of a game label, empty when it is missing.
-fn game_text(label: u32) -> String {
+pub(super) fn game_text(label: u32) -> String {
     Text::Game(label).resolve().unwrap_or_default()
 }
 
 /// How much police the race has, as the package writes it.
-fn police_text(row: &RaceRow) -> String {
+pub(super) fn police_text(row: &RaceRow) -> String {
     game_text(if row.cops { POLICE_MAXIMUM } else { POLICE_MINIMUM })
 }
 
@@ -190,7 +194,7 @@ fn best_text(row: &RaceRow) -> String {
     }
 }
 
-fn track_name(event: &str) -> String {
+pub(super) fn track_name(event: &str) -> String {
     Text::Game(label_hash(&text::track_label_key(event))).resolve().unwrap_or_else(|| event.to_owned())
 }
 

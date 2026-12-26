@@ -28,6 +28,7 @@ mod compose;
 mod compose_tests;
 pub mod custom;
 mod element;
+mod fade;
 mod lan;
 mod lan_hud;
 #[cfg(test)]
@@ -49,6 +50,7 @@ pub use part_card::{PartCard, PartMark, PartRow, RivalNeed, RivalSheet, Sheen, T
 pub use tabs::Tabs;
 
 pub use element::ElementId;
+pub use fade::faded;
 pub use lan::{LanCell, LanHud, LanLine, LanLineKind, LanPage, LanSpectator};
 pub use menu_list::{
     DEFAULT_ASPECT, EntryFlags, Headline, HintPlace, MenuEntry, MenuHint, MenuIcon, MenuList, MenuListCell, MenuNudge,
@@ -383,6 +385,12 @@ impl UiThemes {
     /// composed while this holds is still the layer while the slot's tree is the same one.
     pub fn menus_are_static(&self) -> bool {
         self.themes.active() == ThemeId::Original
+    }
+
+    /// Whether a menu page that closes goes out after its screen is gone (`frontend/screens/leaving.rs`): under Custom,
+    /// unless the player asked for less motion.
+    pub fn pages_leave(&self) -> bool {
+        self.themes.active() == ThemeId::Custom && !self.menu_look.reduce_motion()
     }
 
     /// How the active theme dresses the world map: Original leaves the FEng screen alone, Remastered and Custom draw the

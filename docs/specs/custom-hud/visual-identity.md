@@ -96,6 +96,8 @@ against confirmation). **[unconfirmed]** until that check.
 - **Floor.** A critical notification and the vehicle-disabled warning never draw below 0.8 alpha, whatever `opacity`
   says: a safety message must stay readable.
 - Plates fade with their content; a plate never stays behind faded text.
+- The whole HUD fades when a menu opens over the game, when a cutscene takes it off, and on the way back
+  (`hud/passage.rs`; times in [menus.md](menus.md) section 2.1).
 
 ## 6. Scale
 

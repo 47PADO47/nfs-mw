@@ -169,6 +169,14 @@ fn with_the_mirror_the_lights_are_a_row_in_its_edge_and_the_calls_go_under_it() 
     assert!(lights(&feed).iter().all(|at| at.y >= safe - 0.01 && at.y < safe + SIZE.1));
     let foot = mirror::glass(&mirrored.frame()).max_y();
     assert!(lights(&mirrored).iter().all(|at| at.y > foot && at.y < safe + taken(&mirrored)));
+    let lip = mirror::lip(&mirrored.frame());
+    let frame = mirrored.frame();
+    for at in super::lights() {
+        let (middle, _) = mirror::light_place(&frame, at / OPEN);
+        let (w, h) = mirror::light_size(true);
+        let over = [Vec2::new(-w, -h), Vec2::new(w, h)].map(|half| middle + half / 2.0 * frame.scale());
+        assert!(over.iter().all(|at| lip.contains(at.x, at.y)), "the light at {at} has the dark strip behind it");
+    }
     let heads =
         built(&mirrored).into_iter().filter(|n| matches!(n.kind, NodeKind::Image { texture: art::CHEVRON, .. }));
     assert!(heads.into_iter().all(|n| n.world.w_axis.x > 20.0), "the arrowhead is on the cop's side");

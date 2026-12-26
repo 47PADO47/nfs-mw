@@ -342,9 +342,13 @@ fn the_selection_glides_to_a_new_row_unless_motion_is_reduced() {
         cell.set(ElementId::MainMenu.slot(), list(MenuStyle::Main, 0));
         built_with(&theme, ElementId::MainMenu, look, 1.0);
         cell.set(ElementId::MainMenu.slot(), list(MenuStyle::Main, 2));
-        let nodes = built_with(&theme, ElementId::MainMenu, look, 1.0 + super::glide::GLIDE_SECS / 3.0);
+        let first = 1.0 + super::glide::GLIDE_SECS / 3.0;
+        let nodes = built_with(&theme, ElementId::MainMenu, look, first);
         assert_eq!(panels_at(&nodes, accent(), frame.row_y(2)) == 0, glides, "reduced motion {look:?}");
-        let arrived = built_with(&theme, ElementId::MainMenu, look, 2.0);
+        let mut arrived = nodes;
+        for frame in 1..30 {
+            arrived = built_with(&theme, ElementId::MainMenu, look, first + frame as f32 / 60.0);
+        }
         assert_eq!(panels_at(&arrived, accent(), frame.row_y(2)), 1, "the bar arrives");
     }
 }

@@ -15,7 +15,7 @@ pub enum Look {
 
 impl Look {
     /// The header label and the picture texture of the look.
-    pub(super) fn parts(self) -> (u32, u32) {
+    pub(in crate::frontend) fn parts(self) -> (u32, u32) {
         match self {
             Look::Attention => (0x6fd9_1524, 0x6948_e2b3),
             Look::Info => (0xdbe4_19d4, 0x1a7a_fe27),

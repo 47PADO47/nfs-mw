@@ -181,6 +181,10 @@ pub enum Command {
     LaunchEvent {
         event: String,
     },
+    /// The driver chose Accept on the road event preview.
+    AcceptRaceMarker {
+        zone: String,
+    },
     /// The milestones or bounty sheet, answered Yes: the world starts with the car at this marker (`flow_rival.rs`).
     JumpTo(crate::career::JumpPoint),
     /// Jump from the milestones sheet after showing its one-time tutorial.

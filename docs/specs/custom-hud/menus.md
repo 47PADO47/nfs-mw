@@ -49,6 +49,11 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 - **One rival:** the reputation overview, the rival's races, milestones and bounty, and the way into the next boss race are
   lists with the rival beside them: the picture, the car and what the rival still asks for (`menu/rival_sheet.rs`). A race
   shows its map, a milestone its goal and the time or the figure to beat.
+- **A race on the road:** Interact at a race's marker opens the race on a narrow sheet at the right, over the game, which stays
+  in view (`menu/event.rs`; [../career-engage-event.md](../career-engage-event.md)). It has the kind and what a win pays, the
+  name, the whole route, the laps, the length and the police, and the player's best; a race never driven says so instead
+  of zeroes. Accept and Decline stand side by side, as the package's buttons do, and Left and Right choose. The dark panel
+  the original puts over the game is left out. A press held over from the marker answers nothing.
 - **Marker cards:** a row of cards, as the package has, dealt from the left after the congratulations. Nothing can be picked
   until they are all there, and a card turns over before the next pick (`story-flow-2.md`, "The marker screen's timing").
   The selected one rises and says under the row what it is; a turned one shows its marker and a check (`menu/cards.rs`).
@@ -67,16 +72,64 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   slowly; a speed trap's photo has neither the stroke nor the movement. The buttons answer from the moment they do in the
   original, whatever still moves. **Reduced flashes** (F8 > Sky) makes the flash one soft light.
 - **Title screen:** the game's own picture and logo, and the prompt on a stroke of paint once the button is taken.
-- **Motion:** the rows come in from the left 22 ms apart. Motion reduction: everything at rest.
+- **Motion:** the title and its stroke come first, then the rows from the left in a short stagger that gets tighter down
+  the list, so a page of ten is up as soon as a page of four: all of it within a quarter of a second. Section 2.1 has the
+  way from one page to the next. Motion reduction: everything at rest.
 - **From page to page [ours]:** a press answers at once. The packages under the look are not on screen, so their entrance
   and leave scripts (about half a second each, in which the original takes no input) are run ahead: the next page is up in
   the frame of the press and listens a frame or two later (`frontend/screens/quick.rs`). A button held over from the page
   before is dead until it is let go while the others work, so one press never goes two pages on. The last press made while
   no page listens is kept for 0.4 s and carried out once, but never answers a question (a dialog). Pages that tell
-  something at their own pace (a photo, a message, the marker cards, the loading screen, results) keep the package's time.
+  something at their own pace (a photo, a message, the marker cards, the loading screen) keep the package's time, and so
+  does the ticket of an arrest, which ends in a choice that costs money. The other results answer like any page.
   Original and Remastered keep every wait.
 - **Scale:** menus have their own scale (1.0) and take `[custom_hud] text_size`, `high_contrast` and `palette`, not
   `[custom_hud] scale` ([visual-identity.md](visual-identity.md) section 6).
+
+### 2.1 In and out [ours]
+
+One movement for every page, and none of it holds up a press: a page listens while it moves.
+
+| Part | Time | Where |
+|---|---|---|
+| title, then its stroke | up by 0.17 s and 0.24 s | `list.rs`, `backdrop.rs` |
+| rows, one after the other | 0.14 s each, the last one done by 0.25 s | `list.rs`, `row_start` |
+| tabs, bars, cards, a car's facts | 0.17 to 0.24 s | the page's own file |
+| a question (dialog) | 0.16 s | `dialog.rs` |
+| results: the amount counts up | 0.55 s, the facts under it from 0.06 s | `report.rs` |
+| a page that leaves | 0.13 s, 20 units to the left, over the next page | `frontend/screens/leaving.rs` |
+| the dark under the page | 0.18 s, from the shape of the page before | `shade.rs` |
+| the HUD, when a menu opens over the game or closes | out 0.13 s, in 0.18 s | `hud/passage.rs` |
+
+- A page that is gone has no list any more, so the picture it was last drawn as is kept and fades over the next one. It is
+  a picture only: the next page has the input from its first frame. Most of it is gone in the first 0.05 s, and the words
+  of the next page start just after it, so the two are never read in one another. The line at the foot (what the row does,
+  the keys) is in one place on every page and changes over at once.
+- The dark under the words belongs to no page. It goes over from the shape of one page to that of the next, so there is no
+  bright frame between two pages.
+- The clock stands still while the game loads something: a frame counts for 1/20 s at most, so a page opened by a slow
+  frame still comes in. The movement takes the same time at every frame rate.
+- Nothing comes in again when a value changes, a dialog closes or a page of results is turned: the title and the amount
+  stand, only the lines that changed come in.
+- A loading screen, the title screen, a photo, a message of the story and the credits have an end of their own and are not
+  faded.
+
+What the original does, from the packages' scripts and the messages they end with (1200 ticks a second). "On" is the time
+from opening to the first press it takes, "off" from the press to the next page **[install]**:
+
+| Screen | On, ms | Off, ms | | Screen | On, ms | Off, ms |
+|---|---|---|---|---|---|---|
+| rewards of an escape | 16 | 416 | | track select | 16 | 500 |
+| pursuit statistics | 416 | 416, a page turn 417 | | track options | 266 | 250 |
+| ticket of an arrest | 500 | 50 | | challenge series | 500 | 500 |
+| race results | 16 | 50 | | race briefing | 16 | 500 |
+| main menu | 16 | 533 | | car select | 1016 | 50 |
+| its second level | 500 | 533 | | inbox | 16 | 416 |
+| options | 266 | 250 to 300 | | a message | 416 | 416 |
+| pause menu | 416 | 433 | | jukebox | 500 | 500 |
+| pause options | 433 | 416 to 450 | | rap sheet | 1850 | |
+| controls | 266 | 50 | | rival's races, milestones, bounty | 500 to 750 | |
+| win photo | 2016 | 433 | | dialog | 250 | 50 |
 
 ## 3. Screens
 
@@ -87,7 +140,7 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 | `PauseMenu` (22) | `PauseMenu` | 11a |
 | `SafeHouseMenu` (25) | `SafeHouseMenu` | 11a |
 | `OptionTable` (23) | `OptionTable`: rows with values | 11a |
-| `Dialog` (27) | `Dialog`: a centred plate with the message and its buttons | 11a |
+| `Dialog` (27) | `Dialog`: a centred plate with the message and its buttons; the notice of a lost controller (`ControllerUnplugged.fng`), without a button, in Custom alone | 11a |
 | `ControlsList` (28) | `ControlsList`: actions and their live bindings | 11b |
 | `Jukebox` (29) | `Jukebox` | 11b |
 | `Credits` (30) | `Credits` | 11b |
@@ -97,7 +150,7 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 | `RaceResults` (33) | the marker cards of a beaten rival (`SafehouseMarkers.fng`), `menu/cards.rs`. Remastered draws the package | |
 | `CarLot` (41) | the car selects on `Car_Select.fng`: the career's, the car lot, the custom race's (also in split screen and for the LAN lobby) and the garage's Add Car, and Quick Play's brief, `menu/showroom.rs` ([car-select.md](car-select.md)). Remastered leaves them to the package | |
 | `Garage` (46) | the garage's pages of parts, `menu/garage.rs` ([garage.md](garage.md)). Remastered leaves them to the packages | |
-| `TrackSelect` (24) | the lists of races (`Track_Select.fng`, `ChallengeSeries.fng`), the custom race's options (`Track_Options.fng`) and the pages about one rival (the reputation overview, `*RaceSheet.fng`, `*Milestones.fng`, `*Bounty.fng`, `InGameRivalChallenge.fng`), `menu/tracks.rs`, `menu/rival_sheet.rs`. Remastered leaves them to the packages | |
+| `TrackSelect` (24) | the lists of races (`Track_Select.fng`, `ChallengeSeries.fng`), the custom race's options (`Track_Options.fng`) and the pages about one rival (the reputation overview, `*RaceSheet.fng`, `*Milestones.fng`, `*Bounty.fng`, `InGameRivalChallenge.fng`), `menu/tracks.rs`, `menu/rival_sheet.rs`; the race a marker on the road offers (`EngageEventDialog.fng`), `menu/event.rs`. Remastered leaves them to the packages | |
 | `RegionUnlock` (43) | a region that opens (`SafehouseRegionUnlock.fng`) and the win screen (`GameWon.fng`), `menu/story.rs`. Remastered leaves them to the packages | |
 | `Loading` (47) | the loading screens, `menu/loading.rs`, and the title screen (`MW_LS_Splash.fng`, `WS_MW_LS_Splash.fng`), `menu/story.rs` | |
 | `Photo` (48) | the photo of a won race and of a speed trap (`InGamePhotoMaster.fng`), `menu/photo.rs`. Remastered leaves it to the package | |

@@ -1,8 +1,10 @@
 //! Which logic runs which package (the original `ScreenFactoryData`, docs/specs/frontend-menus.md section 1).
 
 use super::career_screens::car_select::CareerCarSelectLogic as CareerCarSelect;
+use super::career_screens::rep_sheets::engage;
 use super::career_screens::{end_game_page, rap_sheet};
 use super::confirm::{Alert, AlertLogic};
+use super::controller_unplugged;
 use super::controls_screen::ControlsLogic;
 use super::credits::CreditsLogic;
 use super::custom_race::car_select::CarSelect as CustomCarSelect;
@@ -100,6 +102,9 @@ pub fn make(name: &str, args: Args, mod_rows: bool, style: crate::settings::UiSt
     if is(screen::CHALLENGE_SERIES) {
         return Box::new(super::challenge_series::ChallengeSeries::new());
     }
+    if is(controller_unplugged::PACKAGE) {
+        return Box::new(controller_unplugged::Unplugged::new(0));
+    }
     if is(screen::QUICK_RACE_BRIEF) {
         return Box::new(QuickPlay::new());
     }
@@ -177,10 +182,14 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     if is(screen::TRACK_SELECT) || is(screen::TRACK_OPTIONS) || is(screen::CHALLENGE_SERIES) {
         return Some(ElementId::TrackSelect);
     }
+    // The race a marker on the road offers.
+    if is(engage::PACKAGE) {
+        return Some(ElementId::TrackSelect);
+    }
     if is(screen::QUICK_RACE_BRIEF) {
         return Some(ElementId::CarLot);
     }
-    if is(screen::DIALOG) || is(screen::IN_GAME_DIALOG) {
+    if is(screen::DIALOG) || is(screen::IN_GAME_DIALOG) || is(controller_unplugged::PACKAGE) {
         return Some(ElementId::Dialog);
     }
     if is(screen::CONTROLS) || is(screen::PAUSE_CONTROLS) {

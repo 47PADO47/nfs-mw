@@ -10,6 +10,7 @@
 //! column, and the other menus are a list down the left of the content box.
 //!
 //! - [`layout`]: the places, shared with the frontend's hit tests.
+//! - `shade`: the dark under the pages, which goes on from one page to the next.
 //! - [`look`]: the `[custom_hud]` options the menus take (text size, motion reduction), carried in the skin.
 //! - [`glide`]: the selection plate's glide from row to row.
 //! - `list`, `value`, `keys`, `footer`, `dialog`: the parts of a screen; `keys` the key list's caps.
@@ -34,6 +35,7 @@ mod brief;
 mod cards;
 mod credits;
 mod dialog;
+mod event;
 mod field;
 mod footer;
 pub mod garage;
@@ -57,6 +59,7 @@ mod rival;
 mod rival_sheet;
 #[cfg(test)]
 mod screens_tests;
+mod shade;
 mod shop;
 pub mod showroom;
 mod story;
@@ -70,11 +73,13 @@ mod value;
 pub use blacklist::row_at as blacklist_row_at;
 pub use cards::row_at as cards_row_at;
 pub use dialog::row_at as dialog_row_at;
+pub use event::row_at as event_row_at;
 pub use footer::{footer_parts, hint_at};
 pub use glide::GlideCell;
 pub use lan::LanMenu;
 pub use look::MenuLook;
 pub use report::row_at as report_row_at;
+pub use shade::SHADES;
 pub use showroom::row_at as showroom_row_at;
 pub use swatches::swatch_at;
 pub use value::balance_at;
@@ -171,6 +176,7 @@ fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &G
     match list.style {
         MenuStyle::Dialog => parts.dialog(list),
         MenuStyle::Credits => parts.credits(list),
+        MenuStyle::Event => parts.event(list),
         MenuStyle::Loading => parts.loading(list),
         MenuStyle::Cards => parts.cards(list),
         MenuStyle::Story => parts.story(list),

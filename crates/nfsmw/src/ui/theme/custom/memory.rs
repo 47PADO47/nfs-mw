@@ -14,6 +14,7 @@ use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
 use super::mode::{HudMode, ModeClock, resolve};
 use super::pursuit::goal_track::Goals;
+use super::pursuit::parting::Parting;
 use super::pursuit::takedown::{self, Hit};
 use super::radar::Detector;
 use super::speedbreaker;
@@ -180,6 +181,7 @@ impl Memory {
 #[derive(Clone, Debug, Default)]
 pub struct LayoutMemory {
     memory: Arc<Mutex<Memory>>,
+    parting: Arc<Mutex<Parting>>,
 }
 
 impl LayoutMemory {
@@ -188,6 +190,11 @@ impl LayoutMemory {
         let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
         memory.advance(feed);
         memory.frame(feed.elapsed_s)
+    }
+
+    /// What the pursuit panel left behind, for `use_it`.
+    pub fn parting<T>(&self, use_it: impl FnOnce(&mut Parting) -> T) -> T {
+        use_it(&mut self.parting.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 

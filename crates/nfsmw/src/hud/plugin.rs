@@ -17,12 +17,14 @@ use super::custom_feed::{self, Sources};
 use super::event_tiles::{EventTiles, install_loader};
 use super::frame_cache::{FrameCache, TreeKey};
 use super::joined_map::JoinedMaps;
+use super::lan_layer::present_lan;
 use super::map_ink::InkedMaps;
 use super::map_mode::apply_map_mode;
 use super::map_source::{MapSource, resolve_stem};
 use super::message_card::{CARD_PACKAGE, MessageCard, play_posts};
 use super::minimap::MinimapBinding;
 use super::notify::{HudNotifications, intense};
+use super::passage::Passage;
 use super::radio::RadioHud;
 use super::state::HudState;
 use super::trax::{self, TraxBinding};
@@ -306,27 +308,6 @@ fn notify(
     }
 }
 
-/// The LAN session's feed, vote, countdown and spectator panel (`frontend/lan`). They are the session's, not the car's HUD:
-/// they show while the HUD is hidden (the front end, a spectator without a car, the HUD option off) and change every frame,
-/// so they are not cached with the HUD's layers.
-fn present_lan(
-    assets: Res<SharedAssets>,
-    themes: Res<UiThemes>,
-    time: Res<Time>,
-    mut presenter: ResMut<Presenter>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    mut out: ResMut<UiOutput>,
-) {
-    if themes.frame().lan().hud().is_none() {
-        return;
-    }
-    let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
-    let layer = slot_layer(&themes, ElementId::LanHud, time.elapsed_secs());
-    if !layer.nodes.is_empty() {
-        presenter.0.present(&layer, &assets.0, screen, &mut out);
-    }
-}
-
 /// Draws the HUD through the theme composer (`ui/theme/compose.rs`). Each frame the plugin stores each source's tree in
 /// the frame cell, transformed (the chyron placed, the HUD viewported, the busted overlay as it is). The layers are then
 /// composed from the active theme's slots and presented in order: the radio layer, the HUD, the busted overlay.
@@ -344,7 +325,7 @@ fn present(
     mut asi: ResMut<AsiSkin>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut out: ResMut<UiOutput>,
-    mut drawn: Local<Drawn>,
+    (mut drawn, mut passage): (Local<Drawn>, Local<Passage>),
     (bindings, input): (Option<Res<crate::input::Bindings>>, Option<Res<crate::input::InputPresentation>>),
 ) {
     let _trace = blackbox_trace::scope("HUD: bind / animate / compose / present");
@@ -365,6 +346,7 @@ fn present(
         card_age,
         radar_beat: 0.0,
         map_face: None,
+        total_bounty: None,
     };
     if !state.busted_overlay {
         themes.custom().end_camera();
@@ -374,11 +356,17 @@ fn present(
     let hidden = !state.visible || !settings.hud;
     let card = hud.card.as_ref().and_then(MessageCard::shown).map(|card| (card, ElementId::Banner));
     let overlay = hud.overlay.as_ref().and_then(BustedOverlay::shown).filter(|_| hidden);
+    // Under Custom the HUD fades as it goes and as it comes back.
+    let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
+    let fades = themes.pages_leave();
+    if hidden || card.is_some() {
+        let on = (&mut *presenter, &*assets.0);
+        passage.draw_leaving((time.delta_secs(), fades), &hud.cache, on, screen, &mut out);
+    }
     if let Some((package, slot)) = card.or_else(|| overlay.map(|overlay| (overlay, ElementId::BustedOverlay))) {
         drawn.shown();
         hud.runtime.update(time.delta_secs());
         play_posts(&mut hud.runtime);
-        let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
         let tree = match custom_feed::draws_alone(&themes, slot) {
             true => {
                 custom_feed::fill(&themes, &sources(screen));
@@ -397,6 +385,7 @@ fn present(
         return;
     }
     drawn.shown();
+    passage.come(time.delta_secs(), fades);
     let hud = &mut *hud;
     // The RadioCard slot decides the radio look. The EA Trax chyron plays and is drawn only where the active theme
     // leaves that slot to Original; a theme that replaces it (Custom's card) gets no chyron.
@@ -428,7 +417,6 @@ fn present(
         trax.keep_text(&mut hud.runtime);
     }
     play_posts(&mut hud.runtime);
-    let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
     let frame = themes.frame();
     // The card places itself from the HUD layout, so it takes the feed, not the viewport.
     themes.radio().set(&radio, screen, settings.hud_layout);
@@ -490,7 +478,9 @@ fn present(
     }
     // The skin's gauges go over the HUD and under the busted overlay.
     let skin_tree = skin_on.then(|| asi.frame(&assets.0, &state, screen, time.delta_secs())).flatten();
-    for layer in [Some(radio_layer), hud_tree, skin_tree.as_ref(), Some(busted_layer)].into_iter().flatten() {
+    let coming = [Some(radio_layer), hud_tree].map(|tree| passage.over(tree));
+    let [radio_layer, hud_tree] = [coming[0].as_ref().or(Some(radio_layer)), coming[1].as_ref().or(hud_tree)];
+    for layer in [radio_layer, hud_tree, skin_tree.as_ref(), Some(busted_layer)].into_iter().flatten() {
         if layer.nodes.is_empty() {
             continue;
         }

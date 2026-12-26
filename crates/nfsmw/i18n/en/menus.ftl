@@ -23,6 +23,10 @@ menus-won = Won
 menus-inbox-empty = No messages.
 # On the rap sheet: a total of the fines, and whether a ranking counts one pursuit or the whole career.
 menus-rap-fines-paid = FINES PAID
+# The race a marker on the road offers: the answers where the game has no words for them, and a race never driven.
+menus-event-accept = Accept
+menus-event-decline = Decline
+menus-event-no-time = No time yet
 menus-rap-one-pursuit = One pursuit
 menus-rap-career = Career
 # The track list of a region without a race of the kind that was chosen.

@@ -112,7 +112,7 @@ impl Parts<'_, '_> {
         if let Some((entry, info)) = rival_at(list, 0) {
             let s = frame.scale();
             let side = BIO_PICTURE * s;
-            let come = ease_out(self.pace().open - 0.05, SETTLE_SECS);
+            let come = ease_out(self.pace().open - 0.03, SETTLE_SECS);
             let top = rows.top() + 10.0 * s;
             let picture = Rect::new(rows.left() + side / 2.0 - 20.0 * s * (1.0 - come), top + side / 2.0, side, side);
             self.rival_picture(info, picture, come);

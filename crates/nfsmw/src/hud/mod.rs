@@ -43,6 +43,7 @@ mod interact_prompt;
 mod interact_prompt_tests;
 /// The pictures of a world with NFS: Carbon's city joined to Rockport.
 pub(crate) mod joined_map;
+mod lan_layer;
 mod launch_needle;
 mod leaderboard;
 #[cfg(test)]
@@ -76,6 +77,7 @@ mod minimap_tests;
 mod mirror_install_tests;
 /// The notification manager: the frame's HUD events as prioritised notices.
 mod notify;
+mod passage;
 mod player_rows;
 mod plugin;
 pub(crate) mod police;
@@ -163,3 +165,4 @@ pub use state::{
     cosmetic_level, entry_action, known_roadblocks, next_turn, rival_of, shows_rival_gap, sighted,
 };
 pub use state::{EntranceMark, MarkPoint, WorldMarks};
+pub use total_bounty::TOTAL_BOUNTY_SECS;

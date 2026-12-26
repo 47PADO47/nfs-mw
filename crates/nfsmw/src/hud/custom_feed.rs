@@ -35,13 +35,15 @@ pub(super) struct Sources<'a> {
     pub radar_beat: f32,
     /// The game's minimap in the HUD's tree.
     pub map_face: Option<MapFace>,
+    /// The career's total bounty while it is told, and the seconds it has been up (`total_bounty.rs`).
+    pub total_bounty: Option<(u32, f32)>,
 }
 
 /// [`fill`] with what the HUD package's objects tell on a frame that places them: the detector's beat and the minimap.
 pub(super) fn fill_bound(themes: &UiThemes, from: Sources<'_>, binding: &HudBinding) {
     let placement = parameters(from.screen, from.settings.hud_layout);
     let (radar_beat, map_face) = (binding.radar_beat(), binding.map_face(placement));
-    fill(themes, &Sources { radar_beat, map_face, ..from });
+    fill(themes, &Sources { radar_beat, map_face, total_bounty: binding.total_bounty(), ..from });
 }
 
 /// What to press for `action` on the device the player uses.
@@ -83,6 +85,7 @@ pub(super) fn fill(themes: &UiThemes, from: &Sources<'_>) {
         card_age: from.card_age,
         radar_beat: from.radar_beat,
         map_face: from.map_face.clone(),
+        total_bounty: from.total_bounty,
         mirror: from.settings.rear_view_mirror,
     });
 }

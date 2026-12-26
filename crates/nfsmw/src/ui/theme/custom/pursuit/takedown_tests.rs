@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
+use blackbox_pursuit::EndReason;
 use blackbox_ui::{BuildCx, DrawList, LayoutCx, Theme, UiNode};
 
 use super::*;
 use crate::devtools::hud_scenarios::HudScenario;
-use crate::hud::HudState;
+use crate::hud::{HudState, PursuitEndCard};
 use crate::settings::hud::HudSettings;
 use crate::ui::present::Screen;
 use crate::ui::theme::ElementId;
@@ -27,6 +28,11 @@ fn chase(message: Option<Message>, wrecked: u32) -> HudState {
     HudState { message, ..state }
 }
 
+/// The total a frame tells: the state's, as one that came up at its first second.
+fn total(state: &HudState, now: f32) -> Option<(u32, f32)> {
+    state.total_bounty.map(|total| (total, now - 1.0))
+}
+
 /// What `slot` draws after the frames of `states`, each its time in seconds and what the HUD shows then.
 fn drawn(slot: ElementId, states: &[(f32, HudState)], settings: &HudSettings) -> Vec<UiNode> {
     let cell = CustomFeedCell::new();
@@ -36,6 +42,7 @@ fn drawn(slot: ElementId, states: &[(f32, HudState)], settings: &HudSettings) ->
             settings: *settings,
             screen: SCREEN,
             elapsed_s: *now,
+            total_bounty: total(state, *now),
             ..CustomFeed::default()
         });
         cell.memory().frame(&cell.get());
@@ -139,4 +146,20 @@ fn the_wrecked_count_in_the_panel_jumps_with_it() {
     let struck = [(1.0, chase(None, 6)), (9.0, chase(Some(message(1, 1)), 7)), (9.03, chase(Some(message(1, 1)), 7))];
     let struck = drawn(ElementId::PursuitMeter, &struck, &settings);
     assert!(height_of(&struck, "7") > 1.2 * height_of(&rest, "7"));
+}
+
+#[test]
+fn a_bust_tells_the_total_bounty_and_the_escape_card_has_it_itself() {
+    let shown = |state: HudState| {
+        let state = HudState { total_bounty: Some(34_150), ..state };
+        words(&drawn(ElementId::Banner, &[(1.0, state.clone()), (1.5, state)], &HudSettings::default()))
+    };
+    let busted = shown(chase(None, 1));
+    assert_eq!(busted.iter().filter(|word| *word == "TOTAL BOUNTY: 34,150").count(), 1, "{busted:?}");
+    let mut away = chase(None, 1);
+    let end = PursuitEndCard { reason: EndReason::Evaded, cops_destroyed: 1, secs: 75.0, since_end: 0.5 };
+    away.context.pursuit_end = Some(end);
+    let away = shown(away);
+    assert!(away.iter().all(|word| word != "TOTAL BOUNTY: 34,150"), "{away:?}");
+    assert!(away.iter().any(|word| word.contains("Total 34,150") || word.contains("TOTAL 34,150")), "{away:?}");
 }

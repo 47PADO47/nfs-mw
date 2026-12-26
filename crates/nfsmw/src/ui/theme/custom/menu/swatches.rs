@@ -13,7 +13,7 @@ use super::Parts;
 use super::garage::frame_of;
 use super::layout::MenuFrame;
 use crate::ui::theme::custom::notify::icon::icon;
-use crate::ui::theme::custom::shape::{Rgba, Shape, clear, ease_back, ease_out, mix};
+use crate::ui::theme::custom::shape::{Rgba, Shape, clear, ease_back, mix};
 use crate::ui::theme::custom::tokens::{fade, keys};
 use crate::ui::theme::{MenuList, MenuValue, PartMark, PartRow};
 
@@ -40,8 +40,6 @@ const PADLOCK: f32 = 0.50;
 const DOT: f32 = 3.0;
 const DOT_EDGE: f32 = 0.8;
 const DOT_IN: f32 = 3.0;
-/// How long after the one before each row of swatches comes in.
-const STAGGER: f32 = 0.018;
 
 /// The first row shown: the grid turns over by the screenful.
 fn first_row(list: &MenuList) -> usize {
@@ -89,7 +87,7 @@ impl Parts<'_, '_> {
         for (i, entry) in list.entries.iter().enumerate().skip(first).take(ROWS * COLUMNS) {
             let MenuValue::Part(row) = &entry.value else { continue };
             let at = place(&frame, i % COLUMNS, (i - first) / COLUMNS);
-            let come = ease_out(self.pace().open - 0.03 - ((i - first) / COLUMNS) as f32 * STAGGER, 0.20);
+            let come = self.arrived((i - first) / COLUMNS);
             if i != list.selected {
                 self.swatch(at, row, come);
             }
