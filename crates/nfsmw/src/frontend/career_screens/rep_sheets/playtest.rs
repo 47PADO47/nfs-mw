@@ -308,12 +308,29 @@ fn career_sheet_tips_use_the_bound_button_and_the_package_closes_to_the_same_she
                 "{name}"
             );
         }
-        h.press((pad::BUTTON0 << 1) | (pad::BUTTON0 << 5));
-        h.run(0, 60);
+        // The covered sheet can bring back its own Esc and Back during the help entrance.
+        let back = HintLabel::Back.text();
+        let bindings = Bindings::default();
+        let tips = (pad::BUTTON0 << 1) | (pad::BUTTON0 << 5);
+        for frame in 0..92 {
+            h.run(if frame < 2 { tips } else { 0 }, 1);
+            if !h.screens.top().is_some_and(|s| s.eq_ignore_ascii_case(help)) {
+                continue;
+            }
+            for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+                let stack = h.screens.presented_trees(&bindings, device);
+                let (_, covered) = stack.split_last().expect("help overlay");
+                for sheet in covered {
+                    assert!(
+                        sheet.draw_order.iter().all(|&i| sheet.nodes[i].text.as_deref() != Some(&back)),
+                        "{name} still shows Back under {help} on frame {frame} with {device:?}"
+                    );
+                }
+            }
+        }
         assert!(h.screens.top().is_some_and(|s| s.eq_ignore_ascii_case(help)));
         for device in [InputDevice::Xbox, InputDevice::Keyboard] {
-            let stack = h.screens.presented_trees(&Bindings::default(), device);
-            let back = HintLabel::Back.text();
+            let stack = h.screens.presented_trees(&bindings, device);
             assert_eq!(
                 stack.iter().flat_map(|t| &t.nodes).filter(|n| n.visible && n.text.as_deref() == Some(&back)).count(),
                 1,
@@ -325,5 +342,9 @@ fn career_sheet_tips_use_the_bound_button_and_the_package_closes_to_the_same_she
         h.press(pad::BACK);
         h.run(0, 90);
         assert_eq!(h.screens.top(), Some(name));
+        for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+            let sheet = h.presented(device);
+            assert!(sheet.draw_order.iter().any(|&i| sheet.nodes[i].text.as_deref() == Some(&back)));
+        }
     }
 }

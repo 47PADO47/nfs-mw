@@ -140,3 +140,9 @@ their named HELP package. Each answers both that message and 0x911ab364
 with a scripted exit followed by pop. The sheet tip label is 0x61df9966.
 The PC capture confirms Y Tips alongside B Back and A Accept. The in-game
 milestones sheet has no such response.
+
+The installed Bounty sheet keeps the PC Back group (0xc0a32823) outside
+the controller strip. During a replay of the menu input with the installed
+packages, its Back label (0x10b999) and the help panel's Back label both
+appeared at y = 215 during the opening fade. The underlying group had faded
+away by the time the panel finished opening.
