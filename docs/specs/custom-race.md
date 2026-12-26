@@ -120,17 +120,23 @@ defaults?` (`0x8AEF5AE8`, Yes/No) and puts the current mode's rows back. The kno
 
 **What the race gets** (`RaceOptions`): the circuit's and the knockout's laps; the opponents, the difficulty (33, 66 or 100) and
 the catch-up switch for the modes that have the row; the traffic as `FillCustomRace` writes it, 0, 10, 30 or 50 **[exe]** (`ai-traffic-spawning.md`).
-**Heat Level** (`race/heat.rs`) **[ours]**: None gives no cops and calls off any chase still on (a pursuit race keeps its own
-police). Minimum, Moderate and Maximum start a chase at heat 1, 3 and 5 of the install's cop tables: the same wave the free-roam
-`pursuit <heat>` command starts (cop counts, car types, roadblocks, spikes and the helicopter as that heat has them). The chase
-starts at the green light, once the GO is given and the player's car stands on the road, so the countdown runs without cops.
-The car carries the same heat into any later chase of the race (`set_carried_heat`). The chase is of the player's car: the AI
-racers are traffic to the cops. The chase ends at the line and the cops are given up there (`finish_race`).
-**A bust** ends the race as the player's last place with no time, as a pursuit challenge's bust loses it: no cash, no career
-result and no record. The arrest and the infractions screen play as in free roam. An escape only ends the chase (the cops lock
-out as the model says) and the race goes on to the line. The default, Minimum, therefore puts cops in a custom race where it
-did not before. The console `race start <race> heat=0..3` sets the level. The split-screen race has no Heat Level and no cops
-([split-screen.md](split-screen.md)).
+**Heat Level** (`race/heat.rs`) **[ours]**: the original's quick race has no police at all. Here the row says how strong the
+police are that may join, and they follow the rules of a career race with police ([ai-pursuit-context.md](ai-pursuit-context.md)),
+through the same code. None gives no cops and calls off any chase still on (a pursuit race keeps its own police). With Minimum,
+Moderate and Maximum every racer has at least heat 1, 3 or 5, which picks the cars and their number from the race's heat table,
+also on a track whose own data has no police. What follows from the career's rules:
+
+- Nobody waits at the grid. The race starts from a menu, so the cops are locked out for 60 seconds, the countdown included, on a
+  restart too. In the last seconds the dispatcher reports the race, which lets them in.
+- Two patrols then drive the roads. They appear out of sight, as any patrol, and must see a racer before they chase: at 65 mph or
+  more, after a hit, or during the report's time (at heat 4 and above being seen is enough).
+- An opponent can be the one they chase and bust ([rival-pursuits.md](rival-pursuits.md)); a busted opponent is out of the race.
+- Inside the race the chase's statistics stand still: no backup wave, roadblock, spike strip or helicopter.
+- The end of the race does not end a chase. A bust gives the race up: after the arrest the menu offers Restart and Quit to
+  Quick Race Menu, nothing is paid and there is no result.
+
+The console `race start <race> heat=0..3` sets the level. The split-screen race and the stock rules have no Heat Level and no
+cops ([split-screen.md](split-screen.md)). A race of Palmont started from this screen follows the same rules.
 
 **A race of sixteen [ours].** A race holds at most `MAX_RACERS` (16) racers, the player included, so 15 opponents at most. The
 ordinary custom grid varies the player's physical slot while keeping racer ID zero as the human. Scripted career starts and
@@ -206,8 +212,7 @@ no career, and the pause menu's Quit goes to the Quick Race menu.
 
 ## 8. Open
 
-- Heat Level's exact meaning in the exe: the screenshot shows the row, the exe's setup does not; the police are those of free roam
-  at the heat the level gives.
+- Heat Level's meaning in the reference screenshot: it shows the row, the exe's setup and its quick race have none.
 - Nothing in this build awards the Castrol GT (`SetAwardedCastrolGT`, the original's easter egg); a profile that has the flag opens it.
 - Split Screen is the same screens with a flag in the session state (`custom_race/split.rs`): [split-screen.md](split-screen.md) section 2.
 

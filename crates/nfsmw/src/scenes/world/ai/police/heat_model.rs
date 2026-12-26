@@ -28,8 +28,6 @@ pub struct PursuitContext {
     pub career_event: bool,
     pub challenge: bool,
     pub final_pursuit: bool,
-    /// The race's chase was started by its Heat Level option, the rewrite's own: it escalates as a chase in free roam.
-    pub heat_session: bool,
     /// The race was started from a menu, not engaged in the world.
     pub startup_race: bool,
     /// A bust gives up the race: the restart menu follows the arrest instead of the fines (`busted-sequence.md` section 8).
@@ -42,7 +40,7 @@ impl PursuitContext {
     /// pursuit event they stand still, so nothing that waits on the pursuit clock arrives: no helicopter, roadblock,
     /// heavy or leader support and no backup wave (`docs/specs/ai-pursuit-context.md`, "Statistics in a race").
     pub fn stats_accumulate(self) -> bool {
-        !self.racing || self.pursuit_event || self.challenge || self.final_pursuit || self.heat_session
+        !self.racing || self.pursuit_event || self.challenge || self.final_pursuit
     }
 
     /// Whether the world counts as free roam for the cop lockout and the 911 call: always, except in a race started
@@ -380,7 +378,6 @@ mod tests {
             PursuitContext { pursuit_event: true, ..context },
             PursuitContext { challenge: true, ..context },
             PursuitContext { final_pursuit: true, ..context },
-            PursuitContext { heat_session: true, ..context },
             PursuitContext::default(),
         ] {
             assert!(event.stats_accumulate(), "{event:?}");

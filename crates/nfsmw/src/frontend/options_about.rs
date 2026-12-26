@@ -1,6 +1,7 @@
 //! What each option does, in a line or two: a list look shows it beside the rows (`ui/theme/custom/menu/list.rs`). The
 //! original's option pages have no such text.
 
+use super::custom_race::settings::Row;
 use super::options::hd_options::HdSetting;
 use super::options::hud_options::HudSetting;
 use super::options::rider_options::RiderSetting;
@@ -25,6 +26,7 @@ pub fn about(setting: Setting) -> String {
         Setting::MenuMusicVolume => t!("options-about-menu-music"),
         Setting::GameMusicVolume => t!("options-about-game-music"),
         Setting::SpeechVolume => t!("options-about-police-dispatch"),
+        Setting::Custom(Row::Heat) => t!("options-about-race-police"),
         Setting::WindowMode => t!("options-about-window-mode"),
         Setting::Vsync => t!("options-about-vsync"),
         Setting::MaxFps => t!("options-about-frame-limit"),

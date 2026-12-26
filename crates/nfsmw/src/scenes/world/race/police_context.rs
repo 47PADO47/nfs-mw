@@ -5,6 +5,11 @@ use nfsmw_data::gameplay::{Race, RaceType};
 use crate::scenes::world::ai::PursuitContext;
 
 pub(super) fn context_of(race: &Race, options: &super::RaceOptions) -> PursuitContext {
+    let mut event_heat = race.params.pursuit_heat;
+    // Every racer of the race has at least the chosen heat, the opponents too.
+    if let Some(chosen) = super::heat::level_heat(options.heat) {
+        event_heat.force_heat = event_heat.force_heat.max(chosen as f32);
+    }
     PursuitContext {
         racing: true,
         race_heat_active: false,
@@ -13,17 +18,16 @@ pub(super) fn context_of(race: &Race, options: &super::RaceOptions) -> PursuitCo
         career_event: options.career,
         challenge: race.race_type == Some(RaceType::Challenge),
         final_pursuit: super::final_race::is_final_race(race),
-        heat_session: super::heat::chase_heat(options.heat).is_some(),
         startup_race: options.from_menu,
         bust_restarts: false,
-        event_heat: race.params.pursuit_heat,
+        event_heat,
     }
 }
 
 /// Only ordinary statistic challenges judge the arrest as their result.
 /// The finale is a story race and always uses the race restart menu in solo play.
-fn restart_after_bust(context: PursuitContext, heat_chase: bool, coop: bool) -> bool {
-    !coop && !heat_chase && (!context.challenge || context.final_pursuit)
+fn restart_after_bust(context: PursuitContext, coop: bool) -> bool {
+    !coop && (!context.challenge || context.final_pursuit)
 }
 
 impl crate::scenes::world::WorldScene {
@@ -31,7 +35,7 @@ impl crate::scenes::world::WorldScene {
         let mut context = context_of(&session.origin.race, &session.options);
         context.race_heat_active = session.stage == super::Stage::Running
             && session.engine.as_ref().is_none_or(|engine| engine.phase() == blackbox_race::Phase::Racing);
-        context.bust_restarts = restart_after_bust(context, session.heat_chase.is_some(), self.coop.is_some());
+        context.bust_restarts = restart_after_bust(context, self.coop.is_some());
         if let Err(why) = crate::scenes::world::ai::configure_pursuit_context(self, context) {
             log::warn!("race: could not select pursuit context: {why}");
         }
@@ -45,11 +49,10 @@ mod tests {
     #[test]
     fn only_the_final_challenge_restarts_after_the_arrest() {
         let mut context = PursuitContext { challenge: true, racing: true, ..Default::default() };
-        assert!(!restart_after_bust(context, false, false));
+        assert!(!restart_after_bust(context, false));
         context.final_pursuit = true;
-        assert!(restart_after_bust(context, false, false));
-        assert!(!restart_after_bust(context, false, true));
-        assert!(!restart_after_bust(context, true, false));
+        assert!(restart_after_bust(context, false));
+        assert!(!restart_after_bust(context, true));
     }
 
     #[test]

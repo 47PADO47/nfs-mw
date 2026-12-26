@@ -7,13 +7,17 @@ use super::state;
 use crate::frontend::ids::{LABEL_OFF, LABEL_ON};
 use crate::frontend::options::Data;
 
-/// The rows of the current mode's page.
+/// The rows of the current mode's page. The police of a quick race are this build's own, so the stock rules have no row for them.
 pub fn rows() -> Vec<Row> {
     let (mode, split) = state::with(|state| (state.mode, state.split.on));
-    match split {
+    let mut rows = match split {
         true => split_rows(mode).to_vec(),
         false => rows_of(mode).to_vec(),
+    };
+    if crate::parity::stock_rules() {
+        rows.retain(|row| *row != Row::Heat);
     }
+    rows
 }
 
 /// Whether a row can be changed: the lap knockout's laps follow its opponents and are greyed out **[exe]**.

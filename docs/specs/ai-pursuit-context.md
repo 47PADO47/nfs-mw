@@ -80,8 +80,7 @@ moves none of them, including the evasion time, which would otherwise pass
 with the frozen clock. The chase still goes into the rap sheet with its
 infractions.
 
-The rewrite's own Heat Level option starts a chase that escalates as in free
-roam, so its statistics run. **[ours]**
+A custom race with a Heat Level follows the same rules. **[ours]**
 
 ## Start **[decomp + exe]**
 
@@ -110,8 +109,9 @@ the damage and traffic rule only where that rule can make a call.
 A scripted cop request or a chase that starts also ends the lockout.
 
 The rewrite applies the reset to a race that keeps its ambient police. A race
-with no police bars them as before, a pursuit event starts its own chase, and
-the Heat Level option starts one at the green light. Races started by the
+with no police bars them as before and a pursuit event starts its own chase.
+A Heat Level gives a race ambient police ([custom-race](custom-race.md) section 4).
+Races started by the
 story inside a running world, by a mod, by the console or over the network
 count as engaged in the world. **[ours]**
 
@@ -144,7 +144,7 @@ before another grid is set up. Discard its sightings, escape progress, pending
 spawns, arrest, helicopter, roadblocks, spikes and pending support. Keep the
 car's saved heat and the race's selected settings. Reset the race's police
 lockout as its start does (see "Start") and the challenge lockout to zero. A
-scripted chase or a chosen heat level can start police explicitly. A longer
+scripted chase can start police explicitly. A longer
 timeout in an ordinary race is a simulation setting. It does not set the
 length of a visible cooldown bar in that race. See
 [the HUD rules](hud-pursuit-state.md).

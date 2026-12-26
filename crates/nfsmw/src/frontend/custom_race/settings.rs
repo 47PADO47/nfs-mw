@@ -73,7 +73,7 @@ pub struct Settings {
     /// 0 None, 1 Minimum, 2 Moderate, 3 Maximum.
     pub traffic: u8,
     pub catch_up: bool,
-    /// 0 None, 1 Minimum, 2 Moderate, 3 Maximum.
+    /// How strong the police are that may join the race: 0 None, 1 Minimum, 2 Moderate, 3 Maximum.
     pub heat: u8,
 }
 
@@ -137,7 +137,7 @@ impl Settings {
             difficulty: has(Row::Difficulty).then(|| DIFFICULTY[usize::from(self.difficulty.min(2))]),
             traffic: Some(TRAFFIC_DENSITY[usize::from(self.traffic.min(3))]),
             catch_up: has(Row::CatchUp).then_some(self.catch_up),
-            heat: Some(self.heat.min(3)),
+            heat: Some(if crate::parity::stock_rules() { 0 } else { self.heat.min(3) }),
             ..Default::default()
         }
     }

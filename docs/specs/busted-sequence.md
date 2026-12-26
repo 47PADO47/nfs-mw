@@ -420,8 +420,7 @@ infractions go on the car's record, unserved, and nothing is paid.
 (`CareerRequest::RaceBusted`), and the front end opens it (`open_restart_menu`). Each entry works as in the pause menu
 ([career-parity-menus.md](career-parity-menus.md) section 5). Restart and Quit to Free Roam clear the police away.
 
-A pursuit challenge, which judges the bust as its goal, and a custom race with a Heat Level, which ends as a loss, go to
-their results instead, and co-op pays its ticket at once **[ours]**.
+A pursuit challenge, which judges the bust as its goal, goes to its results instead, and co-op pays its ticket at once **[ours]**.
 
 ## 11. Open questions
 
