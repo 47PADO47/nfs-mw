@@ -224,6 +224,7 @@ fn cop_model(renderer: &mut NullBackend, name: &str, player: Performance) -> Cop
     };
     let model = CarModel {
         driving_lods: Default::default(),
+        indicators: None,
         flare_profiles: Default::default(),
         name: name.into(),
         finishes: Default::default(),

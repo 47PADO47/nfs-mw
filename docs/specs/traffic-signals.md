@@ -76,12 +76,19 @@ Not modelled: right turn on red, give-way rules at junctions without lights, ped
 - **People.** 3% of the turns are not signalled, 10% are signalled 1.2 s late. Nobody signals and then goes straight on.
 - At least two flashes. After a crash that stops the car: both sides.
 - **Rate.** 0.62 to 0.76 s per flash, half of it lit, each car on its own clock.
-- **Where.** The models have no marker for them. `car_lights/indicators.rs` looks for an amber lens in the lamp art beside each head
-  and tail lamp marker of a traffic model: an amber patch of at least 20 cm² that is not larger than 45 cm. A model
-  without one flashes the outer end of the lamp. A broken lamp stays dark. A hitched trailer repeats its tractor.
-- **How it looks.** An additive amber lens that reads in sunlight, with a small glow that grows after dark
-  (`car_light_flares/indicators.rs`). While it is lit, the glow of the tail or brake lamp on that side drops to 15%, as on a car
-  with one lamp for both, so the amber reads while the car brakes.
+- **Where.** The models have no marker for them, so a car states its lenses (`nfsmw-data/src/car/indicators.rs`): boxes round the
+  painted lens in `INDICATORS.TOML` beside the model, or in the built-in table for the game's own traffic
+  ([car-lamps.md](../modding/car-lamps.md#indicators)). A traffic car that states none is searched
+  (`car_lights/indicators/search.rs`): an amber patch of at least 20 cm² and at most 45 cm in the lamp art beside each head and tail
+  lamp marker, or else the red of the tail lamp. A front without an amber lens gets no indicator: none is better than one in
+  a wrong place. A broken lamp stays dark. A hitched trailer repeats its tractor.
+- **How it looks.** The lens lights up in its own shape: the triangles of the car's surface in the box are cut into pieces of 13 mm
+  and the paint decides point by point how much light comes through (`car_lights/indicators/lens.rs`). They are drawn additively
+  just over the surface, so the body hides them as it hides the lens, with a small soft glow that grows after dark
+  (`car_light_flares/indicators.rs`). Farther away, where the lens is less than 6 pixels, a dot takes over.
+- **Colour.** Amber in front; amber or red at the rear, as the car had it. While an amber lamp is lit, the glow of the tail or brake lamp
+  on that side drops to 15%, so the amber reads while the car brakes. A red one is the brake lamp itself: while that side
+  signals its glow does not brake, only the lens flashes, and the other side shows the brakes.
 
 The player's car and racers do not signal.
 

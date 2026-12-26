@@ -163,6 +163,7 @@ impl SharedAssets {
         }
         CarModel {
             driving_lods: Default::default(),
+            indicators: None,
             flare_profiles: Default::default(),
             finishes: Default::default(),
             vinyl: None,

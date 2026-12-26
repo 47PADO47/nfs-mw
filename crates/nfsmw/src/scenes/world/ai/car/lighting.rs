@@ -1,5 +1,6 @@
 //! AI actors use the shared authored vehicle flares; optional indicators stay separate.
 
+use super::super::manners::Signal;
 use super::AiCar;
 use crate::scenes::world::car_light_flares::FlareView;
 use crate::scenes::world::car_lights::LampState;
@@ -115,11 +116,16 @@ impl AiCar {
         Some((lamps, self.lamp_frame(alpha), state))
     }
 
+    /// Shows the indicators of `signal` lit all the time: a debug aid.
+    pub(in crate::scenes::world::ai) fn hold_indicator(&mut self, signal: Option<Signal>) {
+        self.manners.hold_indicator(signal);
+    }
+
     /// `indicators`: the cars show their indicators (the `turn_signals` setting).
     pub fn flares(&self, alpha: f32, indicators: bool, view: FlareView, out: &mut Vec<TexturedEffect>) {
         let indicators = match indicators && self.nis_pose.is_none() {
             true => self.manners.indicator_levels(),
-            false => [0.0; 2],
+            false => [None; 2],
         };
         let state = LampState { time: self.lamp_time(alpha), indicators, ..self.lamp_state() };
         let world = self.lamp_frame(alpha);
@@ -129,7 +135,7 @@ impl AiCar {
             self.rig.flares().draw_trails(self.rig.lights(), &self.tail_trails, world, state, view, out);
         }
         if let Some(trailer) = &self.trailer {
-            let indicators = if trailer.is_hitched() { indicators } else { [0.0; 2] };
+            let indicators = if trailer.is_hitched() { indicators } else { [None; 2] };
             trailer.flares(alpha, indicators, view, out);
         }
     }
