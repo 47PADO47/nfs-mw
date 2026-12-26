@@ -1,26 +1,29 @@
 //! Road guidance preview. The GPS owns the path. Only the visible part needs
 //! contact queries, and the surface pass already depth-tests against traffic.
 
+mod lane;
+
 use blackbox_collision::CollisionWorld;
 use blackbox_gfx::EffectVertex;
-use blackbox_roads::{Gps, GpsState, RoadNetwork, centre_line};
+use blackbox_roads::{Gps, GpsState, RoadNetwork};
 use glam::Vec3;
 
 use super::super::{WorldScene, ai, drive, space};
 use super::Guide;
 
+const ICE: [u8; 3] = [88, 206, 255];
 const RANGE: f32 = 155.0;
 const STEP: f32 = 1.6;
 const PERIOD: f32 = 24.0;
 
 #[derive(Default)]
 pub(super) struct Trail {
-    colour: Option<[u8; 3]>,
+    enabled: bool,
     phase: f32,
     opacity: f32,
     searching: f32,
     path: Vec<u16>,
-    starts: Vec<usize>,
+    segments: Vec<std::ops::Range<usize>>,
     points: Vec<Sample>,
 }
 
@@ -32,11 +35,10 @@ struct Sample {
 
 impl WorldScene {
     pub(in crate::scenes::world) fn trail_preview(&mut self, colour: &str) -> Result<String, String> {
-        self.guide.trail.colour = match colour {
-            "off" => None,
-            "amber" => Some([255, 192, 57]),
-            "ice" => Some([88, 206, 255]),
-            _ => return Err("choose amber, ice or off".into()),
+        self.guide.trail.enabled = match colour {
+            "off" => false,
+            "ice" => true,
+            _ => return Err("choose ice or off".into()),
         };
         self.guide.trail.reset();
         Ok(format!("GPS trail {colour}"))
@@ -51,25 +53,25 @@ impl Guide {
         collision: &CollisionWorld,
         out: &mut Vec<EffectVertex>,
     ) {
-        let (Some(colour), Some(route)) = (self.trail.colour, self.route.as_ref()) else { return };
-        if route.path().is_empty() || self.trail.opacity <= 0.0 {
+        let Some(route) = self.route.as_ref() else { return };
+        if !self.trail.active() || route.path().is_empty() || self.trail.opacity <= 0.0 {
             return;
         }
         let (net, _) = traffic.road_graph();
         self.trail.prepare(net, route);
-        self.trail.draw(route, car, collision, colour, out);
+        self.trail.draw(route, car, collision, ICE, out);
     }
 }
 
 impl Trail {
     pub(super) fn active(&self) -> bool {
-        self.colour.is_some()
+        self.enabled
     }
 
     pub(super) fn reset(&mut self) {
         self.path.clear();
         self.points.clear();
-        self.starts.clear();
+        self.segments.clear();
         self.opacity = 0.0;
         self.searching = 0.0;
     }
@@ -106,27 +108,24 @@ impl Trail {
         }
         self.reset_path(ids);
         let mut distance = 0.0;
-        for (i, &id) in ids.iter().enumerate() {
-            self.starts.push(self.points.len().saturating_sub(1));
-            let nodes = net.segment(id).nodes;
-            let direction = match (ids.get(i + 1), i) {
-                (Some(&next), _) => usize::from(net.segment(next).nodes.contains(&nodes[1])),
-                (None, 0) => {
-                    let line = centre_line(net, id, 1);
-                    usize::from((line.end() - line.start()).dot(route.arrow_heading()) >= 0.0)
-                }
-                (None, _) => usize::from(net.segment(ids[i - 1]).nodes.contains(&nodes[0])),
+        for (i, section) in lane::path(net, route).into_iter().enumerate() {
+            let Some(line) = section else {
+                self.segments.push(0..0);
+                continue;
             };
-            let line = centre_line(net, id, direction);
+            let joined = self.segments.last().is_some_and(|range| !range.is_empty());
+            let start = self.points.len() - usize::from(joined);
             let length = line.length(12);
             let end = match i + 1 == ids.len() {
                 true => line.closest_t(route.target(), length),
                 false => 1.0,
             };
             let steps = ((length * end / STEP).ceil() as usize).clamp(1, 1024);
-            for j in usize::from(i != 0)..=steps {
+            for j in usize::from(joined)..=steps {
                 let at = space::to_render(line.position(end * j as f32 / steps as f32).to_array());
-                if let Some(prev) = self.points.last() {
+                if (joined || j > 0)
+                    && let Some(prev) = self.points.last()
+                {
                     let gap = at.distance(prev.at);
                     if gap < 0.04 {
                         continue;
@@ -135,33 +134,35 @@ impl Trail {
                 }
                 self.points.push(Sample { at, distance });
             }
+            self.segments.push(start..self.points.len());
         }
     }
 
     fn reset_path(&mut self, path: &[u16]) {
         self.path.clear();
         self.path.extend_from_slice(path);
-        self.starts.clear();
+        self.segments.clear();
         self.points.clear();
     }
 
     fn draw(&self, route: &Gps, car: Vec3, collision: &CollisionWorld, rgb: [u8; 3], out: &mut Vec<EffectVertex>) {
         let i = self.path.len() - route.path().len();
-        let start = self.starts[i];
-        let end = self.starts.get(i + 1).map_or(self.points.len(), |n| n + 1);
-        let Some((near, here)) = nearest(&self.points[start..end], car) else { return };
+        let current = self.segments[i].clone();
+        let Some((near, here)) = nearest(&self.points[current.clone()], car) else { return };
+        // A missing driving lane breaks the cue, even across a very short segment.
+        let end = self.segments[i..].iter().take_while(|r| !r.is_empty()).last().map_or(current.end, |r| r.end);
         let mut last: Option<Section> = None;
-        for k in start + near..self.points.len() {
+        for k in current.start + near..end {
             let p = self.points[k];
             let ahead = p.distance - here;
-            if ahead > RANGE || k + 1 == self.points.len() {
+            if ahead > RANGE || k + 1 == end {
                 break;
             }
             if ahead < 1.0 {
                 continue;
             }
             let tangent = self.points[k + 1].at - self.points[k.saturating_sub(1)].at;
-            let turn = turn_strength(&self.points, k);
+            let turn = turn_strength(&self.points[..end], k);
             let fade = self.opacity * smooth(3.0, 14.0, ahead) * (1.0 - smooth(87.0, RANGE, ahead));
             let wave = ((p.distance - self.phase) * std::f32::consts::TAU / PERIOD).cos();
             let strength = fade * (0.42 + 0.38 * turn + 0.14 * wave);
@@ -169,7 +170,7 @@ impl Trail {
                 centre,
                 side,
                 strength,
-                width: 0.125 + 0.05 * turn + 0.0015 * ahead,
+                width: 0.175 + 0.0015 * ahead,
             });
             if let (Some(a), Some(b)) = (last, section)
                 && connected(a.centre, b.centre)
@@ -206,7 +207,7 @@ fn smooth(lo: f32, hi: f32, x: f32) -> f32 {
 fn turn_strength(points: &[Sample], k: usize) -> f32 {
     let at = points[k].at;
     let before = (at - points[k.saturating_sub(6)].at).truncate().normalize_or_zero();
-    let after = (points[(k + 14).min(points.len() - 1)].at - at).truncate().normalize_or_zero();
+    let after = (points[(k + 16).min(points.len() - 1)].at - at).truncate().normalize_or_zero();
     smooth(0.015, 0.14, 1.0 - before.dot(after))
 }
 
@@ -260,11 +261,11 @@ fn ribbon(out: &mut Vec<EffectVertex>, a: Section, b: Section, rgb: [u8; 3]) {
 
 fn chevron(out: &mut Vec<EffectVertex>, a: Section, b: Section, rgb: [u8; 3], strength: f32) {
     for sign in [-1.0, 1.0] {
-        let arm = a.centre + a.side * (0.78 * sign);
+        let arm = a.centre + a.side * (0.98 * sign);
         let tip = b.centre;
         let side = (arm - tip).cross(Vec3::Z).normalize_or_zero();
-        let tail = Section { centre: arm, side, width: 0.105, strength: strength * 0.64 };
-        let head = Section { centre: tip, side, width: 0.14, strength };
+        let tail = Section { centre: arm, side, width: 0.135, strength: strength * 0.64 };
+        let head = Section { centre: tip, side, width: 0.165, strength };
         ribbon(out, tail, head, rgb);
     }
 }
@@ -275,7 +276,7 @@ mod tests {
 
     #[test]
     fn short_lane_changes_keep_the_route_and_rerouting_waits_for_the_fade() {
-        let mut trail = Trail { colour: Some([255; 3]), opacity: 1.0, ..Default::default() };
+        let mut trail = Trail { enabled: true, opacity: 1.0, ..Default::default() };
         assert!(!trail.advance(0.3, GpsState::Searching));
         assert_eq!(trail.opacity, 1.0);
         assert!(!trail.advance(0.1, GpsState::Tracking));

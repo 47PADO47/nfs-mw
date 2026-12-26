@@ -81,11 +81,15 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
 
 ## Road trail preview **[ours]**
 
-The console can replace the arrow with a road cue for this drive only. Use
-`gps trail amber` or `gps trail ice` with an active target. `gps trail off` restores the arrow.
+The console can replace the arrow with an ice-blue road cue for this drive only.
+Use `gps trail ice` with an active target. `gps trail off` restores the arrow.
 There is no menu setting. Split screen keeps its individual arrows. The preview
 does not introduce a route when the game has none.
 
+- Read the two endpoint profiles in the direction of travel. Use the innermost forward traffic lane.
+  On roads without traffic lanes use an explicit road or drivable strip on that side. Skip sections
+  without a suitable lane. Share the endpoint and tangent of consecutive curves so the light flows
+  through changes of lane count without a sideways step.
 - Sample the existing GPS path in travel order in three dimensions. Keep distance
   along the curve stable as passed segments leave the route. Draw only the next
   155 m. Fade in beyond the car and out beyond 87 m. A soft pulse moves forward
@@ -94,8 +98,8 @@ does not introduce a route when the game has none.
   a gap on a miss or a large jump. Use the existing depth-tested surface pass.
 - A sustained search fades the cue before trying a new route to the same point.
   The original arrow mode keeps the game's ordinary route loss behaviour.
-- This is a centre-line preview. It does not choose lanes or avoid painted
-  medians. The minimap still reads the GPS route as before.
+- The core stays the same width on straights and turns at a given distance.
+  Larger chevrons precede turns. The minimap still reads the GPS route as before.
 
 ## Open items
 

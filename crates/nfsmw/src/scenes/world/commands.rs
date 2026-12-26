@@ -77,7 +77,10 @@ pub(super) const LIST: &[(&str, &str)] = &[
         "race list [filter] | start <race> [laps=N] [opponents=N] [difficulty=N] [traffic=N] | status | stop",
         "list the races of the install, start one (a name, part of it or an event id like 1.5.2), show the race, end it",
     ),
-    ("gps <x> <y> | gps off", "set the GPS route to a point on the road (x y as the map shows them), or clear it"),
+    (
+        "gps <x> <y> | gps off | gps trail ice|off",
+        "set the GPS route to a point on the road (x y as the map shows them), or clear it",
+    ),
     (
         "nis list | play <scene> [track] | stop | status",
         "the NIS cutscenes of the install: list them, play a scene's camera from the car (track 0 unless given), stop it, show it",
@@ -250,7 +253,7 @@ fn tp(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
 
 /// `gps <x> <y>` sets the route to a point on the road (render space, as the map shows it); `gps off` clears it.
 fn gps(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
-    const USAGE: &str = "usage: gps <x> <y> | gps off | gps trail amber|ice|off";
+    const USAGE: &str = "usage: gps <x> <y> | gps off | gps trail ice|off";
     if let ["trail", colour] = args {
         return scene.trail_preview(colour);
     }
