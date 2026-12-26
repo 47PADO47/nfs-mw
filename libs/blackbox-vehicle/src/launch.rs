@@ -18,7 +18,7 @@ pub struct LaunchConfig {
     pub cancel_on_shift: bool,
 }
 
-/// Previous completed engine observations and current vehicle context.
+/// What the engine shows at the end of the tick, and the vehicle context.
 pub struct LaunchInput {
     pub dt: f32,
     pub first_gear: bool,

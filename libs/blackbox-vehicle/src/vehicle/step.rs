@@ -86,8 +86,10 @@ impl Vehicle {
             BodyState::Frozen => return,
             BodyState::Asleep if reference => {
                 if self.retired() {
-                    self.update_launch(dt, self.body.linear_velocity.length());
-                    self.run_powertrain(dt, self.body.linear_velocity.length());
+                    let speed = self.body.linear_velocity.length();
+                    self.share_launch();
+                    self.run_powertrain(dt, speed);
+                    self.update_launch(dt, speed);
                     self.sanitize();
                     return;
                 }
@@ -112,11 +114,12 @@ impl Vehicle {
         self.update_steering(dt, local_velocity.z);
         self.apply_wall_steering();
 
-        self.update_launch(dt, speed);
+        self.share_launch();
         self.begin_tires(speed);
         let drive_torque = self.run_powertrain(dt, speed);
         self.distribute_drive(drive_torque, self.tires.map(|t| t.av), self.loaded);
         self.tune_tires(dt, speed, angular_velocity);
+        self.update_launch(dt, speed);
         self.apply_aero();
 
         let out = self.wheel_forces(dt, ground, angular_velocity);
