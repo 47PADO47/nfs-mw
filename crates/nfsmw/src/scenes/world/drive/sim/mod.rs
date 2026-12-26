@@ -300,7 +300,7 @@ impl CarSim {
             if self.ride.is_some() && (i == 1 || i == 3) {
                 return None;
             }
-            let mut wheel = self.wheel_state(i);
+            let mut wheel = self.smoking_wheel(i);
             let (sin, cos) = wheel.steer_angle.sin_cos();
             let forward = self.vehicle.rotation() * Vec3::new(sin, 0.0, cos);
             // The rear-wheel permutation is its own inverse: physics order -> model order.
@@ -312,7 +312,7 @@ impl CarSim {
             }
             let mut contact = effects::project(wheel, forward, collision)?;
             contact.loose = self.wheel_surface(i).is_some_and(effects::is_loose_surface);
-            contact.set_slide(wheel.lateral_speed, wheel.slip);
+            contact.slide = effects::slide_of(wheel.lateral_speed, wheel.slip);
             if let Some(tire) = visual {
                 contact.width = tire.width;
             }
