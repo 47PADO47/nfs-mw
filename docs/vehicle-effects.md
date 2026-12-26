@@ -4,7 +4,7 @@ Video options offer Off, Original PC, Restored (Experimental) and Enhanced.
 New profiles use Enhanced by default. Low and Medium presets turn collision particles off.
 F8 > Collision particles controls authored prop dust and vehicle impact debris too.
 With Enhanced selected, reset the five [spark controls](specs/enhanced-contact-sparks.md)
-to 100% for the default look. Speed Trails (Experimental) is a separate switch that
+to 100% for the default look. Speed Trails is a separate switch that
 defaults off, with Speed Streaks (default) or Car Only. Changes appear immediately
 and save when leaving Options.
 
