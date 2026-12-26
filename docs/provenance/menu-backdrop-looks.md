@@ -4,6 +4,14 @@ Addresses, file offsets, method and dead ends for [menu-backdrop-looks.md](../sp
 names (`FUN_*`, `DAT_*`) are used here only. Image base `0x00400000`; program `/speed.exe` (Black Edition PC v1.3). Every
 reading is static (decompile and disassembly); the pictures were checked with offscreen renders of this rewrite only.
 
+### Returning to the safe house
+
+A later PC check used a completed career, resumed free roam, confirmed the pause menu's Jump to
+Safe House and went back out. In successive pictures about one third of a second apart the camera
+showed a wide front view, front quarter, side and rear. The safe house icons appeared during the
+move. No world cinematic was requested. The return to driving showed a loading tip. This verifies
+the order of the later visit, without determining the exact blend time or first visit sequence.
+
 ## 1. Method
 
 1. Started from the stage chain in [menu-backdrop.md](../specs/menu-backdrop.md) sections 6 and 7: `FUN_007B9EA0` (per-frame

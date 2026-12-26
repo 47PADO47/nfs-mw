@@ -254,6 +254,14 @@ impl Scene for MenuScene {
     fn reattached(&mut self, renderer: &mut dyn RenderBackend) {
         self.reflection = None;
         self.still = None;
+        // A parked room skips init. Returning from the road still plays its entry camera.
+        if matches!(self.look, Look::SafeHouse(_))
+            && let Some(dir) = self.dir.as_ref()
+            && let Some(intro) = self.look.camera_intro()
+        {
+            self.rig.reset();
+            self.rig.begin(dir, self.look.stage(), intro);
+        }
         let Some(car) = self.car.as_mut() else { return };
         car.reshow(renderer);
     }

@@ -114,6 +114,21 @@ fn batch12_pause_safe_house_rechecks_context_then_enters_the_room() {
             assert_ne!(resumed_phase, parked_phase, "the sun moves while the safe house menu is open");
             fe.apply(vec![Command::JumpToSafeHouse], host, env);
             assert_eq!(prepared.load(Ordering::Relaxed), 1, "repeated commands cannot repeat the jump");
+
+            // Leave with the camera at rest. The second jump restores the actual parked scene.
+            let entry = fe.camera.pose().expect("safe house entry").eye();
+            fe.camera.advance(4.0);
+            let rest = fe.camera.pose().unwrap().eye();
+            assert!(rest.distance(entry) > 1.0);
+            fe.career.set_prelude(false);
+            fe.in_safe_house = false;
+            let world = WorldProbe { race: false, pursuit: false, prepared: prepared.clone() };
+            assert!(fe.replace_scene(host, Box::new(world), true));
+            fe.stage = Stage::Paused;
+            fe.apply(vec![Command::JumpToSafeHouse], host, env);
+            assert_eq!(prepared.load(Ordering::Relaxed), 2);
+            assert_eq!(fe.screens.top(), Some(screen::MAIN_MENU_SUB));
+            assert!(fe.camera.pose().unwrap().eye().distance(entry) < 1e-3);
         });
     }
     CareerHandle::shared().clear();
