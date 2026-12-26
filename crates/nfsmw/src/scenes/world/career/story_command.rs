@@ -3,7 +3,7 @@
 //! resume and the career completion. `story race <event id>` starts any career race with its story intro. `story
 //! arrival` marks the current rival beaten and asks for the safe house arrival, and `story firstvisit` asks for the
 //! stage-16 safe house intro (`docs/specs/story-flow.md` sections 2.5 and 2.7; `docs/specs/story-flow-2.md` sections 4.6
-//! and 5). `story rewards` opens the page of what a chase paid with a sample chase.
+//! and 5). `story rewards [full]` opens the page of what a chase paid with a sample chase.
 
 use nfsmw_career::settings::{Flags, NodeStates};
 use nfsmw_career::story::final_resume::resume_final_race;
@@ -14,7 +14,7 @@ use crate::scenes::world::WorldScene;
 use crate::scenes::world::race::RaceOptions;
 use crate::viewer::RewardsReport;
 
-const USAGE: &str = "usage: story status | story race <event id> | story arrival | story firstvisit | story carlot | story cash <amount> | story cops | story rewards";
+const USAGE: &str = "usage: story status | story race <event id> | story arrival | story firstvisit | story carlot | story cash <amount> | story cops | story rewards [full]";
 
 /// The safe house zone the console's requests name: the same one a safe house entry names.
 const SAFE_HOUSE_ZONE: &str = "menu_gate_safehouse/zone_safehouse_1";
@@ -31,8 +31,11 @@ pub(super) enum StoryCommand {
     CarLot,
     /// Asks for the cops of the scripted chase of 16.2.1 at its spawn points, as the cop trigger does.
     Cops,
-    /// Opens the page of what a chase paid with a sample chase, to test it without one.
-    Rewards,
+    /// Opens the page of what a chase paid with a sample chase, to test it without one: a usual one, or one that paid
+    /// all there is.
+    Rewards {
+        full: bool,
+    },
     /// Sets the career's cash, to test a purchase without playing for the money.
     Cash(u32),
 }
@@ -46,7 +49,8 @@ pub(super) fn parse(args: &[&str]) -> Result<StoryCommand, String> {
         ["firstvisit"] => Ok(StoryCommand::FirstVisit),
         ["carlot"] => Ok(StoryCommand::CarLot),
         ["cops"] => Ok(StoryCommand::Cops),
-        ["rewards"] => Ok(StoryCommand::Rewards),
+        ["rewards"] => Ok(StoryCommand::Rewards { full: false }),
+        ["rewards", "full"] => Ok(StoryCommand::Rewards { full: true }),
         ["cash", amount] => amount.parse().map(StoryCommand::Cash).map_err(|_| USAGE.to_owned()),
         _ => Err(USAGE.into()),
     }
@@ -62,8 +66,11 @@ pub(in crate::scenes::world) fn story_command(scene: &mut WorldScene, args: &[&s
         StoryCommand::CarLot => car_lot(scene),
         StoryCommand::Cash(amount) => cash(scene, amount),
         StoryCommand::Cops => cops(scene),
-        StoryCommand::Rewards => {
-            scene.career.rewards = Some(RewardsReport::sample());
+        StoryCommand::Rewards { full } => {
+            scene.career.rewards = Some(match full {
+                true => RewardsReport::sample_full(),
+                false => RewardsReport::sample(),
+            });
             Ok("the page of a sample chase is asked for".to_owned())
         }
     }
@@ -169,7 +176,8 @@ mod tests {
         assert_eq!(parse(&["status"]), Ok(StoryCommand::Status));
         assert_eq!(parse(&["race", "16.1.0"]), Ok(StoryCommand::Race("16.1.0".into())));
         assert_eq!(parse(&["arrival"]), Ok(StoryCommand::Arrival));
-        assert_eq!(parse(&["rewards"]), Ok(StoryCommand::Rewards));
+        assert_eq!(parse(&["rewards"]), Ok(StoryCommand::Rewards { full: false }));
+        assert_eq!(parse(&["rewards", "full"]), Ok(StoryCommand::Rewards { full: true }));
         assert_eq!(parse(&["firstvisit"]), Ok(StoryCommand::FirstVisit));
         assert_eq!(parse(&["carlot"]), Ok(StoryCommand::CarLot));
         assert_eq!(parse(&["cops"]), Ok(StoryCommand::Cops));
