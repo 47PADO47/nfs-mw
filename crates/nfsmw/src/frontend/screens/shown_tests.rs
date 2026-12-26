@@ -159,3 +159,24 @@ fn installed_blacklist_paragraph_draws_the_colour_over_the_shadow() {
         assert!(face.world_colour[..3].iter().all(|&channel| channel > 128), "{name}");
     }
 }
+
+#[test]
+#[ignore = "needs installed messages and inbox package"]
+fn installed_inbox_shows_the_handle_for_a_scrolling_story_list() {
+    use crate::career::{Career, CareerData, CareerHandle};
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let mut career = Career::new("SMS", Arc::new(CareerData::load(&dir).unwrap()), &Default::default()).unwrap();
+    for id in 1..=100 {
+        career.settings.sms.deliver(id);
+    }
+    CareerHandle::shared().set(career);
+    let mut rig = Rig::open(screen::SMS_MAILBOXES).unwrap();
+    rig.frames(0, 120);
+    CareerHandle::shared().clear();
+    let package = rig.screens.top_package().unwrap();
+    let rt = &rig.screens.runtime;
+    let handle = rt.find_guid(package, 0x0012_2312).unwrap();
+    assert_eq!(rt.script_of(handle), Some(blackbox_feng::fe_hash_upper("SHOW")));
+    assert!(rt.size(handle).unwrap().y < 50.0);
+}

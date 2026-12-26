@@ -252,7 +252,7 @@ Per tab the screen remembers the message with the highlight, at first the first 
 **[decomp]**. Beside each tab an icon marks an unread message in it, `NEW` (the story tab's is `0x19161CCC`, the tips
 tab's `0x0D6FD6F9`): it plays `0x249DB7B7` on the selected tab, `SHOW` on the other and `HIDE` without an unread one
 **[verified]**. Each list row shows only the subject (`..._SUBJECT`) of its slot **[verified]**; the sender is on the
-message screen. The scroll bar's handle is 6 rows' share of the list: 13.77 of 140 units for 61 messages, 64.6 for 13; with a
+message screen. The inbox runs the handle's SHOW script when the list scrolls. Its height is 6 rows' share of the list: 13.77 of 140 units for 61 messages, 64.6 for 13; with a
 list that fits, the bar is hidden and its arrows stay **[verified]**. A row shows `NEW_MESSAGE_ICON_<row>` while unread. Entries
 with sequence 0 (calls shown as text) therefore sort last. **[exe]**
 

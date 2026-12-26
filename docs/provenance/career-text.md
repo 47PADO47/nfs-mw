@@ -71,6 +71,8 @@ suffixes. Two handles stay unnamed.
 
 - The `MARKER_NAME_*` labels were matched to the popup types by the reward table's part names; categories 15 (decals) and
   16 (paint) have no `MARKER_NAME_*` label, only `CB_MARKERS_*` counters.
+  Reading the original PC marker selection screen's title lookup resolves the two labels for induction.
+  The revealed card uses the supercharger title regardless of the current car.
 - The loading tip mask words (second field of each tip entry) were not decoded.
 - `RAP_SUMMARY_%.2d`: the printed index is hidden in the variadic call; the array was read but the +1 is a guess.
 - Only English was read. The other language files are not in this install (only `English.bin`).
