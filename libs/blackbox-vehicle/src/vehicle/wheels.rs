@@ -58,6 +58,12 @@ pub(super) struct WheelOutput {
 }
 
 impl Vehicle {
+    /// Wheel spin (m/s) the tyre of wheel `i` took before slipping in the last step: it grows with the speed, and is far
+    /// larger in reverse gear.
+    pub fn tolerated_slip(&self, i: usize) -> f32 {
+        self.tires[i].max_slip
+    }
+
     /// Probes the ground under each wheel, updates springs and tires, and returns the summed force and
     /// torque about the centre of gravity (not yet applied to the body).
     pub(super) fn wheel_forces(&mut self, dt: f32, ground: &dyn Ground, angular_velocity: Vec3) -> WheelOutput {

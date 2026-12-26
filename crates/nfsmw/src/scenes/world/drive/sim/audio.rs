@@ -3,7 +3,18 @@ use super::{CarSim, PHYSICS_WHEEL};
 use crate::audio::{CarAudioTelemetry, RoadContext, RoadTerrain};
 use nfsmw_data::car::physics::SurfaceTable;
 
+/// Wheel spin (m/s) a bike's tyre sound ignores a fifth of.
+const BIKE_SLIP_TOLERANCE: f32 = 0.5;
+
 impl CarSim {
+    /// The wheel spin (m/s) the tyre of library wheel `index` takes before it counts as slipping.
+    pub(super) fn tolerated_slip(&self, index: usize) -> f32 {
+        match &self.ride {
+            Some(_) => BIKE_SLIP_TOLERANCE,
+            None => self.vehicle.tolerated_slip(index),
+        }
+    }
+
     pub fn sound_top_gear(&self) -> i32 {
         match &self.ride {
             // The gearbox counts reverse 0, neutral 1 and first gear 2: the top gear of n forward gears is n + 1.
