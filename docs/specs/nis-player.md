@@ -205,6 +205,16 @@ half a second late) **[reference frames]**, which is 31 ticks at 60 Hz. The rewr
 The rewrite holds black while a scene is read and settles, and opens it over the same 0.5 s, for every scene
 (`story_movie.rs`, `NisScreen::open_from_black`). The "LOADING..." text is not drawn **[ours]**.
 
+**The city of a scene [ours].** A scene can play far from the player's car and cut across the city, so the sections
+round its camera must be there before it starts and before each cut:
+
+- The next scene of a race is read while the race loads and while a movie or a card is up, and the sections its camera
+  passes in its first 3 s load meanwhile. While it plays, the camera's places over the next 3 s are named the same way,
+  and at its end the place of the player's car ([visible-sections.md](visible-sections.md), "The zone ahead").
+- A scene whose first sections are late all the same waits for them, in black, for 4 s at most. Its voice, its clock and
+  its events wait with it, so they stay in step. The settle comes after the wait, whole: the frame that
+  ends the wait is part of it, so the voice and the settle run from the same moment.
+
 **Cuts.** A camera key that starts another shot is a cut: the renderer drops what it keeps of the frames before
 (temporal history, the exposure it eases) as it does when a scene starts. Joined keys are one shot. **[ours]**
 

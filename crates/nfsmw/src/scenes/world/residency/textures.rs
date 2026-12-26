@@ -14,6 +14,7 @@ impl Residency {
             TileState::Resident { resources, .. } => Some(&resources.texture_uses),
             TileState::Requested => None,
         });
+        stream.follow_route(self.ahead.route.iter().map(|place| (place.at.to_array(), place.half_tangent)));
         let uses = std::iter::once(&*texture_uses).chain(tiles).flatten();
         stream.advance(renderer, centres, self.visual_revision, self.settled, uses);
     }

@@ -16,7 +16,7 @@ use kira::sound::PlaybackState;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use nfsmw_data::sound::nis_take;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const INDEX: &str = "SOUND/STREAMS/NISAudio.idx";
 const EVENTS: &str = "SOUND/STREAMS/NISAudio.evt";
@@ -113,6 +113,8 @@ pub(super) struct NisAudio {
     voice_scene: Option<String>,
     /// The scene whose take is being decoded, and the take when the thread is done.
     pending: Option<(String, Slot)>,
+    /// When the take was asked for: the scene's clock runs from then on.
+    asked: Option<Instant>,
 }
 
 impl Drop for NisAudio {
@@ -198,6 +200,7 @@ impl NisAudio {
     fn begin(&mut self, dir: &GameDir, scene: &str, countdown: bool) {
         let slot = claim_prefetched(scene, countdown).unwrap_or_else(|| spawn_take(dir, scene, countdown));
         self.pending = Some((scene.to_owned(), slot));
+        self.asked = Some(Instant::now());
     }
 
     /// The take being decoded, once it is done.
@@ -248,7 +251,7 @@ fn load(dir: &GameDir, scene: &str, countdown: bool) -> Take {
 
 impl Audio {
     /// Follow the NIS player's request. A changed request stops the voice, and a scene starts decoding its take, which
-    /// plays on the first update after it is ready.
+    /// plays on the first update after it is ready, from as far in as the decoding took.
     pub(super) fn update_nis(&mut self, wanted: Option<&NisAudioRequest>) {
         self.play_ready_nis_take();
         if let Some(instance) = self.nis.take_ended() {
@@ -287,6 +290,9 @@ impl Audio {
                 return;
             }
         };
+        // A take that was ready late starts where it would have been, in step with the picture.
+        let late = self.nis.asked.map_or(0.0, |asked| asked.elapsed().as_secs_f64());
+        let sound = sound.start_position(late);
         let level = volume::decibels(self.stream_levels.nis(&scene));
         match self.play(Group::Sfx, sound.volume(level)) {
             Ok(voice) => {

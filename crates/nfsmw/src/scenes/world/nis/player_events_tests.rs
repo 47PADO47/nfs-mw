@@ -53,6 +53,7 @@ fn three_camera_cuts() -> NisPlayer {
     action.times.clear();
     let mut nis = NisPlayer::default();
     nis.start_with_cars(plan, Vec::new(), Some(Arc::new(package)), Characters::default()).unwrap();
+    nis.end_city_wait();
 
     nis
 }
@@ -86,6 +87,7 @@ fn installed_nis_lighting_follows_the_authored_camera_cuts() {
         let end = plan.clock.duration();
         let mut nis = NisPlayer::default();
         nis.start_with_cars(plan, Vec::new(), bundle.sequence.clone(), Characters::default()).unwrap();
+        nis.end_city_wait();
 
         let mut lighting = Vec::new();
         for _ in 0..18000 {

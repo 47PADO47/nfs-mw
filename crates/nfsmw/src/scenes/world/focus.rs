@@ -5,7 +5,7 @@ use super::drive::Drive;
 use super::{View, WorldScene};
 
 /// The map position (x, y) streaming follows for one car: its spawn request while it waits for a road, else the car.
-fn car_focus(drive: &Drive) -> [f32; 2] {
+pub(in crate::scenes::world) fn car_focus(drive: &Drive) -> [f32; 2] {
     match drive.waiting_for_road() {
         Some(request) => request.near,
         None => {
