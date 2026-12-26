@@ -93,6 +93,18 @@ leaves the map, where the game would draw almost nothing. The viewer therefore u
 at the camera only if it is in `DrivableSectionsInRegion`, keeps the previous zone otherwise, and starts in
 the region zone whose boundary is closest to the start point.
 
+### The zone ahead (ours)
+
+A border can bring dozens of tiles, all drawn at once. The original starts loading them early only inside authored
+prediction zones: at the position 1.5 s ahead (at most 100 m), if the zone there is one of the up to four the prediction
+zone names and no streaming barrier lies in between. That predicted zone then becomes the current one, and the tiles of the
+zone the car is still in are no longer needed.
+
+We look ahead everywhere: along each car's direction, up to 2 s or 200 m, every 25 m. The current zone stays the one under
+the car, so what is drawn does not change. The tiles of the zones ahead (48 at most, nearest first) are asked for after those
+of the current zone, and are kept until the car is 250 m from where it last headed for them. A car put elsewhere has no
+direction until it moves, and a lockstep session does not look ahead. The authored zones and barriers are not read.
+
 ## Constants
 
 | Value | Where | Meaning |

@@ -79,6 +79,26 @@ impl Zones {
         self.current_zones().flat_map(|z| self.draw_tiles(z)).collect()
     }
 
+    /// The zone in the region whose boundary holds `p`.
+    pub fn inside(&self, p: [f32; 2]) -> Option<i16> {
+        let numbering = self.visible.numbering();
+        let holds = |b: &&blackbox_streaming::visible::Boundary| {
+            numbering.is_drivable(b.section) && b.contains(p) && self.visible.in_region(b.section)
+        };
+        self.visible.boundaries.iter().find(holds).map(|b| b.section)
+    }
+
+    /// Tiles `zones` load, listed once.
+    pub fn wanted_from(&self, zones: impl Iterator<Item = i16>) -> Vec<usize> {
+        union_in_order(zones.map(|zone| self.load_tiles(zone)))
+    }
+
+    #[cfg(test)]
+    pub fn list_for_test(&mut self, zone: i16, section: i16) {
+        let zone = self.visible.drivable.iter_mut().find(|d| d.section == zone).expect("a zone of the fixture");
+        zone.visible.push(section);
+    }
+
     /// Tiles to keep loaded for the current zones: every zone's drawn tiles first, then every zone's
     /// loaded tiles, each in centre order and listed once.
     pub fn wanted(&self) -> Vec<usize> {

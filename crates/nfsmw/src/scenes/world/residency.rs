@@ -13,6 +13,7 @@ use super::resident::{
     Placed, SectionResources, model_spans, resolve_placed, resolve_reflections, take_prepared, take_spans,
 };
 use super::zone::Zones;
+mod ahead;
 mod cull;
 mod lights;
 mod loading;
@@ -124,6 +125,8 @@ pub struct Residency {
     wanted: Vec<usize>,
     /// The same tiles as a set, for lookups.
     wanted_set: HashSet<usize>,
+    /// The zones the cars head for, loaded after the current one (`residency/ahead.rs`).
+    ahead: ahead::Ahead,
     /// Additional light support, independent of colour visibility and readiness.
     shadow_wanted: Vec<usize>,
     shadow_range: f32,
@@ -238,6 +241,7 @@ impl Residency {
             has_zone: false,
             wanted: Vec::new(),
             wanted_set: HashSet::new(),
+            ahead: Default::default(),
             shadow_wanted: Vec::new(),
             shadow_range: 0.0,
             shadow_direction: None,
@@ -300,6 +304,7 @@ impl Residency {
         } else {
             self.update_shadow_support(renderer, [x, y]);
         }
+        self.update_ahead();
         self.update_traffic_support();
         self.update_mod_wanted(x, y);
         self.sync_replace(renderer);
@@ -331,6 +336,7 @@ impl Residency {
         start::order_wanted(&mut self.wanted, &self.drawn, &self.sections, centres);
         self.wanted_set.clear();
         self.wanted_set.extend(self.wanted.iter().copied());
+        self.ahead.stale = true;
         self.shadow_key = None;
         self.traffic_support.computed = false;
         self.update_shadow_support(renderer, centres[0]);
@@ -344,11 +350,12 @@ impl Residency {
             .filter(|i| !self.wanted_set.contains(i) && matches!(self.tiles.get(i), Some(TileState::Requested)))
             .take(shadow_support::MAX_SHADOW_IN_FLIGHT)
             .collect();
-        let (streamer, wanted, mod_base) = (&self.streamer, &self.wanted_set, self.mod_base);
+        let (streamer, wanted, mod_base, ahead) = (&self.streamer, &self.wanted_set, self.mod_base, &self.ahead.wanted);
         self.tiles.retain(|i, s| {
             let keep = wanted.contains(i)
                 || *i >= mod_base
                 || retained_requests.contains(i)
+                || ahead.contains(i)
                 || matches!(s, TileState::Resident { .. });
             if !keep {
                 streamer.cancel(*i);
@@ -377,7 +384,8 @@ impl Residency {
             self.previous.clear();
         }
         self.keep_scratch.clear();
-        self.keep_scratch.extend(self.wanted.iter().chain(&self.mod_wanted).chain(&self.shadow_wanted).copied());
+        let wanted = self.wanted.iter().chain(&self.ahead.wanted);
+        self.keep_scratch.extend(wanted.chain(&self.mod_wanted).chain(&self.shadow_wanted).copied());
         // Only the bounded support selection can retain extra geometry. Previous visits
         // must not accumulate every tile inside the larger hysteresis region.
         let mut unwanted = std::mem::take(&mut self.unwanted_scratch);
@@ -405,7 +413,8 @@ impl Residency {
         let free = MAX_IN_FLIGHT.saturating_sub(in_flight);
         let mut missing = std::mem::take(&mut self.request_scratch);
         missing.clear();
-        missing.extend(self.wanted.iter().copied().filter(|i| !self.tiles.contains_key(i)).take(free));
+        let wanted = self.wanted.iter().chain(&self.ahead.wanted).copied();
+        missing.extend(wanted.filter(|i| !self.tiles.contains_key(i)).take(free));
         for &i in &missing {
             self.tiles.insert(i, TileState::Requested);
             self.streamer.request(i);
@@ -475,26 +484,5 @@ impl Residency {
             TileState::Requested => &[],
         });
         self.shared_placed.iter().chain(tiles).filter(|p| self.group_shown(p))
-    }
-
-    /// Switches scenery group `group` in or out of the collision world. The collision world is built once and never
-    /// replaced, so the group stays set across section loads and unloads.
-    /// The props of the resident tiles.
-    pub fn props(&self) -> &PropWorld {
-        &self.props
-    }
-
-    /// Collision and props together, the props mutable (cars knock them over).
-    pub(super) fn physics_parts(&mut self, race: bool) -> (&CollisionWorld, &mut PropWorld, Option<RaceTerrain<'_>>) {
-        let terrain = (race && self.has_zone && !self.dynamic_grid).then_some(RaceTerrain {
-            tiles: &self.tiles,
-            support: &self.traffic_support,
-            wanted: &self.wanted_set,
-        });
-        (&self.collision, &mut self.props, terrain)
-    }
-
-    pub fn world_parts(&mut self) -> (&CollisionWorld, &mut PropWorld) {
-        (&self.collision, &mut self.props)
     }
 }

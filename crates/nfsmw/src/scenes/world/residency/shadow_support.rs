@@ -127,7 +127,8 @@ impl Residency {
         let shadow_in_flight = self
             .tiles
             .iter()
-            .filter(|(i, tile)| !self.wanted_set.contains(i) && matches!(tile, TileState::Requested))
+            .filter(|(i, tile)| matches!(tile, TileState::Requested) && !self.wanted_set.contains(i))
+            .filter(|(i, _)| !self.ahead.wanted.contains(i))
             .count();
         let free = MAX_IN_FLIGHT.saturating_sub(in_flight).min(MAX_SHADOW_IN_FLIGHT.saturating_sub(shadow_in_flight));
         let missing: Vec<_> =
