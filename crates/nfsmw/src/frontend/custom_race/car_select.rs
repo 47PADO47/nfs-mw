@@ -9,7 +9,10 @@ mod card;
 mod lan;
 mod players;
 
-use blackbox_feng::ids::{BUTTON_PRESSED, PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
+use blackbox_feng::ids::{
+    BUTTON_PRESSED, PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_LTRIGGER, PAD_RIGHT, PAD_RTRIGGER,
+    PAD_UP,
+};
 use nfsmw_career::carlot;
 use nfsmw_career::settings::Flags;
 use nfsmw_career::stable::CarRecord;
@@ -360,6 +363,8 @@ impl ScreenLogic for CarSelect {
             PAD_RIGHT => self.step_car(cx, 1),
             PAD_UP => self.step_list(cx, false),
             PAD_DOWN => self.step_list(cx, true),
+            PAD_LTRIGGER if self.listed => self.step_list(cx, false),
+            PAD_RTRIGGER if self.listed => self.step_list(cx, true),
             PAD_ACCEPT | BUTTON_PRESSED => self.accept(cx),
             PAD_BACK => self.leave(cx, Leave::Back),
             SHOWCASE_BUTTON => self.showcase(cx),

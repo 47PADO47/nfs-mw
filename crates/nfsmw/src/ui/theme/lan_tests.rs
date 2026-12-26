@@ -42,6 +42,7 @@ fn page() -> LanPage {
                 keys: vec![Prompt::Key("Enter".into())],
                 label: "Select / type".into(),
                 action: Some(Action::MenuAccept),
+                ..MenuHint::default()
             }],
             style: MenuStyle::Sub,
             nudge: None,

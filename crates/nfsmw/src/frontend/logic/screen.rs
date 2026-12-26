@@ -81,6 +81,12 @@ pub trait ScreenLogic: Send + Sync {
         None
     }
 
+    /// The views the page is divided into, for a page whose list does not say so itself (`ui/theme/tabs.rs`). The menu's
+    /// two shoulder buttons go through them, and a press on one is a [`ScreenLogic::pick_row`] from `FIRST_TAB` on.
+    fn tabs(&self) -> Option<crate::ui::theme::Tabs> {
+        None
+    }
+
     /// Whether the screen is laid out as a vertical list now. Up and Down then move the selection, and a click or the
     /// pointer picks a row ([`ScreenLogic::pick_row`]) instead of an icon of the package.
     fn vertical(&self) -> bool {

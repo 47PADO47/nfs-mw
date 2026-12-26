@@ -5,6 +5,7 @@ use blackbox_carparts::Part;
 use blackbox_hash::bstring_hash;
 use blackbox_tpk::{AlphaUsage, PixelFormat, Texture};
 
+use super::LightMaterial;
 use super::tables::CarTables;
 
 /// Side of the generated paint texture (the game composites a 512×512 skin; a flat colour
@@ -25,7 +26,40 @@ pub struct Paint {
     pub light_material: Option<u32>,
 }
 
+/// What a swatch shows of a paint: its colour seen from the front and along the car's edges, the colour of its shine, and
+/// how much of the world it mirrors (0 to 255).
+/// Paints of one body colour differ in their light material, and only these tell them apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shades {
+    pub facing: [u8; 3],
+    pub edge: [u8; 3],
+    pub shine: [u8; 3],
+    pub mirror: u8,
+}
+
+impl Shades {
+    /// The shades of the body colour `rgb` under `material`.
+    pub fn of(rgb: [u8; 3], material: &LightMaterial) -> Self {
+        let lit = |scale: f32, colour: [f32; 3]| {
+            std::array::from_fn(|i| (f32::from(rgb[i]) * scale * colour[i]).clamp(0.0, 255.0) as u8)
+        };
+        let shine = |scale: f32, colour: [f32; 3]| colour.map(|c| (255.0 * scale * c).clamp(0.0, 255.0) as u8);
+        Self {
+            facing: lit(material.diffuse_max_scale, material.diffuse_max),
+            edge: lit(material.diffuse_min_scale, material.diffuse_min),
+            shine: shine(material.specular_max_scale, material.specular_max),
+            mirror: shine(material.envmap_max_scale, material.envmap_max).into_iter().max().unwrap_or(0),
+        }
+    }
+}
+
 impl Paint {
+    /// The paint's shades, when the light material it names is installed.
+    pub fn shades(&self, t: &CarTables) -> Option<Shades> {
+        let material = t.light_materials.iter().find(|material| Some(material.name_hash) == self.light_material)?;
+        Some(Shades::of(self.rgb, material))
+    }
+
     pub fn of(t: &CarTables, part: &Part) -> Self {
         let channel = |name| t.parts.attribute(part, name).map_or(0, |v| v.min(255) as u8);
         Self {

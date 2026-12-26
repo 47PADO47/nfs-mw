@@ -1,6 +1,8 @@
 //! The garage's pages for a look that lays them out itself (`MenuStyle::Shop`, `ListScreen::Garage`): the entries of the
 //! icon strip as rows, each with how it stands with the car, and what is known of the selected one.
 
+use nfsmw_data::car::finishes::Finish;
+
 use super::choices::marks::{self, Mark};
 use super::{Carousel, choices, names};
 use crate::frontend::garage_ui::{Page, Section, State, chrome, details, finance};
@@ -9,7 +11,7 @@ use crate::garage::menu_rows::Row;
 use crate::garage::{Model, Selection};
 use crate::i18n::t;
 use crate::ui::Text;
-use crate::ui::theme::custom::menu::shop::FIRST_FILTER;
+use crate::ui::theme::custom::menu::tabs::FIRST_TAB;
 use crate::ui::theme::remastered::menu::layout::window_start;
 use crate::ui::theme::{
     DEFAULT_ASPECT, EntryFlags, MenuEntry, MenuIcon, MenuList, MenuStyle, MenuValue, PartCard, PartMark, PartRow,
@@ -160,7 +162,7 @@ impl Carousel {
         };
         PartCard {
             name,
-            lines: part.map(|item| details::lines(model, item.row, item.option)).unwrap_or_default(),
+            lines: part.map_or_else(|| unseen(item, model), |item| details::lines(model, item.row, item.option)),
             refusal,
             ratings: ratings.map(|(with, _)| with),
             installed: ratings.map(|(_, as_it_is)| as_it_is),
@@ -184,7 +186,10 @@ impl Carousel {
             }
             Page::Choices { row: Row::Decal(_, _), .. } => (named(&DECALS), usize::from(!self.decal_black)),
             Page::Vinyls { .. } if crate::modding::finish_lab() => {
-                (vec![model.draft.parts.finishes.vinyl.map_or("Auto", |finish| finish.label()).to_owned()], 0)
+                let finish = model.draft.parts.finishes.vinyl;
+                let names =
+                    Finish::CHOICES.iter().map(|choice| choice.map_or("Auto", Finish::label).to_owned()).collect();
+                (names, Finish::CHOICES.iter().position(|choice| *choice == finish).unwrap_or(0))
             }
             _ => (Vec::new(), 0),
         }
@@ -196,7 +201,7 @@ impl Carousel {
         if self.leaving {
             return;
         }
-        if let Some(filter) = row.checked_sub(FIRST_FILTER) {
+        if let Some(filter) = row.checked_sub(FIRST_TAB) {
             self.pick_filter(cx, filter, pick);
             return;
         }
@@ -214,10 +219,9 @@ impl Carousel {
             return;
         }
         let (filters, open) = self.filters(&self.handle.model());
-        match (filters.len(), filter as isize - open as isize) {
-            (1, _) => self.step_filter(cx, 1),
-            (_, 0) => {}
-            (_, by) => self.step_filter(cx, by),
+        let by = filter as isize - open as isize;
+        if by != 0 && filter < filters.len() {
+            self.step_filter(cx, by);
         }
     }
 }
@@ -261,6 +265,15 @@ impl<'a> Standings<'a> {
 }
 
 /// The one mark a row has room for: what is on the car says more than that the shop would not sell it now.
+/// What there is to say of the gauges while the HUD in use draws its own: where a set that is bought now shows.
+fn unseen(item: Option<&choices::Item>, model: &Model) -> Vec<String> {
+    let gauges = item.is_some_and(|item| matches!(item.next, Some(Page::Choices { row: Row::Gauge, .. })));
+    match gauges && model.gauges_hidden {
+        true => vec![t!("garage-gauges-elsewhere")],
+        false => Vec::new(),
+    }
+}
+
 fn part_mark(standing: details::Standing) -> PartMark {
     match standing {
         details::Standing { installed: true, .. } => PartMark::Installed,

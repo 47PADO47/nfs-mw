@@ -9,12 +9,22 @@ use crate::ui::theme::custom::shape::{Shape, ease_out};
 use crate::ui::theme::custom::text::{Label, size};
 use crate::ui::theme::custom::tokens::keys;
 
-/// The distance between two bars, a bar's height and number of cells, and how far above it its name stands.
-pub(super) const PITCH: f32 = 29.0;
-const HEIGHT: f32 = 7.0;
+/// How large the bars are: the distance between two, a bar's height, and how far above it its name stands.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BarSize {
+    pub pitch: f32,
+    pub height: f32,
+    pub name_up: f32,
+    pub name: f32,
+}
+
+/// The bars of a car select, and those in the corner of a page of the garage.
+pub(super) const FULL: BarSize = BarSize { pitch: 29.0, height: 7.0, name_up: 11.0, name: size::HEADING };
+pub(super) const SMALL: BarSize = BarSize { pitch: 21.0, height: 5.0, name_up: 8.5, name: 9.0 };
+/// A bar's number of cells and the gap between them, and the ground they stand on.
 const CELLS: usize = 24;
 const GAP: f32 = 2.0;
-const NAME_UP: f32 = 11.0;
+const GROUND: f32 = 0.34;
 
 /// The names of the bars, as the game's language names them, with the rating each shows. The order is the original's.
 pub(super) const BARS: [(u32, &str, usize); 3] =
@@ -22,29 +32,36 @@ pub(super) const BARS: [(u32, &str, usize); 3] =
 
 impl Parts<'_, '_> {
     /// The bars at `ratings` under each other from `x`, `width` wide, the last one at `last`, measured `against` others.
-    pub(super) fn car_bars(&mut self, (x, last, width): (f32, f32, f32), ratings: [f32; 3], against: Option<[f32; 3]>) {
+    pub(super) fn car_bars(
+        &mut self,
+        (x, last, width): (f32, f32, f32),
+        ratings: [f32; 3],
+        against: Option<[f32; 3]>,
+        size: BarSize,
+    ) {
         let sizing = self.frame().sizing();
-        let pitch = sizing.units(PITCH);
+        let pitch = sizing.units(size.pitch);
         for (i, (label, english, rating)) in BARS.into_iter().enumerate() {
             let y = last - pitch * (BARS.len() - 1 - i) as f32;
             let open = ease_out(self.pace().open - 0.06 - i as f32 * 0.05, 0.40);
-            let name = Label::heading(game_word(label, english).to_uppercase(), size::HEADING).opacity(open);
-            self.text(name, (x, y - sizing.units(NAME_UP)), Align::Left);
+            let name = Label::heading(game_word(label, english).to_uppercase(), size.name).opacity(open);
+            self.lettered(name, (x, y - sizing.units(size.name_up)), Align::Left);
             let other = against.map(|other| other[rating].clamp(0.0, 1.0));
-            self.bar((x, y, width), ratings[rating] * open, other);
+            self.bar((x, y, width), ratings[rating] * open, other, size.height);
         }
     }
 
     /// One bar from `x`, `width` wide: its cells lit up to `value`. Measured `against` another car, the cells between
     /// the two say which is better and a mark stands where the other car's end.
-    fn bar(&mut self, (x, y, width): (f32, f32, f32), value: f32, against: Option<f32>) {
+    fn bar(&mut self, (x, y, width): (f32, f32, f32), value: f32, against: Option<f32>, height: f32) {
         let s = self.frame().scale();
-        let (height, gap) = (HEIGHT * s, GAP * s);
+        let (height, gap) = (height * s, GAP * s);
         let pitch = (width + gap) / CELLS as f32;
         let dim = self.colour(keys::TEXT, 0.16);
         let (lit, better, worse) =
             (self.colour(keys::TEXT, 1.0), self.colour(keys::SUCCESS, 1.0), self.colour(keys::DANGER, 0.75));
-        let mut bar = Shape::new();
+        let ground = self.colour(keys::INK, GROUND);
+        let mut bar = Shape::new().slab(Rect::new(x + width / 2.0, y, width + 4.0 * s, height + 3.0 * s), ground);
         for i in 0..CELLS {
             // The middle of the cell, along the bar.
             let along = (i as f32 + 0.5) / CELLS as f32;

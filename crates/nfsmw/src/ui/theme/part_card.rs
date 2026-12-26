@@ -16,8 +16,19 @@ pub struct PartRow {
     pub price: String,
     /// The colour of a swatch of a paint page.
     pub colour: Option<[u8; 3]>,
+    /// How that paint looks along the car's edges and in its shine, which tells paints of one colour apart.
+    pub sheen: Option<Sheen>,
     /// What the page says while the row is selected. Only the selected row has it.
     pub card: Option<Box<PartCard>>,
+}
+
+/// What a paint shows besides its colour seen from the front.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sheen {
+    pub edge: [u8; 3],
+    pub shine: [u8; 3],
+    /// How much of the world it mirrors, 0 to 1: chrome.
+    pub mirror: f32,
 }
 
 /// How a part stands with the car.
@@ -58,6 +69,8 @@ pub struct PartCard {
     /// What left and right step through (families of spoilers, sizes of rims, colours of decals), and which one is open.
     pub filters: Vec<String>,
     pub filter: usize,
+    /// Whether they stop at the first and the last instead of going round.
+    pub filters_stop: bool,
     /// The map of a race, once it is loaded, and the part of it in view.
     pub map: Option<MenuIcon>,
     /// The way the marker at the middle of `map` faces, in degrees clockwise from up: the place a page behind the

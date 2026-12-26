@@ -17,7 +17,8 @@
 //! - `jukebox`, `credits`, [`blacklist`], `rival`: the playlist, the roll, the Blacklist and its card and bio page.
 //! - [`report`]: the results of a race or a pursuit.
 //! - [`showroom`]: a car select.
-//! - [`shop`]: what the garage's pages have besides their rows; `bars` the car's bars they share with [`showroom`].
+//! - `shop`: the marks, the money and the card of the pages of parts, races and messages; [`garage`]: the pages of the
+//!   garage; `bars` the car's bars they share with [`showroom`]. [`tabs`]: the views a page is divided into.
 //! - [`swatches`]: the garage's paint pages.
 //! - `rival_sheet`: a rival beside the pages behind the Blacklist.
 //! - `tracks`: the lists of races; [`letter`]: an open message; `record`: the rap sheet.
@@ -35,6 +36,7 @@ mod credits;
 mod dialog;
 mod field;
 mod footer;
+pub mod garage;
 pub mod glide;
 mod jukebox;
 mod keys;
@@ -55,10 +57,11 @@ mod rival;
 mod rival_sheet;
 #[cfg(test)]
 mod screens_tests;
-pub mod shop;
+mod shop;
 pub mod showroom;
 mod story;
 pub mod swatches;
+pub mod tabs;
 #[cfg(test)]
 mod tests;
 mod tracks;
@@ -72,7 +75,6 @@ pub use glide::GlideCell;
 pub use lan::LanMenu;
 pub use look::MenuLook;
 pub use report::row_at as report_row_at;
-pub use shop::filter_at as shop_filter_at;
 pub use showroom::row_at as showroom_row_at;
 pub use swatches::swatch_at;
 pub use value::balance_at;
@@ -81,7 +83,7 @@ use blackbox_ui::{Component, DrawList, LayoutCx, Rect, SlotId, justify};
 
 use self::blacklist::BlacklistFrame;
 use self::layout::MenuFrame;
-use self::pace::{Pace, PaceCell};
+use self::pace::Pace;
 use super::shape::{Rgba, Shape};
 use super::text::Label;
 use super::tokens::fade;
@@ -157,8 +159,8 @@ fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &G
         _ => list.selected,
     };
     let pace = glide.pace.of(slot, (&list.title, step), cx.time_s, look.reduce_motion());
-    let mut parts = Parts::new(cx, MenuFrame::new(list.aspect, look.text_size()), pace);
-    parts.words = (!look.reduce_motion()).then(|| (glide.pace.clone(), slot));
+    let mut parts = Parts::new(cx, garage::frame_of(list, list.aspect, look.text_size()), pace);
+    parts.words = (!look.reduce_motion()).then(|| (glide.clone(), slot));
     let duration = match look.reduce_motion() {
         true => 0.0,
         false => glide::GLIDE_SECS,
@@ -177,13 +179,14 @@ fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &G
         MenuStyle::Rival => parts.rival_bio(list),
         MenuStyle::Letter => parts.letter(list),
         MenuStyle::Report => parts.report(list),
-        MenuStyle::Showroom => {
-            let tab = plate(showroom::tab_y(list, &parts.frame()));
-            parts.showroom(list, settled(showroom::ratings(list)), tab);
-        }
+        MenuStyle::Showroom => parts.showroom(list, settled(showroom::ratings(list))),
         MenuStyle::Shop => {
+            parts.garage(list, plate(selected_row(list).map(|row| parts.frame().row_y(row))));
+            parts.corner(list, settled(shop::ratings(list)));
+        }
+        MenuStyle::Inbox => {
             parts.list(list, plate(selected_row(list).map(|row| parts.frame().row_y(row))));
-            parts.shop(list, settled(shop::ratings(list)));
+            parts.message_card(list);
         }
         MenuStyle::Tracks => {
             parts.list(list, plate(selected_row(list).map(|row| parts.frame().row_y(row))));
@@ -195,7 +198,7 @@ fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &G
         }
         MenuStyle::Palette => {
             parts.swatches(list);
-            parts.shop(list, [0.0; 3]);
+            parts.corner(list, [0.0; 3]);
         }
         MenuStyle::Blacklist => {
             let rows = BlacklistFrame::of(&parts.frame());
@@ -241,13 +244,15 @@ pub(super) struct Parts<'a, 'b> {
     frame: MenuFrame,
     pace: Pace,
     /// The clocks of what the page says; none when nothing moves.
-    words: Option<(PaceCell, SlotId)>,
+    words: Option<(GlideCell, SlotId)>,
+    /// The selection's slab where it is now, once it is long enough to be under a row's words.
+    slab: Option<Rect>,
     parts: Vec<Box<dyn Component>>,
 }
 
 impl<'a, 'b> Parts<'a, 'b> {
     fn new(cx: &'a LayoutCx<'b>, frame: MenuFrame, pace: Pace) -> Self {
-        Self { cx, frame, pace, words: None, parts: Vec::new() }
+        Self { cx, frame, pace, words: None, slab: None, parts: Vec::new() }
     }
 
     /// How long ago the menu opened and its selection moved.
@@ -255,11 +260,17 @@ impl<'a, 'b> Parts<'a, 'b> {
         self.pace
     }
 
+    /// Whether the slab is under the row at `y`. The words of a row take the slab's own text colour by this and not by the
+    /// selection, which is there before the slab.
+    pub(super) fn on_slab(&self, y: f32) -> bool {
+        self.slab.is_some_and(|slab| (slab.y - y).abs() < slab.h / 2.0)
+    }
+
     /// How long the `part` of the page has said `words`, in seconds. What a page says about the selected entry fades in by
     /// this and not by the selection's own clock: words that stay the same stand still.
     pub(super) fn told(&self, part: &'static str, words: impl std::hash::Hash) -> f32 {
-        let Some((clocks, slot)) = &self.words else { return Pace::REST.open };
-        clocks.told(*slot, (part, words), self.cx.time_s)
+        let Some((glides, slot)) = &self.words else { return Pace::REST.open };
+        glides.pace.told(*slot, (part, words), self.cx.time_s)
     }
 
     /// Whether the player asked for soft flashes.

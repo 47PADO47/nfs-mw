@@ -11,11 +11,11 @@ use crate::input::Action;
 use crate::settings::{Settings, UiStyle};
 use crate::ui::theme::custom::menu::layout::{self as custom_layout, MenuFrame, Side as CustomSide};
 use crate::ui::theme::custom::menu::{
-    blacklist_row_at, cards_row_at, dialog_row_at, hint_at as custom_hint_at, report_row_at, shop_filter_at,
-    showroom_row_at, swatch_at,
+    blacklist_row_at, cards_row_at, dialog_row_at, garage, hint_at as custom_hint_at, report_row_at, showroom_row_at,
+    swatch_at, tabs,
 };
 use crate::ui::theme::remastered::menu::layout as remastered;
-use crate::ui::theme::{MenuHint, MenuList, MenuStyle};
+use crate::ui::theme::{MenuList, MenuStyle};
 
 /// The look whose places a list screen's pointer is tested against.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -46,6 +46,10 @@ impl ListGeometry {
         if told.contains(&list.style) {
             return None;
         }
+        let frame = garage::frame_of(list, aspect, text_size);
+        if let Some(tab) = tabs::tab_at(point, &list.hints, &frame) {
+            return Some(tab);
+        }
         if list.style == MenuStyle::Cards {
             return cards_row_at(point, list, aspect, text_size);
         }
@@ -61,15 +65,9 @@ impl ListGeometry {
         if list.style == MenuStyle::Showroom {
             return showroom_row_at(point, list, aspect, text_size);
         }
-        if matches!(list.style, MenuStyle::Shop | MenuStyle::Palette | MenuStyle::Tracks | MenuStyle::RapSheet)
-            && let Some(filter) = shop_filter_at(point, list, aspect, text_size)
-        {
-            return Some(filter);
-        }
         if list.style == MenuStyle::Palette {
             return swatch_at(point, list, aspect, text_size);
         }
-        let frame = MenuFrame::new(aspect, text_size);
         let count = list.entries.len();
         let first = custom_layout::first_shown(list.first, count);
         frame.row_at(point, custom_layout::shown(count - first), list.has_values()).map(|row| first + row)
@@ -99,12 +97,13 @@ impl ListGeometry {
         MenuFrame::new(aspect, text_size).along_value(point.x)
     }
 
-    /// The footer hint under a point whose click presses an action.
-    pub fn hint_at(self, hints: &[MenuHint], point: Vec2, aspect: f32) -> Option<Action> {
+    /// The footer hint of `list` under a point whose click presses an action, or the key beside its tabs.
+    pub fn hint_at(self, list: &MenuList, point: Vec2, aspect: f32) -> Option<Action> {
         let Self::Custom { text_size } = self else {
-            return remastered::hint_at(hints, point, aspect);
+            return remastered::hint_at(&list.hints, point, aspect);
         };
-        custom_hint_at(hints, point, aspect, text_size)
+        let frame = garage::frame_of(list, aspect, text_size);
+        tabs::key_at(point, &list.hints, &frame).or_else(|| custom_hint_at(&list.hints, point, &frame))
     }
 }
 

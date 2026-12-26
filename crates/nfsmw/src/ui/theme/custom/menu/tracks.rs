@@ -93,7 +93,6 @@ impl Parts<'_, '_> {
     /// What stands beside the rows of a list of races.
     pub(super) fn track(&mut self, list: &MenuList) {
         let Some(card) = shop::card(list) else { return };
-        self.filters(card);
         self.wallet(&card.wallet);
         if let Some(rival) = &card.rival {
             self.rival_sheet(rival);
@@ -235,9 +234,9 @@ impl Parts<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{ASPECT, built, list, text_at, texts};
+    use super::super::tests::{ASPECT, built, list, tab_hints, text_at, texts};
     use super::*;
-    use crate::ui::theme::{CarFact, ElementId, MenuEntry, MenuIcon, MenuStyle, PartRow};
+    use crate::ui::theme::{CarFact, ElementId, MenuEntry, MenuIcon, MenuStyle, PartRow, Tabs};
 
     fn page(mark: PartMark, refusal: Option<&str>) -> MenuList {
         let card = PartCard {
@@ -251,7 +250,9 @@ mod tests {
         };
         let row = PartRow { part: true, mark, card: Some(Box::new(card)), ..PartRow::default() };
         let entry = MenuEntry { value: MenuValue::Part(row), ..MenuEntry::plain("Ironwood estates", true) };
-        MenuList { title: "Circuit".into(), entries: vec![entry], ..list(MenuStyle::Tracks, 0) }
+        let page = MenuList { title: "Circuit".into(), entries: vec![entry], ..list(MenuStyle::Tracks, 0) };
+        let hints = Tabs::of(&page).map(tab_hints).unwrap_or_default();
+        MenuList { hints, ..page }
     }
 
     #[test]

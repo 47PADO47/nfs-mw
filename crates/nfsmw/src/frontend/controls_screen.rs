@@ -18,8 +18,9 @@ use super::controls_layout::{self, Layout, ROW_COUNT};
 use super::ids::screen;
 use super::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic, wheel_as_rows};
 use crate::i18n::{self, t};
+use crate::ui::theme::custom::menu::tabs::FIRST_TAB;
 use crate::ui::theme::remastered::menu::layout::window_start;
-use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle, MenuValue};
+use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle, MenuValue, Tabs};
 use crate::ui::{UiAssets, prompts};
 
 /// The control each row changes, from the top. Steering is one axis, so its two rows are its two directions.
@@ -294,6 +295,12 @@ impl ScreenLogic for ControlsLogic {
         if self.capturing {
             return;
         }
+        if let Some(page) = row.checked_sub(FIRST_TAB) {
+            if matches!(pick, Pick::Press(..)) && usize::from(self.controller) != page {
+                self.switch_page(cx);
+            }
+            return;
+        }
         let slot = match pick {
             Pick::Hover => self.cell.slot,
             Pick::Press(_, along) => usize::from(along >= 0.5),
@@ -306,6 +313,11 @@ impl ScreenLogic for ControlsLogic {
         let Some(control) = control(self.cell.row) else { return };
         cx.send(self.remap(control, self.cell.slot));
         crate::audio::menu::request(blackbox_feng::ids::BUTTON_PRESSED);
+    }
+
+    fn tabs(&self) -> Option<Tabs> {
+        let names = [t!("controls-tab-keyboard"), t!("controls-tab-controller")].to_vec();
+        Some(Tabs { names, open: usize::from(self.controller), stops: false })
     }
 
     fn list(&self, _assets: &UiAssets) -> Option<MenuList> {

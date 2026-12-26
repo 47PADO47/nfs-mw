@@ -193,7 +193,7 @@ impl Parts<'_, '_> {
             self.selection(rows.row_rect(y));
         }
         for (i, entry) in list.entries.iter().take(ROWS).enumerate() {
-            self.rival_row(entry, (i, i == list.selected), &rows);
+            self.rival_row(entry, i, &rows);
         }
         if let (Some(area), Some((entry, info))) = (rows.card(), rival_at(list, list.selected)) {
             self.rival_card(&entry.label, info, area);
@@ -202,14 +202,15 @@ impl Parts<'_, '_> {
     }
 
     /// One rival's row: rank, picture, name, bounty and status.
-    fn rival_row(&mut self, entry: &MenuEntry, (i, selected): (usize, bool), rows: &BlacklistFrame) {
+    fn rival_row(&mut self, entry: &MenuEntry, i: usize, rows: &BlacklistFrame) {
         let MenuValue::Rival(info) = &entry.value else { return };
         let s = rows.scale;
         let y = rows.row_y(i);
+        let lit = self.on_slab(y);
         let come = self.arrived(i);
         let left = rows.left() - TRAVEL * s * (1.0 - come);
         let locked = info.status == RivalStatus::Locked;
-        let (colour, alpha) = match (selected, locked) {
+        let (colour, alpha) = match (lit, locked) {
             (true, _) => (keys::ON_ACCENT, 1.0),
             (false, true) => (keys::TEXT, DISABLED),
             (false, false) => (keys::TEXT, 0.92),
@@ -218,7 +219,7 @@ impl Parts<'_, '_> {
         let rank = Label::stencil(info.rank.to_string(), RANK_SIZE).colour(colour).opacity(alpha);
         self.text(rank, (left + RANK_RIGHT * s, y), Align::Right);
         if info.portrait != 0 {
-            let tint = fade(picture_tint(self.cx().skin, locked && !selected), come);
+            let tint = fade(picture_tint(self.cx().skin, locked && !lit), come);
             let side = (PICTURE * s).min(rows.pitch);
             let rect = Rect::new(left + (PICTURE_LEFT + PICTURE / 2.0) * s, y, side, side);
             let mut picture = Image::raw(info.portrait).with_tint(tint);
@@ -230,7 +231,7 @@ impl Parts<'_, '_> {
         self.text(name.colour(colour).opacity(alpha), (left + NAME_LEFT * s, y), Align::Left);
         let bounty = Label::numeric(info.bounty.clone(), TEXT_SIZE).colour(colour).opacity(alpha);
         self.text(bounty, (left + BOUNTY_RIGHT * s, y), Align::Right);
-        let (status_colour, status_alpha) = match selected {
+        let (status_colour, status_alpha) = match lit {
             true => (keys::ON_ACCENT, 1.0),
             false => status_look(info.status),
         };

@@ -26,16 +26,19 @@ impl Finish {
         }
     }
 
+    /// Every choice in the order [`Self::step`] goes through them; none is the paint's own.
+    pub const CHOICES: [Option<Self>; 7] = [
+        None,
+        Some(Self::Gloss),
+        Some(Self::Metallic),
+        Some(Self::Matte),
+        Some(Self::Satin),
+        Some(Self::Pearl),
+        Some(Self::Chrome),
+    ];
+
     pub fn step(current: Option<Self>, delta: isize) -> Option<Self> {
-        let options = [
-            None,
-            Some(Self::Gloss),
-            Some(Self::Metallic),
-            Some(Self::Matte),
-            Some(Self::Satin),
-            Some(Self::Pearl),
-            Some(Self::Chrome),
-        ];
+        let options = Self::CHOICES;
         let at = options.iter().position(|v| *v == current)?;
         options[(at as isize + delta).rem_euclid(options.len() as isize) as usize]
     }

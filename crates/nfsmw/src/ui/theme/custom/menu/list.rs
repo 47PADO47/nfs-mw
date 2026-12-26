@@ -4,14 +4,14 @@
 //!
 //! A row is its label in capitals. In a menu of places to go it is set large in the display face; on a settings page it
 //! is set in the label face on a dark slat, with its value in a window at the right. The selected row is on the accent
-//! slab, in the colour that reads on it; a disabled row is dimmed. A list whose entries have pictures draws each one
+//! slab, and a row is in the colour that reads on it while the slab is under it; a disabled row is dimmed. A list whose entries have pictures draws each one
 //! before its label (`picture.rs`). As the page opens the rows come in from the left, one shortly after the other.
 
 use blackbox_ui::Rect;
 
 use super::dialog::wrap;
 use super::layout;
-use super::{Align, Parts, picture, shop};
+use super::{Align, Parts, picture, shop, tabs};
 use crate::ui::theme::custom::plate::RULE_WIDTH;
 use crate::ui::theme::custom::shape::{Shape, clear, ease_out};
 use crate::ui::theme::custom::text::{Label, size};
@@ -51,7 +51,7 @@ pub(super) fn row_colour(entry: &MenuEntry, selected: bool) -> (&'static str, f3
     }
 }
 
-/// How much higher the title stands over a list with something between the two.
+/// How much higher the title stands over a list with the count between the two.
 const TITLE_LIFT: f32 = 8.0;
 
 impl Parts<'_, '_> {
@@ -64,10 +64,13 @@ impl Parts<'_, '_> {
         let first = layout::first_shown(list.first, count);
         let shown = layout::shown(count - first);
         self.backdrop(list.style, frame.row_right(wide), wide);
-        // Filters and the count stand between the title's stroke and the rows.
-        let between = count > layout::MAX_ROWS || shop::card(list).is_some_and(|card| !card.filters.is_empty());
-        let lift = if between { frame.sizing().units(TITLE_LIFT) } else { 0.0 };
-        self.heading(&list.title, frame.title_y() - lift);
+        // The tabs and the count stand between the title's stroke and the rows.
+        let title_y = match (tabs::shown(&list.hints), count > layout::MAX_ROWS) {
+            (false, true) => frame.title_y() - frame.sizing().units(TITLE_LIFT),
+            _ => tabs::title_y(&list.hints, &frame),
+        };
+        self.heading(&list.title, title_y);
+        self.tabs(&list.hints);
         self.counter(list, wide);
         if wide || shop::sells(list) {
             self.slats(list, (first, shown), wide);
@@ -140,7 +143,8 @@ impl Parts<'_, '_> {
             self.section(&entry.label, y, wide, come);
             return;
         }
-        let (colour, alpha) = row_colour(entry, selected);
+        let lit = self.on_slab(y);
+        let (colour, alpha) = row_colour(entry, lit);
         let text = entry.label.to_uppercase();
         let label = match wide {
             true => Label::label(text, size::SETTING_ROW),
@@ -161,12 +165,12 @@ impl Parts<'_, '_> {
         // The room a picture takes before every label, when the list has pictures.
         let pictures = picture::shift(list, s);
         if pictures > 0.0 {
-            self.picture(entry, selected, (frame.text_left() + travel + step, y), come);
+            self.picture(entry, lit, (frame.text_left() + travel + step, y), come);
         }
         let room = (frame.label_room(wide) - pictures - STEP * s - shop::mark_room(entry, sizing, s)).max(0.0);
         self.text(label.fitted(room, sizing), (frame.text_left() + pictures + travel + step, y), Align::Left);
         if let MenuValue::Part(part) = &entry.value {
-            self.part_mark(entry, part, selected, y, come);
+            self.part_mark(entry, part, lit, y, come);
         }
         if !wide {
             return;
@@ -176,7 +180,7 @@ impl Parts<'_, '_> {
     }
 
     /// A section's name in small accent capitals, with a hairline to the end of the row.
-    fn section(&mut self, name: &str, y: f32, wide: bool, come: f32) {
+    pub(super) fn section(&mut self, name: &str, y: f32, wide: bool, come: f32) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
         let label = Label::heading(name.to_uppercase(), size::SECTION).colour(keys::ACCENT).opacity(come);
@@ -203,12 +207,12 @@ impl Parts<'_, '_> {
     }
 
     /// A slim track right of the rows with a thumb for the shown part, when the list is longer than a screenful.
-    fn scroll_track(&mut self, (first, shown, count): (usize, usize, usize), wide: bool) {
+    pub(super) fn scroll_track(&mut self, (first, shown, count): (usize, usize, usize), wide: bool) {
         if shown == 0 || count <= shown {
             return;
         }
         let frame = self.frame();
-        let s = frame.scale();
+        let s = frame.scale() * frame.drawn();
         let x = frame.row_right(wide) + (TRACK_GAP + TRACK_WIDTH / 2.0) * s;
         let (top, height) = (frame.list_top(), frame.pitch() * layout::MAX_ROWS as f32);
         let thumb = height * shown as f32 / count as f32;
@@ -223,7 +227,7 @@ impl Parts<'_, '_> {
 
     /// What the page says about the selected entry: a card at the right of a settings page, or a line above the footer
     /// where there is no room for one.
-    fn description(&mut self, list: &MenuList, wide: bool) {
+    pub(super) fn description(&mut self, list: &MenuList, wide: bool) {
         if list.message.is_empty() {
             return;
         }

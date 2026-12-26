@@ -1,5 +1,5 @@
 //! The inbox and an open message for a look that lays them out itself (`ListScreen::Messages`): the messages as rows with
-//! the two tabs over them (`MenuStyle::Shop`), and a message as a sheet with its sender and text (`MenuStyle::Letter`).
+//! the two tabs over them (`MenuStyle::Inbox`), and a message as a sheet with its sender and text (`MenuStyle::Letter`).
 
 use blackbox_text::label_hash;
 use nfsmw_career::phone::{InboxTab, ListEntry};
@@ -8,7 +8,7 @@ use super::sms::lookup;
 use super::sms_store::{body, sender, subject};
 use crate::i18n::t;
 use crate::ui::Text;
-use crate::ui::theme::custom::menu::shop::FIRST_FILTER;
+use crate::ui::theme::custom::menu::tabs::FIRST_TAB;
 use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle, MenuValue, PartCard, PartRow};
 
 /// The tabs in the order they stand, and the game's names of them.
@@ -23,7 +23,7 @@ pub(super) enum Picked {
 
 /// What entry `row` of the page is.
 pub(super) fn picked(row: usize) -> Picked {
-    let tab = row.checked_sub(FIRST_FILTER).and_then(|tab| TABS.get(tab));
+    let tab = row.checked_sub(FIRST_TAB).and_then(|tab| TABS.get(tab));
     tab.map_or(Picked::Row(row), |(tab, _)| Picked::Tab(*tab))
 }
 
@@ -62,7 +62,7 @@ pub(super) fn inbox(tab: InboxTab, entries: &[ListEntry], (at, first): (usize, u
         let value = MenuValue::Part(PartRow { card: Some(Box::new(card)), ..PartRow::default() });
         rows.push(MenuEntry { value, ..MenuEntry::plain(t!("menus-inbox-empty"), false) });
     }
-    MenuList { entries: rows, selected: at, first, ..page(title(), MenuStyle::Shop) }
+    MenuList { entries: rows, selected: at, first, ..page(title(), MenuStyle::Inbox) }
 }
 
 /// What is said of message `id` before it is opened: the subject and the sender. Opening it is what reads it.
@@ -130,6 +130,6 @@ mod tests {
     #[test]
     fn a_press_over_the_rows_is_on_a_tab() {
         assert_eq!(picked(2), Picked::Row(2));
-        assert_eq!(picked(FIRST_FILTER + 1), Picked::Tab(InboxTab::Tips));
+        assert_eq!(picked(FIRST_TAB + 1), Picked::Tab(InboxTab::Tips));
     }
 }

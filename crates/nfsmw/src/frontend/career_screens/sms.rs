@@ -10,7 +10,7 @@
 //! (`Command::DeleteSms`), No keeps it. The message screen is in [`super::sms_message`]; the footers are drawn by
 //! `prompts/sms.rs`, which replaces both of the packages' own copies (keyboard and console).
 
-use blackbox_feng::ids::{PAD_BACK, PAD_BUTTON0, PAD_LEFT, PAD_RIGHT};
+use blackbox_feng::ids::{PAD_BACK, PAD_BUTTON0, PAD_LEFT, PAD_LTRIGGER, PAD_RIGHT, PAD_RTRIGGER};
 use blackbox_text::label_hash;
 use nfsmw_career::phone::{InboxTab, ListEntry};
 
@@ -415,6 +415,7 @@ impl ScreenLogic for InboxLogic {
             ROW => self.open_focused(cx),
             DELETE => self.delete_focused(cx),
             PAD_LEFT | PAD_RIGHT => self.switch_tab(cx),
+            PAD_LTRIGGER | PAD_RTRIGGER if self.listed => self.switch_tab(cx),
             UP => self.move_highlight(cx, -1),
             DOWN => self.move_highlight(cx, 1),
             _ => {}

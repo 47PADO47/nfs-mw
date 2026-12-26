@@ -46,7 +46,7 @@ use glam::Mat4;
 pub use assemble::Placement;
 pub use blackbox_carparts::{LightMaterial, PresetRide};
 pub use ecar::{BikeMount, WheelSetup};
-pub use paint::{CARSKIN, Paint};
+pub use paint::{CARSKIN, Paint, Shades};
 pub use parts::is_stock_part;
 pub use preview_cache::PreviewCache;
 pub use stock::{Slots, preset_parts, stock_parts};

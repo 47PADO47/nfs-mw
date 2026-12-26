@@ -8,7 +8,7 @@ use bevy_input::mouse::MouseButton;
 use nfsmw_career::regions::MapVariant;
 
 use super::screen::WorldMapLogic;
-use super::{Chrome, MapInput, Outcome};
+use super::{Chrome, Filter, MapInput, Outcome};
 use crate::app::Host;
 use crate::frontend::confirm::{Confirm, ConfirmLogic, Look};
 use crate::frontend::flow::{Frontend, Stage};
@@ -23,7 +23,7 @@ use crate::i18n::{Args, t};
 use crate::input::{Action, ActionState, Bindings, InputDevice};
 use crate::ui::Text;
 use crate::ui::prompts::{self, Prompt};
-use crate::ui::theme::MenuHint;
+use crate::ui::theme::{MenuHint, Tabs};
 
 /// This frame's map input. `cursor` is the cursor in view units (see [`super::layout::Picture::view_of`]), `side` the
 /// picture's size in points (a drag of that many points pans a full view). `script_key` is a key a scripted run pressed
@@ -49,6 +49,7 @@ pub fn input(
         full_screen: chrome == Chrome::Drawn,
         next_filter: actions.just_pressed(Action::MenuRight),
         previous_filter: actions.just_pressed(Action::MenuLeft),
+        filter: None,
         // A left click focuses the blip under the cursor (or unfocuses); Enter opens the GPS prompt on the focused blip.
         click: actions.just_pressed(Action::Click),
         accept: actions.just_pressed(Action::MenuAccept),
@@ -67,14 +68,36 @@ pub fn hints(bindings: &Bindings, device: InputDevice) -> Vec<MenuHint> {
             keys: vec![prompts::for_action(bindings, Action::MenuBack, device)],
             label: crate::frontend::prompts::HintLabel::Back.text(),
             action: Some(Action::MenuBack),
+            ..MenuHint::default()
         },
-        MenuHint { keys: vec![Prompt::Key("L".into())], label: t!("prompts-legend"), action: None },
+        MenuHint {
+            keys: vec![Prompt::Key("L".into())],
+            label: t!("prompts-legend"),
+            action: None,
+            ..MenuHint::default()
+        },
         MenuHint {
             keys: prompts::pair(bindings, Action::MenuLeft, Action::MenuRight, device),
             label: Text::Game(FILTER).show(),
             action: None,
+            ..MenuHint::default()
         },
     ]
+}
+
+/// Where the filter's keys are among [`hints`].
+const FILTER_HINT: usize = 2;
+
+/// `hints` with the filter's tabs between their keys in place of its pair at the foot, which is the third of [`hints`].
+pub fn with_tabs(mut hints: Vec<MenuHint>, open: Filter, bindings: &Bindings, device: InputDevice) -> Vec<MenuHint> {
+    if hints.len() > FILTER_HINT {
+        hints.remove(FILTER_HINT);
+    }
+    let names = Filter::ALL.iter().map(|filter| filter.label()).collect();
+    let tabs = Tabs { names, open: Filter::ALL.iter().position(|f| *f == open).unwrap_or(0), stops: false };
+    let key = |action| (prompts::for_action(bindings, action, device), action);
+    hints.extend(tabs.hints([key(Action::MenuLeft), key(Action::MenuRight)]));
+    hints
 }
 
 /// Every icon file [`icon_name`] can return, so the themed legend can register them as textures up front.

@@ -1,8 +1,8 @@
 //! Tests for the car select: what it says about a car, the bars, which way the name comes in, and where a press lands.
 
-use super::super::tests::{ASPECT, built, colour, list, text_at, texts};
+use super::super::tests::{ASPECT, built, colour, list, tab_hints, text_at, texts};
 use super::*;
-use crate::ui::theme::{CarFact, CarHeat, CarRival, ElementId, MenuEntry, MenuStyle};
+use crate::ui::theme::{CarFact, CarHeat, CarRival, ElementId, MenuEntry, MenuStyle, Tabs};
 
 fn card() -> CarCard {
     CarCard {
@@ -21,7 +21,9 @@ fn card() -> CarCard {
 
 fn showroom(card: CarCard) -> MenuList {
     let entry = MenuEntry { value: MenuValue::Car(Box::new(card)), ..MenuEntry::plain("Carrera GT", true) };
-    MenuList { title: "Car select".into(), entries: vec![entry], ..list(MenuStyle::Showroom, 0) }
+    let page = MenuList { title: "Car select".into(), entries: vec![entry], ..list(MenuStyle::Showroom, 0) };
+    let hints = Tabs::of(&page).map(tab_hints).unwrap_or_default();
+    MenuList { hints, ..page }
 }
 
 #[test]
@@ -79,18 +81,14 @@ fn the_name_comes_from_the_side_the_player_went_also_past_the_end() {
 }
 
 #[test]
-fn a_press_lands_on_the_arrows_and_the_lists() {
+fn a_press_lands_on_the_arrows() {
     let frame = MenuFrame::new(ASPECT, 1.0);
     let list = showroom(card());
     let at = |point: Vec2| row_at(point, &list, ASPECT, 1.0);
     assert_eq!(at(arrow(&frame, -1.0)), Some(BEFORE));
     assert_eq!(at(arrow(&frame, 1.0)), Some(AFTER));
-    for i in 0..3 {
-        let row = tab_rect(&frame, i);
-        assert_eq!(at(Vec2::new(row.x, row.y)), Some(FIRST_TAB + i));
-    }
     assert_eq!(at(Vec2::ZERO), None, "the car");
     let one = showroom(CarCard { count: 1, tabs: vec!["Lot".into()], ..card() });
     assert_eq!(row_at(arrow(&frame, 1.0), &one, ASPECT, 1.0), None, "one car has no next");
-    assert!(texts(&built(ElementId::CarLot, one)).iter().all(|text| *text != "LOT"), "one list is no choice");
+    assert_eq!(Tabs::of(&one), None, "one list is no choice");
 }
