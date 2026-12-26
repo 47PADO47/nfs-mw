@@ -251,10 +251,13 @@ impl WidgetMenu {
         }
     }
 
-    /// Custom settings stay readable through the title's authored highlight alpha pulse.
-    /// Keep the package's RGB, retail language-label animations and screen exit fades.
+    /// Original pages animate all their row names, including catalogue titles in reused slots.
+    /// Only pages added by the remake keep a selected catalogue title opaque until exit.
     fn keep_selected_title_readable(&self, cx: &mut Cx) {
-        if self.leaving {
+        use super::logic::Category;
+        if self.leaving
+            || matches!(self.args.category, Category::Audio | Category::Video | Category::Gameplay | Category::Player)
+        {
             return;
         }
         let Some(row) = self.rows.get(self.selected) else { return };
