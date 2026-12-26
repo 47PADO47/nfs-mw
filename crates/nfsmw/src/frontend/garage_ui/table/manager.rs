@@ -248,6 +248,16 @@ impl Manager {
 }
 
 impl ScreenLogic for Manager {
+    fn sound_trigger(
+        &mut self,
+        _: &blackbox_feng::Runtime,
+        _: blackbox_feng::PackageId,
+        message: u32,
+        cue: Option<i32>,
+    ) -> Option<i32> {
+        cue.filter(|_| self.page != Page::AddCar || !crate::frontend::sound_rules::vertical(message))
+    }
+
     fn covers_screens(&self) -> bool {
         true
     }

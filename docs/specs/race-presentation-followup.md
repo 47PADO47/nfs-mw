@@ -41,7 +41,8 @@ place, so that it follows the player's car ([shared moment
 stream](scenery-effect-audio.md#shared-moment-stream)). Keep its authored mixer and recording selection. At entrance,
 request the authored `FX_Camera` sound in
 `IG_GLOBAL/FX_Camera.abk` once. It uses eight class words, selector zero and
-SFX volume. **[PC static]** This is misc sound 2, separate from menu acceptance
+the common effects volume from mixer object 4, slot 0 (−9 dB base and
+−2.88 dB preset at full volume). **[PC static]** This is misc sound 2, separate from menu acceptance
 and the speedbreaker's `FX_UVES` class. From install data, the class's graph
 starts three voices of the bank's one recording (1.44 s at 36 kHz) at 1.0, 1.07
 and 0.5 of its rate, panned apart, and its destroy node stops them: keep the

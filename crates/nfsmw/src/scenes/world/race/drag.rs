@@ -134,7 +134,11 @@ impl WorldScene {
         let player = drive.filter(|_| blown || sim.is_some_and(|sim| sim.drag_crash())).map(|d| d.position());
         let rivals = self.traffic.iter().flat_map(|traffic| traffic.drag_crashes());
         if let Some(position) = settle_impacts(engine, events, rivals, player) {
-            self.post_moment(if blown { "blownengine" } else { "totalled" }, Some(position));
+            if blown {
+                self.post_moment("blownengine", None);
+            } else {
+                self.post_moment("totalled", Some(position));
+            }
         }
     }
 
@@ -168,7 +172,7 @@ impl WorldScene {
     }
 }
 
-/// A player's new elimination owns the positional cue. Other racers only affect the standings.
+/// A player's new elimination owns the sound cue. Other racers only affect the standings.
 fn settle_impacts(
     engine: &mut Race,
     events: &mut Vec<RaceEvent>,

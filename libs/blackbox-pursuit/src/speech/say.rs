@@ -12,8 +12,10 @@ use crate::infraction::Infraction;
 
 /// The speeds the vehicle report steps through (the speech works in the player's unit).
 const REPORT_SPEEDS: [f32; 11] = [100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0, 260.0, 280.0, 300.0];
-/// Kilometres per mile.
-const KM_PER_MILE: f32 = 1.609_344;
+/// Conversion applied by the radio before selecting its speed phrase.
+fn report_speed(mph: f32, metric: bool) -> f32 {
+    if metric { mph * 1.609_31 } else { mph }
+}
 
 impl Cx<'_> {
     pub(super) fn plain(&mut self, line: Line, id: u32) {
@@ -136,10 +138,7 @@ impl Cx<'_> {
             return;
         }
         let metric = self.snap.player.metric;
-        let speedo = match metric {
-            true => self.snap.player.speed_mph * KM_PER_MILE,
-            false => self.snap.player.speed_mph,
-        };
+        let speedo = report_speed(self.snap.player.speed_mph, metric);
         let steps = REPORT_SPEEDS.iter().take_while(|&&test| speedo >= test).count();
         let measurement = match (steps, metric) {
             (0, _) => Measurement::Generic,
@@ -403,5 +402,17 @@ impl Cx<'_> {
             (None, false) => return,
         };
         self.say(Line::CallForEv, id, Params { ev: Some(ev), ..Params::default() });
+    }
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::{REPORT_SPEEDS, report_speed};
+
+    #[test]
+    fn the_metric_radio_phrase_starts_at_the_recorded_threshold() {
+        assert_eq!(report_speed(62.138, false), 62.138);
+        assert!(report_speed(62.138, true) < REPORT_SPEEDS[0]);
+        assert!(report_speed(62.139, true) >= REPORT_SPEEDS[0]);
     }
 }
