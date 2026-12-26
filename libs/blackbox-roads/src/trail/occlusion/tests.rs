@@ -59,6 +59,23 @@ fn offsets_blend_in_the_opposite_direction_from_the_section_points() {
 }
 
 #[test]
+fn the_road_beside_a_car_keeps_its_own_height_on_a_crest() {
+    let mut trail = Trail::default();
+    assert_eq!(trail.beside(Vec3::ZERO), None);
+    // Ten metres of climb that flatten out: a line from the first section to the last runs under the road.
+    for (z, y) in [(0.0, 0.0), (10.0, 6.0), (20.0, 9.0), (30.0, 10.0)] {
+        let mut cookie = section(z, -1.0, 1.0);
+        cookie.centre.y = y;
+        trail.record(cookie, 0.0);
+    }
+    let height = |z: f32| trail.beside(Vec3::new(0.5, -40.0, z)).unwrap().centre.y;
+    assert_eq!(height(5.0), 3.0);
+    assert_eq!(height(15.0), 7.5, "the height of the car itself plays no part");
+    assert_eq!(height(-5.0), 0.0, "before the first section");
+    assert_eq!(height(40.0), 10.0, "beyond the last one");
+}
+
+#[test]
 fn the_current_section_tracks_ring_eviction_and_reversal() {
     let mut trail = Trail::default();
     for i in 0..super::super::CAPACITY {

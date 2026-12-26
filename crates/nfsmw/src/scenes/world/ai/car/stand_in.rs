@@ -12,6 +12,10 @@ use crate::scenes::world::ai::racer::RACER_THINK_STEPS;
 use crate::scenes::world::drive::WorldGround;
 use crate::scenes::world::road::Spawn;
 
+/// How far above the road a stand-in is carried, metres, so that the search for the ground below it on the way back
+/// finds the road it was on and not one that passes underneath.
+const CLEARANCE: f32 = 1.0;
+
 /// Whether a car is on its stand-in, and what it carries between steps.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct StandIn {
@@ -89,7 +93,8 @@ impl AiCar {
         let Role::Racer(racer) = &self.role else { return };
         let speed = racer.stand_in_speed(self.stand_in.speed, self.speed, self.step_delta);
         let road = self.physics_position() - Vec3::Y * self.sim.ride_lift();
-        let (moved, forward) = stand_in_move(road, self.target, speed * self.step_delta);
+        let beside = self.nav.trail().and_then(|trail| trail.beside(road)).map(|cookie| cookie.centre.y);
+        let (moved, forward) = stand_in_move(road, self.target, beside, speed * self.step_delta);
         self.sim.place_kinematic(moved, forward, speed);
         self.stand_in.speed = speed;
         self.previous = self.current;
@@ -99,15 +104,18 @@ impl AiCar {
     }
 }
 
-/// The road point `step` metres from `road` towards `target` (no further than the target), and the direction of travel.
-fn stand_in_move(road: Vec3, target: Vec3, step: f32) -> (Vec3, Vec3) {
-    let to = target - road;
+/// The point `step` metres from `road` towards `target` (no further than the target), and the direction of travel. The
+/// height is that of the road `beside` the car: the straight line to a target far ahead cuts under a crest and over a
+/// dip. Without a trail it is the target's.
+fn stand_in_move(road: Vec3, target: Vec3, beside: Option<f32>, step: f32) -> (Vec3, Vec3) {
+    let height = beside.unwrap_or(target.y) + CLEARANCE;
+    let to = target + Vec3::Y * CLEARANCE - road;
     let length = to.length();
-    let forward = match to.try_normalize() {
-        Some(forward) => forward,
-        None => return (road, Vec3::Z),
+    let (moved, forward) = match to.try_normalize() {
+        Some(forward) => (road + forward * step.min(length), forward),
+        None => (road, Vec3::Z),
     };
-    (road + forward * step.min(length), forward)
+    (Vec3::new(moved.x, height, moved.z), forward)
 }
 
 #[cfg(test)]
@@ -122,16 +130,33 @@ mod tests {
         let moving = StandIn { active: true, speed: 60.0 };
         assert!(!moving.needs_change(false));
         assert!(moving.needs_change(true));
-        let (position, _) = stand_in_move(Vec3::ZERO, Vec3::Z * 40.0, moving.speed / 60.0);
-        assert_eq!(position, Vec3::Z);
+        let (position, _) = stand_in_move(Vec3::Y * CLEARANCE, Vec3::Z * 40.0, None, moving.speed / 60.0);
+        assert_eq!(position, Vec3::new(0.0, CLEARANCE, 1.0));
     }
 
     #[test]
     fn the_stand_in_moves_towards_its_target_without_passing_it() {
-        let (moved, forward) = stand_in_move(Vec3::ZERO, Vec3::new(0.0, 3.0, 40.0), 10.0);
-        assert!((moved.length() - 10.0).abs() < 1e-4 && forward.z > 0.99 && moved.y > 0.0, "it climbs with the road");
-        let (moved, _) = stand_in_move(Vec3::ZERO, Vec3::new(0.0, 0.0, 4.0), 10.0);
-        assert_eq!(moved, Vec3::new(0.0, 0.0, 4.0));
-        assert_eq!(stand_in_move(Vec3::ONE, Vec3::ONE, 5.0), (Vec3::ONE, Vec3::Z));
+        let road = Vec3::Y * CLEARANCE;
+        let (moved, forward) = stand_in_move(road, Vec3::new(0.0, 0.0, 40.0), None, 10.0);
+        assert_eq!((moved.x, moved.z), (0.0, 10.0));
+        assert_eq!(forward, Vec3::Z);
+        let (moved, _) = stand_in_move(road, Vec3::new(0.0, 0.0, 4.0), None, 10.0);
+        assert_eq!(moved.z, 4.0);
+        assert_eq!(stand_in_move(road, Vec3::ZERO, None, 5.0), (road, Vec3::Z));
+        let (_, forward) = stand_in_move(road, Vec3::new(0.0, 3.0, 40.0), None, 10.0);
+        assert!(forward.y > 0.0, "its nose climbs with the road");
+    }
+
+    #[test]
+    fn the_stand_in_stays_on_a_ramp_that_flattens_out_before_its_target() {
+        // The road climbs 6 m in 40 m and is level from there; the target is 80 m ahead.
+        let height = |z: f32| (z * 0.15).min(6.0);
+        let mut road = Vec3::Y * CLEARANCE;
+        while road.z < 78.0 {
+            let ramp = height(road.z);
+            let (moved, _) = stand_in_move(road, Vec3::new(0.0, height(road.z + 80.0), road.z + 80.0), Some(ramp), 1.3);
+            assert!(moved.y > height(moved.z), "under the road at {moved:?}");
+            road = moved;
+        }
     }
 }
