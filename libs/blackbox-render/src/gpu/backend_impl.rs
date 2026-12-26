@@ -229,6 +229,7 @@ impl RenderBackend for Renderer {
         let mut live_edit = self.graphics;
         live_edit.post.physical_bloom = effective.post.physical_bloom;
         live_edit.post.film = effective.post.film;
+        live_edit.post.picture = effective.post.picture;
         if effective == live_edit && effective != self.graphics {
             // A live strength edit needs no fake warmup frames or upscaler reconfiguration.
             self.set_post_effects(effective.post);

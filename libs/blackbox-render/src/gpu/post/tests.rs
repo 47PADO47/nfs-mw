@@ -114,6 +114,7 @@ impl Gpu {
             frame_generation,
             secondary_view: false,
             flash: Default::default(),
+            night: 0.0,
             dlss_model: 0,
             reconstruction_preset: 0,
             warming: false,

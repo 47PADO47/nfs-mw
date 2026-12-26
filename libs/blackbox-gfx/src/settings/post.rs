@@ -113,6 +113,8 @@ pub struct PostSettings {
     pub vignette: f32,
     /// Grain, lens bend and colour fringes, after upscaling.
     pub film: crate::FilmEffects,
+    /// The look of the finished picture, after the scene treatment and before the tone mapping.
+    pub picture: crate::PictureGrade,
     pub tonemap: Tonemap,
     /// Linear scale applied before the tone-mapping curve ([`MIN_EXPOSURE`]..=[`MAX_EXPOSURE`]; 1.0 is neutral).
     pub exposure: f32,
@@ -135,6 +137,7 @@ impl Default for PostSettings {
             colour_treatment_override: None,
             vignette: 0.0,
             film: crate::FilmEffects::default(),
+            picture: crate::PictureGrade::default(),
             tonemap: Tonemap::Off,
             exposure: 1.0,
             sun_glare: 0.0,
@@ -162,6 +165,7 @@ impl PostSettings {
             physical_bloom: pick(self.physical_bloom, 0.0, 0.0, 1.0),
             vignette: pick(self.vignette, 0.0, 0.0, 1.0),
             film: self.film.sanitized(),
+            picture: self.picture.sanitized(),
             exposure: pick(self.exposure, defaults.exposure, MIN_EXPOSURE, MAX_EXPOSURE),
             bloom_intensity: pick(self.bloom_intensity, defaults.bloom_intensity, 0.0, MAX_BLOOM_INTENSITY),
             bloom_threshold: pick(self.bloom_threshold, defaults.bloom_threshold, 0.0, MAX_BLOOM_THRESHOLD),
@@ -173,6 +177,7 @@ impl PostSettings {
     /// on display-range colours, so the scene can be drawn in the surface's own format without it.
     pub fn needs_hdr(&self) -> bool {
         self.auto_exposure.is_some()
+            || self.picture.any()
             || self.sun_glare > 0.0
             || self.effects().iter().any(|e| matches!(e, PostEffect::Bloom | PostEffect::Tonemap))
     }

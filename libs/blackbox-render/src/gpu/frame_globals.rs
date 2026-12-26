@@ -52,10 +52,10 @@ impl Renderer {
                 false => self.world_to_clip(frame),
             }
             .to_cols_array_2d(),
-            // w is reserved for the HDR extension; reflection contracts stay SDR.
+            // w asks for what is brighter than white (HDR output, or a look with a tone curve); reflection contracts stay SDR.
             camera_pos: frame
                 .camera_position
-                .extend(match !reflection && self.post.display.is_some() {
+                .extend(match !reflection && self.post.keeps_highlights() {
                     true => 2.0,
                     false => 1.0,
                 })
