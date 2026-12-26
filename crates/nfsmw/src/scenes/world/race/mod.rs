@@ -227,7 +227,7 @@ pub(super) struct RaceSession {
     /// The launch notice can play alongside the GO countdown.
     pub launch_banner: Banner,
     /// The time left to the next tollbooth, said after a time bonus (`lines.rs`).
-    pub next_toll: lines::NextToll,
+    next_toll: lines::NextToll,
     /// The race clock at the start of the lap the player is on, for the best lap (`custom_race/records.rs`).
     pub lap_mark: f32,
     pub result: Option<RaceResult>,
