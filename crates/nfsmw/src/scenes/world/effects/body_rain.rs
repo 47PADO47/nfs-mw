@@ -8,8 +8,9 @@ use super::rain::lamp_light;
 use crate::audio::environment_context::EnvironmentMap;
 use crate::scenes::world::space;
 
-/// How much brighter than the air a falling drop is, by day and at night: a thin streak would drown in it otherwise.
-const FALLING_GAIN: [f32; 2] = [1.6, 6.0];
+/// How much brighter than the air a falling drop is, by day and at night. A drop shows the sky behind the camera: grey water,
+/// not white. At night it is only plain in a light.
+const FALLING_GAIN: [f32; 2] = [1.0, 2.2];
 
 /// The drops still on a car just after the rain.
 const FRESH_DROPS: f32 = 0.75;
@@ -55,10 +56,10 @@ impl WaterLight<'_> {
             let beam = ((ahead.x / distance - 0.80) / 0.16).clamp(0.0, 1.0);
             beam * beam * (1.0 - distance / 42.0).max(0.0)
         });
-        let lit = lamp_light(at, self.lamps) + Vec3::new(1.0, 0.96, 0.88) * (0.7 + 0.8 * (1.0 - amount)) * headlights;
+        let lit = lamp_light(at, self.lamps) + Vec3::new(1.0, 0.96, 0.88) * (0.55 + 0.25 * (1.0 - amount)) * headlights;
         let dark = self.ambient * (1.0 - 0.45 * self.night);
         let gain = FALLING_GAIN[0] + (FALLING_GAIN[1] - FALLING_GAIN[0]) * self.night;
-        let plain = lit.max_element().min(1.0) * (0.8 + 2.2 * (1.0 - amount));
+        let plain = lit.max_element().min(1.0) * (0.8 + 0.8 * (1.0 - amount));
         ((dark + lit * self.night) * gain, 1.0 + (plain - 0.45) * self.night)
     }
 

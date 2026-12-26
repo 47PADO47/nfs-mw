@@ -49,7 +49,7 @@ fn light_rain_is_many_fine_drops_and_a_storm_far_more_and_longer_ones() {
     assert_eq!(of(0.0).0, 0);
     let (light, storm) = (of(0.3), of(1.0));
     assert!(light.0 > 2000 && storm.0 > light.0 * 3 / 2, "{light:?} {storm:?}");
-    assert!(storm.1 > light.1 * 1.6, "{light:?} {storm:?}");
+    assert!(storm.1 > light.1 * 1.3, "{light:?} {storm:?}");
 }
 
 #[test]
@@ -86,6 +86,43 @@ fn a_streak_points_the_way_its_drop_goes_across_the_picture() {
 }
 
 #[test]
+fn every_streak_is_a_long_line_in_the_picture_and_none_a_dash_or_a_dot() {
+    // The width of a pixel at half of 4K, where an upscaler would draw them.
+    const COARSE: f32 = 0.00125;
+    for (speed, amount) in [(0.0, 0.2), (0.0, 1.0), (16.0, 1.0), (55.0, 1.0)] {
+        let mut shower = driven(Vec3::X * speed, Vec3::ZERO, 3.0);
+        shower.update(STEP, Vec3::X * speed * STEP, amount, Vec3::ZERO);
+        let mut seen = 0;
+        shower.streaks(Vec3::ZERO, COARSE, &[], |streak| {
+            if streak.opacity < 0.05 || !matches!(streak.kind, Kind::Drop(_)) {
+                return;
+            }
+            let across = axis(&streak).cross(streak.middle.normalize()).length();
+            let width = streak.corners[0].distance(streak.corners[1]);
+            assert!(across > width * 3.0, "{speed} m/s, {} m away: {across} by {width}", streak.middle.length());
+            assert!(across / streak.middle.length() > COARSE * 6.0);
+            seen += 1;
+        });
+        assert!(seen > 200, "{speed} {amount}: {seen}");
+    }
+}
+
+#[test]
+fn a_turn_leaves_only_the_streaks_that_its_blur_cannot_make_flakes_of() {
+    let shortest = |shower: &Shower| {
+        let all = drops(shower, Vec3::ZERO).into_iter().filter(|streak| streak.opacity > 0.05);
+        all.map(|streak| axis(&streak).length() / streak.middle.length()).fold(f32::MAX, f32::min)
+    };
+    let mut shower = driven(Vec3::ZERO, Vec3::ZERO, 0.1);
+    let still = shortest(&shower);
+    for _ in 0..60 {
+        shower.turn(STEP, 0.6 * STEP);
+    }
+    let turning = shortest(&shower);
+    assert!(turning > still * 2.0 && turning < 1.0, "{still} {turning}");
+}
+
+#[test]
 fn a_cut_or_a_look_back_does_not_disturb_the_rain() {
     let mut shower = driven(Vec3::X * 40.0, Vec3::ZERO, 3.0);
     let before = lean(&shower);
@@ -94,7 +131,7 @@ fn a_cut_or_a_look_back_does_not_disturb_the_rain() {
         assert!((lean(&shower) - before).abs() < 2.0);
     }
     let longest = drops(&shower, Vec3::ZERO).iter().map(|s| axis(s).length()).fold(0.0, f32::max);
-    assert!(longest < 1.3, "{longest}");
+    assert!(longest < 1.6, "{longest}");
 }
 
 #[test]

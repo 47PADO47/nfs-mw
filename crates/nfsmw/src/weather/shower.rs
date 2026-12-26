@@ -12,15 +12,18 @@ use glam::Vec3;
 use super::drops::random;
 
 /// How fast drops of each size fall, metres a second.
-const FALLS: [f32; 4] = [4.2, 5.8, 7.4, 9.0];
+const FALLS: [f32; 4] = [7.0, 8.2, 9.4, 10.6];
 /// How fast a sheet falls: as most of its drops do.
-const SHEET_FALL: f32 = 6.5;
-/// Seconds the shutter is open in the lightest and in the heaviest rain.
-const SHUTTER: [f32; 2] = [1.0 / 48.0, 1.0 / 26.0];
+const SHEET_FALL: f32 = 8.5;
+/// Seconds the shutter is open in the lightest and in the heaviest rain. An eye holds a falling drop for about this long: a line
+/// of half a metre. With a camera's shorter time the streaks are dashes, and a sky full of dashes is snow.
+const SHUTTER: [f32; 2] = [1.0 / 21.0, 1.0 / 15.0];
 /// The speed that rain is never met at, however fast the camera goes, metres a second.
-const FASTEST: f32 = 16.0;
+const FASTEST: f32 = 10.0;
 /// How fast the camera's speed can change, metres a second squared. A crash stays below it; a cut takes effect slowly.
 const CHANGE: f32 = 60.0;
+/// Motion blur draws the picture out over about this many seconds. In a turn that makes flakes of streaks that are not long.
+const BLUR: f32 = 0.005;
 /// Half the width of the widest streak that is still clear, as a share of its distance. A distant layer's drop that comes
 /// closer would be a bright bar.
 const CLEAR_WIDTH: f32 = 0.0016;
@@ -38,9 +41,9 @@ struct Layer {
 
 /// Close drops are few and clear, distant ones many and faint. Light rain is mostly the distant ones.
 const LAYERS: [Layer; 3] = [
-    Layer { drops: 1500, size: Vec3::new(15.0, 15.0, 10.0), half_width: 0.0052, opacity: 1.0, fill: 1.0 },
-    Layer { drops: 4800, size: Vec3::new(40.0, 40.0, 20.0), half_width: 0.0130, opacity: 1.0, fill: 0.5 },
-    Layer { drops: 5200, size: Vec3::new(96.0, 96.0, 36.0), half_width: 0.034, opacity: 1.0, fill: 0.4 },
+    Layer { drops: 900, size: Vec3::new(17.0, 17.0, 11.0), half_width: 0.0026, opacity: 0.7, fill: 1.0 },
+    Layer { drops: 5000, size: Vec3::new(42.0, 42.0, 22.0), half_width: 0.0060, opacity: 1.0, fill: 0.5 },
+    Layer { drops: 7000, size: Vec3::new(96.0, 96.0, 40.0), half_width: 0.0135, opacity: 1.0, fill: 0.4 },
 ];
 
 /// Sheets of distant rain in the heaviest rain, the square they are in, and their height above and below its middle.
@@ -167,8 +170,10 @@ impl Shower {
             // A drop that is drawn out covers each place for a shorter time.
             (path, (fall * shutter / path.length()).min(1.0).powf(0.15))
         });
+        // How wide the narrowest streak ends up, in pixels.
+        let wide = 1.5 + self.turn * BLUR / pixel;
         // Even small drops can be seen in light rain; in heavy rain there are so many that each may be fainter.
-        let clear = 2.1 - 0.5 * self.amount;
+        let clear = 1.3 - 0.3 * self.amount;
         let mut drops = self.drops.as_slice();
         for (layer, moved) in LAYERS.iter().zip(&self.moved) {
             let (own, rest) = drops.split_at(layer.drops);
@@ -182,7 +187,7 @@ impl Shower {
                 let rim = (Vec3::ONE - offset.abs() / half).min_element();
                 let distance = offset.length();
                 // One right before the camera would be a bar across the picture.
-                let near = ((distance - 1.8) / 3.0).clamp(0.0, 1.0);
+                let near = ((distance - 2.2) / 4.0).clamp(0.0, 1.0);
                 let shown = (rim * 4.0).min(1.0) * near;
                 if shown <= 0.0 || shelters.iter().any(|zone| covers(zone, at)) {
                     continue;
@@ -192,7 +197,13 @@ impl Shower {
                 let width = layer.half_width * (0.72 + 0.2 * size as f32);
                 let drawn = width.max(distance * pixel * 0.75);
                 let axis = path * (0.42 + 0.42 * vary[0]);
-                let Some(side) = axis.cross(offset).try_normalize() else { continue };
+                let across = axis.cross(offset);
+                let Some(side) = across.try_normalize() else { continue };
+                // A streak that points at the camera is a dot, one far away a dash of a few pixels, and both are snow.
+                let long = across.length() / (axis.length() * distance);
+                let pixels = 2.0 * across.length() / (distance * distance * pixel);
+                let shown =
+                    shown * ((long - 0.2) / 0.4).clamp(0.0, 1.0) * ((pixels / wide - 8.0) / 8.0).clamp(0.0, 1.0);
                 let side = side * drawn;
                 let shown = shown * (CLEAR_WIDTH * distance / width).min(1.0).powf(1.5);
                 let share = shown * smear * (width / drawn) * (0.45 + 0.55 * vary[1]);
