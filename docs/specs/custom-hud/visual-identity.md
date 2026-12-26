@@ -127,6 +127,12 @@ clock (`CustomFeedCell`), never on frame counts.
 | `speed_spring` | about 60 ms settle | the speed scale ([telemetry.md](telemetry.md)) |
 | `delta_hold` | 2.0 s | the bounty delta before it fades |
 
+**Messages are one family** (`custom/arrive.rs`): the race's calls, the notices at the side, the countdown and the card at
+the end of a chase. The ground opens from 30 percent in 0.20 s, the words rise 6 units onto it from 0.02 s on, and one light runs over it. It
+goes in 0.14 s, the words first. Two that come together never lie over each other: a line that follows another in the same
+place takes over its panel, which changes its width while the old words leave at the top and the new ones come from below;
+notices stand under each other, and the lower one moves up as the upper one goes.
+
 **Motion reduction** (`[custom_hud] motion_reduction = true`): slides become fades in place, pulses become a static highlight
 held for the pulse's duration, map zoom and mode changes become 150 ms crossfades, and the speed scale keeps its spring
 (it is a reading, not decoration). Nothing is removed: the same information arrives, without movement.

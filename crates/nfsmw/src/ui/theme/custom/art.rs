@@ -7,7 +7,7 @@
 
 use glam::Vec2;
 
-use super::{mirror, radar};
+use super::mirror;
 use crate::ui::assets::Image;
 
 /// A round light: bright in the middle, gone at the edge.
@@ -33,9 +33,6 @@ pub const CHECK_EDGE: u32 = 0xE0C0_0019;
 /// A dial's shade: even over the dial's face, then fading smoothly to nothing at the edge (`dial.rs`).
 pub const SHADE: u32 = 0xE0C0_0017;
 
-/// The band the police detector's lights stand on, with its shadow (`radar.rs`).
-pub const FAN: u32 = 0xE0C0_001A;
-
 /// The top left quarter of the rear-view mirror's rim with its shadows, and of the light line on it (`mirror.rs`).
 pub const MIRROR_RIM: u32 = 0xE0C0_001B;
 pub const MIRROR_LINE: u32 = 0xE0C0_001C;
@@ -60,7 +57,6 @@ pub fn image(key: u32) -> Option<Image> {
         CHECK => Some(paint(64, 64, |u, v| check(u, v, 0.15))),
         CHECK_EDGE => Some(paint(64, 64, |u, v| check(u, v, 0.31))),
         SHADE => Some(paint(256, 256, |u, v| shade(radius(u, v)))),
-        FAN => Some(paint(672, 264, radar::band_at)),
         MIRROR_RIM => Some(paint(mirror::ART.0, mirror::ART.1, mirror::rim_at)),
         MIRROR_LINE => Some(paint(mirror::ART.0, mirror::ART.1, mirror::line_at)),
         MIRROR_LIP => Some(paint(mirror::LIP_ART.0, mirror::LIP_ART.1, mirror::lip_at)),
@@ -189,7 +185,7 @@ mod tests {
 
     #[test]
     fn every_key_paints_a_picture_and_no_other_key_does() {
-        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE, FAN, MIRROR_LIP] {
+        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE, MIRROR_LIP] {
             let image = image(key).expect("one of the look's textures");
             assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
             assert!(image.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0), "{key:#x} shows something");

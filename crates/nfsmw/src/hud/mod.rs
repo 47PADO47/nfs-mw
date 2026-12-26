@@ -166,4 +166,3 @@ pub use state::{
     cosmetic_level, entry_action, known_roadblocks, next_turn, rival_of, shows_rival_gap, sighted,
 };
 pub use state::{EntranceMark, MarkPoint, WorldMarks};
-pub use total_bounty::TOTAL_BOUNTY_SECS;

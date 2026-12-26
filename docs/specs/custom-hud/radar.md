@@ -5,26 +5,27 @@ The Custom look of the original's radar detector: what it finds, its range and c
 
 ## 1. The picture
 
-A small fan of upright lights at the top centre, 94 by 34 units at scale 1. It covers what the detector sees: 45 degrees to
-each side of straight ahead.
+A car's parking sensor turned forward, 62 by 47 units at scale 1 at the top centre: the mark of the player's car at the foot,
+and leaning lights over it on up to four arcs. It covers what the detector sees: 45 degrees to each side of straight
+ahead. A cop behind the car is not in the original's signal, so it is not shown here either.
 
 | Part | What it says |
 |---|---|
-| where the lights start | the side the cop is on; that light is the longest and stays the brightest |
-| the lights | they run from there to both ends of the fan once a cycle, faster the nearer the cop is: 1.5 s at 300 m; the whole fan is lit for the last tenth |
-| their colour | a cop: the police's blue from 125 m on, the danger colour within 65 m, a mix between them. A speed camera: the accent, at any distance |
-| the arrowhead | points at the target, and flashes at the start of a cycle, which is when the detector clicks |
-| the camera's sign | over a small arrowhead, only for a speed camera, so its kind does not hang on a colour alone |
-| the dark band behind the lights | a slim arc with a soft shadow (`art::FAN`) that keeps them readable on a bright sky; there is no plate |
+| where the lights stand | the side the cop is on; they slide with it |
+| how many arcs there are | how near it is: one, and one more towards the car at 200 m, 125 m and 65 m. An arc lands with a small jump (0.22 s). Of the outer arc the rest is there faintly, so one lit piece far from the car does not look lost; the others are not drawn without light |
+| hot: all four arcs, their lights close together and at their brightest, in the danger colour | within 65 m. Before that they are a light police blue, thinner and dimmer, so the colour is not the only sign |
+| a light that runs down the arcs to the car | each click of the detector: every 1.5 s at 300 m, faster the nearer the cop is |
+| the camera's sign in the place of the car's mark, and the accent | a speed camera; it never turns to danger |
+| the dark edge round each light, and a soft shade behind all of it | keep it readable on a bright sky; there is no plate |
 
-The share of the lights that is lit is the Remastered detector's `reveal`, over the binding's own cycle (`HudBinding::radar_beat`),
-so the lights keep step with the click. The detector has no sound of its own in this look.
+The run of the light starts with the binding's own cycle (`HudBinding::radar_beat`), so it keeps step with the click. The
+detector has no sound of its own in this look.
 
 ## 2. When
 
 | Moment | Picture |
 |---|---|
-| driving, no cop in the cone or in range | the fan is dark and at 60 percent, without the arrowhead; the original keeps its unlit lights on the screen too |
+| driving, no cop in the cone or in range | hardly there: the car's mark at 42 percent and the outer arc at 16; the original keeps its unlit lights on the screen too |
 | driving or cool-down, a cop found | as above; also in a race, whose police it finds |
 | driving in free roam or in a speed trap race, a speed camera nearer than any cop | as above, with the camera's sign |
 | in a chase | gone, as in the original |
@@ -33,13 +34,13 @@ so the lights keep step with the click. The detector has no sound of its own in 
 | the card of a speed camera ([feedback.md](feedback.md) section 2) | it stays, with the mirror and without it: both have room |
 | the Speedbreaker | fades with the rest of the HUD, the mirror as well, as in the original |
 
-It fades over `fade_out`. With motion reduction the arrowhead does not grow at the click. It does not depend on the map's
+It fades over `fade_out`. With motion reduction an arc is in its place at once. It does not depend on the map's
 mode.
 
 ## 3. Its place
 
 - The race's calls and a mod's stand under it (`radar::taken`); in a chase they move back up.
-- With the rear-view mirror on there is no fan: the detector is built into the mirror, as the original's is (section 4).
+- With the rear-view mirror on there are no arcs: the detector is built into the mirror, as the original's is (section 4).
 - The ring round the minimap no longer shows a cop ahead: one place says it, and it is there without the map as well.
 
 ## 4. The rear-view mirror
@@ -54,8 +55,8 @@ picture and nothing is pushed over the road.
 - **When** it shows and how it fades follow the original's mirror in the HUD package (`mirror_frame_opacity`): the same
   setting, the same 0.6 s fade-in, gone where the package hides it.
 - **Solid:** the HUD's opacity does not apply to it. A mirror one can see through shows two roads at once.
-- **The detector** is a row of the same 23 lights along the lower edge, left to right the same bearings as the fan, with the
-  arrowhead under the light at the target. The row stands on a dark strip with round corners that comes
+- **The detector** is a row of 23 lights along the lower edge, left to right the same bearings, with an arrowhead under the
+  light at the target. A nearer cop has more of them: 4, 8, 13 and 19 degrees to each side of it, with the steps of the arcs. The row stands on a dark strip with round corners that comes
   out from behind the glass, so its lights stay readable on a blue sky. A camera's sign stands there with a small arrowhead at its outer side.
 - **The calls** stand under the row, or right under the mirror in a chase. The countdown, the end of a chase and the cards
   keep the place they have without the mirror.

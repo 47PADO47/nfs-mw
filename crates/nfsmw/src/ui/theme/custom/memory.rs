@@ -8,6 +8,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use super::calls::{self, Calls as TopCalls};
 use super::camera_card::{self, Shot};
 use super::drag::calls::Calls;
 use super::feed::CustomFeed;
@@ -16,7 +17,7 @@ use super::mode::{HudMode, ModeClock, resolve};
 use super::pursuit::goal_track::Goals;
 use super::pursuit::parting::Parting;
 use super::pursuit::takedown::{self, Hit};
-use super::radar::Detector;
+use super::radar::{Detector, arcs_of};
 use super::speedbreaker;
 use super::tokens::Motion;
 use crate::hud::{Count, HudState, NavMarker, PursuitPhase};
@@ -53,8 +54,8 @@ pub struct Marks {
     pub cost: Option<Mark<u32>>,
     /// The countdown step.
     pub count: Option<Mark<Count>>,
-    /// The serial of the race's banner line.
-    pub message: Option<Mark<u32>>,
+    /// When the `GO` went, elapsed seconds.
+    pub go_gone: Option<f32>,
     /// The bounty the last chase earned, as last seen while it ran: kept after it ends for the escape card (the world
     /// banks it then), replaced by the next chase's.
     pub chase_bounty: Option<u32>,
@@ -74,6 +75,8 @@ pub struct Marks {
     pub letter: Option<Mark<bool>>,
     /// What the police detector does.
     pub radar: Option<Mark<Detector>>,
+    /// How many arcs it shows; `None` while it sees nothing.
+    pub radar_arcs: Option<Mark<u8>>,
 }
 
 impl Marks {
@@ -82,8 +85,11 @@ impl Marks {
         self.heat = mark(self.heat, heat_level(hud), now);
         let cost = heat_level(hud).filter(|_| !hud.score_hidden).map(|_| hud.police_intel.cost_to_state);
         self.cost = mark(self.cost, cost, now);
-        self.count = mark(self.count, hud.race.and_then(|race| race.count), now);
-        self.message = mark(self.message, hud.message.as_ref().map(|message| message.serial), now);
+        let count = hud.race.and_then(|race| race.count);
+        if count.is_none() && self.count.is_some_and(|mark| mark.value == Count::Go) {
+            self.go_gone = Some(now);
+        }
+        self.count = mark(self.count, count, now);
         self.calls.update(hud, now);
         self.cooling = mark(self.cooling, hud.pursuit.map(|chase| chase.cooldown_shown()), now);
         self.takedown = takedown::hit(self.takedown, hud.message.as_ref(), now);
@@ -91,6 +97,7 @@ impl Marks {
         self.wrecked = mark(self.wrecked, hud.pursuit.map(|chase| chase.cops_destroyed), now);
         self.letter = mark(self.letter, Some(hud.context.message_arrived), now);
         self.radar = mark(self.radar, Some(Detector::of(hud)), now);
+        self.radar_arcs = mark(self.radar_arcs, arcs_of(hud), now);
         self.goals.update(hud.milestone_board.as_ref(), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);
     }
@@ -146,11 +153,11 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// Moves on to the frame `feed`, once per frame clock.
-    pub fn advance(&mut self, feed: &CustomFeed) {
+    /// Moves on to the frame `feed`, once per frame clock; `false` when it is there already.
+    pub fn advance(&mut self, feed: &CustomFeed) -> bool {
         let now = feed.elapsed_s;
         if self.stamp == Some(now) {
-            return;
+            return false;
         }
         self.stamp = Some(now);
         let hud = &*feed.hud;
@@ -168,6 +175,7 @@ impl Memory {
         let reached = hud.context.entry.is_some();
         let fade_out = Motion::for_settings(&feed.settings).fade_out;
         self.discovery.update(markers, hud.context.player, reached, now, fade_out);
+        true
     }
 
     /// What the layouts read on the frame it last advanced to, `now`.
@@ -182,14 +190,22 @@ impl Memory {
 pub struct LayoutMemory {
     memory: Arc<Mutex<Memory>>,
     parting: Arc<Mutex<Parting>>,
+    calls: Arc<Mutex<TopCalls>>,
 }
 
 impl LayoutMemory {
     /// The layouts' frame for `feed`, advancing the memory if this is a new frame.
     pub fn frame(&self, feed: &CustomFeed) -> Frame {
         let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
-        memory.advance(feed);
+        if memory.advance(feed) {
+            self.calls(|top| top.follow(calls::lines(feed), feed.elapsed_s));
+        }
         memory.frame(feed.elapsed_s)
+    }
+
+    /// The calls at the top centre, for `use_it`.
+    pub fn calls<T>(&self, use_it: impl FnOnce(&mut TopCalls) -> T) -> T {
+        use_it(&mut self.calls.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// What the pursuit panel left behind, for `use_it`.

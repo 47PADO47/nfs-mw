@@ -7,8 +7,6 @@ use blackbox_feng::{ObjectRef, PackageId, Runtime};
 use super::cost_to_state::SHOW_SECS;
 use crate::i18n::fmt::grouped;
 
-/// How long the total stays up, in seconds.
-pub const TOTAL_BOUNTY_SECS: f32 = SHOW_SECS;
 /// The group, its title and its number.
 pub(super) const GROUP: u32 = 0xEA90_3012;
 const TITLE: u32 = 0x41A5_5ECF;

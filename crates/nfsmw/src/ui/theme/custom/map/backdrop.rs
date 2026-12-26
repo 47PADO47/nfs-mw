@@ -9,6 +9,7 @@
 use blackbox_ui::{Component, LayoutCx, Rect, token_keys};
 
 use super::draw::colour;
+use super::heat::{Rise, Shown};
 use super::modes::Spot;
 use super::place::Area;
 use crate::hud::HudState;
@@ -70,11 +71,17 @@ pub fn heat(hud: &HudState) -> Option<(u32, f32)> {
     (heat.is_finite() && heat >= 1.0).then(|| (heat as u32, heat.fract()))
 }
 
-/// Pushes the ring round the corner map `area` at `alpha` onto `out`, with the heat on it.
+/// How much larger the level is as it rises, how far the ring's light goes out, dial units, and how strong it is.
+const LEVEL_GROWTH: f32 = 0.9;
+const WAVE: f32 = 9.0;
+const WAVE_SHARE: f32 = 0.85;
+
+/// Pushes the ring round the corner map `area` at `alpha` onto `out`, with the heat on it. As the level rises the ring lights
+/// up whole, its light goes out from it, and the number lands on its foot.
 pub fn rim(
     area: &Area,
     alpha: f32,
-    hud: &HudState,
+    heat: Option<Shown>,
     (frame, settings): (HudBox, &HudSettings),
     cx: &LayoutCx<'_>,
     out: &mut Vec<Box<dyn Component>>,
@@ -87,15 +94,38 @@ pub fn rim(
             parts.push(line);
         }
     };
+    // A ring of light is one picture: the pieces of an arc would show where they meet in a light that fades.
+    let light = |parts: &mut Parts<'_>, at: f32, tint| {
+        let side = 2.0 * at * u / (1.0 - art::RING_WIDTH / 2.0);
+        let place = Rect::new(area.centre.x, area.centre.y, side, side);
+        parts.shape(Shape::new().upright().at_depth(RING_Z).texture(art::RING, place, tint));
+    };
     let track = parts.colour(keys::TEXT, TRACK);
-    match heat(hud) {
-        Some((level, next)) => {
+    match heat {
+        Some(Shown { level, next, rise }) => {
             add(&mut parts, (-HEAT_END, HEAT_END), RING, track, RING_Z);
             let hot = parts.colour(keys::DANGER, 1.0);
             add(&mut parts, (-HEAT_END, HEAT_END * (2.0 * next - 1.0)), RING, hot, RING_Z);
             let size = LEVEL * u;
             let foot = Rect::new(area.centre.x, area.centre.y + (RING_AT + LEVEL_DOWN) * u, 4.0 * size, 1.2 * size);
-            parts.bare(Label::stencil(format!("×{level}"), LEVEL).justify(centred()), foot);
+            let mut grown = 1.0;
+            if let Some(Rise { t, moves }) = rise {
+                let left = match moves {
+                    true => (1.0 - t) * (1.0 - t),
+                    false => 1.0,
+                };
+                let flash = parts.colour(keys::TEXT, left);
+                light(&mut parts, RING_AT, flash);
+                if moves {
+                    let out = 1.0 - (1.0 - t).powi(3);
+                    let wave = parts.colour(keys::DANGER, WAVE_SHARE * (1.0 - t));
+                    light(&mut parts, RING_AT + WAVE * out, wave);
+                    grown += LEVEL_GROWTH * left;
+                }
+                let glow = parts.colour(keys::DANGER, 0.7 * left);
+                parts.shape(Shape::new().at_depth(RING_Z).light((foot.x, foot.y), (2.2 * size, 1.6 * size), glow));
+            }
+            parts.bare(Label::stencil(format!("×{level}"), LEVEL * grown).justify(centred()), foot);
         }
         None => add(&mut parts, (-180.0, 180.0), RING, track, RING_Z),
     }
