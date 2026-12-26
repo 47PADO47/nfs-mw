@@ -367,3 +367,67 @@ fn installed_car_camera_reduces_the_music_and_releases_it_on_return() {
     assert_eq!(run(&mut mixer, signals, 1.0).pursuit, normal.pursuit);
     assert_eq!(mixer.mixer.event_output(0, 0, 16).unwrap().level, 0);
 }
+
+#[test]
+#[ignore = "needs installed mixer settings"]
+fn installed_photo_entrance_runs_the_cinematic_fade_before_the_shutter() {
+    let mut mixer = mixer();
+    let normal = run(&mut mixer, Signals::default(), 0.5);
+    assert_eq!(normal.world_gain, 1.0);
+    let fade = Signals { photo_fade: true, ..Default::default() };
+    let mid = run(&mut mixer, fade, 0.5);
+    let event = mixer.mixer.event_output(0, 0, 29).unwrap();
+    assert!((-5200..=-4900).contains(&event.level), "{event:?}");
+    assert!((0.002..0.004).contains(&mid.world_gain), "{mid:?}");
+    let faded = run(&mut mixer, fade, 0.6);
+    assert_eq!(mixer.mixer.event_output(0, 0, 29).unwrap().level, -10000);
+    assert!(faded.world_gain < 0.0001);
+    assert_eq!([faded.game_song, faded.pursuit, faded.speech, faded.nis_start], [0.0; 4], "{faded:?}");
+    assert_eq!(run(&mut mixer, Signals::default(), 0.2), normal);
+}
+
+#[test]
+#[ignore = "needs installed mixer settings, renders synthetic voices offline"]
+fn installed_photo_fades_retained_engines_and_world_while_leaving_the_camera_audible() {
+    use crate::audio::Group;
+    use kira::sound::static_sound::StaticSoundData;
+    let mut audio = installed();
+    let tone = || StaticSoundData {
+        sample_rate: 48_000,
+        frames: vec![kira::Frame::from_mono(0.1); 144_000].into(),
+        settings: Default::default(),
+        slice: None,
+    };
+    let frame = |audio: &mut Audio| {
+        audio.update_stream_levels(false, AudioView::default(), DT);
+        audio.render_replay(800).iter().copied().map(f32::abs).fold(0.0, f32::max)
+    };
+    let _engine = audio.play(Group::Engine, tone()).unwrap();
+    let _world = audio.play(Group::World, tone()).unwrap();
+    for _ in 0..10 {
+        frame(&mut audio);
+    }
+    assert!(frame(&mut audio) > 0.1);
+    audio.set_presentation_mix(Some(false), false);
+    for _ in 0..35 {
+        frame(&mut audio);
+    }
+    assert!(frame(&mut audio) < 0.002);
+    let mut camera = audio.play(Group::Sfx, tone()).unwrap();
+    assert!(frame(&mut audio) > 0.04);
+    audio.set_presentation_mix(Some(true), false);
+    for _ in 0..10 {
+        frame(&mut audio);
+    }
+    assert!(frame(&mut audio) > 0.04);
+    camera.stop(Tween::default());
+    for _ in 0..10 {
+        frame(&mut audio);
+    }
+    assert!(frame(&mut audio) < 0.001);
+    audio.set_presentation_mix(None, false);
+    for _ in 0..10 {
+        frame(&mut audio);
+    }
+    assert!(frame(&mut audio) > 0.1);
+}

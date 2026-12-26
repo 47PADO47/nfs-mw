@@ -264,10 +264,10 @@ fn installed_movie_gate_blocks_menu_cues_and_photo_keeps_them() {
     assert_eq!(mixer.raw_slot(fehud, 2), Some(class_gain(90, Group::Sfx) as u16));
     let mut audio = Audio::replay(dir, 48_000);
     let mut player = MenuPlayer::default();
-    audio.set_presentation_mix(false, true);
+    audio.set_presentation_mix(None, true);
     player.start(&mut audio, 4);
     assert!(player.active.is_empty());
-    audio.set_presentation_mix(true, false);
+    audio.set_presentation_mix(Some(true), false);
     player.start(&mut audio, 4);
     assert_eq!(player.active.len(), 1);
 }

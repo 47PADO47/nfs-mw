@@ -78,9 +78,8 @@ impl Bus {
         };
         Sender { shared: self.shared.clone(), group }
     }
-    pub fn world_muted(&self, volumes: crate::audio::Volumes, muted: bool) {
-        let gains = if muted { [0.0, 0.0] } else { [volumes.engine, volumes.sfx] };
-        for (slot, gain) in [1, 4].into_iter().zip(gains) {
+    pub fn world_levels(&self, engine: f32, world: f32) {
+        for (slot, gain) in [1, 4].into_iter().zip([engine, world]) {
             self.shared.groups[slot].store(gain.to_bits(), Ordering::Relaxed);
         }
     }

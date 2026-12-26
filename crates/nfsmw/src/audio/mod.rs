@@ -139,6 +139,7 @@ pub struct Audio {
     dir: GameDir,
     volumes: Volumes,
     world_muted: bool,
+    photo: Option<bool>,
     race_paused: bool,
     movie_active: bool,
     /// The bytes of the banks read so far, by path under `SOUND/`.
@@ -263,6 +264,7 @@ impl Audio {
             dir,
             volumes,
             world_muted: false,
+            photo: None,
             race_paused: false,
             movie_active: false,
             banks: HashMap::new(),
@@ -321,29 +323,19 @@ impl Audio {
         let tween = Tween::default();
         out.manager.volume(volume::decibels(volumes.master), tween);
         out.sfx.set_volume(volume::decibels(volumes.sfx), tween);
-        out.world.set_volume(volume::decibels(if self.world_muted { 0.0 } else { volumes.sfx }), tween);
         out.music.set_volume(volume::decibels(volumes.music), tween);
-        out.engine.set_volume(volume::decibels(if self.world_muted { 0.0 } else { volumes.engine }), tween);
-        out.wet.world_muted(volumes, self.world_muted);
         out.hud.set_volume(volume::decibels(volumes.hud), tween);
+        self.set_world_levels();
     }
 
-    pub(super) fn set_presentation_mix(&mut self, photo: bool, movie: bool) {
-        let muted = photo || movie;
-        if (muted, movie) == (self.world_muted, self.movie_active) {
-            return;
-        }
-        self.world_muted = muted;
-        self.movie_active = movie;
-        self.trace.note(
-            "presentation_mix",
-            match (photo, movie) {
-                (_, true) => "movie",
-                (true, false) => "photo",
-                _ => "resume",
-            },
-        );
-        self.set_volumes(self.volumes);
+    fn set_world_levels(&mut self) {
+        let Some(out) = self.output.as_mut() else { return };
+        let gain = if self.world_muted { 0.0 } else { self.stream_levels.world_gain() };
+        let engine = self.volumes.engine * gain;
+        let world = self.volumes.sfx * gain;
+        out.world.set_volume(volume::decibels(world), Tween::default());
+        out.engine.set_volume(volume::decibels(engine), Tween::default());
+        out.wet.world_levels(engine, world);
     }
 
     fn output(&mut self) -> Result<&mut Output, String> {

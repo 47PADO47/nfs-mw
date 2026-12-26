@@ -166,8 +166,13 @@ while photo Pause leaves it available. The cinematic fade uses an authored
 The remake routes world effects through a dedicated track and mutes it
 and the engine track while the photo pause or movie is active. Menu cues
 remain available during the photo. The movie soundtrack plays independently
-of the world mute. The original's pre-shutter fade and individual stream
-pause/resume timing still need separate implementation.
+of the world mute. From photo entry until the shutter, drive the installed
+cinematic fade input. Streams use the map's own levels. Use the same event
+output once on the continuous world and engine tracks and their effect sends,
+since individual vehicle voices can stop updating during the presentation.
+At the shutter, hold music, speech, radio and NIS until both photo and manual
+pause clear. Keep the HUD and camera cue audible. The film sound track has
+independent ownership. Per-movie pause reasons still need verification.
 
 **[ours]** "Movie active" means a scene is playing a movie whose sound it hands over (a boot movie, a world story
 movie). A scene with no movie, such as the main menu's backdrop or the garage, never counts as one: before this was

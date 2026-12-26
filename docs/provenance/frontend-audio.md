@@ -80,6 +80,9 @@
   `0x0058ECA0` and `0x0057DDA0`. Movie completion at `0x00542C50`
   clears the player's Pause state. The installed mixer graph connects bits
   3–5 to world attenuation and bit 6 to FEHUD suppression.
+  The four installed PC output maps bind state 0 event 29 to controller 1,
+  input 12. Its attack is 59 ticks with shape 8 and a -100 dB swing.
+  Release is zero ticks. This is separate from the pause input on index 6.
   Stream initialization at `0x004C7D20` identifies the first three actions
   as Pathfinder music, speech and NIS/SFX pause ownership.
   The generic in-game constructor at `0x0058F180` has no direct FMV state

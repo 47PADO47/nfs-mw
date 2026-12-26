@@ -280,7 +280,7 @@ fn installed_moments_without_a_place_follow_the_car() {
 #[test]
 #[ignore = "needs the game (set NFSMW_GAME_DIR)"]
 fn installed_photo_preserves_its_transition_over_the_world_mute() {
-    let run = |name: &str, photo, movie| {
+    let run = |name: &str, photo: bool, movie| {
         let mut audio = installed();
         let car = Vec3::X * 500.0;
         let view = AudioView { car_position: car, camera_position: car + Vec3::Z * 4.0, ..Default::default() };
@@ -295,7 +295,7 @@ fn installed_photo_preserves_its_transition_over_the_world_mute() {
         let mut tail = 0.0;
         for frame in 0..180 {
             if frame == 90 {
-                audio.set_presentation_mix(photo, movie);
+                audio.set_presentation_mix(photo.then_some(true), movie);
             }
             audio.update_world_effect_audio(Vec::new(), view, DT);
             let block = audio.render_replay(800);
