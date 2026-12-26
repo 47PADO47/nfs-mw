@@ -59,3 +59,15 @@ fn a_new_career_starts_with_the_first_prologue_race() {
 fn a_save_outside_the_prologue_stage_does_not_restart_it() {
     assert_eq!(prologue_resume(&NodeStates::default(), 15), None);
 }
+
+#[test]
+fn the_scripted_lot_uses_the_career_marker_and_a_visited_lot_uses_its_exit_once() {
+    let mut start = SafeHouseStart::first_drive();
+    assert!(start.pending);
+    assert_eq!(start.start_zone(), None);
+
+    start.zone = Some("house".into());
+    start.lot = Some("lot".into());
+    assert_eq!(start.start_zone().as_deref(), Some("lot"));
+    assert_eq!(start.start_zone().as_deref(), Some("house"));
+}

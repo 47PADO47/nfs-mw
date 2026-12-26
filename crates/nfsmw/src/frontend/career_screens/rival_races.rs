@@ -32,19 +32,22 @@ pub struct RivalRaces {
     listed: bool,
 }
 
-/// The rival whose page follows the photo of the boss race `event`, just won: none when it was the last one, and none
-/// before the first rival's final pursuit, which starts at once.
+/// The rival whose page follows the photo of the boss race `event`, just won.
 pub fn after_win(blacklist: &Blacklist, event: &str) -> Option<u8> {
     (1..=15).find_map(|number| {
         let record = blacklist.bin(number)?;
-        race_left(&record.def.rival_events, &record.rival_races_won, event).then_some(number)
+        show_after_photo(number, &record.def.rival_events, &record.rival_races_won, event).then_some(number)
     })
 }
 
-/// Whether `event` is one of a rival's races and another one is still to be won, the final pursuit aside.
-fn race_left(events: &[String], won: &[String], event: &str) -> bool {
-    let left = |id: &String| id != event && id != FINAL_RACE_EVENT && !won.contains(id);
-    events.iter().any(|id| id == event) && events.iter().any(left)
+/// The first rival counts the pursuit as one remaining event on the first clear.
+/// On a completed replay even that event has credit, so the page returns after the last duel.
+fn show_after_photo(bin: u8, events: &[String], won: &[String], event: &str) -> bool {
+    if event == FINAL_RACE_EVENT || !events.iter().any(|id| id == event) {
+        return false;
+    }
+    let left = events.iter().filter(|id| *id != event && !won.contains(id)).count();
+    left != usize::from(bin == 1)
 }
 
 impl RivalRaces {
