@@ -11,8 +11,8 @@ use crate::input::Action;
 use crate::settings::{Settings, UiStyle};
 use crate::ui::theme::custom::menu::layout::{self as custom_layout, MenuFrame, Side as CustomSide};
 use crate::ui::theme::custom::menu::{
-    blacklist_row_at, cards_row_at, dialog_row_at, garage, hint_at as custom_hint_at, report_row_at, showroom_row_at,
-    swatch_at, tabs,
+    blacklist_row_at, cards_row_at, dialog_row_at, event_row_at, garage, hint_at as custom_hint_at, report_row_at,
+    showroom_row_at, swatch_at, tabs,
 };
 use crate::ui::theme::remastered::menu::layout as remastered;
 use crate::ui::theme::{MenuList, MenuStyle};
@@ -55,6 +55,9 @@ impl ListGeometry {
         }
         if list.style == MenuStyle::Dialog {
             return dialog_row_at(point, list, aspect, text_size);
+        }
+        if list.style == MenuStyle::Event {
+            return event_row_at(point, list, aspect, text_size);
         }
         if list.style == MenuStyle::Blacklist {
             return blacklist_row_at(point, list, aspect, text_size);

@@ -9,7 +9,7 @@ use super::{Screen, Screens, shown};
 use crate::frontend::ids::screen;
 use crate::frontend::logic::Plain;
 
-pub(super) const NAME: &str = "InGameBackground.fng";
+pub const NAME: &str = "InGameBackground.fng";
 
 impl Screens {
     /// Marks the stack as opened over the running game: the flow calls it before it opens a screen over the frozen game.

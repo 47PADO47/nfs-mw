@@ -46,13 +46,13 @@ const LAPS_GROUP: u32 = 0xEDE0_7C9B;
 const LAPS: u32 = 0x0018_B36F;
 const UNLOCK_LABEL: u32 = 0xBD56_3BE5;
 /// The package's own captions, for a look that sets them itself.
-const DISTANCE_LABEL: u32 = 0xB640_5466;
-const LAPS_LABEL: u32 = 0x4B5B_52C7;
-const BEST_LABEL: u32 = 0x5D40_B809;
-const AVERAGE_LABEL: u32 = 0x9592_D4FA;
-const TOP_LABEL: u32 = 0x79CE_88AF;
-const CASH_LABEL: u32 = 0xD7D1_B14F;
-const POLICE_LABEL: u32 = 0xDF69_0965;
+pub(super) const DISTANCE_LABEL: u32 = 0xB640_5466;
+pub(super) const LAPS_LABEL: u32 = 0x4B5B_52C7;
+pub(super) const BEST_LABEL: u32 = 0x5D40_B809;
+pub(super) const AVERAGE_LABEL: u32 = 0x9592_D4FA;
+pub(super) const TOP_LABEL: u32 = 0x79CE_88AF;
+pub(super) const CASH_LABEL: u32 = 0xD7D1_B14F;
+pub(super) const POLICE_LABEL: u32 = 0xDF69_0965;
 
 /// Every object of the in-game twin the page writes. It has no race icon and no track name.
 #[cfg(test)]

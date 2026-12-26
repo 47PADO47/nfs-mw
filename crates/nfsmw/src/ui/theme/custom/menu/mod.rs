@@ -35,6 +35,7 @@ mod brief;
 mod cards;
 mod credits;
 mod dialog;
+mod event;
 mod field;
 mod footer;
 pub mod garage;
@@ -72,6 +73,7 @@ mod value;
 pub use blacklist::row_at as blacklist_row_at;
 pub use cards::row_at as cards_row_at;
 pub use dialog::row_at as dialog_row_at;
+pub use event::row_at as event_row_at;
 pub use footer::{footer_parts, hint_at};
 pub use glide::GlideCell;
 pub use lan::LanMenu;
@@ -174,6 +176,7 @@ fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &G
     match list.style {
         MenuStyle::Dialog => parts.dialog(list),
         MenuStyle::Credits => parts.credits(list),
+        MenuStyle::Event => parts.event(list),
         MenuStyle::Loading => parts.loading(list),
         MenuStyle::Cards => parts.cards(list),
         MenuStyle::Story => parts.story(list),

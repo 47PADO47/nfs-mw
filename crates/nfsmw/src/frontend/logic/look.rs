@@ -55,12 +55,14 @@ pub enum ListScreen {
     Tracks,
     /// The player's rap sheet (`career_screens/rap_sheet/desk.rs`). Custom alone draws it.
     RapSheet,
+    /// The race a marker on the road offers (`career_screens/rep_sheets/engage.rs`). Custom alone draws it.
+    RoadEvent,
 }
 
 impl ListScreen {
     /// Every list screen, for the tests' truth table.
     #[cfg(test)]
-    pub const ALL: [ListScreen; 18] = [
+    pub const ALL: [ListScreen; 19] = [
         ListScreen::Controls,
         ListScreen::Jukebox,
         ListScreen::Credits,
@@ -79,6 +81,7 @@ impl ListScreen {
         ListScreen::Messages,
         ListScreen::Tracks,
         ListScreen::RapSheet,
+        ListScreen::RoadEvent,
     ];
 
     /// Whether the Remastered look draws this screen as a list. Custom draws every one.
@@ -101,7 +104,8 @@ impl ListScreen {
             | ListScreen::Loading
             | ListScreen::Messages
             | ListScreen::Tracks
-            | ListScreen::RapSheet => false,
+            | ListScreen::RapSheet
+            | ListScreen::RoadEvent => false,
         }
     }
 }
@@ -203,6 +207,7 @@ mod tests {
             (Messages, [false, false, true]),
             (Tracks, [false, false, true]),
             (RapSheet, [false, false, true]),
+            (RoadEvent, [false, false, true]),
         ];
         assert_eq!(table.len(), ListScreen::ALL.len(), "every screen is in the table");
         for (screen, drawn) in table {

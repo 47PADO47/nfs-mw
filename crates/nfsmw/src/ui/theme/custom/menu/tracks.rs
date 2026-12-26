@@ -31,12 +31,12 @@ const NAME_SIZE: f32 = 24.0;
 const NAME_ROOM: f32 = 30.0;
 const LINE_PITCH: f32 = 17.0;
 const LINE_SIZE: f32 = 13.0;
-const FACTS: f32 = 38.0;
+pub(super) const FACTS: f32 = 38.0;
 const FACT_DROP: f32 = 16.0;
 const FACT_SIZE: f32 = 19.0;
 const FACT_GAP: f32 = 26.0;
 /// Facts too many for one row stand in this many columns.
-const COLUMNS: usize = 3;
+pub(super) const COLUMNS: usize = 3;
 /// How far the fade reaches over the text on it.
 const FADE_OVER: f32 = 34.0;
 /// The pin on the map of a place: its size, its line's, and how far it stands from the sheet's top as a share of the map.
@@ -217,7 +217,7 @@ impl Parts<'_, '_> {
     }
 
     /// Facts in columns from `left`, `room` wide, the first row at `top`.
-    fn facts_grid(&mut self, facts: &[CarFact], (left, room, top): (f32, f32, f32), come: f32) {
+    pub(super) fn facts_grid(&mut self, facts: &[CarFact], (left, room, top): (f32, f32, f32), come: f32) {
         let sizing = self.frame().sizing();
         let width = room / COLUMNS as f32;
         for (i, fact) in facts.iter().enumerate() {

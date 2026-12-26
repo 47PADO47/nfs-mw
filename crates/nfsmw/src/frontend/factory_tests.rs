@@ -36,6 +36,7 @@ fn the_lists_of_races_share_the_track_select_slot() {
     assert_eq!(slot_for("Track_Select.fng", &plain()), Some(ElementId::TrackSelect));
     assert_eq!(slot_for("Track_Options.fng", &plain()), Some(ElementId::TrackSelect));
     assert_eq!(slot_for("ChallengeSeries.fng", &plain()), Some(ElementId::TrackSelect));
+    assert_eq!(slot_for("EngageEventDialog.fng", &plain()), Some(ElementId::TrackSelect));
     assert_eq!(slot_for("Quick_Race_Brief.fng", &plain()), Some(ElementId::CarLot));
 }
 

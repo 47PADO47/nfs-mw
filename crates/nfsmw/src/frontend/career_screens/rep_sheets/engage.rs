@@ -1,14 +1,17 @@
 //! Race details shown after Interact at a career marker. See docs/specs/career-engage-event.md.
 use bevy_ecs::prelude::{Local, Res, ResMut};
+use blackbox_feng::ObjectRef;
 use blackbox_feng::ids::PAD_BACK;
 
 use super::race::{self, RacePage, RaceRow, game_text};
 use super::{MAP, Maps};
 use crate::frontend::custom_race::records;
-use crate::frontend::logic::{Command, Cx, ScreenLogic};
+use crate::frontend::logic::{Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::frontend::quick_play::text;
 use crate::input::{Action, ActionState};
 use crate::settings::SpeedUnits;
+use crate::ui::UiAssets;
+use crate::ui::theme::MenuList;
 
 pub(crate) const PACKAGE: &str = "EngageEventDialog.fng";
 const ACCEPT: u32 = 0xD72F_002A;
@@ -48,13 +51,28 @@ pub(crate) struct Dialog {
     row: RaceRow,
     zone: Option<String>,
     maps: Maps,
+    /// The page for a look that draws it itself, `None` where the package is drawn.
+    page: Option<page::Preview>,
 }
 
 impl Dialog {
     /// If either the screen or the row is missing, keep the exact zone for normal direct entry.
     pub(crate) fn read(bin: u8, event: &str, zone: String, installed: bool) -> Result<Box<Self>, String> {
         let Some(row) = installed.then(|| RacePage::event(bin, event)).flatten() else { return Err(zone) };
-        Ok(Box::new(Self { row, zone: Some(zone), maps: Maps::default() }))
+        Ok(Box::new(Self { row, zone: Some(zone), maps: Maps::default(), page: None }))
+    }
+
+    /// The button of an answer.
+    fn button(cx: &Cx, accept: bool) -> Option<ObjectRef> {
+        cx.object(if accept { ACCEPT } else { DECLINE })
+    }
+
+    /// Keeps the selected answer of the page the one the package has the focus on.
+    fn follow(&mut self, cx: &mut Cx) {
+        let accept = Self::button(cx, true).is_some_and(|button| cx.rt.current_button(cx.package) == Some(button));
+        if let Some(page) = self.page.as_mut() {
+            page.accept = accept;
+        }
     }
 
     fn finish(&mut self, cx: &mut Cx, accept: bool) {
@@ -95,6 +113,10 @@ impl ScreenLogic for Dialog {
         if let Some(button) = cx.object(DECLINE) {
             cx.rt.focus_button(button);
         }
+        if cx.screen_list_look(ListScreen::RoadEvent) {
+            self.page = Some(page::Preview::of(&self.row, metric, cx));
+        }
+        self.follow(cx);
     }
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
@@ -105,6 +127,33 @@ impl ScreenLogic for Dialog {
             cx.rt.set_texture(map, self.row.map);
             cx.rt.set_uv(map, self.row.crop.uv());
             cx.rt.set_hidden(map, false);
+        }
+        self.follow(cx);
+    }
+
+    fn vertical(&self) -> bool {
+        self.page.is_some()
+    }
+
+    fn footer(&self) -> Footer {
+        match self.page {
+            Some(_) => Footer::BackAccept,
+            None => Footer::Standard,
+        }
+    }
+
+    fn list(&self, assets: &UiAssets) -> Option<MenuList> {
+        self.page.as_ref().map(|page| page.list(&self.row, assets))
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        let accept = row == 0;
+        if let Some(button) = Self::button(cx, accept) {
+            cx.rt.focus_button(button);
+        }
+        self.follow(cx);
+        if matches!(pick, Pick::Press(..)) {
+            cx.press_sound(|cx| self.finish(cx, accept));
         }
     }
 
@@ -124,6 +173,9 @@ impl ScreenLogic for Dialog {
         }
     }
 }
+
+#[path = "engage_page.rs"]
+mod page;
 
 #[cfg(test)]
 #[path = "engage_tests.rs"]

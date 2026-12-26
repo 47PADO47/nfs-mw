@@ -33,6 +33,8 @@ pub(super) enum Kind {
     Showroom,
     /// Everything behind a question.
     Dialog,
+    /// The game behind a race that is offered on the road.
+    Event,
 }
 
 impl Kind {
@@ -43,7 +45,8 @@ impl Kind {
 }
 
 /// The names of the nodes of the shades, one for each kind.
-pub const SHADES: [u32; 4] = [Kind::List.name(), Kind::Garage.name(), Kind::Showroom.name(), Kind::Dialog.name()];
+pub const SHADES: [u32; 5] =
+    [Kind::List.name(), Kind::Garage.name(), Kind::Showroom.name(), Kind::Dialog.name(), Kind::Event.name()];
 
 /// A shade as it is drawn: its strength, 0 to 1, and the four numbers that shape it.
 pub(super) type Shade = [f32; 5];

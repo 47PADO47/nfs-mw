@@ -207,6 +207,10 @@ pub enum MenuStyle {
     Letter,
     /// A list of races: `MenuValue::Part` entries, the selected one with the card that has the race's map.
     Tracks,
+    /// The race a marker on the road offers: the two answers as `MenuValue::Part` entries, the selected one with the card
+    /// that has the race's map, the first with the picture of its kind. The card's first line is that kind, its `wallet`
+    /// what a win pays and its `price` what is known of the race.
+    Event,
     /// The rap sheet: `MenuValue::Part` entries, the selected one with the card that has the page's table.
     RapSheet,
     /// A loading screen: `title` the word, a single entry with a tip's title and picture, and `message` its text.

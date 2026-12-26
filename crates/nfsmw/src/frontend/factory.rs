@@ -1,6 +1,7 @@
 //! Which logic runs which package (the original `ScreenFactoryData`, docs/specs/frontend-menus.md section 1).
 
 use super::career_screens::car_select::CareerCarSelectLogic as CareerCarSelect;
+use super::career_screens::rep_sheets::engage;
 use super::career_screens::{end_game_page, rap_sheet};
 use super::confirm::{Alert, AlertLogic};
 use super::controls_screen::ControlsLogic;
@@ -175,6 +176,10 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
         return Some(ElementId::OptionTable);
     }
     if is(screen::TRACK_SELECT) || is(screen::TRACK_OPTIONS) || is(screen::CHALLENGE_SERIES) {
+        return Some(ElementId::TrackSelect);
+    }
+    // The race a marker on the road offers.
+    if is(engage::PACKAGE) {
         return Some(ElementId::TrackSelect);
     }
     if is(screen::QUICK_RACE_BRIEF) {

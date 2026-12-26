@@ -9,12 +9,12 @@ use bevy_window::{PrimaryWindow, Window};
 
 use crate::frontend::flow::{Frontend, Stage};
 use crate::frontend::ids::screen::WORLD_MAP;
-use crate::frontend::screens::{Leaving, MenuClock, MenuLayers, Page, Presented, one_foot};
+use crate::frontend::screens::{IN_GAME_BACKGROUND, Leaving, MenuClock, MenuLayers, Page, Presented, one_foot};
 use crate::frontend::world_map::Chrome;
 use crate::gui::UiOutput;
 use crate::input::{Bindings, InputPresentation};
 use crate::ui::present::Screen;
-use crate::ui::theme::{ElementId, UiThemes, slot_layer};
+use crate::ui::theme::{ElementId, MenuStyle, UiThemes, slot_layer};
 use crate::ui::{Presenter, SharedAssets};
 
 /// Draws the screens through the theme composer. Each screen with a menu slot fills that slot's cell once per frame
@@ -67,6 +67,8 @@ pub(super) fn present(
     let seen_off = themes.pages_leave();
     let (mut shown, mut pages) = (Vec::new(), Vec::new());
     let mut foot_taken = false;
+    // The race a marker offers leaves the game in view: the dark panel the original has under it stays out.
+    let mut clear = false;
     let mut dumped = crate::parity::fe_dump::enabled().then(Vec::new);
     for Presented { tree, serial, slot, mut list, name } in fe.screens.presented(&bindings, device).into_iter().rev() {
         // The themed full-screen map replaces the FEng map screen, in its place in the stack (a dialog over it stays on top).
@@ -74,6 +76,10 @@ pub(super) fn present(
             shown.push(Arc::new(slot_layer(&themes, ElementId::WorldMapChrome, time.elapsed_secs())));
             continue;
         }
+        if clear && name.eq_ignore_ascii_case(IN_GAME_BACKGROUND) {
+            continue;
+        }
+        clear |= seen_off && list.as_ref().is_some_and(|list| list.style == MenuStyle::Event);
         if let Some(list) = list.as_mut().filter(|_| seen_off) {
             one_foot(list, &mut foot_taken);
         }

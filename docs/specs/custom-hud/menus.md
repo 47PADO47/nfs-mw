@@ -49,6 +49,11 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 - **One rival:** the reputation overview, the rival's races, milestones and bounty, and the way into the next boss race are
   lists with the rival beside them: the picture, the car and what the rival still asks for (`menu/rival_sheet.rs`). A race
   shows its map, a milestone its goal and the time or the figure to beat.
+- **A race on the road:** Interact at a race's marker opens the race on a narrow sheet at the right, over the game, which stays
+  in view (`menu/event.rs`; [../career-engage-event.md](../career-engage-event.md)). It has the kind and what a win pays, the
+  name, the whole route, the laps, the length and the police, and the player's best; a race never driven says so instead
+  of zeroes. Accept and Decline stand side by side, as the package's buttons do, and Left and Right choose. The dark panel
+  the original puts over the game is left out. A press held over from the marker answers nothing.
 - **Marker cards:** a row of cards, as the package has, dealt from the left after the congratulations. Nothing can be picked
   until they are all there, and a card turns over before the next pick (`story-flow-2.md`, "The marker screen's timing").
   The selected one rises and says under the row what it is; a turned one shows its marker and a check (`menu/cards.rs`).
@@ -145,7 +150,7 @@ from opening to the first press it takes, "off" from the press to the next page 
 | `RaceResults` (33) | the marker cards of a beaten rival (`SafehouseMarkers.fng`), `menu/cards.rs`. Remastered draws the package | |
 | `CarLot` (41) | the car selects on `Car_Select.fng`: the career's, the car lot, the custom race's (also in split screen and for the LAN lobby) and the garage's Add Car, and Quick Play's brief, `menu/showroom.rs` ([car-select.md](car-select.md)). Remastered leaves them to the package | |
 | `Garage` (46) | the garage's pages of parts, `menu/garage.rs` ([garage.md](garage.md)). Remastered leaves them to the packages | |
-| `TrackSelect` (24) | the lists of races (`Track_Select.fng`, `ChallengeSeries.fng`), the custom race's options (`Track_Options.fng`) and the pages about one rival (the reputation overview, `*RaceSheet.fng`, `*Milestones.fng`, `*Bounty.fng`, `InGameRivalChallenge.fng`), `menu/tracks.rs`, `menu/rival_sheet.rs`. Remastered leaves them to the packages | |
+| `TrackSelect` (24) | the lists of races (`Track_Select.fng`, `ChallengeSeries.fng`), the custom race's options (`Track_Options.fng`) and the pages about one rival (the reputation overview, `*RaceSheet.fng`, `*Milestones.fng`, `*Bounty.fng`, `InGameRivalChallenge.fng`), `menu/tracks.rs`, `menu/rival_sheet.rs`; the race a marker on the road offers (`EngageEventDialog.fng`), `menu/event.rs`. Remastered leaves them to the packages | |
 | `RegionUnlock` (43) | a region that opens (`SafehouseRegionUnlock.fng`) and the win screen (`GameWon.fng`), `menu/story.rs`. Remastered leaves them to the packages | |
 | `Loading` (47) | the loading screens, `menu/loading.rs`, and the title screen (`MW_LS_Splash.fng`, `WS_MW_LS_Splash.fng`), `menu/story.rs` | |
 | `Photo` (48) | the photo of a won race and of a speed trap (`InGamePhotoMaster.fng`), `menu/photo.rs`. Remastered leaves it to the package | |

@@ -42,6 +42,7 @@ mod vertical;
 pub use geometry::ListGeometry;
 pub use layers::MenuLayers;
 pub use leaving::{Leaving, MenuClock, Page, one_foot};
+pub use pause_background::NAME as IN_GAME_BACKGROUND;
 pub use shown::Presented;
 
 struct Screen {

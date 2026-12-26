@@ -147,11 +147,14 @@ impl Screens {
         }
     }
 
-    /// Whether the page on top is a report that ends in a choice: the ticket after a bust, which comes up while the player
-    /// may still be pressing at the car.
+    /// Whether the page on top asks for a choice while the player may still be pressing at the car: the ticket after a bust,
+    /// and the race a marker on the road offers.
     fn ends_in_a_choice(&self) -> bool {
         let list = self.stack.last().and_then(|top| top.logic.list(&self.assets));
-        list.is_some_and(|list| list.style == MenuStyle::Report && has_answers(&list))
+        list.is_some_and(|list| match list.style {
+            MenuStyle::Report => has_answers(&list),
+            style => style == MenuStyle::Event,
+        })
     }
 
     /// The page on top while it does not listen, when it is one of those a player goes through: the pages that tell
