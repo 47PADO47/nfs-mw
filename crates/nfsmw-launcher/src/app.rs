@@ -87,7 +87,7 @@ pub enum Done {
 impl Done {
     pub fn told(&self) -> &'static str {
         match self {
-            Done::Added(_) => "The mod is added. It loads at the next start of the game.",
+            Done::Added(_) => "Mod installed. See Installed mods for its switch and requirements.",
             Done::Removed => "The mod is removed.",
         }
     }
@@ -96,6 +96,12 @@ impl Done {
 /// What the Mods page remembers.
 #[derive(Default)]
 pub struct ModsView {
+    pub category: Option<nfsmw_config::modding::catalog::Category>,
+    pub filter: nfsmw_config::modding::catalog::Filter,
+    pub grouped: bool,
+    pub profiles: bool,
+    pub sets: Option<Table>,
+    pub name: String,
     pub search: String,
     pub chosen: Option<String>,
 }
@@ -129,6 +135,7 @@ pub struct App {
     pub stale: bool,
     pub looking: Option<Job<Result<Vec<Found>, String>>>,
     pub adding: Option<Job<Result<Done, String>>>,
+    pub browser: ui::source_page::Browser,
     pub mods: ModsView,
     pub picture: Option<(PathBuf, Option<TextureHandle>)>,
     pub loading_picture: Option<Job<Option<eframe::egui::ColorImage>>>,
@@ -175,7 +182,8 @@ impl App {
             stale: false,
             looking: None,
             adding: None,
-            mods: ModsView::default(),
+            browser: Default::default(),
+            mods: ModsView { grouped: true, ..Default::default() },
             picture: None,
             loading_picture: None,
             dialog: None,
@@ -192,12 +200,25 @@ impl App {
             paths,
             shot,
         };
+        if let Ok(table) = config::read(&app.paths.launcher)
+            && let Some(link) = config::text(&table, "mods_repository")
+            && crate::sources::Repo::parse(link).is_ok()
+        {
+            app.browser.link = link.to_owned();
+        }
         app.reload(ctx);
         app.setup = (first || !app.is_ready()).then_some(0);
         if let Some(shot) = &app.shot {
             app.page = shot.page.unwrap_or(app.page);
             app.setup = shot.step.or(app.setup.filter(|_| shot.page.is_none()));
             app.mods.chosen = shot.chosen.clone();
+            #[cfg(debug_assertions)]
+            if let Some(repo) = shot.chosen.as_deref().and_then(|s| s.strip_prefix("source:"))
+                && let Some(path) = shot.pick.as_deref()
+                && let Err(e) = app.browser.example(path, repo)
+            {
+                app.message = Some((Mark::Bad, e.to_string()));
+            }
         }
         if app.own.check_updates {
             app.check_updates(ctx);
@@ -275,6 +296,7 @@ impl App {
             self.answer = Some(answer);
         }
         self.collect_actions(ctx);
+        self.collect_sources(ctx);
         self.watch_game(ctx);
     }
 
@@ -307,6 +329,10 @@ impl App {
         if self.setup.is_some() || typing {
             return;
         }
+        if self.browser.open && self.page == Page::Mods && pressed(Key::Escape) {
+            self.browser.open = false;
+            return;
+        }
         if pressed(Key::PageDown) {
             self.page = self.page.beside(1);
         }
@@ -330,6 +356,7 @@ impl App {
             || self.running.is_some()
             || self.looking.is_some()
             || self.loading_picture.is_some()
+            || self.browser.busy()
     }
 
     fn picture_behind(&self, ui: &Ui, rect: Rect) {

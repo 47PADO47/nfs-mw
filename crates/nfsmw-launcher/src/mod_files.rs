@@ -33,6 +33,7 @@ pub struct Found {
     pub version: String,
     pub about: String,
     pub has_code: bool,
+    pub manifest: Box<Manifest>,
 }
 
 impl Found {
@@ -41,6 +42,7 @@ impl Found {
         Ok(Self {
             from: from.to_path_buf(),
             inner: inner.to_owned(),
+            manifest: Box::new(manifest.clone()),
             id: manifest.id,
             name: manifest.name,
             version: manifest.version.to_string(),
@@ -68,6 +70,7 @@ fn look_in_folder(picked: &Path) -> Result<Vec<Found>> {
     let dirs = std::iter::once(picked.to_path_buf()).chain(crate::game_files::subfolders(picked));
     let mut found = Vec::new();
     for dir in dirs.filter(|dir| dir.join(MANIFEST_FILE).is_file()) {
+        ensure!(dir.join(MANIFEST_FILE).metadata()?.len() <= MOST_MANIFEST_BYTES, "the manifest is too large");
         let text = std::fs::read_to_string(dir.join(MANIFEST_FILE))?;
         let manifest = parse(&text).with_context(|| format!("{} is not right", dir.join(MANIFEST_FILE).display()))?;
         found.push(Found::new(&dir, "", manifest)?);
@@ -99,6 +102,7 @@ fn look_in_archive(picked: &Path) -> Result<Vec<Found>> {
             &mut text,
         )?;
         file_is_first_level(inner)?;
+        ensure!(safe_path::relative(&name).is_some(), "unsafe manifest path");
         found.push(Found::new(picked, inner, parse(&text).context("its mod.toml is not right")?)?);
     }
     Ok(found)
@@ -113,33 +117,29 @@ fn file_is_first_level(inner: &str) -> Result<()> {
     Ok(())
 }
 
-/// The folder in `mods` that holds the mod `id` now, whatever its name.
-pub fn installed(mods: &Path, id: &str) -> Option<PathBuf> {
-    let own = |dir: &PathBuf| {
-        let manifest = std::fs::read_to_string(dir.join(MANIFEST_FILE)).ok().and_then(|text| parse(&text).ok());
-        manifest.is_some_and(|manifest| manifest.id == id)
-    };
-    crate::game_files::subfolders(mods).into_iter().find(own)
+/// Copy `found` into the folder `mods`. Keep the previous copy outside discovery.
+pub fn add(found: &Found, mods: &Path, progress: &Progress) -> Result<PathBuf> {
+    add_reviewed(found, mods, progress, None)
 }
 
-/// Copy `found` into the folder `mods`. One with the same id that is there goes to the recycle bin first (or loses its link).
-pub fn add(found: &Found, mods: &Path, progress: &Progress) -> Result<PathBuf> {
+pub fn add_reviewed(
+    found: &Found,
+    mods: &Path,
+    progress: &Progress,
+    source: Option<&crate::sources::Install>,
+) -> Result<PathBuf> {
     std::fs::create_dir_all(mods).with_context(|| format!("making {}", mods.display()))?;
     let own = std::fs::canonicalize(mods)?;
     ensure!(!std::fs::canonicalize(&found.from)?.starts_with(&own), "this mod is already in the mods folder");
     // The id is checked by the manifest reader: lower-case letters, digits, dots and dashes. It must be a folder name too.
-    let folder = safe_path::relative(&found.id).context("the mod's id cannot be the name of a folder")?;
+    safe_path::relative(&found.id).context("the mod's id cannot be the name of a folder")?;
+    ensure!(!own.starts_with(std::fs::canonicalize(&found.from)?), "choose a folder outside the mods folder");
     let name = own.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let arriving = own.with_file_name(format!("{name}.arriving-{}", std::process::id()));
     std::fs::create_dir(&arriving).with_context(|| format!("making {}", arriving.display()))?;
     let result = unpack(found, &arriving, progress).and_then(|()| {
-        if let Some(before) = installed(&own, &found.id) {
-            remove(&before)?;
-        }
-        let target = own.join(folder);
-        ensure!(!target.exists(), "{} is in the way", target.display());
-        std::fs::rename(&arriving, &target).context("putting the mod in place")?;
-        Ok(target)
+        ensure!(!progress.stopped(), "stopped");
+        crate::versions::install(&own, &arriving, found, progress, source)
     });
     if result.is_err() {
         // Only the folder this run made.
@@ -155,22 +155,25 @@ fn unpack(found: &Found, to: &Path, progress: &Progress) -> Result<()> {
     }
 }
 
-fn copy_folder(from: &Path, to: &Path, progress: &Progress) -> Result<()> {
+pub(crate) fn copy_folder(from: &Path, to: &Path, progress: &Progress) -> Result<()> {
     let mut files = Vec::new();
+    let mut entries = 0usize;
     let mut folders = vec![PathBuf::new()];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(from.join(&folder))? {
             let entry = entry?;
             let (kind, name) = (entry.file_type()?, folder.join(entry.file_name()));
             ensure!(!kind.is_symlink(), "{} is a link; a mod to add must hold its own files", name.display());
+            ensure!(kind.is_file() || kind.is_dir(), "the folder contains a special file");
             match kind.is_dir() {
                 true => folders.push(name),
                 false => files.push((name, entry.metadata()?.len())),
             }
-            ensure!(files.len() + folders.len() <= MOST_FILES, "the folder has too many files for a mod");
+            entries += 1;
+            ensure!(entries <= MOST_FILES, "the folder has too many files for a mod");
         }
     }
-    let total: u64 = files.iter().map(|(_, size)| size).sum();
+    let total = files.iter().fold(0u64, |sum, (_, size)| sum.saturating_add(*size));
     ensure!(total <= MOST_BYTES, "the folder is too large for a mod");
     progress.set_total(total);
     for (name, size) in files {
@@ -183,17 +186,19 @@ fn copy_folder(from: &Path, to: &Path, progress: &Progress) -> Result<()> {
 
 fn copy_archive(found: &Found, to: &Path, progress: &Progress) -> Result<()> {
     let mut archive = ZipArchive::new(File::open(&found.from)?)?;
+    ensure!(archive.len() <= MOST_FILES, "too many entries");
     let mut files = Vec::new();
     let mut total = 0u64;
     for index in 0..archive.len() {
         let file = archive.by_index_raw(index)?;
         let name = file.name()?.replace('\\', "/");
+        ensure!(!file.is_symlink() && !file.encrypted(), "the archive holds a link or encrypted file");
+        ensure!(safe_path::relative(&name).is_some(), "unsafe archive path {name:?}");
         let Some(rest) = name.strip_prefix(&found.inner).filter(|rest| !rest.is_empty()) else { continue };
         if file.is_dir() {
             continue;
         }
-        ensure!(!file.is_symlink(), "the archive holds a link ({name}); a mod must hold its own files");
-        ensure!(!file.encrypted(), "the archive is locked with a password. Unpack it first, then add the folder.");
+
         let path =
             safe_path::relative(rest).with_context(|| format!("the archive holds an unsafe file name: {name:?}"))?;
         total = total.saturating_add(file.size());

@@ -58,3 +58,36 @@ fn dev_cache_dir() -> PathBuf {
         .map_or_else(std::env::temp_dir, Path::to_path_buf)
         .join("mod-cache")
 }
+
+/// The interfaces registered by the game. Checked against its actual registry in the game tests.
+pub fn interfaces() -> Vec<blackbox_modding::host::InterfaceOffer> {
+    use blackbox_modding::abi as bb;
+    use blackbox_modding::host::{InterfaceOffer, manifest::InterfaceVersion};
+    use nfsmw_modding::abi as game;
+    [
+        (bb::IFACE_COMMANDS, bb::IFACE_COMMANDS_VERSION),
+        (bb::IFACE_CONTENT, bb::IFACE_CONTENT_VERSION),
+        (bb::IFACE_CONFIG, bb::IFACE_CONFIG_VERSION),
+        (bb::IFACE_INPUT, bb::IFACE_INPUT_VERSION),
+        (bb::IFACE_TIME, bb::IFACE_TIME_VERSION),
+        (bb::IFACE_MAP, bb::IFACE_MAP_VERSION),
+        (bb::IFACE_MENUS, bb::IFACE_MENUS_VERSION),
+        (bb::IFACE_I18N, bb::IFACE_I18N_VERSION),
+        (bb::IFACE_SETTINGS, bb::IFACE_SETTINGS_VERSION),
+        (bb::IFACE_VEHICLES, bb::IFACE_VEHICLES_VERSION),
+        (bb::IFACE_ENGINE, bb::IFACE_ENGINE_VERSION),
+        (bb::IFACE_HANDLING, bb::IFACE_HANDLING_VERSION),
+        (bb::IFACE_TRAFFIC, bb::IFACE_TRAFFIC_VERSION),
+        (bb::IFACE_HUD, bb::IFACE_HUD_VERSION),
+        (bb::IFACE_CAMERA, bb::IFACE_CAMERA_VERSION),
+        (bb::IFACE_AUDIO, bb::IFACE_AUDIO_VERSION),
+        (bb::IFACE_WORLD, bb::IFACE_WORLD_VERSION),
+        (bb::IFACE_UI, bb::IFACE_UI_VERSION),
+        (game::IFACE_PURSUIT, game::IFACE_PURSUIT_VERSION),
+        (game::IFACE_CAREER, game::IFACE_CAREER_VERSION),
+        (game::IFACE_RACES, game::IFACE_RACES_VERSION),
+    ]
+    .into_iter()
+    .map(|(id, (major, minor))| InterfaceOffer { id: id.to_owned(), version: InterfaceVersion { major, minor } })
+    .collect()
+}

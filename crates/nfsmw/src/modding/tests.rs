@@ -189,3 +189,12 @@ fn a_part_of_an_id_finds_the_one_mod_that_has_it() {
     assert!(console::find(&rows, "canyon").unwrap_err().contains("app.canyon-extra"));
     assert!(console::find(&rows, "none").is_err());
 }
+
+#[test]
+fn launcher_interfaces_match_the_game() {
+    let mut actual = super::backends::interfaces().registry.offers();
+    let mut expected = super::policy::interfaces();
+    actual.sort_by(|a, b| a.id.cmp(&b.id));
+    expected.sort_by(|a, b| a.id.cmp(&b.id));
+    assert_eq!(actual, expected);
+}

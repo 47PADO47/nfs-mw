@@ -12,8 +12,9 @@ use super::layers::FILES_FOLDER;
 use super::manager::metadata;
 
 /// The tables of a manifest that ask nothing of the game at start-up. Another one (`[music]`, `[career]`) does.
-const PLAIN_TABLES: [&str; 13] = [
+const PLAIN_TABLES: [&str; 14] = [
     "mod",
+    "manager",
     "api",
     "games",
     "content",
@@ -86,7 +87,7 @@ fn only_replaces(candidate: &Candidate) -> bool {
 
 /// The replacement sets of the mod, or `None` when there are none or one does not read.
 fn sets(dir: &Path) -> Option<Vec<ReplaceSet>> {
-    let files = super::content::toml_files(&dir.join(REPLACE_FOLDER));
+    let files = toml_files(&dir.join(REPLACE_FOLDER));
     let read =
         |path: &PathBuf| parse_replace_set(path.file_stem()?.to_str()?, &std::fs::read_to_string(path).ok()?).ok();
     let sets: Vec<ReplaceSet> = files.iter().map(read).collect::<Option<_>>()?;
@@ -121,6 +122,16 @@ fn list_files(dir: &Path, under: &str, out: &mut Vec<String>) {
             false => out.push(name),
         }
     }
+}
+
+fn toml_files(folder: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("toml")))
+        .collect()
 }
 
 #[cfg(test)]

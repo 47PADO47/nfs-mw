@@ -5,20 +5,17 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use blackbox_modding::host::{
-    Candidate, HostOffer, InterfaceOffer, MANIFEST_FILE, MenuKind, Policy, Rejected, Setting, discover, parse, resolve,
+    Candidate, HostOffer, MANIFEST_FILE, MenuKind, Policy, Rejected, Setting, discover, parse, resolve,
 };
 use game_install::GameDir;
 use nfsmw_config::modding::changes::Changes;
 use nfsmw_config::modding::manager::{ModManager, Need, Row};
 use nfsmw_config::modding::priority::{self, Priorities};
-use nfsmw_config::modding::{layers, menu_store, other_games, policy, row_value};
+use nfsmw_config::modding::{layers, live, menu_store, other_games, policy, row_value};
 use nfsmw_config::settings::mods::{ALLOWLIST_KEY, DISABLED_KEY, ModsMode, ModsSettings, parse_list, read_mode};
 use toml::Table;
 
 use crate::order::{self, Place};
-
-/// Pictures a mod may show of itself, in its folder. The first one there is used.
-const PICTURES: [&str; 6] = ["preview.png", "preview.jpg", "screenshot.png", "screenshot.jpg", "icon.png", "icon.jpg"];
 
 /// One mod.
 #[derive(Debug, Clone)]
@@ -27,7 +24,8 @@ pub struct Item {
     pub row: Row,
     pub place: Place,
     pub needs: Vec<Need>,
-    pub authors: String,
+    pub previous: Option<PathBuf>,
+    pub source: Option<String>,
     pub settings: Vec<Shown>,
     pub picture: Option<PathBuf>,
     pub dir: PathBuf,
@@ -35,8 +33,6 @@ pub struct Item {
     pub linked_to: Option<PathBuf>,
     /// It puts other models or textures in the place of the game's.
     pub replaces: bool,
-    /// How many files it adds to the game or puts in the place of the game's.
-    pub files: usize,
     /// It has program code of its own.
     pub has_code: bool,
 }
@@ -69,29 +65,6 @@ fn choice(text: &str, config: &Table) -> ModsSettings {
     }
 }
 
-/// What the game offers, as far as it can be known without starting it. The interfaces are the game's to check, so every one a mod asks
-/// for counts as there.
-fn offer(config: &Table, game: Option<&Path>, roots: &[PathBuf]) -> HostOffer {
-    let mut offer = policy::offer();
-    let env = |name: &str| std::env::var(name).ok();
-    offer.installs = other_games::offers(&other_games::find(config, &env, game.unwrap_or(Path::new(""))));
-    for dir in roots.iter().flat_map(|root| crate::game_files::subfolders(root)) {
-        let Some(manifest) = std::fs::read_to_string(dir.join(MANIFEST_FILE)).ok().and_then(|text| parse(&text).ok())
-        else {
-            continue;
-        };
-        for asked in manifest.required_interfaces {
-            let known = offer.interfaces.iter_mut().find(|known| known.id == asked.id);
-            match known {
-                Some(known) if known.version.minor < asked.version.minor => known.version = asked.version,
-                Some(_) => {}
-                None => offer.interfaces.push(InterfaceOffer { id: asked.id, version: asked.version }),
-            }
-        }
-    }
-    offer
-}
-
 impl Library {
     /// Read the mods in `roots`. `game` is the player's install, to tell which files of the game a mod replaces.
     pub fn read(config_file: &Path, roots: &[PathBuf], game: Option<&Path>) -> Self {
@@ -99,18 +72,27 @@ impl Library {
         let config: Table = text.parse().unwrap_or_default();
         let settings = choice(&text, &config);
         let priorities = priority::read(&config);
-        let offer = offer(&config, game, roots);
+        let mut offer = policy::offer();
+        offer.installs = other_games::offers(&other_games::find(
+            &config,
+            &|name| std::env::var(name).ok(),
+            game.unwrap_or(Path::new("")),
+        ));
         let asked = policy::policy(&settings);
         let mode = settings.mode;
-        let run = resolve(discover(roots, &asked, &offer));
+        let switchable = live::switchable(roots, &offer, &asked);
+        let widened = live::widened(asked, &switchable);
+        offer.interfaces = policy::interfaces();
+        let run = resolve(discover(roots, &widened, &offer));
         let loaded: Vec<String> = run.ordered.iter().map(|candidate| candidate.manifest.id.clone()).collect();
         let refused: Vec<String> = run.rejected.iter().filter_map(|rejected| rejected.id.clone()).collect();
         let mut manager = ModManager::new(settings, Some(config_file.to_path_buf()), &loaded, &refused);
+        manager.set_live(switchable);
         manager.set_priorities(priorities.clone());
         // Every mod, on or off, for its folder and its place.
-        let mut all = resolve(discover(roots, &Policy::All, &offer));
+        let all = resolve(discover(roots, &Policy::All, &offer));
         let mut folders: BTreeMap<String, PathBuf> = BTreeMap::new();
-        for candidate in run.ordered.iter().chain(&all.ordered) {
+        for candidate in &run.ordered {
             folders.entry(candidate.manifest.id.clone()).or_insert_with(|| candidate.dir.clone());
             manager.describe(&candidate.manifest.id, &candidate.dir, None);
         }
@@ -120,10 +102,20 @@ impl Library {
                 manager.describe(id, dir, Some(reason));
             }
         }
-        priority::apply(&mut all.ordered, &priorities);
         let changes = read_changes(game, &loaded, &run.ordered, &priorities);
-        let ranks: BTreeMap<&str, usize> =
-            all.ordered.iter().enumerate().map(|(at, candidate)| (candidate.manifest.id.as_str(), at)).collect();
+        // Keep disabled mods in their usual slots. Fill the remaining slots in actual load order.
+        let mut active = loaded.iter().map(String::as_str);
+        let mut order: Vec<&str> = all
+            .ordered
+            .iter()
+            .map(|c| c.manifest.id.as_str())
+            .map(|id| match loaded.iter().any(|a| a == id) {
+                true => active.next().unwrap_or(id),
+                false => id,
+            })
+            .collect();
+        order.extend(active);
+        let ranks: BTreeMap<&str, usize> = order.into_iter().enumerate().map(|(i, id)| (id, i)).collect();
         let items = manager.rows().into_iter().filter_map(|row| {
             let dir = folders.get(&row.id)?;
             let rank = ranks.get(row.id.as_str()).copied().unwrap_or(usize::MAX);
@@ -164,19 +156,9 @@ fn read_changes(game: Option<&Path>, loaded: &[String], found: &[Candidate], pri
     Changes::read(&dir)
 }
 
-/// The files under `dir`, some folders deep. Links in it are not followed.
-fn count_files(dir: &Path, deep: u32) -> usize {
-    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
-    let count = |entry: std::fs::DirEntry| match entry.file_type() {
-        Ok(kind) if kind.is_dir() && deep > 0 => count_files(&entry.path(), deep - 1),
-        Ok(kind) => usize::from(kind.is_file()),
-        Err(_) => 0,
-    };
-    entries.map(count).sum()
-}
-
 fn item(row: Row, dir: &Path, rank: usize, config: &str, manager: &ModManager, offer: &HostOffer) -> Item {
     let manifest = std::fs::read_to_string(dir.join(MANIFEST_FILE)).ok().and_then(|text| parse(&text).ok());
+    row.details.inventory();
     let labels = Labels::read(dir);
     let settings = manifest.iter().flat_map(|manifest| &manifest.settings).map(|setting| {
         let saved = menu_store::saved_in(config, &row.id, &setting.id);
@@ -192,11 +174,11 @@ fn item(row: Row, dir: &Path, rank: usize, config: &str, manager: &ModManager, o
             priority: row.priority,
             loaded: rank,
         },
-        authors: manifest.as_ref().map(|manifest| manifest.authors.join(", ")).unwrap_or_default(),
+        previous: crate::versions::previous(dir, &row.id),
+        source: crate::sources::origin(dir),
         has_code: manifest.is_some_and(|manifest| manifest.library.file_for(std::env::consts::OS).is_some()),
-        picture: PICTURES.iter().map(|name| dir.join(name)).find(|path| path.is_file()),
+        picture: row.details.picture(),
         linked_to: link(dir),
-        files: count_files(&dir.join("files"), 8),
         replaces: dir.join("replace").is_dir(),
         dir: dir.to_path_buf(),
         row,
