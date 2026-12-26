@@ -1,6 +1,6 @@
 //! The footer's hints at the bottom right of the content box: each hint's keys from the live bindings (a controller
 //! glyph, or the key's name on a pale cap), then what it does. The hints are laid out from the right edge, so the last
-//! one ends at the safe area's edge. The same places serve the frontend's hit test ([`hint_at`]).
+//! one ends at the safe area's edge, or inside the line round a photo. The same places serve the frontend's hit test ([`hint_at`]).
 
 use blackbox_ui::{Component, Image, LayoutCx, Rect};
 use glam::Vec2;
@@ -11,10 +11,10 @@ use super::{Align, Parts};
 use crate::input::Action;
 use crate::ui::input_icons::ATLAS;
 use crate::ui::prompts::Prompt;
-use crate::ui::theme::MenuHint;
 use crate::ui::theme::custom::shape::Shape;
 use crate::ui::theme::custom::text::{Label, Role};
-use crate::ui::theme::custom::tokens::keys;
+use crate::ui::theme::custom::tokens::{fade, keys};
+use crate::ui::theme::{HintPlace, MenuHint};
 
 /// A hint's text size, and a key cap's.
 const HINT_SIZE: f32 = 12.5;
@@ -54,6 +54,20 @@ fn key_width(prompt: &Prompt, frame: &MenuFrame) -> f32 {
     }
 }
 
+/// How wide and how high one key is drawn.
+pub(super) fn key_size(prompt: &Prompt, frame: &MenuFrame) -> (f32, f32) {
+    let height = match prompt {
+        Prompt::Icon(_) => GLYPH,
+        Prompt::Key(_) => KEY_HEIGHT,
+    };
+    (key_width(prompt, frame), height * frame.scale())
+}
+
+/// The hints of the foot. A page's tabs are hints too, and stand over its rows (`tabs.rs`).
+fn of_the_foot(hints: &[MenuHint]) -> impl Iterator<Item = &MenuHint> {
+    hints.iter().filter(|hint| hint.place == HintPlace::Foot)
+}
+
 /// What a hint says, in spaced capitals.
 fn hint_text(hint: &MenuHint) -> Label {
     Label::heading(hint.label.to_uppercase(), HINT_SIZE).colour(keys::TEXT)
@@ -66,23 +80,20 @@ fn hint_width(hint: &MenuHint, frame: &MenuFrame) -> f32 {
     keys - KEY_GAP * s + LABEL_GAP * s + hint_text(hint).width(frame.sizing())
 }
 
-/// Lays the hints out along the footer line, the last one ending at the safe area's right edge.
+/// Lays the hints of the foot out along its line, the last one ending at the frame's right end for them.
 pub fn hint_spots(hints: &[MenuHint], frame: &MenuFrame) -> Vec<HintSpot> {
     let s = frame.scale();
     let y = frame.footer_y();
-    let total: f32 = hints.iter().map(|hint| hint_width(hint, frame)).sum::<f32>()
-        + HINT_GAP * s * hints.len().saturating_sub(1) as f32;
-    let mut x = frame.safe().max_x() - total;
-    let mut spots = Vec::with_capacity(hints.len());
-    for hint in hints {
+    let count = of_the_foot(hints).count();
+    let total: f32 = of_the_foot(hints).map(|hint| hint_width(hint, frame)).sum::<f32>()
+        + HINT_GAP * s * count.saturating_sub(1) as f32;
+    let mut x = frame.foot_right() - total;
+    let mut spots = Vec::with_capacity(count);
+    for hint in of_the_foot(hints) {
         let start = x;
         let mut keys = Vec::with_capacity(hint.keys.len());
         for prompt in &hint.keys {
-            let width = key_width(prompt, frame);
-            let height = match prompt {
-                Prompt::Icon(_) => GLYPH * s,
-                Prompt::Key(_) => KEY_HEIGHT * s,
-            };
+            let (width, height) = key_size(prompt, frame);
             keys.push(KeySpot { rect: Rect::new(x + width / 2.0, y, width, height), prompt: prompt.clone() });
             x += width + KEY_GAP * s;
         }
@@ -95,11 +106,13 @@ pub fn hint_spots(hints: &[MenuHint], frame: &MenuFrame) -> Vec<HintSpot> {
     spots
 }
 
-/// The hint under a point of the screen whose click presses an action, on a window `aspect` wide at `text_size`.
-pub fn hint_at(hints: &[MenuHint], point: Vec2, aspect: f32, text_size: f32) -> Option<Action> {
-    let frame = MenuFrame::new(aspect, text_size);
-    let spots = hint_spots(hints, &frame);
-    hints.iter().zip(&spots).find(|(_, spot)| spot.area.contains(point.x, point.y)).and_then(|(hint, _)| hint.action)
+/// The hint under a point of the screen whose click presses an action, on a page with `frame`.
+pub fn hint_at(hints: &[MenuHint], point: Vec2, frame: &MenuFrame) -> Option<Action> {
+    let spots = hint_spots(hints, frame);
+    of_the_foot(hints)
+        .zip(&spots)
+        .find(|(_, spot)| spot.area.contains(point.x, point.y))
+        .and_then(|(hint, _)| hint.action)
 }
 
 /// The hints along the footer line of `frame`, as parts laid out against `cx`: the menus' footer, for a screen that is
@@ -114,26 +127,26 @@ impl Parts<'_, '_> {
     /// The hints along the footer line.
     pub(super) fn footer(&mut self, hints: &[MenuHint]) {
         let frame = self.frame();
-        for (hint, spot) in hints.iter().zip(hint_spots(hints, &frame)) {
+        for (hint, spot) in of_the_foot(hints).zip(hint_spots(hints, &frame)) {
             for key in &spot.keys {
-                self.key(key);
+                self.key(key, 1.0);
             }
             self.text(hint_text(hint), (spot.label_x, spot.area.y), Align::Left);
         }
     }
 
-    /// One key: the controller's glyph, or the key's name in ink on a pale leaning cap.
-    fn key(&mut self, key: &KeySpot) {
+    /// One key: the controller's glyph, or the key's name in ink on a pale leaning cap, at `shown` of its alpha.
+    pub(super) fn key(&mut self, key: &KeySpot, shown: f32) {
         match &key.prompt {
             Prompt::Icon(glyph) => {
-                let mut image = Image::raw(ATLAS).with_uv(glyph.uv());
+                let mut image = Image::raw(ATLAS).with_uv(glyph.uv()).with_tint(fade([255; 4], shown));
                 image.layout(self.cx(), key.rect);
                 self.add(image);
             }
             Prompt::Key(name) => {
-                let cap = self.colour(keys::TEXT, KEY_ALPHA);
+                let cap = self.colour(keys::TEXT, KEY_ALPHA * shown);
                 self.shape(Shape::new().slab(key.rect, cap));
-                let label = Label::display(name.to_uppercase(), KEY_SIZE).colour(keys::INK);
+                let label = Label::display(name.to_uppercase(), KEY_SIZE).colour(keys::INK).opacity(shown);
                 self.text(label, (key.rect.x, key.rect.y), Align::Centre);
             }
         }

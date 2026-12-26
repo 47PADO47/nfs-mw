@@ -19,9 +19,18 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   about the selected row; the keys (from the live bindings, `ui/prompts.rs`) at the bottom right, each of which can be
   clicked. Ten rows show at once.
 - **Title:** the stencil, over one brush stroke in the accent that is drawn as the page opens.
+- **Tabs:** a page that is divided into views (families of spoilers, finishes of paint, regions of a race list, the racers
+  of a results page, the lists of a car select, the tabs of the messages, the map's filter) shows them as one row under its
+  title, with room above and below (`menu/tabs.rs`). The open one is a chip of the accent that glides from tab to tab. The
+  keys that go through them stand at both ends as the player has them bound, for the device in use, and the pressed one
+  jumps with the chip; a key with nothing further is dim. Tabs that do not all fit show the open one with its neighbours
+  and say which of how many it is. A click opens a tab, or presses the key. The tabs travel with the page's hints
+  (`ui/theme/tabs.rs`, `HintPlace`), and the foot does not say the same keys again. The keys are the shoulder
+  buttons the original goes through its views with; the map keeps left and right.
 - **Rows:** a menu of places to go is set large in the display face, a page of settings in the label face on dark
   slats with the values in a column. The selected row is the one solid slab of the accent on the page; the slab glides
-  from row to row, leaves an afterglow, and a light crosses it once as it lands. A disabled row is dimmed.
+  from row to row, leaves an afterglow, and a light crosses it once as it lands. A row's words are dark only while
+  the slab is under them (`Parts::on_slab`), never ahead of it. A disabled row is dimmed.
 - **Words come in when they change.** A name, a line or a price fades in when it says something else, not when the
   selection moves: the car's name stands still while the player goes through what can be done to it (`menu/pace.rs`).
 - **About the selection:** beside a page of settings a card says what the selected setting does
@@ -35,8 +44,7 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   the list (`CameraRig::make_room`).
 - **Results:** the pages after a race and after a pursuit start with the figure (the place, or the time) and a few
   facts, then the lines. The player's row stands on a tick of the accent, and every other racer has the gap to the
-  player. The racer a page is about changes with the shoulder buttons, left and right, or a click on the arrows beside
-  the name.
+  player. The racers a page can be about are its tabs.
 - **One rival:** the reputation overview, the rival's races, milestones and bounty, and the way into the next boss race are
   lists with the rival beside them: the picture, the car and what the rival still asks for (`menu/rival_sheet.rs`). A race
   shows its map, a milestone its goal and the time or the figure to beat.
@@ -47,7 +55,8 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 - **Told pages:** a region that opens and the end of the career are the game's picture over the whole window with the words
   at its foot (`menu/story.rs`). The win screen's texts change when the package's do and end on the logo.
 - **Photos:** a won race's photo and a speed trap's keep the frozen world as the picture (`menu/photo.rs`), with a
-  print's thin frame or the police camera's corner marks and the figures at the bottom left. The page opens on the shutter's
+  print's thin frame or the police camera's corner marks and the figures at the bottom left. The prompts keep as far off
+  the frame at the right as the text does at the left. The page opens on the shutter's
   sound, not at a fixed time: a white flash, then the frame, the title, its brush stroke, the figure and the facts within a
   second. The picture settles from overexposed, and a flash at the camera lights the car at night
   ([../race-finish-effects.md](../race-finish-effects.md) section 3.1). Only the corner with the text and the edge under the
@@ -84,7 +93,7 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 | `RaceResults` (33) | the results of a race (`PostRace_Results.fng`), what a chase paid (`PostRace_MilestoneRewards.fng`), its statistics (`PostRace_Pursuit.fng`) and the ticket after a bust with its two payments (`Infractions.fng`), `menu/report.rs`. Remastered leaves them to the packages | |
 | `RaceResults` (33) | the marker cards of a beaten rival (`SafehouseMarkers.fng`), `menu/cards.rs`. Remastered draws the package | |
 | `CarLot` (41) | the car selects on `Car_Select.fng`: the career's, the car lot, the custom race's (also in split screen and for the LAN lobby) and the garage's Add Car, and Quick Play's brief, `menu/showroom.rs` ([car-select.md](car-select.md)). Remastered leaves them to the package | |
-| `Garage` (46) | the garage's pages of parts, `menu/shop.rs` ([garage.md](garage.md)). Remastered leaves them to the packages | |
+| `Garage` (46) | the garage's pages of parts, `menu/garage.rs` ([garage.md](garage.md)). Remastered leaves them to the packages | |
 | `TrackSelect` (24) | the lists of races (`Track_Select.fng`, `ChallengeSeries.fng`), the custom race's options (`Track_Options.fng`) and the pages about one rival (the reputation overview, `*RaceSheet.fng`, `*Milestones.fng`, `*Bounty.fng`, `InGameRivalChallenge.fng`), `menu/tracks.rs`, `menu/rival_sheet.rs`. Remastered leaves them to the packages | |
 | `RegionUnlock` (43) | a region that opens (`SafehouseRegionUnlock.fng`) and the win screen (`GameWon.fng`), `menu/story.rs`. Remastered leaves them to the packages | |
 | `Loading` (47) | the loading screens, `menu/loading.rs`, and the title screen (`MW_LS_Splash.fng`, `WS_MW_LS_Splash.fng`), `menu/story.rs` | |

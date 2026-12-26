@@ -5,7 +5,7 @@ use super::{Mode, TrackSelect, state, unlock_sentence};
 use crate::frontend::custom_race::region::Filter;
 use crate::frontend::logic::{Cx, Pick};
 use crate::i18n::t;
-use crate::ui::theme::custom::menu::shop::FIRST_FILTER;
+use crate::ui::theme::custom::menu::tabs::FIRST_TAB;
 use crate::ui::theme::{
     CarFact, DEFAULT_ASPECT, MenuEntry, MenuIcon, MenuList, MenuStyle, MenuValue, PartCard, PartMark, PartRow,
 };
@@ -90,13 +90,10 @@ impl TrackSelect {
     /// The pointer is over, or pressed, a track or a region.
     pub(super) fn pick(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
         let pressed = matches!(pick, Pick::Press(..));
-        if let Some(region) = row.checked_sub(FIRST_FILTER) {
-            let Some(region) = self.regions().get(region).copied().filter(|_| pressed) else { return };
+        if let Some(region) = row.checked_sub(FIRST_TAB) {
+            let other = |region: &Filter| pressed && state::with(|s| s.filter) != *region;
+            let Some(region) = self.regions().get(region).copied().filter(other) else { return };
             crate::audio::menu::request(blackbox_feng::ids::PAD_RIGHT);
-            // The open one may be the only one there is room for: a press goes on to the next.
-            if state::with(|s| s.filter) == region {
-                return self.step_region(cx, true);
-            }
             let keep = self.current().map(|(track, _)| track.name.clone());
             state::with(|s| s.filter = region);
             return self.rebuild(cx, keep);

@@ -29,7 +29,8 @@ pub(in crate::frontend::garage_ui) fn mark(item: &Item, model: &Model) -> Option
     if locked(page, model, &view) {
         return Some(Mark::Locked);
     }
-    entities(page).into_iter().any(|entity| view.has_new(entity)).then_some(Mark::New)
+    let listed = |entity: &u32| *entity != GAUGES || model.lists_gauges(model.backroom);
+    entities(page).into_iter().filter(listed).any(|entity| view.has_new(entity)).then_some(Mark::New)
 }
 
 /// A decal location is locked by its entity's level; a rim brand and a vinyl group are when none of their parts is

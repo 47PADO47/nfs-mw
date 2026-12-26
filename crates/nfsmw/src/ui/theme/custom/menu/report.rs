@@ -1,15 +1,15 @@
 //! The results of a race or a pursuit (`RaceResults`, `MenuStyle::Report`): the title, the place or the time set large
 //! with a few facts beside it, and under them the lines of the page. The player's own line stands on a tick of the
-//! accent; a racer's gap to the player has a column of its own. When the page can be about another racer, the name is
-//! at the right of the title between two arrows that take a click ([`row_at`]). A page that ends in a choice (the ticket
-//! after a bust) has its answers side by side under the lines, the one in focus on the accent.
+//! accent; a racer's gap to the player has a column of its own. When the page can be about another racer, they are the
+//! tabs under the title (`tabs.rs`). A page that ends in a choice (the ticket after a bust) has its answers side by side
+//! under the lines, the one in focus on the accent ([`row_at`]).
 
 use blackbox_ui::Rect;
 use glam::Vec2;
 
 use super::layout::MenuFrame;
 use super::list::row_colour;
-use super::{Align, Parts};
+use super::{Align, Parts, tabs};
 use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::shape::{Shape, clear, ease_out};
 use crate::ui::theme::custom::text::{Label, Sizing, size};
@@ -17,7 +17,7 @@ use crate::ui::theme::custom::tokens::{fade, keys};
 use crate::ui::theme::{Headline, MenuEntry, MenuList, MenuValue, ResultLine, ResultMark};
 
 /// The page's width, at scale 1.
-const WIDTH: f32 = 468.0;
+pub(super) const WIDTH: f32 = 468.0;
 /// The figure's middle, the columns' names and the first line's top below the list's top, at text size 1.
 const FIGURE_Y: f32 = 23.0;
 const COLUMNS_Y: f32 = 63.0;
@@ -32,7 +32,6 @@ const OF: f32 = 30.0;
 const FACT: f32 = 22.0;
 const LINE: f32 = 15.5;
 const LEAD: f32 = 17.0;
-const NAME: f32 = 19.0;
 /// The space after the figure and between two facts.
 const FACT_GAP: f32 = 30.0;
 /// The columns: the least room before a number, its right edge and the gap to the label, from the line's left, and the
@@ -45,11 +44,6 @@ const VALUE_RIGHT: f32 = 92.0;
 const LAST_RIGHT: f32 = 16.0;
 /// The tick before the player's line.
 const TICK: f32 = 4.0;
-/// An arrow beside the racer's name: its height, its stroke, its distance from the name and half the side a click has.
-const ARROW: f32 = 9.0;
-const ARROW_STROKE: f32 = 2.2;
-const ARROW_GAP: f32 = 15.0;
-const ARROW_REACH: f32 = 13.0;
 /// The answers: their height, their distance from the lines and from each other, and the text's size and inset.
 const ANSWER: f32 = 32.0;
 const ANSWER_TOP: f32 = 12.0;
@@ -96,31 +90,13 @@ impl Page {
     }
 }
 
-/// The racer's name as the page writes it.
-fn name_label(name: &str) -> Label {
-    Label::display(name.to_uppercase(), NAME)
-}
-
-/// The middles of the two arrows beside the racer's name, which ends at the right of the page.
-fn arrows(name: &str, frame: &MenuFrame) -> [Vec2; 2] {
-    let (s, y) = (frame.scale(), frame.title_y());
-    let last = Page::of(frame, 1, 0).right - ARROW * s / 2.0;
-    let first = last - 2.0 * ARROW_GAP * s - name_label(name).width(frame.sizing());
-    [Vec2::new(first, y), Vec2::new(last, y)]
-}
-
-/// What takes a click on a results page: an answer, as its entry's index; or an arrow beside the racer's name, 0 to the
-/// racer before and 1 to the one after.
+/// The answer under a point of a results page, as its entry's index.
 pub fn row_at(point: Vec2, list: &MenuList, aspect: f32, text_size: f32) -> Option<usize> {
     let frame = MenuFrame::new(aspect, text_size);
-    if list.message.is_empty() {
-        let (lines, answers) = (lines(list).len(), answers(list));
-        let page = Page::of(&frame, lines, answers.len());
-        let on = |i: usize| page.answer(lines, (i, answers.len()), frame.sizing()).contains(point.x, point.y);
-        return (0..answers.len()).find(|&i| on(i)).map(|i| answers[i].0);
-    }
-    let reach = ARROW_REACH * frame.scale();
-    arrows(&list.message, &frame).iter().position(|at| (point - *at).abs().max_element() <= reach)
+    let (lines, answers) = (lines(list).len(), answers(list));
+    let page = Page::of(&frame, lines, answers.len());
+    let on = |i: &usize| page.answer(lines, (*i, answers.len()), frame.sizing()).contains(point.x, point.y);
+    (0..answers.len()).find(on).map(|i| answers[i].0)
 }
 
 /// The lines of `list`, without the headline and the columns' names.
@@ -162,8 +138,8 @@ impl Parts<'_, '_> {
         let answers = answers(list);
         let page = Page::of(&frame, lines.len(), answers.len());
         self.backdrop(list.style, page.right, true);
-        self.title(&list.title);
-        self.racer(&list.message);
+        self.heading(&list.title, tabs::title_y(&list.hints, &frame));
+        self.tabs(&list.hints);
         let headline = list.entries.iter().find_map(|entry| match &entry.value {
             MenuValue::Headline(headline) => Some(headline),
             _ => None,
@@ -220,26 +196,6 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let widths = lines.iter().map(|(_, line)| Label::stencil(line.lead.clone(), LEAD).width(frame.sizing()));
         Some(widths.fold(LEAD_RIGHT * frame.scale(), |right, width| right.max(LEAD_LEFT * frame.scale() + width)))
-    }
-
-    /// The racer the page is about, between the arrows to the others.
-    fn racer(&mut self, name: &str) {
-        if name.is_empty() {
-            return;
-        }
-        let frame = self.frame();
-        let s = frame.scale();
-        let [first, last] = arrows(name, &frame);
-        let white = self.colour(keys::TEXT, 0.72);
-        let arrows = Shape::new().chevron((first.x, first.y), ARROW * s, ARROW_STROKE * s, -1.0, white).chevron(
-            (last.x, last.y),
-            ARROW * s,
-            ARROW_STROKE * s,
-            1.0,
-            white,
-        );
-        self.shape(arrows);
-        self.text(name_label(name), ((first.x + last.x) / 2.0, first.y), Align::Centre);
     }
 
     /// The figure, large, and the facts beside it one after the other.

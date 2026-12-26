@@ -215,7 +215,7 @@ impl Screens {
         let top = self.stack.last()?;
         if top.logic.vertical() {
             let list = self.list_of(top, bindings, device)?;
-            return self.geometry.hint_at(&list.hints, point, self.aspect);
+            return self.geometry.hint_at(&list, point, self.aspect);
         }
         let shown = self.shown(top, bindings, device);
         shown.hints.iter().find(|h| h.covers(point)).map(|h| h.action)

@@ -65,6 +65,17 @@ pub enum Look {
 }
 
 impl Look {
+    /// How much of the camera's turn aside the list beside the car takes (`camera_rig.rs`): the wide rows of the main menu
+    /// all of it, the small ones of a garage page that is a list (`listed`) half. The Custom style alone has such lists.
+    pub(super) fn room_for_list(&self, style: crate::settings::UiStyle, listed: bool) -> f32 {
+        match self {
+            _ if style != crate::settings::UiStyle::Custom => 0.0,
+            Look::Main => 1.0,
+            Look::Customization(_) | Look::Backroom(_) if listed => 0.5,
+            _ => 0.0,
+        }
+    }
+
     /// A look from the command line (`view-screen --look KIND --car CAR[:PRESET]`): `main`, `car`, `safehouse` or `showcase`. The car
     /// of the last two is `car` when given (a `CARS/` folder and an optional preset), else [`CarLook::default_car`].
     pub fn from_cli(kind: &str, car: Option<&str>) -> anyhow::Result<Look> {

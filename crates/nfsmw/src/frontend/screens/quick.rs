@@ -159,6 +159,7 @@ impl Screens {
                 | MenuStyle::Rival
                 | MenuStyle::Showroom
                 | MenuStyle::Shop
+                | MenuStyle::Inbox
                 | MenuStyle::Palette
                 | MenuStyle::Tracks
                 | MenuStyle::RapSheet

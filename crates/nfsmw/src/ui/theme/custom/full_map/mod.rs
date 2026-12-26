@@ -39,11 +39,13 @@ use super::map::draw::{Stage, colour};
 use super::map::modes::ease;
 use super::map::route::{RouteLook, route_lines};
 use super::map::{DOT_EDGE_SHARE, DRIVEN_SHARE, ROUTE_Z};
-use super::menu::footer_parts;
 use super::menu::layout::MenuFrame;
 use super::menu::look::MenuLook;
+use super::menu::tabs;
+use super::menu::{GlideCell, footer_parts};
 use super::tokens::{Motion, fade, ramp};
-use crate::frontend::world_map::WorldMapFrame;
+use crate::frontend::world_map::{MapInput, WorldMapFrame};
+use crate::input::Action;
 use crate::ui::theme::MenuHint;
 
 /// The cursor and the route are drawn this much larger than the menus' scale.
@@ -65,6 +67,10 @@ pub struct FullMapSnapshot {
 pub struct FullMapMemory {
     /// When the map was first drawn since it opened, on the layout clock (`LayoutCx::time_s`).
     opened_at: Option<f32>,
+    /// The clocks of the tabs.
+    glides: GlideCell,
+    /// The frame the map was last drawn in, which is where a click finds the tabs.
+    frame: Option<MenuFrame>,
 }
 
 impl FullMapMemory {
@@ -101,6 +107,26 @@ impl FullMapCell {
 
     pub(in crate::ui::theme) fn get(&self) -> Option<FullMapSnapshot> {
         lock(&self.snapshot).clone()
+    }
+
+    /// `input` with a click at `point` taken from the map when it is on a tab or on a key beside the tabs.
+    pub(crate) fn take_click(&self, input: MapInput, point: Option<Vec2>) -> MapInput {
+        let frame = self.with_memory(|memory| memory.frame);
+        let (true, Some(point), Some(shown), Some(frame)) = (input.click, point, self.get(), frame) else {
+            return input;
+        };
+        let tab = tabs::tab_at(point, &shown.hints, &frame).map(|at| at - tabs::FIRST_TAB);
+        let key = tabs::key_at(point, &shown.hints, &frame);
+        if tab.is_none() && key.is_none() {
+            return input;
+        }
+        MapInput {
+            click: false,
+            filter: tab,
+            next_filter: key == Some(Action::MenuRight),
+            previous_filter: key == Some(Action::MenuLeft),
+            ..input
+        }
     }
 
     fn with_memory<R>(&self, f: impl FnOnce(&mut FullMapMemory) -> R) -> R {
@@ -150,6 +176,9 @@ impl Component for FullMap {
     }
 }
 
+/// The room for the filter's tabs at scale 1: all of them in every language that the game comes in.
+const TABS_WIDTH: f32 = 420.0;
+
 /// Where one frame's parts go: behind the strokes, the strokes, and in front of them.
 struct Layers<'a> {
     back: &'a mut Vec<Box<dyn Component>>,
@@ -161,7 +190,8 @@ struct Layers<'a> {
 fn compose(snapshot: &FullMapSnapshot, memory: &mut FullMapMemory, cx: &LayoutCx<'_>, layers: Layers<'_>) {
     let map = &snapshot.frame;
     let look = MenuLook::from_skin(cx.skin);
-    let frame = MenuFrame::new(snapshot.aspect, look.text_size());
+    let frame = MenuFrame::new(snapshot.aspect, look.text_size()).with_tabs_width(TABS_WIDTH);
+    memory.frame = Some(frame);
     let open = memory.open(cx.time_s, Motion::of(look.reduce_motion()).mode_change);
     layers.back.extend(chrome::backdrop(frame.window(), open, cx));
     art::picture(map, open, cx, layers.back);
@@ -172,7 +202,7 @@ fn compose(snapshot: &FullMapSnapshot, memory: &mut FullMapMemory, cx: &LayoutCx
     art::route_end(map, icons, cx, layers.front);
     art::cars(map, icons, frame.window(), cx, layers.front);
     card::cursor(map, frame.scale() * MARK_SCALE, cx, layers.front);
-    chrome::title(map, &frame, cx, layers.front);
+    chrome::title(map, &snapshot.hints, &memory.glides, &frame, cx, layers.front);
     if map.session.legend_open {
         chrome::legend(map, &frame, cx, layers.front);
     }
