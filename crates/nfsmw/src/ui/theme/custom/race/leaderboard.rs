@@ -32,16 +32,6 @@ const PLACE_SIZE: f32 = 12.5;
 const NAME_SIZE: f32 = 12.0;
 /// How long after one row the next slides in, seconds.
 const STAGGER: f32 = 0.05;
-/// The room under the board for what stacks there, at scale 1.
-const BELOW: f32 = 8.0;
-
-/// How far down a board of `rows` rows reaches at scale 1, the room under it included; nothing for no rows.
-pub fn board_height(rows: usize) -> f32 {
-    match rows {
-        0 => 0.0,
-        rows => rows as f32 * PITCH + BELOW,
-    }
-}
 
 /// One row of the board.
 #[derive(Clone, Debug, PartialEq)]

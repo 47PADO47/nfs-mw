@@ -43,7 +43,7 @@ pub use common::VIEWPORT;
 pub use driving::{DETECTOR_FRAMES, PREEMPT_FRAME};
 pub use inject::{ActiveScenario, apply, label, switch};
 #[cfg(test)]
-pub use pursuit::{REACHED_FRAME, RISE_FRAME};
+pub use pursuit::{CALLED, COOLS, OVER, REACHED_FRAME, RISE_FRAME, THERE};
 #[cfg(test)]
 pub use race::{CAMERAS, GEAR_FRAMES};
 
@@ -85,6 +85,10 @@ pub enum HudScenario {
     Escape,
     /// Cop cars wrecked in the chase: one alone, then three in a row, each with its takedown line.
     Takedown,
+    /// The backup the police called: its countdown, its last seconds and its arrival, over and over.
+    Backup,
+    /// The race of `racing` with the police after the player in every phase, then the end of the race while they still are.
+    RaceChase,
     /// A career chase with four milestones: one rises, and is reached a while later.
     Milestones,
     /// The chase with the Speedbreaker used until little is left of it, then let go, over and over.
@@ -109,7 +113,7 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 28] = [
         Self::FreeRoam,
         Self::Detector,
         Self::CopNears,
@@ -126,6 +130,8 @@ impl HudScenario {
         Self::Cooldown,
         Self::Escape,
         Self::Takedown,
+        Self::Backup,
+        Self::RaceChase,
         Self::Milestones,
         Self::Speedbreaker,
         Self::Charges,
@@ -157,6 +163,8 @@ impl HudScenario {
             Self::Cooldown => "cooldown",
             Self::Escape => "escape",
             Self::Takedown => "takedown",
+            Self::Backup => "backup",
+            Self::RaceChase => "race-chase",
             Self::Milestones => "milestones",
             Self::Speedbreaker => "speedbreaker",
             Self::Charges => "charges",
@@ -193,6 +201,8 @@ impl HudScenario {
             Self::Speedbreaker => pursuit::speedbreaker(frame, viewport),
             Self::Charges => pursuit::charges(frame, viewport),
             Self::Takedown => pursuit::takedown(frame, viewport),
+            Self::Backup => pursuit::backup(frame, viewport),
+            Self::RaceChase => pursuit::race_chase(frame, viewport),
             Self::RaceIntro => race::intro(frame, viewport),
             Self::RaceStart => race::start(frame, viewport),
             Self::Drag => race::drag(frame, viewport),
@@ -223,6 +233,8 @@ impl HudScenario {
             Self::Cooldown => pursuit::cooldown(viewport),
             Self::Escape => pursuit::escape(viewport),
             Self::Takedown => pursuit::takedown(0, viewport),
+            Self::Backup => pursuit::backup(0, viewport),
+            Self::RaceChase => pursuit::race_chase(0, viewport),
             Self::Milestones => pursuit::milestones(0, viewport),
             Self::Speedbreaker => pursuit::speedbreaker(0, viewport),
             Self::Charges => pursuit::charges(0, viewport),

@@ -160,8 +160,10 @@ hud-pursuit-cost = Cost { $cost }
 # The heading of the panel's count of the cops still to evade in this wave, as the original counts them; Damaged and Wrecked stand beside it.
 hud-pursuit-to-evade = To evade
 hud-pursuit-bounty-label = Bounty
-# The heading of the seconds until the backup the police called is there.
+# The heading of the time until the backup the police called is there, which stands right after it.
 hud-pursuit-backup-label = Backup in
+# In its place for a moment once the backup is there.
+hud-pursuit-backup-arrived = Backup arrived
 # Under the count of the milestones done, such as 1/4.
 hud-pursuit-goals-done = Done
 # A milestone the chase has just reached; its name stands beside it.

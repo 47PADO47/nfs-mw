@@ -38,17 +38,16 @@ the safe area.
 |---|---|---|
 | Top-left (under the performance readout when that stands there) | race status, or outside a race the turn cue, the radio card and the discovery chip; the race intro card | |
 | Top-centre | the on-screen map (Centered and Expanded); the banner (countdown, escape and busted cards) and the calls | the map is a faded overlay without a ground, so nothing makes room for it ([map.md](map.md)) |
-| Top-right | pursuit panel and bounty row; the race leaderboard | in a race with a pursuit the pursuit panel stacks under the leaderboard |
+| Top-right | pursuit panel and bounty row; the race leaderboard | never both: a race has the leaderboard, a chase outside one the pursuit panel |
 | Left-middle | the notification stack (up to 3), growing downwards from 36% of the box height | left of the road, clear of the cluster |
 | Bottom-left | the minimap (Compact) | |
-| Bottom-centre | the chase's meter or cooldown bar; over them the Speedbreaker's bar, while the rest of the HUD is away | |
+| Bottom-centre | outside a race the chase's meter or cooldown bar, with the backup's countdown on the meter; over them the Speedbreaker's bar, while the rest of the HUD is away | |
 | Bottom-right | the gauge, with the feedback lane just above it | as large as the minimap |
 
 Zone rules:
 
 - A zone holds its elements in a column; elements never overlap across zones. When `text_size` or `scale` makes a
-  column too tall, the lowest-priority element of the zone hides first (for top-right: the leaderboard before the
-  pursuit panel).
+  column too tall, the lowest-priority element of the zone hides first.
 - Nothing persistent sits in the central third of the box above the horizon except the translucent map.
 - The police camera of an arrest has its own full-screen layer (`BustedOverlay`, slot 11, [police-camera.md](police-camera.md)).
 

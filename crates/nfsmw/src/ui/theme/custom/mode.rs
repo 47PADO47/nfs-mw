@@ -30,7 +30,8 @@ pub enum HudMode {
     Racing,
     /// The results flow has the race: the strip and the leaderboard leave.
     RaceResults,
-    /// A chase outside a race, in its phase (never `PursuitPhase::None`).
+    /// A chase in free roam or in a pursuit event, in its phase (never `PursuitPhase::None`). In any other race the race
+    /// keeps the screen, as in the original.
     Pursuit(PursuitPhase),
 }
 
@@ -52,20 +53,26 @@ pub fn resolve(hud: &HudState) -> HudMode {
     // The world says the race's stage; a race readout without one (a scene that fills only the package's fields) runs.
     let stage = hud.context.race_stage.or(hud.race.map(|_| RaceStage::Running));
     if let Some(stage) = stage {
-        return race_mode(stage, hud.race.as_ref());
+        return race_mode(stage, hud);
     }
-    match hud.pursuit_phase {
+    chase_mode(hud.pursuit_phase)
+}
+
+/// The mode where a chase has the screen while it runs.
+fn chase_mode(phase: PursuitPhase) -> HudMode {
+    match phase {
         PursuitPhase::None => HudMode::FreeRoam,
         phase => HudMode::Pursuit(phase),
     }
 }
 
-/// The race mode of a race at `stage`: its countdown still counts as the intro.
-fn race_mode(stage: RaceStage, race: Option<&RaceHud>) -> HudMode {
+/// The mode of a race at `stage`: its countdown still counts as the intro, and a pursuit event is laid out as a chase.
+fn race_mode(stage: RaceStage, hud: &HudState) -> HudMode {
     match stage {
         RaceStage::Intro => HudMode::RaceIntro,
         RaceStage::Results => HudMode::RaceResults,
-        RaceStage::Running if race.is_some_and(|race| race.count.is_some()) => HudMode::RaceIntro,
+        RaceStage::Running if hud.race.as_ref().is_some_and(|race| race.count.is_some()) => HudMode::RaceIntro,
+        RaceStage::Running if hud.pursuit_event => chase_mode(hud.pursuit_phase),
         RaceStage::Running => HudMode::Racing,
     }
 }

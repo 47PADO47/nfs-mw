@@ -29,6 +29,8 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | `escape` | the escape card, 4:05, bounty earned |
 | `milestones` | `pursuit-active` with four milestones on the board: one rises, then is reached |
 | `takedown` | `pursuit-active` with cop cars wrecked: one alone at 1 s, then three in a row (x1, x2, x3) from 5 s, every 12 s |
+| `backup` | `pursuit-active` with backup called for in 14 s at 1 s: the countdown, its last ten seconds and its arrival, every 19 s |
+| `race-chase` | `racing` with the police in sight of the player, from 4 s with the cool-down, and from 8 s to 12 s without the race |
 | `detector` | the police detector: nothing found, a cop far off, one at the side, one close by, a speed camera |
 | `cop-nears` | the police detector with a cop that comes from 290 m on the left to right beside the car in 9 s |
 | `race-start` | the countdown, a perfect start, and two lines of the race, the second of which follows while the first is up |

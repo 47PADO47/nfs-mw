@@ -6,20 +6,22 @@
 //! ▟  4        2        1       ▛
 //! ▟ TO EVADE  DAMAGED  WRECKED ▛
 //! ▟ BOUNTY             +12,500 ▛
-//! ▟ BACKUP IN             0:24 ▛
 //! ```
 //!
-//! It says what the original's board says: the clock, the three counts of cops, the chase's bounty and the backup on its
-//! way, whose clock turns to the danger colour for the last [`BACKUP_CLOSE`] seconds. A milestone the chase counts for is
-//! on a plate under it (`goals.rs`). The heat is on the ring round the corner map; without that map it has a tile here.
+//! It says what the original's board says: the clock, the three counts of cops and the chase's bounty. A milestone the
+//! chase counts for is on a plate under it (`goals.rs`). The heat is on the ring round the corner map; without that map it
+//! has a tile here.
 //!
 //! A police light bar runs over it, its two halves breathing in turn while a cop has the player in sight; they rest
 //! when contact is lost, and never flash. The cost to the state comes up under the panel for a moment when it rises (with
 //! the Advanced preset it stands there, with when the police last saw the car). The way the chase is going, busted or
-//! away, is the meter at the bottom centre (`meter.rs`).
+//! away, is the meter at the bottom centre (`meter.rs`), with the backup on its way on top of it (`backup.rs`).
 //!
-//! In a race the race layout keeps the screen, and the chase is a compact strip (the status row only) stacked under the
-//! leaderboard. At Escaped and Busted the panel leaves; the banner shows the end card (`end_card.rs`).
+//! In a race nothing of it shows, nor what stands at the bottom centre: the original gives the board its place in free roam
+//! and in a pursuit event alone, and the race's standings have it otherwise. A chase that outlives its race gets it back.
+//! The heat ring, the police on the map and the detector are not part of the board and stay.
+//!
+//! At Escaped and Busted the panel leaves; the banner shows the end card (`end_card.rs`).
 
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
@@ -29,16 +31,15 @@ use super::super::map::shows_heat;
 use super::super::memory::Frame;
 use super::super::mode::{Detail, HudMode};
 use super::super::parts::{Drawn, Parts, centred, edges, left, on, right};
-use super::super::race::leaderboard::{board_height, rows_of};
 use super::super::shape::{Shape, leaned};
 use super::super::text::{Label, size};
 use super::super::tokens::{Motion, keys, ramp};
 use super::super::words::{clock, grouped};
 use super::model::{Cops, PanelModel, Status};
-use super::{goals, meter};
+use super::{backup, goals, meter};
 use crate::i18n::t;
 
-/// The panel at scale 1: its width, the light bar and the room under it, the height of its body (in a race too), and a
+/// The panel at scale 1: its width, the light bar and the room under it, the heights of its rows, and a
 /// detail line with the room round those lines.
 const WIDTH: f32 = 160.0;
 const LIGHTS: f32 = 4.0;
@@ -46,7 +47,6 @@ const LIGHTS_GAP: f32 = 1.5;
 const STATUS_ROW: f32 = 23.0;
 const COPS_ROW: f32 = 27.0;
 const BOUNTY_ROW: f32 = 16.0;
-const BODY_COMPACT: f32 = 20.0;
 const LINE: f32 = 12.0;
 const LINES_PAD: f32 = 2.0;
 /// The room beside the text, and the sizes of the status, the clock and the bounty.
@@ -57,12 +57,9 @@ const CLOCK_SIZE: f32 = 15.0;
 const COUNT_SIZE: f32 = 16.0;
 const COUNT_HEADING: f32 = 7.5;
 const BOUNTY_SIZE: f32 = 13.0;
-/// The backup's clock is urgent from here, seconds.
-const BACKUP_CLOSE: f32 = 10.0;
-/// The heat's tile: its width, and its number's and its heading's sizes (in a race the number alone).
+/// The heat's tile: its width, and its number's and its heading's sizes.
 const HEAT_WIDTH: f32 = 40.0;
 const HEAT_SIZE: f32 = 29.0;
-const HEAT_SIZE_COMPACT: f32 = 17.0;
 const HEAT_HEADING: f32 = 8.0;
 /// The heat number's growth at a high heat, and at the start of a new level's stamp.
 const HIGH_HEAT_GROWTH: f32 = 1.1;
@@ -105,9 +102,9 @@ impl Component for PursuitPanel {
     }
 }
 
-/// Whether the panel shows in `mode`: a running chase outside a race, or any chase in a race (as the compact strip).
+/// Whether the panel shows in `mode`: a running chase that has the screen, so not one in a race.
 fn shows(mode: HudMode) -> bool {
-    matches!(mode, HudMode::Racing) || mode.pursuit_phase().and_then(Status::of).is_some()
+    mode.pursuit_phase().and_then(Status::of).is_some()
 }
 
 /// The panel of the frame; nothing when no chase runs.
@@ -124,34 +121,22 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     }
     let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     parts.fade(fade);
-    let in_race = frame.mode() == HudMode::Racing;
-    // In a race the chase stacks under the leaderboard.
-    let below = match in_race {
-        true => board_height(rows_of(&feed.hud, detail, feed.settings.race_info).len()),
-        false => 0.0,
-    };
-    let rows = match in_race {
-        true => Vec::new(),
-        false => detail_rows(&model),
-    };
+    let rows = detail_rows(&model);
     let (s, t) = (parts.scale(), feed.settings.text_size);
-    let body = match in_race {
-        true => BODY_COMPACT,
-        false => body_height(&model),
-    };
+    let body = body_height(&model);
     let height = LIGHTS + LIGHTS_GAP + body * t;
     let width = match model.heat {
-        Some(_) if !in_race => WIDTH + HEAT_WIDTH * t + 2.0,
-        _ => WIDTH,
+        Some(_) => WIDTH + HEAT_WIDTH * t + 2.0,
+        None => WIDTH,
     };
-    let rect = parts.place(Anchor::TopRight, (0.0, below), (width, height));
+    let rect = parts.place(Anchor::TopRight, (0.0, 0.0), (width, height));
     let body = edges(rect.min_x(), rect.max_y() - body * t * s, rect.max_x(), rect.max_y());
     let bar = Rect::new(rect.x, rect.min_y() + LIGHTS * s / 2.0, rect.w, LIGHTS * s);
     lights(&mut parts, leaned(bar, body.y), &model, frame, &motion);
     let words = match model.heat {
         Some(heat) => {
             let tile = edges(body.max_x() - HEAT_WIDTH * t * s, body.min_y(), body.max_x(), body.max_y());
-            heat_tile(&mut parts, tile, heat, in_race, (&model, frame, &motion));
+            heat_tile(&mut parts, tile, heat, (&model, frame, &motion));
             edges(body.min_x(), body.min_y(), tile.min_x() - 2.0 * s, body.max_y())
         }
         None => body,
@@ -163,10 +148,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         let cell = edges(words.min_x() + PAD * s, top, words.max_x() - PAD * s, top + height * t * s);
         leaned(cell, words.y)
     };
-    match in_race {
-        true => status_word(&mut parts, line(0.0, BODY_COMPACT), model.status),
-        false => board(&mut parts, line, &model, struck(frame), &motion),
-    }
+    board(&mut parts, line, &model, struck(frame), &motion);
     let mut foot = body.max_y();
     if !rows.is_empty() {
         let top = foot + 2.5 * s;
@@ -180,7 +162,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
             parts.text(words.justify(left()), line);
         }
     }
-    if let Some(goals) = feed.hud.milestone_board.as_ref().filter(|_| !in_race && feed.settings.pursuit_info) {
+    if let Some(goals) = feed.hud.milestone_board.as_ref().filter(|_| feed.settings.pursuit_info) {
         let height = goals::height(goals, &frame.marks.goals, frame.now) * t * s;
         if height > 0.0 {
             let area = edges(body.min_x(), foot + 2.5 * s, body.max_x(), foot + 2.5 * s + height);
@@ -188,9 +170,10 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
             foot = area.max_y();
         }
     }
-    if !in_race {
-        let cost = edges(body.min_x(), foot + 2.5 * s, body.max_x(), foot + 2.5 * s + (LINE + 3.0) * t * s);
-        cost_flash(&mut parts, leaned(cost, body.y), &model, frame);
+    let cost = edges(body.min_x(), foot + 2.5 * s, body.max_x(), foot + 2.5 * s + (LINE + 3.0) * t * s);
+    cost_flash(&mut parts, leaned(cost, body.y), &model, frame);
+    if feed.settings.pursuit_info {
+        backup::draw(&mut parts, meter::top(&model), frame, &motion);
     }
     meter::draw(&mut parts, &model, frame, &motion);
     parts.finish()
@@ -228,17 +211,16 @@ fn status_word(parts: &mut Parts<'_>, rect: Rect, status: Status) {
     parts.text(label, rect);
 }
 
-/// The panel's height outside a race, for the rows `model` has.
+/// The panel's height for the rows `model` has.
 fn body_height(model: &PanelModel) -> f32 {
     let row = |shown: bool, height: f32| match shown {
         true => height,
         false => 0.0,
     };
-    let bounty = row(model.bounty.is_some(), BOUNTY_ROW);
-    STATUS_ROW + row(model.cops.is_some(), COPS_ROW) + bounty + row(model.backup.is_some(), BOUNTY_ROW)
+    STATUS_ROW + row(model.cops.is_some(), COPS_ROW) + row(model.bounty.is_some(), BOUNTY_ROW)
 }
 
-/// The board's rows, one under the other: the status with the chase's clock, the counts of cops, the bounty and the backup.
+/// The board's rows, one under the other: the status with the chase's clock, the counts of cops and the bounty.
 /// `line` gives a row's cell from how far down it is and its height.
 fn board(parts: &mut Parts<'_>, line: impl Fn(f32, f32) -> Rect, model: &PanelModel, struck: f32, motion: &Motion) {
     let head = line(1.0, STATUS_ROW);
@@ -254,34 +236,11 @@ fn board(parts: &mut Parts<'_>, line: impl Fn(f32, f32) -> Rect, model: &PanelMo
         top += COPS_ROW;
     }
     if let Some(bounty) = model.bounty {
-        headed(
-            parts,
-            line(top, BOUNTY_ROW),
-            t!("hud-pursuit-bounty-label"),
-            format!("+{}", grouped(bounty)),
-            keys::TEXT,
-        );
-        top += BOUNTY_ROW;
+        let row = line(top, BOUNTY_ROW);
+        let heading = Label::heading(t!("hud-pursuit-bounty-label").to_uppercase(), HEAT_HEADING);
+        parts.text(heading.colour(keys::TEXT_SECONDARY).justify(left()), row);
+        parts.text(Label::stencil(format!("+{}", grouped(bounty)), BOUNTY_SIZE).justify(right()), row);
     }
-    if let Some(eta) = model.backup {
-        let key = match eta <= BACKUP_CLOSE {
-            true => keys::DANGER,
-            false => keys::TEXT,
-        };
-        headed(parts, line(top, BOUNTY_ROW), t!("hud-pursuit-backup-label"), clock_up(eta), key);
-    }
-}
-
-/// `m:ss` of the seconds left, counted up to the whole second as a countdown reads.
-fn clock_up(secs: f32) -> String {
-    clock(secs.ceil())
-}
-
-/// A heading at the left of `row` and its value at the right, in the colour `key`.
-fn headed(parts: &mut Parts<'_>, row: Rect, heading: String, value: String, key: &'static str) {
-    let heading = Label::heading(heading.to_uppercase(), HEAT_HEADING).colour(keys::TEXT_SECONDARY).justify(left());
-    parts.text(heading, row);
-    parts.text(Label::stencil(value, BOUNTY_SIZE).colour(key).justify(right()), row);
 }
 
 /// What is left of the light of the last wreck, 1 to 0.
@@ -335,15 +294,9 @@ fn cost_flash(parts: &mut Parts<'_>, rect: Rect, model: &PanelModel, frame: &Fra
     });
 }
 
-/// The heat on its tile: the number under its heading (alone when `compact`), larger at a high heat and stamped when it
+/// The heat on its tile: the number under its heading, larger at a high heat and stamped when it
 /// rises. The tile is red while a cop has the player in sight and white while none has.
-fn heat_tile(
-    parts: &mut Parts<'_>,
-    tile: Rect,
-    heat: u32,
-    compact: bool,
-    (model, frame, motion): (&PanelModel, &Frame, &Motion),
-) {
+fn heat_tile(parts: &mut Parts<'_>, tile: Rect, heat: u32, (model, frame, motion): (&PanelModel, &Frame, &Motion)) {
     let key = match model.status {
         Status::Active => keys::DANGER,
         Status::Search | Status::Cooldown => keys::TEXT,
@@ -361,20 +314,14 @@ fn heat_tile(
     let glow = parts.colour(keys::DANGER, 0.6 * (1.0 - t));
     parts.shape(Shape::new().light((tile.x, tile.y), (1.4 * tile.w, 1.6 * tile.h), glow));
     parts.tile(tile, key);
-    let (size, from) = match compact {
-        true => (HEAT_SIZE_COMPACT, 0.0),
-        false => (HEAT_SIZE, 0.26),
-    };
     let row = |from: f32, to: f32| {
         let top = tile.min_y();
         leaned(edges(tile.min_x(), top + from * tile.h, tile.max_x(), top + to * tile.h), tile.y)
     };
-    let number = Label::stencil(heat.to_string(), size * grow * stamp).colour(on(key)).justify(centred());
-    parts.text(number, row(from, 1.0));
-    if !compact {
-        let heading = Label::heading(t!("hud-pursuit-heat").to_uppercase(), HEAT_HEADING).colour(on(key));
-        parts.text(heading.justify(centred()), row(0.06, 0.32));
-    }
+    let number = Label::stencil(heat.to_string(), HEAT_SIZE * grow * stamp).colour(on(key)).justify(centred());
+    parts.text(number, row(0.26, 1.0));
+    let heading = Label::heading(t!("hud-pursuit-heat").to_uppercase(), HEAT_HEADING).colour(on(key));
+    parts.text(heading.justify(centred()), row(0.06, 0.32));
 }
 
 /// The Advanced preset's text rows under the panel: the last sighting in Search, and the cost to the state.

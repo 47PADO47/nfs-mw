@@ -8,6 +8,8 @@
 //! - **The cooldown bar**, from the moment the cooldown begins: its word and one run of tall ticks over the whole width,
 //!   which fills from the left. While a hiding spot takes the player in, the bar turns to `success` and a tile stands on it.
 //!
+//! What stands on it tells of the backup on its way (`backup.rs`).
+//!
 //! They change places at once, with one light over the ticks.
 
 use blackbox_ui::Rect;
@@ -87,6 +89,15 @@ impl Gauge {
         let away = Side { fill: (-swing).max(0.0), key: keys::NAV, word: t!("hud-pursuit-escaping") };
         Some(Self::Meter([bust, away]))
     }
+}
+
+/// How far up from the safe area's bottom the gauge of `model` reaches, units at scale 1: what stands on it starts here.
+pub fn top(model: &PanelModel) -> f32 {
+    RAISE
+        + match Gauge::of(model) {
+            Some(Gauge::Cooldown { .. }) => COOL_HEIGHT,
+            Some(Gauge::Meter(_)) | None => HEIGHT,
+        }
 }
 
 /// How bright tick `i` of `ticks` is at `fill`, 0 to 1: the one the fill has reached is part lit.

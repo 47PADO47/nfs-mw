@@ -51,8 +51,6 @@ pub struct PanelModel {
     /// The chase's cost to the state; Advanced.
     pub cost_to_state: Option<u32>,
     pub cops: Option<Cops>,
-    /// Seconds until the backup the police called is there, while some is on its way.
-    pub backup: Option<f32>,
 }
 
 /// The board's counts of cop cars.
@@ -81,7 +79,6 @@ impl PanelModel {
             swing: None,
             cost_to_state: None,
             cops: None,
-            backup: None,
         };
         if !pursuit_info {
             return Some(bare);
@@ -101,7 +98,6 @@ impl PanelModel {
                 damaged: hud.cops_damaged,
                 wrecked: chase.cops_destroyed,
             }),
-            backup: chase.map(|chase| chase.backup_eta).filter(|eta| *eta > 0.0 && status != Status::Cooldown),
             ..bare
         })
     }

@@ -58,12 +58,17 @@ it; its halves breathe in turn while a cop has the player in sight and rest when
  ▟  4        2        1       ▛
  ▟ TO EVADE  DAMAGED  WRECKED ▛
  ▟ BOUNTY             +12,500 ▛
- ▟ BACKUP IN             0:24 ▛
 
  ▟ (o) o  o  o           1/4  ▛   milestones, section 2.1
  ▟ TRADE PAINT          3/10  ▛
  ▟ ▬▬▬▬▬▬▬▬▬───────────────── ▛
 ```
+
+**In a race** none of this shows: no panel, no meter, cooldown bar or backup, whatever the kind of race. The original picks
+its boards from the kind of event ([../hud-pursuit-state.md](../hud-pursuit-state.md), "Race and pursuit displays"): the
+position and the standings in a race, the chase's boards in free roam and in a pursuit event. A Custom Race with police is a
+race. What does not belong to the board stays: the heat ring, the police on the map, the detector, the offences and the
+`BUSTED` line. When the chase outlives the race its board fades in with the change of mode, as it stands by then.
 
 Which way the chase is going is not in the panel but at the bottom centre, under the road the player watches
 (`pursuit/meter.rs`). As in the original ([../hud-pursuit-state.md](../hud-pursuit-state.md)) one of two is up through the
@@ -76,7 +81,20 @@ whole chase, and they change places with one light over their ticks:
   whole width, which fills from the left. While a hiding spot takes the player in (`PursuitHud::hiding_shown`) the bar
   turns to `success` and a tile `HIDING` stands on its end. Being seen again brings the meter back.
 
-With `pursuit_info` off only the cooldown bar is left of the two.
+**The backup** the police called is a small tag right on top of the meter (`pursuit/backup.rs`), about its middle. The
+original has its row at the same place, just under the meter ([../hud-pursuit.md](../hud-pursuit.md), "Backup timer"), and
+its rules hold here: it comes up with the call, stands still while the police do not see the player, flashes for the last
+10 s, leaves at zero or when the cooldown begins, and makes no sound.
+
+- **On its way:** `BACKUP IN` on a tile in `police` and the time beside it, `0:24`. It slides up from the meter, white for
+  an instant.
+- **The last 10 s:** the whole tag is filled in `danger`, counts in tenths (`9.4`) and flashes every 0.4 s. The fill and
+  the tenths say it too, so it does not hang on the colour. Without motion it does not flash.
+- **There [ours]:** `BACKUP ARRIVED` in `police` for 1.6 s. Only a countdown that ran out says so, not one called off.
+
+It leaves within the first third of the way to the Speedbreaker's bar, which comes in over the same place.
+
+With `pursuit_info` off only the cooldown bar is left at the bottom centre.
 
 | Field | Source | Shown |
 |---|---|---|
@@ -85,7 +103,7 @@ With `pursuit_info` off only the cooldown bar is left of the two.
 | status | the phase: `PURSUIT`, `SEARCHING`, `COOLDOWN` | every running phase |
 | cops: still to evade in this wave, damaged, wrecked | `HudState::cops_engaged`, `cops_damaged`, `PursuitHud::cops_destroyed` | every running phase |
 | bounty earned in this chase | `HudContext::chase_bounty` | career only |
-| backup | `PursuitHud::backup_eta`, in `danger` for its last 10 s | while it is on its way, not in the cooldown |
+| backup | `PursuitHud::backup_eta`: the tag on the meter | while it is on its way, not in the cooldown |
 | milestones | `HudState::milestone_board`, on a plate of their own under the panel (section 2.1) | career chases outside a race |
 | cooldown progress | `PursuitHud::evade`, the cooldown bar | while `cooldown_shown()`, from 0 on |
 | hiding | `PursuitHud::hiding_shown()`: the tile on the cooldown bar | in the cooldown |

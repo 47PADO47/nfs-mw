@@ -20,12 +20,13 @@ Resolution order (the first rule that holds wins):
 | the HUD is not visible (`HudState::visible` false), the session `ToggleHud` is off, a menu or the world map covers the frame, or a cutscene plays | `Hidden` |
 | a race is set and its result is up | `RaceResults` |
 | a race is set and its countdown or intro is up (`RaceHud::count` is `Some`, or the race has not started) | `RaceIntro` |
+| a race is set and running, and it is a pursuit event | as without a race: `Pursuit(phase)`, else `FreeRoam` |
 | a race is set and running | `Racing` |
 | the pursuit phase is not `None` ([pursuit.md](pursuit.md)) | `Pursuit(phase)` |
 | otherwise | `FreeRoam` |
 
-A pursuit during a race keeps `Racing` as the mode and adds the pursuit panel (the race layout has priority on the
-screen; the panel stacks under the leaderboard, [layout.md](layout.md) section 3). The exact race-state fields the
+A pursuit during a race keeps `Racing` as the mode and shows nothing of its board, as in the original
+([pursuit.md](pursuit.md) section 2). The exact race-state fields the
 rules read are pinned with the data of PR 3a.
 
 **Transitions** crossfade over `mode_change` (300 ms) on elapsed time. Elements shared by two modes (the cluster, the
@@ -71,7 +72,7 @@ The default is what the original's HUD shows. `advanced` adds the rest.
 | map | as set (the minimap by default) | as set, with the turn cue of a GPS route |
 | race strip | position, lap or share done, clock, points | + checkpoint, progress bar, distance and rival gap |
 | leaderboard | every racer with the distance | + the rival's gap |
-| pursuit panel | status, clock, cops to evade, damaged and wrecked, bounty, backup, milestones | + last sighting and cost to state |
+| pursuit panel | status, clock, cops to evade, damaged and wrecked, bounty, milestones; the backup's countdown at the bottom centre | + last sighting and cost to state |
 | world markers | off | on |
 | free-roam extras (cash, bounty, discovery, mode captions) | off | on |
 | notifications | the offences of a chase | all |
