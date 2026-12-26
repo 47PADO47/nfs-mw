@@ -20,6 +20,8 @@ pub struct Downpour {
     velocities: [Vec3; RAIN_GROUPS],
     gusts: DVec3,
     camera_velocity: Vec3,
+    /// The step before was a cut.
+    cut: bool,
     seconds: f64,
 }
 
@@ -36,9 +38,14 @@ impl Downpour {
             *moved += (*velocity * dt).as_dvec3();
         }
         let seen = camera_moved / dt;
-        if seen.distance(self.camera_velocity) < CUT {
-            self.camera_velocity += (seen - self.camera_velocity) * (1.0 - (-dt / SMOOTH).exp());
-        }
+        let cut = seen.distance(self.camera_velocity) >= CUT;
+        // A cut is a jump of one step. What still holds in the next is the new speed, as after a restart at full speed.
+        self.camera_velocity = match (cut, self.cut) {
+            (false, _) => self.camera_velocity.lerp(seen, 1.0 - (-dt / SMOOTH).exp()),
+            (true, false) => self.camera_velocity,
+            (true, true) => seen,
+        };
+        self.cut = cut && !self.cut;
     }
 
     /// The rain of this frame, in `light`.
@@ -87,5 +94,19 @@ mod tests {
         let before = rain.camera_velocity;
         rain.update(1.0 / 60.0, Vec3::X * -12.0, 0.5, Vec3::ZERO);
         assert_eq!(rain.camera_velocity, before);
+    }
+
+    #[test]
+    fn a_restart_at_full_speed_forgets_that_speed() {
+        let mut rain = Downpour::default();
+        for _ in 0..60 {
+            rain.update(1.0 / 60.0, Vec3::Y * 1.2, 1.0, Vec3::ZERO);
+        }
+        assert!(rain.camera_velocity.y > 70.0);
+        rain.update(1.0 / 60.0, Vec3::X * 900.0, 1.0, Vec3::ZERO);
+        for _ in 0..2 {
+            rain.update(1.0 / 60.0, Vec3::ZERO, 1.0, Vec3::ZERO);
+        }
+        assert_eq!(rain.camera_velocity, Vec3::ZERO);
     }
 }
