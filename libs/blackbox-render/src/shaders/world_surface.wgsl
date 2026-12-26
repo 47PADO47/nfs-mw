@@ -6,7 +6,7 @@ fn world_vertex(world: vec3<f32>, normal: vec3<f32>, color: vec3<f32>) -> WorldT
     out.ambient = color;
     out.diffuse = vec3<f32>(0.0);
     out.scatter = vec3<f32>(0.0);
-    if WORLD_KIND == 0u || WORLD_KIND >= 3u || globals.light_dir.w < 0.5 { return out; }
+    if WORLD_KIND == 0u || WORLD_KIND >= 3u || (!WORLD_MARKER && globals.light_dir.w < 0.5) { return out; }
     let n = normal;
     let lambert = clamp(dot(n, -globals.light_dir.xyz), 0.0, 1.0);
     var ambient = color * 0.35;
