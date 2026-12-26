@@ -163,7 +163,7 @@ impl Harness {
                         self.model.backroom = backroom;
                         self.ui.sync(&self.model);
                     }
-                    Request::View(..) => {}
+                    Request::View(..) | Request::VisitMain => {}
                     Request::Main => {
                         self.screens.clear();
                         if self.model.custom_slots_enabled {

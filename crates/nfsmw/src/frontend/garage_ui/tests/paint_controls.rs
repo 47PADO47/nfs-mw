@@ -449,3 +449,30 @@ fn finish_lab_native_pages_preview_cancel_and_vinyl_triggers() {
     }
     crate::modding::TEST_FINISH_LAB.set(false);
 }
+
+#[test]
+#[ignore = "requires installed paint package"]
+fn installed_garage_custom_palette_marks_the_new_and_locked_paints_independently() {
+    use crate::ui::theme::{MenuValue, PartMark};
+    use nfsmw_career::economy::unlocks::{Filter, View, enter_bin};
+    let mut model = fixed_rim_palette();
+    let mut settings = nfsmw_career::settings::CareerSettings::new_career();
+    enter_bin(&mut settings, [(23, 1)]);
+    model.unlocks = Some(View::new(&settings, Filter::Career { backroom: false }, false));
+    model.cars[0].parts.as_mut().unwrap().upgrade_levels.extend([(21, 1), (22, 3)]);
+    let page = Page::Paint { color: 1, backroom: false };
+    let h = Harness::open_as(page, model, crate::settings::UiStyle::Custom, false);
+    let shown = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Keyboard);
+    let list = shown.last().unwrap().list.as_ref().unwrap();
+    let states = list
+        .entries
+        .iter()
+        .filter_map(|entry| match &entry.value {
+            MenuValue::Part(row) => Some((row.mark, row.new)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(states.contains(&(PartMark::Installed, false)));
+    assert!(states.contains(&(PartMark::None, true)));
+    assert!(states.contains(&(PartMark::Locked, false)));
+}

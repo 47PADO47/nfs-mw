@@ -64,6 +64,16 @@ impl View {
         View { table: settings.shop_unlocks.clone(), filter, career_beaten, unlock_all: completed || career_beaten }
     }
 
+    /// Count one main menu visit and update the badges without replacing any levels
+    /// reconstructed for older profiles in My Cars.
+    pub fn visit(&mut self, settings: &mut CareerSettings) {
+        mark_seen(settings, self.filter);
+        for entity in 0..ENTITIES {
+            let at = entity * 8 + self.filter.offset() + 1;
+            self.table[at..at + 2].copy_from_slice(&settings.shop_unlocks[at..at + 2]);
+        }
+    }
+
     fn byte(&self, entity: u32, at: usize) -> Option<i8> {
         let entity = usize::try_from(entity).ok().filter(|entity| *entity < ENTITIES)?;
         self.table.get(entity * 8 + self.filter.offset() + at).map(|value| *value as i8)

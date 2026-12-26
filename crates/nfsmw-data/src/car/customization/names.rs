@@ -13,6 +13,9 @@ pub(super) fn read(tables: &CarTables, catalog: &mut Catalog) {
         .collect();
     for hash in hashes {
         let Some(part) = tables.parts.by_name_hash(hash) else { continue };
+        if part.upgrade_level > 0 {
+            catalog.upgrade_levels.entry(hash).or_insert(part.upgrade_level);
+        }
         catalog
             .native_names
             .insert(hash, (tables.parts.name(part).to_owned(), tables.parts.attribute(part, "LANGUAGEHASH")));
@@ -41,6 +44,9 @@ pub(super) fn read(tables: &CarTables, catalog: &mut Catalog) {
         let Some(index) = tables.parts.attribute(part, "HUDINDEX").and_then(|index| u8::try_from(index).ok()) else {
             continue;
         };
+        if part.upgrade_level > 0 {
+            catalog.upgrade_levels.insert(part.name_hash, part.upgrade_level);
+        }
         catalog.gauge_names.entry(index).or_insert_with(|| Choice {
             hash: part.name_hash,
             label: tables.parts.name(part).to_owned(),

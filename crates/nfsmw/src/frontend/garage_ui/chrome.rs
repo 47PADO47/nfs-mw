@@ -21,14 +21,17 @@ pub(super) fn restore(cx: &mut Cx) {
     }
 }
 
-/// Why the shown part cannot be had: the install's unlock text for the category and level, else the shop's own words.
+/// Use the game label for a locked choice and the shop message for other refusals.
 pub(super) fn notice(model: &Model) -> Option<String> {
     let blurb = model.lock_blurb.filter(|_| model.selection_locked);
     let failed = model.message.as_ref().and_then(|message| message.as_ref().err());
-    blurb.and_then(crate::i18n::game).or_else(|| model.shop_error.as_ref().or(failed).cloned())
+    blurb
+        .map(crate::i18n::game_or_error)
+        .filter(|text| !text.is_empty())
+        .or_else(|| model.shop_error.as_ref().or(failed).cloned())
 }
 
-pub(super) fn refresh(cx: &mut Cx, page: Page, model: &Model) {
+pub(super) fn refresh(cx: &mut Cx, page: Page, model: &Model, blocked: Option<&str>) {
     cx.hide(0xd058_2feb, true);
     cx.hide(0xcffb_7033, true);
     let component = page.component_title(model);
@@ -37,17 +40,21 @@ pub(super) fn refresh(cx: &mut Cx, page: Page, model: &Model) {
     let title = title_case(title, crate::i18n::current().locale.language());
     cx.text_group(ids::TITLE_GROUP, &title);
     cx.text_group(0x2426_57ce, &title);
-    let error = model
-        .shop_error
-        .as_deref()
-        .or_else(|| model.message.as_ref().and_then(|m| m.as_ref().err().map(String::as_str)));
-    cx.hide(0xebc3_e6b7, error.is_none());
-    // A lock is explained by the install's unlock text for the category and level, as the original does.
-    let blurb =
-        model.lock_blurb.filter(|label| model.selection_locked && crate::ui::Text::Game(*label).resolve().is_some());
-    match (blurb, cx.object(0xa629_8e25)) {
-        (Some(label), Some(object)) => cx.label(object, label),
-        _ => cx.text_object(0xa629_8e25, error.unwrap_or_default()),
+    if let Some(group) = cx.object(0xebc3_e6b7) {
+        const SHOW: u32 = 0x5079_c8f8;
+        const EXIT: u32 = 0x0331_13ac;
+        let script = cx.rt.script_of(group);
+        let reason = blocked.map(str::to_owned).or_else(|| notice(model));
+        if let Some(reason) = reason {
+            cx.text_object(0xa629_8e25, &reason);
+            cx.rt.set_hidden(group, false);
+            if script != Some(SHOW) {
+                cx.rt.run_script(group, SHOW);
+            }
+        } else if script == Some(SHOW) {
+            // Keep the last text while the package fades its parent out.
+            cx.rt.run_script(group, EXIT);
+        }
     }
     // Runtime text placeholders and the original's hidden global-sound/event objects are never user content.
     for hash in [0x8c4c_1d77, 0x8c4c_1d35, 0x8c4c_1cf3, 0x5b9d_88b9] {

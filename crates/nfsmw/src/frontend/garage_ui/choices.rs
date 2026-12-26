@@ -1,5 +1,7 @@
 //! Category ordering and installed selections offered by the original garage.
 
+use std::borrow::Cow;
+
 use super::{Page, Section};
 use crate::garage::{Model, menu_rows::Row};
 use nfsmw_career::economy::unlocks::{Filter as UnlockFilter, View as UnlockView};
@@ -142,11 +144,14 @@ fn build(page: Page, model: &Model) -> Vec<Item> {
 }
 
 /// The unlock view of the shop, the entity and the unlock level of `row`'s choice `option` (0 is stock), when the shop
-/// reads an unlock table. Only parts and performance packages have one.
-pub(super) fn unlock_of(model: &Model, row: Row, option: usize) -> Option<(UnlockView, u32, u8)> {
-    let mut view = model.unlocks.clone()?;
-    if let UnlockFilter::Career { .. } = view.filter {
-        view.filter = UnlockFilter::Career { backroom: model.backroom };
+/// reads an unlock table.
+pub(super) fn unlock_of(model: &Model, row: Row, option: usize) -> Option<(Cow<'_, UnlockView>, u32, u8)> {
+    // All the swatches and list entries can normally share the same unlock table.
+    let mut view = Cow::Borrowed(model.unlocks.as_ref()?);
+    if let UnlockFilter::Career { backroom } = view.filter
+        && backroom != model.backroom
+    {
+        view.to_mut().filter = UnlockFilter::Career { backroom: model.backroom };
     }
     let car = model.selected()?;
     let (entity, level) = match row {
@@ -156,6 +161,14 @@ pub(super) fn unlock_of(model: &Model, row: Row, option: usize) -> Option<(Unloc
             let level = catalog.upgrade_levels.get(&choice.hash).copied().unwrap_or(0);
             (nfsmw_data::car::shop::visual_entity(part), level)
         }
+        Row::Gauge => {
+            let catalog = car.parts.as_ref()?;
+            let skin = catalog.gauge_skins.iter().filter(|&&skin| skin != 0).nth(option.checked_sub(1)?)?;
+            let hash = catalog.gauge_names.get(skin)?.hash;
+            (17, *catalog.upgrade_levels.get(&hash)?)
+        }
+        Row::Decal(zone, _) => (decal::unlock(zone).0, decal_level(model, zone, None, option)?),
+        Row::Number(digit) => (43, decal_level(model, 3, Some(digit), option)?),
         Row::Performance(category) => {
             let maximum = car.performance.categories[category as usize].max_level;
             let level = nfsmw_data::car::shop::global_level(category, maximum, u8::try_from(option).ok()?).ok()?;
@@ -164,6 +177,11 @@ pub(super) fn unlock_of(model: &Model, row: Row, option: usize) -> Option<(Unloc
         _ => return None,
     };
     Some((view, entity, level))
+}
+
+fn decal_level(model: &Model, zone: usize, digit: Option<usize>, option: usize) -> Option<u8> {
+    let choice = crate::garage::menu_rows::available_decals(model, zone, digit).nth(option.checked_sub(1)?)?;
+    model.selected()?.parts.as_ref()?.upgrade_levels.get(&choice.hash).copied()
 }
 
 /// Whether the list offers `row`'s choice `option`: unique parts once the career is beaten, and in the backroom only what
