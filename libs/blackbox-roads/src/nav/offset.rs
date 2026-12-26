@@ -4,7 +4,7 @@
 
 use glam::Vec3;
 
-use super::{LaneType, NavKind, RoadNav};
+use super::{LaneType, NavKind, OffsetMode, RoadNav};
 use crate::{RoadNetwork, SegmentIndex, centre_line, right_of, travel_profile};
 
 impl RoadNav {
@@ -14,7 +14,7 @@ impl RoadNav {
         let centre = centre_line(net, self.segment, self.node_ind);
         let side = right_of(centre.tangent(self.t));
         let offset = (position - centre.position(self.t)).dot(side);
-        self.offset_snaps = false;
+        self.offset_mode = OffsetMode::Preserve;
         self.set_lateral_offset(net, offset);
         self.reset_trail(net);
     }
@@ -60,17 +60,20 @@ impl RoadNav {
         let (lane, offset) = self.selectable_offset(net, self.segment, self.node_ind, requested)?;
         self.lane = lane;
         self.set_lateral_offset(net, offset);
-        self.offset_snaps = true;
+        self.offset_mode = OffsetMode::Snap;
         Some((requested - offset).abs())
     }
 
     /// On entering a new segment a racing cursor whose offset was seated in a valid lane snaps the carried offset
     /// again with the rule of [`RoadNav::snap_offset_at`] on the new segment, so the car's line keeps its side of the
-    /// road and stays inside a lane. The caller rebuilds the lane line. Offsets kept with
-    /// [`RoadNav::preserve_offset_at`] and police cursors carry their offset unchanged.
+    /// road and stays inside a lane. The caller either rebuilds the line or carries its start from the
+    /// previous segment. Offsets kept with [`RoadNav::preserve_offset_at`] stay unchanged.
     pub(super) fn resnap_carried_offset(&mut self, net: &RoadNetwork) {
         let Some(carried) = self.lane_offset else { return };
-        if self.kind == NavKind::Traffic || self.lane_type != LaneType::Racing || !self.offset_snaps {
+        if self.kind == NavKind::Traffic
+            || self.lane_type != LaneType::Racing
+            || self.offset_mode == OffsetMode::Preserve
+        {
             return;
         }
         let Some((lane, offset)) = self.selectable_offset(net, self.segment, self.node_ind, carried) else { return };

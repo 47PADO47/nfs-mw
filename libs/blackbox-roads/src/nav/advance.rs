@@ -4,7 +4,7 @@
 use glam::Vec3;
 
 use super::next::Step;
-use super::{NavKind, RandomSource, RoadNav};
+use super::{NavKind, OffsetMode, RandomSource, RoadNav};
 use crate::{MIN_CHORD, RoadNetwork};
 
 /// Guards against a pathological graph: segments crossed by one advance.
@@ -75,17 +75,21 @@ impl RoadNav {
                     }
                     let start = self.line.end();
                     let bounds = self.trail().map(|_| self.bound_lines(net).map(|line| line.end()));
+                    let forward = segment != self.segment;
                     self.segment = segment;
                     self.node_ind = node_ind;
                     self.lane = lane;
                     self.t = 0.0;
-                    match self.kind {
-                        NavKind::Traffic => self.continue_from_end(net, start, bounds),
-                        _ => {
-                            self.resnap_carried_offset(net);
-                            self.rebuild(net)
-                        }
+                    if self.offset_mode == OffsetMode::Join && !forward {
+                        self.rebuild(net);
+                        continue;
                     }
+                    self.resnap_carried_offset(net);
+                    if self.kind == NavKind::Traffic || self.offset_mode == OffsetMode::Join {
+                        self.continue_from_end(net, start, bounds);
+                        continue;
+                    }
+                    self.rebuild(net);
                 }
             }
         }

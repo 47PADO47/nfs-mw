@@ -104,6 +104,16 @@ rewrite now measures its live chase cops (not roadblock cars, not fleeing) and a
 which the original also lists among the pursuit's vehicles, is not part of the rewrite's measurement **[unconfirmed
 effect]**. No recording was compared. No addresses, code or capture data are in the repository.
 
+## Site search
+
+Retail PC roadblock builder and navigator. The constructor clears the segment filters. The builder
+selects direction navigation, enables the trail and sets the path type separately. Initial positioning
+uses the same one-sided curve projection as GPS and a continuous offset. The direction step selects
+the new endpoint offset from the destination profile. The advance carries the previous centre and
+bounds into that segment unless turning back. The installed test checks three recorded approaches
+covering a traffic-excluded origin, several short bends and overlapping junction curves.
+This checks the site and layout centre before placement. Small differences in corridor width remain.
+
 ## Layout width
 
 PC Black Edition. The manager uses a fresh direction navigator. Its reset supplies a

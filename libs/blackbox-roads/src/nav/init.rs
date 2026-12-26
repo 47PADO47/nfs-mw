@@ -4,7 +4,7 @@
 use glam::Vec3;
 
 use super::traffic_lanes::{forward_traffic_lanes, pick_lane};
-use super::{LaneType, NavKind, RandomSource, RoadNav};
+use super::{LaneType, NavKind, OffsetMode, RandomSource, RoadNav};
 use crate::{PathType, RoadNetwork, SegmentFilter, SegmentIndex, closest_segment, flags, travel_profile};
 
 /// The default half width of a car.
@@ -22,7 +22,7 @@ impl RoadNav {
             t: 0.0,
             lane: 0,
             lane_offset: None,
-            offset_snaps: false,
+            offset_mode: OffsetMode::Preserve,
             dead_end: false,
             half_width: DEFAULT_HALF_WIDTH,
             position: Vec3::ZERO,
@@ -38,6 +38,20 @@ impl RoadNav {
         }
     }
 
+    /// Look ahead from the nearest road without excluding a restricted origin or weighting by
+    /// heading. Carry the starting offset up to the first join, then fit each new far endpoint
+    /// to a selectable racing lane. See ai-pursuit-roadblocks.md section 2.1.
+    pub fn from_road_position(net: &RoadNetwork, index: &SegmentIndex, position: Vec3, heading: Vec3) -> Option<Self> {
+        let found =
+            crate::locate::locate_with(net, index, position, heading, 0.0, |_| true, crate::locate::car_projection)?;
+        let mut nav = Self::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default());
+        nav.init_at_segment(net, found.segment, found.t, position, heading, false);
+        nav.preserve_offset_at(net, position);
+        nav.offset_mode = OffsetMode::Join;
+        nav.enable_trail(net);
+        Some(nav)
+    }
+
     /// A traffic navigator: traffic lanes only, on segments traffic may use.
     pub fn traffic() -> Self {
         Self::new(NavKind::Traffic, LaneType::Traffic, SegmentFilter { traffic: true, ..SegmentFilter::default() })
@@ -50,7 +64,7 @@ impl RoadNav {
         self.node_ind = node_ind;
         self.lane = lane;
         self.lane_offset = None;
-        self.offset_snaps = false;
+        self.offset_mode = OffsetMode::Preserve;
         self.t = t.clamp(0.0, 1.0);
         self.dead_end = false;
         self.planned = None;
@@ -176,7 +190,7 @@ impl RoadNav {
         let offset = travel_profile(net, self.segment, self.node_ind, true).signed_offset(lane);
         self.line = crate::lane::lane_line_at_offsets(net, self.segment, self.node_ind, offset, offset);
         self.lane_offset = None;
-        self.offset_snaps = false;
+        self.offset_mode = OffsetMode::Preserve;
         self.bound_starts = None;
         self.evaluate();
         true
@@ -194,9 +208,20 @@ impl RoadNav {
         self.evaluate();
     }
 
-    /// A traffic join carries the old lane and corridor ends instead of snapping its start sideways.
+    /// Carry the old lane and corridor ends instead of snapping the new start sideways.
     pub(super) fn continue_from_end(&mut self, net: &RoadNetwork, start: Vec3, bound_starts: Option<[Vec3; 2]>) {
-        self.line = crate::lane::lane_line_from_start(net, self.segment, self.node_ind, self.lane, 0.0, start);
+        self.line = match self.kind {
+            NavKind::Traffic => {
+                crate::lane::lane_line_from_start(net, self.segment, self.node_ind, self.lane, 0.0, start)
+            }
+            _ => crate::lane::lane_line_from_endpoints(
+                net,
+                self.segment,
+                self.node_ind,
+                start,
+                self.drive_line(net).end(),
+            ),
+        };
         self.bound_starts = bound_starts;
         self.evaluate();
     }

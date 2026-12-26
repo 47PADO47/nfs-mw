@@ -2,11 +2,11 @@
 //! arrow aims at. Engine-generic: the caller gives the car's position, heading and velocity, and the target.
 //! Spec: `docs/specs/ai-pathfinder.md` (Ã‚Â§7). The original's constants are below, all **[decomp]**.
 
+use crate::locate::{car_projection, chord_projection};
 use glam::Vec3;
 
 use crate::{
-    Bezier, LaneType, NavKind, PathState, PathType, RoadNav, RoadNetwork, SegmentFilter, SegmentIndex, SplitMix,
-    centre_line,
+    LaneType, NavKind, PathState, PathType, RoadNav, RoadNetwork, SegmentFilter, SegmentIndex, SplitMix, centre_line,
 };
 
 /// The look-ahead distance is the car's speed along the route times `LOOK_AHEAD_SECONDS`, kept between the two bounds (metres).
@@ -192,36 +192,6 @@ fn place_car(nav: &mut RoadNav, net: &RoadNetwork, index: &SegmentIndex, car: Ve
     true
 }
 
-fn chord_projection(line: &Bezier, point: Vec3) -> f32 {
-    let chord = line.end() - line.start();
-    ((point - line.start()).dot(chord) / chord.length_squared().max(crate::MIN_CHORD.powi(2))).clamp(0.0, 1.0)
-}
-
-/// Each pass probes only the side suggested by the chord. Trying both sides can select a
-/// different road where two curves meet, changing the entire route out of a parking area.
-fn car_projection(line: &Bezier, point: Vec3, length: f32) -> f32 {
-    let mut t = chord_projection(line, point);
-    let chord = line.end() - line.start();
-    let mut delta = point - line.position(t);
-    for metres in [1.0, 0.25] {
-        let step = metres / length.max(1.0);
-        let step = if delta.dot(chord) < 0.0 { -step } else { step };
-        loop {
-            let next = t + step;
-            if next <= 0.0 || next >= 1.0 || next == t {
-                break;
-            }
-            let candidate = point - line.position(next);
-            if candidate.length_squared() > delta.length_squared() {
-                break;
-            }
-            t = next;
-            delta = candidate;
-        }
-    }
-    t
-}
-
 /// Searching uses the nearest chord and the route's direction, even when the car faces away.
 fn closest_on_path(net: &RoadNetwork, path: &[u16], point: Vec3) -> Option<(u16, f32, Vec3)> {
     let mut best = None;
@@ -245,6 +215,7 @@ fn closest_on_path(net: &RoadNetwork, path: &[u16], point: Vec3) -> Option<(u16,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Bezier;
 
     #[test]
     fn gps_does_not_backtrack_around_a_bend_past_the_end_of_its_chord() {

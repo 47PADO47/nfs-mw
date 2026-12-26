@@ -192,3 +192,17 @@ fn traffic_can_continue_through_a_narrowing_that_rejects_fresh_spawns() {
     net.nodes[1].profile = 1;
     assert_eq!(RoadNav::spawn_lanes(&net, 1, 0), [1, 2, 2]);
 }
+
+#[test]
+fn forward_join_moves_only_the_far_endpoint_into_the_new_lane() {
+    let net = narrowing_chain();
+    let index = crate::SegmentIndex::build(&net);
+    let at = Vec3::new(8.0, 0.0, 50.0);
+    let mut nav = RoadNav::from_road_position(&net, &index, at, Vec3::Z).unwrap();
+    let end = nav.lane_line().end();
+    nav.advance(&net, 100.0, Vec3::ZERO, &mut SplitMix(1));
+    assert_eq!(nav.segment, 1);
+    assert_eq!(nav.lane_line().start(), end);
+    assert!((nav.lane_line().end().x - 6.0).abs() < 1e-4);
+    assert!((nav.position.distance(end) - 50.0).abs() < 1e-3);
+}

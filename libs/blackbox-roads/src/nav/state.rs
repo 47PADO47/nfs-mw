@@ -33,7 +33,7 @@ impl RoadNav {
         if let Some(offset) = self.lane_offset {
             visit(offset.to_bits());
         }
-        visit(u32::from(self.offset_snaps));
+        visit(self.offset_mode as u32);
         vector(self.position, visit);
         vector(self.forward, visit);
         for point in self.line.points {
