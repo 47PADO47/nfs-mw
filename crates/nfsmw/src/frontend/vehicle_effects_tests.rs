@@ -113,7 +113,7 @@ fn vehicle_effects_main_and_pause_video_rows_show_toggle_and_save() {
         }
         for (slot, title, setting) in [
             (if pause { 10 } else { 9 }, "Collision Sparks", Setting::CollisionSparks),
-            (if pause { 10 } else { 9 }, "Speed Trails (Experimental)", Setting::SpeedTrails),
+            (if pause { 10 } else { 9 }, "Speed Trails", Setting::SpeedTrails),
         ] {
             let native_rgb = title_colour(&screens, slot).0[..3].to_vec();
             // More than two complete 1200-tick highlight loops, including the transparent endpoints.

@@ -267,3 +267,36 @@ fn video_scrollbar_arrows_are_visible_and_move_selection_without_changing_settin
     pause.wait(1.5);
     assert!(!pause.screens.trees().pop().unwrap().nodes.iter().any(|n| n.name_hash == 0xA808_E057));
 }
+
+#[test]
+#[ignore = "requires installed menu packages; set NFSMW_GAME_DIR"]
+fn added_player_titles_follow_the_native_highlight_through_scrolling() {
+    for (name, pause, window) in [(screen::OPTIONS, false, 9), (screen::PAUSE_OPTIONS, true, 10)] {
+        let args = Args { pause, category: Category::Player, ..Args::default() };
+        let mut h = Harness::open(name, args).expect("installed menu packages");
+        h.wait(1.5);
+        for (index, row) in rows(Category::Player, &test_caps::native()).iter().enumerate() {
+            if index != 0 {
+                h.press(pad::DOWN);
+            }
+            if !matches!(row.setting, Setting::Transmission | Setting::SpeedUnits | Setting::ContextMinimap(_)) {
+                continue;
+            }
+            let slot = (index + 1).min(window);
+            let selected = fe_hash_upper(&format!("OPTION_NAME_{slot}"));
+            let idle = fe_hash_upper("OPTION_NAME_2");
+            let (mut low, mut high) = (255, 0);
+            for _ in 0..160 {
+                h.run(0, 1);
+                let tree = h.screens.trees().pop().unwrap();
+                let alpha = |hash| tree.nodes.iter().find(|n| n.name_hash == hash).unwrap().world_colour[3];
+                let value = alpha(selected);
+                low = low.min(value);
+                high = high.max(value);
+                assert_eq!(alpha(idle), 255, "{name}: unselected neighbour");
+            }
+            println!("{name} {:?} slot {slot} alpha {low}..{high}", row.setting);
+            assert!(low < 20 && high == 255, "{name} {:?}: {low}..{high}", row.setting);
+        }
+    }
+}

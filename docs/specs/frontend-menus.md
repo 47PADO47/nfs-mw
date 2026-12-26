@@ -351,6 +351,11 @@ values and steps are in [hud-settings.md](../hud-settings.md). Its rows write `S
 keys in the `[custom_hud]` table of the changes. The icon borrows Gameplay's picture; the name is the catalogue's
 `menus-hud`. A list look carries the page's note (`hud_options::note`) as the list's message.
 
+In Original, the Audio, Video, Gameplay and Player pages use the package's selection pulse for
+every enabled row title. This includes added rows such as Speed Units and the two map modes.
+The name object keeps its own highlight script as the list scrolls. A page added by the remake,
+such as Advanced Video, still keeps its selected catalogue title opaque until the page leaves.
+
 A row can be disabled by its setting's `enabled` rule (`frontend/options.rs`). A disabled row stays selectable and shows its value dimmed (alpha 110), but left and right do nothing and nothing is saved. Frame Limit is disabled while Vsync is on.
 
 Changes apply at once. The config file layer is written when the screen is left (accept or back), when the pause
