@@ -227,7 +227,7 @@ impl NisPlayer {
     #[cfg(test)]
     pub fn start_settling(&mut self, plan: Plan) -> Result<(), String> {
         self.start_with_cars(plan, Vec::new(), None, Characters::default())?;
-        self.note_city(true);
+        self.end_city_wait();
         Ok(())
     }
 

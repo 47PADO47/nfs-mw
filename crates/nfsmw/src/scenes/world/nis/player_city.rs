@@ -23,26 +23,29 @@ const ASPECT: f32 = 16.0 / 9.0;
 #[derive(Debug, Default)]
 pub(super) struct CityWait {
     over: bool,
+    /// The city is there; the wait ends with this frame.
+    loaded: bool,
     waited: f32,
 }
 
 impl CityWait {
     #[cfg(test)]
     pub(super) fn over() -> Self {
-        Self { over: true, waited: 0.0 }
+        Self { over: true, ..Self::default() }
     }
 
     pub(super) fn is_waiting(&self) -> bool {
         !self.over
     }
 
-    /// Whether the scene is held for this frame of `dt` seconds.
+    /// Whether the scene is held for this frame of `dt` seconds. The frame that ends the wait is held too: its time passed
+    /// before the voice was asked for, and the voice and the settle run from the same moment.
     pub(super) fn hold(&mut self, dt: f32) -> bool {
         if self.over {
             return false;
         }
         self.waited += dt;
-        self.over = self.waited >= LONGEST_WAIT;
+        self.over = self.loaded || self.waited >= LONGEST_WAIT;
         true
     }
 }
@@ -59,7 +62,15 @@ impl NisPlayer {
     /// Tells the scene whether the city round its camera is loaded. The first time it is, the scene goes on.
     pub fn note_city(&mut self, loaded: bool) {
         if let Some(playing) = self.play.as_mut() {
-            playing.city.over |= loaded;
+            playing.city.loaded |= loaded;
+        }
+    }
+
+    /// The wait for the city is behind the scene.
+    #[cfg(test)]
+    pub(super) fn end_city_wait(&mut self) {
+        if let Some(playing) = self.play.as_mut() {
+            playing.city = CityWait::over();
         }
     }
 
@@ -158,9 +169,14 @@ mod tests {
         assert_eq!((nis.scene_time(), nis.screen().black_alpha()), (Some(0.0), 1.0));
         assert!(nis.audio_request().is_none(), "the voice starts with the settle");
         nis.note_city(true);
-        nis.advance(SETTLE_SECS);
-        assert_eq!((nis.scene_time(), nis.screen().black_alpha()), (Some(0.0), 1.0));
+        nis.advance(0.1);
         assert!(nis.audio_request().is_some());
+        nis.advance(SETTLE_SECS);
+        assert_eq!(
+            (nis.scene_time(), nis.screen().black_alpha()),
+            (Some(0.0), 1.0),
+            "the whole settle follows the voice"
+        );
         nis.note_city(false);
         nis.advance(0.25);
         assert_eq!(nis.scene_time(), Some(0.25), "a section missing later never stops a scene");
@@ -184,6 +200,7 @@ mod tests {
         assert_ne!(early[0].at.x, 9000.0);
         assert!(early[0].half_tangent.is_some(), "the shot's own lens");
         let length = nis.play.as_ref().unwrap().run.clock().duration();
+        nis.advance(0.0);
         nis.advance(SETTLE_SECS + length - 0.1);
         assert!(nis.camera_ahead(Some([9000.0, 0.0])).iter().all(|place| place.at.x == 9000.0));
     }
