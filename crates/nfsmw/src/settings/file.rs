@@ -45,6 +45,7 @@ pub fn parse(text: &str, origin: &str) -> Partial {
             return Partial::default();
         }
     };
+    let nav = table.get("navigation").and_then(Value::as_table);
     Partial {
         reflex: field(&table, origin, "reflex", |v| text_of(v)?.parse()),
         frame_generation: field(&table, origin, "frame_generation", |v| text_of(v)?.parse()),
@@ -137,10 +138,8 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         exhaust_flames: field(&table, origin, "exhaust_flames", boolean),
         enhanced_exhaust: field(&table, origin, "enhanced_exhaust", boolean),
         enhanced_event_rings: field(&table, origin, "enhanced_event_rings", boolean),
-        race_checkpoints: table
-            .get("navigation")
-            .and_then(Value::as_table)
-            .and_then(|nav| field(nav, origin, "race_checkpoints", boolean)),
+        race_checkpoints: nav.and_then(|table| field(table, origin, "race_checkpoints", boolean)),
+        gps_guidance: nav.and_then(|table| field(table, origin, "gps_guidance", |v| text_of(v)?.parse())),
         scene_depth_of_field: field(&table, origin, "scene_depth_of_field", boolean),
         enhanced_lamps: field(&table, origin, "enhanced_lamps", boolean),
         exhaust_style: super::exhaust_style::parse(&table),

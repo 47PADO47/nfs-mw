@@ -125,6 +125,7 @@ fn custom_hud() -> Vec<Row> {
         race,
         hud(MapZoom),
         hud(MapOpacity),
+        hud(Guidance),
         hud(RaceInfo),
         row(Setting::Player(PlayerRow::RaceInformation), Title::Key("options-race-readout")),
         player_row(PlayerRow::Leaderboard),
