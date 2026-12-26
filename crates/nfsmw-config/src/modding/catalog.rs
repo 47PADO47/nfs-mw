@@ -38,7 +38,7 @@ impl Category {
         }
     }
 
-    fn parse(name: &str) -> Option<Self> {
+    pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
             "cars" => Self::Cars,
             "traffic" => Self::Traffic,

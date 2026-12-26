@@ -51,6 +51,9 @@ impl App {
                     details.inventory().size()
                 ),
             );
+            if let Some(repo) = &item.source {
+                widgets::quiet(ui, format!("From {repo}"));
+            }
             self.picture(ui, item);
             if item.row.enabled
                 && let Some(reason) = &item.row.reason

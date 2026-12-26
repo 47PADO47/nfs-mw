@@ -77,7 +77,13 @@ fn carry_config(before: &Path, old: &Manifest, staged: &Path, new: &Manifest) ->
     fs::write(target, text).context("keeping local mod settings")
 }
 
-pub fn install(root: &Path, staged: &Path, found: &Found, progress: &crate::job::Progress) -> Result<PathBuf> {
+pub fn install(
+    root: &Path,
+    staged: &Path,
+    found: &Found,
+    progress: &crate::job::Progress,
+    source: Option<&crate::sources::Install>,
+) -> Result<PathBuf> {
     let incoming = read(staged)?;
     ensure!(incoming == *found.manifest, "the mod changed since it was selected. Select it again");
     if let Some(file) = incoming.library.file_for(std::env::consts::OS) {
@@ -100,11 +106,17 @@ pub fn install(root: &Path, staged: &Path, found: &Found, progress: &crate::job:
             "{} is in the way",
             target.display()
         );
+        if let Some(request) = source {
+            request.approve(staged, None, progress)?;
+        }
         fs::rename(staged, &target).context("putting the mod in place")?;
         return Ok(target);
     };
     carry_config(&before, &old, staged, &incoming)?;
     ensure!(read(staged)? == incoming, "the settings path would change the manifest");
+    if let Some(request) = source {
+        request.approve(staged, Some((&before, &old)), progress)?;
+    }
     let history = history(root, &incoming.id)?;
     match fs::create_dir(&history) {
         Ok(()) => {}

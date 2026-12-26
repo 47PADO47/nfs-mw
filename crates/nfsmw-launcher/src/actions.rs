@@ -320,6 +320,10 @@ impl App {
     }
 
     pub fn play(&mut self, ctx: &Context) {
+        if self.adding.is_some() {
+            self.message = Some((Mark::Caution, "Wait for the mod installation to finish.".into()));
+            return;
+        }
         self.failure = None;
         let started = play::start(&self.paths, &self.own, self.is_shot());
         if let Some(running) = self.say(started, "") {

@@ -25,6 +25,9 @@ enum Act {
 
 impl App {
     pub fn show_mods(&mut self, ui: &mut Ui) {
+        if self.browser.open {
+            return self.sources(ui);
+        }
         let ctx = ui.ctx().clone();
         if self.adding.is_some() || self.reading.is_some() {
             ui.disable();
@@ -36,6 +39,10 @@ impl App {
                 if widgets::button_sized(ui, Tone::Plain, "Profiles", 16.).clicked() {
                     self.mods.profiles = !self.mods.profiles;
                     self.mods.sets = crate::config::read(&self.paths.config.with_file_name("mod-profiles.toml")).ok();
+                }
+                if widgets::button_sized(ui, Tone::Plain, "Sources", 16.).clicked() {
+                    self.browser.open = true;
+                    self.message = None;
                 }
                 let label = match self.mods.grouped {
                     true => "Load order",

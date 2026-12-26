@@ -12,6 +12,7 @@ mod profiles;
 pub mod quality;
 pub mod settings;
 pub mod setup;
+pub mod source_page;
 pub mod theme;
 pub mod updates;
 pub mod widgets;

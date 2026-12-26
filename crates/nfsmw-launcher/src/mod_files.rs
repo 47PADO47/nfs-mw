@@ -119,6 +119,15 @@ fn file_is_first_level(inner: &str) -> Result<()> {
 
 /// Copy `found` into the folder `mods`. Keep the previous copy outside discovery.
 pub fn add(found: &Found, mods: &Path, progress: &Progress) -> Result<PathBuf> {
+    add_reviewed(found, mods, progress, None)
+}
+
+pub fn add_reviewed(
+    found: &Found,
+    mods: &Path,
+    progress: &Progress,
+    source: Option<&crate::sources::Install>,
+) -> Result<PathBuf> {
     std::fs::create_dir_all(mods).with_context(|| format!("making {}", mods.display()))?;
     let own = std::fs::canonicalize(mods)?;
     ensure!(!std::fs::canonicalize(&found.from)?.starts_with(&own), "this mod is already in the mods folder");
@@ -130,7 +139,7 @@ pub fn add(found: &Found, mods: &Path, progress: &Progress) -> Result<PathBuf> {
     std::fs::create_dir(&arriving).with_context(|| format!("making {}", arriving.display()))?;
     let result = unpack(found, &arriving, progress).and_then(|()| {
         ensure!(!progress.stopped(), "stopped");
-        crate::versions::install(&own, &arriving, found, progress)
+        crate::versions::install(&own, &arriving, found, progress, source)
     });
     if result.is_err() {
         // Only the folder this run made.

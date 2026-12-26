@@ -21,6 +21,7 @@ mod paths;
 mod play;
 mod safe_path;
 mod shot;
+mod sources;
 mod ui;
 mod updates;
 mod versions;

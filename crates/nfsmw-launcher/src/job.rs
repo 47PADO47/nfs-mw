@@ -16,6 +16,7 @@ pub struct Progress {
 
 impl Progress {
     pub fn set_total(&self, total: u64) {
+        self.done.store(0, Ordering::Relaxed);
         self.total.store(total, Ordering::Relaxed);
     }
 
