@@ -78,7 +78,10 @@ race 1 to 7: 0/0/0 except race 8 (35/0/50), race 9 (40/0/50), race 10 (50/0/50);
    the nav's usual direction rule (zero preferred direction).
    **[PC]** Start with the closest road, with the traffic and police exclusion filters clear. A target can
    be driving on a road where a roadblock cannot stand. Use the same chord-directed refinement as GPS
-   (one metre, then a quarter metre), without heading weight. Keep the initial lateral offset. At each forward join,
+   (one metre, then a quarter metre), without heading weight. Evaluate the drivable line at zero requested offset, including each end's
+   clearance. From that point, project the target displacement onto the horizontal right vector of the
+   unit 3D tangent. Keep its slope-dependent scale. Rebuild the line at this offset before starting
+   the distance walk. At each forward join,
    carry the ends of the driven line and the two bounds into the new segment. Fit the lateral offset to a
    selectable lane at the far end of that segment ([navigation §4.4](ai-road-network.md#44-lane-snapping)).
    Count the resulting chord against the distance budget. On reversal rebuild both ends instead.
