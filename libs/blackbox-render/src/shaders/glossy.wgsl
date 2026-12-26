@@ -145,7 +145,8 @@ fn vs_main(v: VsIn) -> VsOut {
     out.color = v.color_bgra.zyxw;
     out.uv = v.uv;
     out.world = world.xyz;
-    out.local_position = v.position;
+    // In metres, so that drops keep their size on a model that is drawn larger or smaller.
+    out.local_position = v.position * length(model[0].xyz);
     out.seen_from = world.xyz - globals.camera_pos.xyz;
     // The model's X axis points forward. Project world gravity into its local frame.
     out.runoff = vec4<f32>(-model[0].z - clamp(v.shadow_flags.w / 12.0, -3.0, 6.0), -model[1].z, -model[2].z,
