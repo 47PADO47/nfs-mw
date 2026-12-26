@@ -56,19 +56,30 @@ fn screen(clip: vec4<f32>) -> vec2<f32> {
 fn fs_velocity(in: VsOut) -> @location(0) vec4<f32> {
     let size = vec2<i32>(textureDimensions(image_a));
     let centre = vec2<i32>(in.uv * vec2<f32>(size));
-    // The nearest surface around the pixel speaks for it: a sharp thing keeps a sharp rim after upscaling.
+    // The nearest surface around the pixel speaks for it: a sharp thing keeps a sharp rim after upscaling. The upscaler
+    // spreads an edge over more than one pixel, so a near thing that rushes past also speaks for the ring beyond:
+    // otherwise its outline stays behind as a thin sharp line. A still thing does not, that would be a halo.
     var texel = clamp(centre, vec2<i32>(0), size - 1);
     var depth = textureLoad(depths, texel, 0);
-    var offsets = array<vec2<i32>, 4>(vec2<i32>(1, 0), vec2<i32>(-1, 0), vec2<i32>(0, 1), vec2<i32>(0, -1));
-    for (var i = 0; i < 4; i++) {
+    var motion = textureLoad(image_a, texel, 0).xy;
+    let behind = length(motion);
+    var offsets = array<vec2<i32>, 12>(
+        vec2<i32>(1, 0), vec2<i32>(-1, 0), vec2<i32>(0, 1), vec2<i32>(0, -1),
+        vec2<i32>(1, 1), vec2<i32>(-1, 1), vec2<i32>(1, -1), vec2<i32>(-1, -1),
+        vec2<i32>(2, 0), vec2<i32>(-2, 0), vec2<i32>(0, 2), vec2<i32>(0, -2),
+    );
+    for (var i = 0; i < 12; i++) {
         let other = clamp(centre + offsets[i], vec2<i32>(0), size - 1);
         let d = textureLoad(depths, other, 0);
         if d > depth {
-            depth = d;
-            texel = other;
+            let theirs = textureLoad(image_a, other, 0).xy;
+            if i < 4 || length(theirs) > behind * 1.5 {
+                depth = d;
+                texel = other;
+                motion = theirs;
+            }
         }
     }
-    var motion = textureLoad(image_a, texel, 0).xy;
     let at = (vec2<f32>(texel) + 0.5) / vec2<f32>(size);
     let ndc = vec2<f32>(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0);
 
