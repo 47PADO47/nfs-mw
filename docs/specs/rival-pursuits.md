@@ -1,6 +1,7 @@
 # Police targeting an opponent
 
-An idle patrol checks players first. In a race with opponents it can then
+An idle patrol checks players first on each of its staggered AI updates.
+In a race with opponents the same patrol on the same update can then
 check non-human racers, provided no other racer pursuit exists. The patrol
 must see its target. A target already pursued, at heat four or above, with
 an active call or a recent traffic strike, or at least 65 mph can attract
@@ -17,6 +18,10 @@ bust accounting. Use the existing patrol sight test, race route placements
 and vehicle budget. The rival's police do not fill the player's wave,
 extend player sight or charge the player's bounty. A bust uses the existing
 race elimination path and marks the leaderboard row as busted. **[ours]**
+
+In an offline race with active opponents the player and rival checks
+share the patrol's task. Resolve both with the post-contact poses. Other
+modes retain their existing player-only patrol schedule.
 
 The host uses event heat and recent traffic contact, without a separate
 racer emergency-call simulation. It releases the rival pursuit after lost

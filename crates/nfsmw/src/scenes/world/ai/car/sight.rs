@@ -61,9 +61,16 @@ impl AiCar {
         self.sight.active
     }
 
-    /// Called exactly when this car executes its existing staggered pursuit AI task.
-    pub(super) fn queue_sight_task(&mut self) {
+    /// Chase sight accumulates time. A patrol needs just one search at the next sensing pass.
+    pub(in crate::scenes::world::ai) fn queue_sight_task(&mut self) {
+        if self.is_patrol() && !self.sight.pending.is_empty() {
+            return;
+        }
         self.sight.pending.push_back(self.think_delta);
+    }
+
+    pub(in crate::scenes::world::ai) fn sight_task_pending(&self) -> bool {
+        !self.sight.pending.is_empty()
     }
 
     /// Resolve queued tasks once. `None` means no task was pending; `Some` says whether its ray is due.
