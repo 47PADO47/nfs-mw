@@ -24,6 +24,8 @@ pub struct Changes {
 /// One file of a mod.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
+    /// Other mods that ship this path, regardless of which copy the game reads.
+    pub shared_with: Vec<String>,
     pub path: String,
     /// It takes the place of the game's own.
     pub stock: bool,
@@ -39,6 +41,21 @@ pub struct Shared {
     pub path: String,
     pub winner: String,
     pub losers: Vec<String>,
+}
+
+impl FileChange {
+    /// File priority alone says nothing about lost content.
+    pub fn sharing(&self) -> String {
+        let name = match self.path.as_str() {
+            "global/globalb.lzc" => "the car parts list",
+            "global/attributes.bin" => "the attributes database",
+            _ => &self.path,
+        };
+        match self.shared_with.len() {
+            1 => format!("Shares {name} with 1 other mod"),
+            n => format!("Shares {name} with {n} other mods"),
+        }
+    }
 }
 
 impl Changes {
@@ -69,6 +86,7 @@ impl Changes {
                 let at = shipped.mods.iter().position(|owner| owner == id)?;
                 Some(FileChange {
                     path: path.clone(),
+                    shared_with: shipped.mods.iter().filter(|owner| owner.as_str() != id).cloned().collect(),
                     stock: shipped.stock,
                     loses_to: (at > 0).then(|| shipped.mods[0].clone()),
                     wins_over: match at {
@@ -137,6 +155,9 @@ mod tests {
         assert_eq!((one[0].stock, one[0].loses_to.as_deref()), (true, Some("two")));
         assert_eq!((one[1].path.as_str(), one[1].stock), ("cars/new/g.bin", false));
         assert_eq!(changes.of("two")[0].wins_over, ["one"]);
+        assert_eq!(one[0].shared_with, ["two"]);
+        assert!(one[0].stock);
+        assert!(one[0].sharing().contains("1 other mod"));
         assert_eq!(changes.shared().len(), 1);
         assert_eq!(changes.who("global\\"), ["GLOBAL/A.BIN: two, over one, in place of the game's own"]);
         let _ = std::fs::remove_dir_all(root);

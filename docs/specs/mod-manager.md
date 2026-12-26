@@ -76,7 +76,7 @@ F3, or Mods in the developer tools ([devtools.md](../devtools.md)):
 - **Mods**: every mod with its switch, the ones that are on but not running first, with the reason. Left and right, or the arrows
   beside On and Off, switch a mod without opening it; it keeps its place in the list.
 - **One mod**: its switch, its settings, what it needs, and what it changes: models, textures, files of the game it replaces, files it adds,
-  and files of it that are not used because another mod's copy is. Back (Escape, B, or the Back row) returns to where the mod was opened, at
+  and files shared with other mods. Back (Escape, B, or the Back row) returns to where the mod was opened, at
   the same row and with the same search; back on any other page closes the panel.
 - **Overlaps**: every file more than one mod ships, and whose the game uses; and the same for models and textures.
 - **Other games**: where each is ([mod-requirements.md](mod-requirements.md), section 1).
@@ -103,7 +103,7 @@ The launcher ([launcher.md](../launcher.md)) shows the winning mod first in Load
 
 - Both panels group by category. The category selector counts installed mods, including those switched off.
   Search matches the title, ID, version, authors, description or category. On and Off follow the switch.
-  Problems lists enabled mods that failed to load and unreadable folders. File overlaps appear in details.
+  Problems lists enabled mods that failed to load and unreadable folders. Sharing a file does not establish a loss of content.
   Needs restart selects mods that cannot be switched live. It describes the switch, independent of pending changes.
 - In the launcher, Load order returns to priority order for dragging. The details tell which mod wins and let
   the player move the selected mod. A game's current layers stay in use until restart.

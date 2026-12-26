@@ -1,6 +1,5 @@
 //! One mod: what it is, its settings, what it needs, and which files it shares with others.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use blackbox_modding::host::MenuKind;
@@ -216,17 +215,7 @@ fn shared(ui: &mut Ui, library: &Library, item: &Item) {
     let name = |id: &str| {
         library.items.iter().find(|item| item.row.id == id).map_or(id, |item| item.row.title.as_str()).to_owned()
     };
-    let mut loses: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    let mut wins: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let files = library.changes.of(&item.row.id);
-    for file in &files {
-        if let Some(other) = &file.loses_to {
-            loses.entry(other).or_default().push(&file.path);
-        }
-        for other in &file.wins_over {
-            wins.entry(other).or_default().push(&file.path);
-        }
-    }
     if files.is_empty() && !item.replaces {
         return;
     }
@@ -246,8 +235,8 @@ fn shared(ui: &mut Ui, library: &Library, item: &Item) {
                 },
             );
         }
-        let replaced = files.iter().filter(|f| f.stock && f.loses_to.is_none()).count();
-        let added = files.iter().filter(|f| !f.stock && f.loses_to.is_none()).count();
+        let replaced = files.iter().filter(|f| f.stock && f.shared_with.is_empty()).count();
+        let added = files.iter().filter(|f| !f.stock && f.shared_with.is_empty()).count();
         if item.replaces {
             widgets::text(ui, "Includes model or texture replacements.");
         }
@@ -255,29 +244,32 @@ fn shared(ui: &mut Ui, library: &Library, item: &Item) {
         if added > 0 && cars == 0 {
             lines.push(format!("Adds {}.", count(added)));
         }
-        lines.push(match replaced {
-            0 => "Doesn't replace any original game files.".into(),
-            n => format!("Replaces {} from the game.", count(n)),
-        });
-        widgets::quiet(ui, lines.join(" "));
+        if replaced > 0 {
+            lines.push(format!("Replaces {} from the game.", count(replaced)));
+        }
+        if !files.is_empty() && !files.iter().any(|file| file.stock) {
+            lines.push("Doesn't replace any original game files.".into());
+        }
+        if !lines.is_empty() {
+            widgets::quiet(ui, lines.join(" "));
+        }
     }
-    for (other, paths) in loses {
-        ui.push_id(("lost", other), |ui| {
-            ui.collapsing(format!("{} wins {}", name(other), count(paths.len())), |ui| {
-                for path in paths.iter().take(200) {
-                    widgets::quiet(ui, *path);
+    let shared: Vec<_> = files.iter().filter(|f| !f.shared_with.is_empty()).collect();
+    let show = |ui: &mut Ui| {
+        for file in shared.iter().take(200) {
+            ui.collapsing(file.sharing(), |ui| {
+                widgets::quiet(ui, file.path.to_ascii_uppercase());
+                for other in &file.shared_with {
+                    widgets::quiet(ui, name(other));
                 }
             });
-        });
-    }
-    for (other, paths) in wins {
-        ui.push_id(("won", other), |ui| {
-            ui.collapsing(format!("Wins {} over {}", count(paths.len()), name(other)), |ui| {
-                for path in paths.iter().take(200) {
-                    widgets::quiet(ui, *path);
-                }
-            });
-        });
+        }
+    };
+    match shared.len() {
+        0..=3 => show(ui),
+        n => {
+            ui.collapsing(format!("{n} shared files"), show);
+        }
     }
     ui.allocate_space(Vec2::new(1.0, 10.0));
 }
