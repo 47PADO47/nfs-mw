@@ -48,3 +48,8 @@
   (`HUD_LAUNCH_PERFECT`) and generic-message script `0xa19bb14c`. The scene uses
   that installed localized label and existing script while retaining GO separately.
   Tachometer needle range-color feedback remains outside this correction.
+- Order within a tick, 2026-12-26: scripted grid starts in the original (Golf GTI
+  and BMW M3 GTR, 774 staged ticks inside the band) give a strength that is an
+  exact function of the displayed RPM at the end of the same tick, and a timer
+  that stands still from the tick in which the gear changes. Both place the launch
+  update after the engine. It used to read the RPM of one tick earlier.
