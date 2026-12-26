@@ -3,6 +3,7 @@ use blackbox_vehicle::{FIXED_STEP, FlatGround, InputState, Vehicle, VehicleSpec}
 use glam::Vec3;
 
 use super::*;
+use crate::scenes::world::effects::smoke_body::DAYLIGHT;
 
 fn contact(x: f32) -> Contact {
     Contact {
@@ -19,7 +20,7 @@ fn contact(x: f32) -> Contact {
 }
 
 fn vertices(effects: &mut TireEffects) -> (Vec<EffectVertex>, Vec<EffectVertex>) {
-    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X);
+    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X, &DAYLIGHT);
     (layer.surfaces.clone(), layer.particles.clone())
 }
 
@@ -140,12 +141,12 @@ fn marks_and_particles_have_hard_budgets_and_reuse_storage() {
         effects.smoke.emit(0, Some(contact(0.0)), Vec3::ZERO, 1.0);
     }
     assert_eq!(effects.smoke.len(), MAX_PARTICLES);
-    let geometry = effects.build(Vec3::ZERO, Vec3::X);
+    let geometry = effects.build(Vec3::ZERO, Vec3::X, &DAYLIGHT);
     assert_eq!(geometry.surfaces.len(), MAX_MARKS * 6);
     assert_eq!(geometry.particles.len(), MAX_PARTICLES * 6);
     let capacity = [geometry.surfaces.capacity(), geometry.particles.capacity()];
     effects.clear();
-    let geometry = effects.build(Vec3::ZERO, Vec3::X);
+    let geometry = effects.build(Vec3::ZERO, Vec3::X, &DAYLIGHT);
     assert!(geometry.surfaces.is_empty() && geometry.particles.is_empty());
     assert_eq!([geometry.surfaces.capacity(), geometry.particles.capacity()], capacity);
 }
@@ -196,7 +197,7 @@ fn high_quality_is_deterministic_bounded_and_switches_without_erasing_marks() {
     let mut high = run();
     assert!(high.smoke.len() > 300 && high.smoke.len() <= MAX_HIGH_PARTICLES);
     assert_eq!(vertices(&mut high), vertices(&mut run()));
-    assert!(high.build(Vec3::ZERO, Vec3::X).detailed_particles);
+    assert!(high.build(Vec3::ZERO, Vec3::X, &DAYLIGHT).detailed_particles);
     for _ in 0..100 {
         high.smoke.emit(0, Some(contact(0.0)), Vec3::ZERO, 1.0);
     }
@@ -207,7 +208,7 @@ fn high_quality_is_deterministic_bounded_and_switches_without_erasing_marks() {
     high.set_quality(SmokeQuality::Standard);
     assert_eq!(high.smoke.len(), 0);
     assert_eq!(high.marks.len(), mark_count);
-    assert!(!high.build(Vec3::ZERO, Vec3::X).detailed_particles);
+    assert!(!high.build(Vec3::ZERO, Vec3::X, &DAYLIGHT).detailed_particles);
     high.step([Some(contact(0.0)); 4], Vec3::ZERO, FIXED_STEP);
     assert_eq!(high.smoke.len(), 0, "quality switches reset fractional emission");
 }
@@ -278,4 +279,21 @@ fn grid_wheels_accumulate_independently_and_respect_weather_and_switches() {
     effects.set_enabled(false, false);
     effects.actor_smoke(1, hot, Vec3::ZERO, 0.1);
     assert_eq!(effects.smoke.len(), 0);
+}
+
+#[test]
+fn a_standing_burnout_goes_back_low_and_thin_before_it_rises() {
+    let run = |velocity: Vec3| {
+        let mut effects = TireEffects::default();
+        for _ in 0..30 {
+            effects.step([Some(contact(0.0)), None, None, None], velocity, FIXED_STEP);
+        }
+        vertices(&mut effects).1
+    };
+    let standing = run(Vec3::ZERO);
+    let mean = standing.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / standing.len() as f32;
+    assert!(mean.x < -0.2, "thrown back along the road: {mean}");
+    assert!(mean.z - 5.0 < 0.3, "still low: {mean}");
+    let densest = |quads: &[EffectVertex]| quads.iter().map(|v| v.color[3]).max().unwrap();
+    assert!(densest(&standing) < densest(&run(Vec3::X * 20.0)), "a standing car stays readable");
 }
