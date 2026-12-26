@@ -62,10 +62,12 @@ pub fn closest_segment(
     direction_weight: f32,
     filter: SegmentFilter,
 ) -> Option<Located> {
-    closest_segment_among(net, index, point, heading, direction_weight, |s| filter.allows(net.segment(s)))
+    let allows = |s| filter.allows(net.segment(s));
+    locate_with(net, index, point, heading, direction_weight, allows, crate::Bezier::closest_t)
 }
 
-/// [`closest_segment`] among the segments `allows` accepts.
+/// [`closest_segment`] among the segments `allows` accepts, with the original's own walk along each curve: a car beside
+/// a bend is put where the original puts it, which is not always the nearest point.
 pub fn closest_segment_among(
     net: &RoadNetwork,
     index: &SegmentIndex,
@@ -74,7 +76,7 @@ pub fn closest_segment_among(
     direction_weight: f32,
     allows: impl Fn(u16) -> bool,
 ) -> Option<Located> {
-    locate_with(net, index, point, heading, direction_weight, allows, crate::Bezier::closest_t)
+    locate_with(net, index, point, heading, direction_weight, allows, car_projection)
 }
 
 /// Share road scoring while allowing a caller to choose how it projects onto each curve.

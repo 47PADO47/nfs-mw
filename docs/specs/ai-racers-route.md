@@ -198,15 +198,17 @@ finished (and the player's car handed to the AI) keeps driving along the road at
   `next_aim`) **[unconfirmed]**. The player's GPS blip and the checkpoint blip use the gate's centre.
 - **Far racers keep driving [ours].** The world streams its collision around every AI car
   (`ai/policy.rs`, `residency/traffic_support.rs`), so a racer far from the player is simulated like a near one and
-  follows its route. Only a racer whose surroundings are not loaded (it outran the streaming) switches to the stand-in of
-  [ai-simulation-lod.md](ai-simulation-lod.md) section 3, after 0.25 s off the loaded world: the car is moved towards its
-  drive target at the stand-in speed of section 3.2 (braking at 30 m/s², speeding up with `lerp(0.5, 1, skill)` of its
-  acceleration, at most `lerp(0.75, 1, skill)` of its top speed), level and with no ground, at the think rate's targets
-  (`ai/car/stand_in.rs`, `CarSim::place_kinematic`). Its gates are crossed by that travel, as a driven car's are. After
-  0.25 s back on the loaded world it is put on the ground where it stands, rolling at its stand-in speed. A stand-in is
-  never stuck. The straight-line emulation this replaces (a frozen car whose race place slid to each gate's centre, then
-  was put back on the road when the player came near) counted gates the car never drove to and could finish a race off
-  the route.
+  follows its route. Only a racer whose road is not loaded (it outran the streaming) switches to the stand-in of
+  [ai-simulation-lod.md](ai-simulation-lod.md) section 3: the car is moved along the direction to its drive target at
+  the stand-in speed of section 3.2 (braking at 30 m/s², speeding up with `lerp(0.5, 1, skill)` of its acceleration, at
+  most `lerp(0.75, 1, skill)` of its top speed), level and with no ground (`ai/car/stand_in.rs`,
+  `CarSim::place_kinematic`). The direction is chosen once per think, so a car that reaches its target drives past it
+  **[decomp]**. Its gates are crossed by that travel, as a driven car's are. Back on its loaded road it is put on the
+  ground where it stands, rolling at its stand-in speed. A stand-in is never stuck, but a reverse manoeuvre it was in
+  the middle of runs out on the same clock as on the road, backing up at half speed, and the race action then
+  restarts **[decomp]**. The straight-line emulation this replaces (a frozen car whose race place slid to each gate's
+  centre, then was put back on the road when the player came near) counted gates the car never drove to and could
+  finish a race off the route.
 - **No gate for a teleport [ours].** The race engine counts no gate for a move longer than 60 m in one tick
   (`RaceConfig::max_move`): a reset, a fall back onto the road or any placement only moves the racer.
 - **Stuck racers** reverse with the stuck test and manoeuvre of section 7.1 of

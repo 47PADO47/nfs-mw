@@ -4,7 +4,7 @@ use blackbox_collision::CollisionWorld;
 use glam::Vec2;
 use nfsmw_data::car::physics::SurfaceTable;
 
-use super::car::{AiCar, Ctx};
+use super::car::{AiCar, Ctx, stand_in::Footing};
 use super::{Focus, TrafficWorld, activation, parallel, police::Police};
 #[cfg(test)]
 use crate::scenes::world::drive::STEP;
@@ -193,15 +193,16 @@ impl TrafficWorld {
             let ready = collision.resident_near(car.physics_position().to_array(), 30.0) != Some(false);
             car.set_sight_active(ready);
             // A racer off the loaded world does not wait for it: its stand-in drives on (`car/stand_in.rs`).
-            if car.update_stand_in(ready, &WorldGround { collision, surfaces }, terrain) {
-                car.stand_in_step(&mut ctx, collision);
-                starts.push(None);
-                continue;
-            }
-            self.population_stats.waiting_collision += usize::from(!ready);
-            starts.push(match ready {
-                true => car.begin_step(&mut ctx, props, collision),
-                false => None,
+            starts.push(match car.update_stand_in(ready, &WorldGround { collision, surfaces }, terrain) {
+                Footing::Loaded => car.begin_step(&mut ctx, props, collision),
+                Footing::StandIn => {
+                    car.stand_in_step(&mut ctx, collision);
+                    None
+                }
+                Footing::Waiting => {
+                    self.population_stats.waiting_collision += 1;
+                    None
+                }
             });
         }
         self.bodies = bodies;

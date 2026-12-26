@@ -35,7 +35,7 @@ mod setup;
 mod sight;
 mod sound;
 mod speech;
-mod stand_in;
+pub(super) mod stand_in;
 mod state_hash;
 mod stepping;
 pub(super) use stepping::AiStep;

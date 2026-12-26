@@ -96,6 +96,20 @@ fn selectable_offset_uses_the_heading_end_profile_on_a_taper() {
     assert!((nav.position.x - 4.0).abs() < 1e-4);
 }
 
+#[test]
+fn a_reset_goes_to_the_middle_of_a_lane_on_its_own_side() {
+    let net = straight_road();
+    let reset = |x: f32| {
+        let mut nav = RoadNav::new(NavKind::Direction, LaneType::Reset, SegmentFilter::default());
+        nav.init_at_segment(&net, 0, 0.5, Vec3::new(x, 0.0, 50.0), Vec3::Z, false);
+        nav.snap_offset_at(&net, Vec3::new(x, 0.0, 50.0)).unwrap();
+        nav.position.x
+    };
+    let own = reset(3.25);
+    assert!((own - 2.0).abs() < 1e-4, "{own}");
+    assert_eq!(reset(-9.0), own, "never into the oncoming lane");
+}
+
 fn racing() -> RoadNav {
     RoadNav::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default())
 }
