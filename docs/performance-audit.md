@@ -170,10 +170,9 @@ Back faces are culled by the original's rule: opaque textures are single-sided u
 | Section vertices were held twice, and every vertex carried a second UV and a tangent. | The solid's Vertex is Pod with the GPU layout and uploads by a cast; the extra channels are optional; one reservation. |
 | Inflated textures were copied once more, GameDir clones copied the 2,084-entry index, and play loaded its settings and discovered the mods twice. | The inflated block becomes the image; the index is shared by an Arc; settings and mods load once. |
 
-The first start after a shader or driver change compiles every pipeline the settings use before the world is shown
-(prewarm), where it used to spread the same compilation over the first frames as hitches. The scene and material
-pipeline tables compile in parallel, one thread per core: with cold caches, creating the renderer went from 12 s to
-2.9 s and the prewarm from 13.2 s to 4.4 s on an RTX 4070 SUPER; with warm caches both take under 0.4 s.
+The first start after a shader or driver change compiles pipelines before the menu is shown (prewarm), where it used to
+spread the same compilation over the first frames as hitches. Which ones, and what the player sees meanwhile, is in round
+twelve.
 
 The UI assets, the screens' catalog and the HUD's packages load on threads after the window is up: the front end and
 the HUD start when their loads are done, and screenshots and benchmarks wait for them.
@@ -339,6 +338,18 @@ same frame rate and 1% low (81.7 fps and 60 against 80.9 and 60).
 
 Tried and dropped: one shadow lookup instead of four for lamps seen in a car's reflection, and leaving out lamps behind a
 surface earlier. The colour pass stayed at 2.80 ms over eight night views in rain.
+
+## Round twelve: starts and loading screens (2026-12-26)
+
+| Finding | Fix |
+| --- | --- |
+| A start with empty shader caches built every combination of the scene's pipeline tables, for three picture formats, before the first frame: 857 pipelines with all graphics options on. The window was white and did not answer meanwhile. | A mesh marks the combinations it draws with. Those are built first, on all cores; threads of low priority build the others while the game runs. The format nothing drew into is gone. |
+| Nothing showed that the game was starting. | A small window of its own, on its own thread, until the menu can be drawn. It counts the shaders when there are many. |
+| The pipeline cache was written when everything was built, so closing the game early lost it. | It is written while the building goes on. |
+| A map section that had no ground of its own held up the start of a drive for many seconds. | The world waits only for ground that the current zone brings. The search for the bridge road goes through a grid. |
+| The world was built, put in the window and updated in one frame, with the cars read from disk in it. | Each is a frame of its own. The cars are read on the thread that builds the world. |
+| Shared sets and map sections went to the graphics card in one piece. | In parts of about 2 MB, at most 10 ms a frame while a loading screen is up. |
+| The depth prepass, ambient occlusion and motion passes were dropped whenever the screen showed no camera view, so the first frame after every loading screen made them again. | They rest until the next camera view. |
 
 ## How to measure
 
