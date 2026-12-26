@@ -129,7 +129,9 @@ rewrite has no depth of field there.
 ## 4. The cop-tracking camera
 
 The pursuit shot looks at the cop nearest the player, within 300 m, that chases the player, sees the player now and is
-in the gameplay camera's sight **[decomp]**. With no such cop it ends at once. It hides the HUD **[decomp]**.
+in the gameplay camera's sight **[decomp]**. A cop that is being sent away counts too: it keeps its place in the
+pursuit and its target until it is gone **[decomp]**. This matters when a patrol of a type the heat level does not want
+starts the chase, since the chase sends it away at once. With no such cop it ends at once. It hides the HUD **[decomp]**.
 
 From the gameplay camera's eye and look point, three cubic Bézier paths run **[decomp]**: the eye's over 0.78 s, the look
 point's and the lens's over 1.31 s. The look point goes from the old one to the cop's place when the shot started (it

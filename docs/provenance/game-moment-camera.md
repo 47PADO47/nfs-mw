@@ -66,3 +66,6 @@ idle instruments. Explicit hidden telemetry is an integration rule for the remak
   race. The slow motion flag held for 2 s after every return, the vignette rose in 1.1 to 1.4 s, the flash began 0.24 to
   0.25 s after the return and lasted 0.2 s. In the chase the pulse, the slow motion and the shot's clock began on one frame.
 - The original asks for a radial blur with the pursuit look, but none of its shaders draw it. The rewrite dropped its own.
+- Checked for the cop choice (0x475170): it reads the vehicle's in-pursuit flag and its time since it saw the target. Sending
+  a cop away (0x423370) turns its lights off and changes its goal, and leaves that flag (0x4322C0, 0x4322D0) alone. A filmed
+  chase in the rewrite, started by a patrol the heat level did not want, had returned from the cut without a shot.

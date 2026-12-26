@@ -33,11 +33,11 @@ impl TrafficWorld {
     }
 
     /// The cops chasing the player that see the player now, render space: the ones the pursuit-start shot may look at
-    /// (`docs/specs/game-moment-camera.md` section 4).
+    /// (`docs/specs/game-moment-camera.md` section 4). A cop the chase sends away still belongs to the pursuit.
     pub fn cops_seeing_player(&self) -> Vec<Vec3> {
         self.cars
             .iter()
-            .filter(|car| car.is_cop() && !car.is_fleeing() && car.sees_player())
+            .filter(|car| car.is_cop() && car.sees_player())
             .map(|car| car.position())
             .collect()
     }
