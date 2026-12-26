@@ -7,10 +7,7 @@ use super::{
 use anyhow::Result;
 use blackbox_gfx::{FrameParams, Instance, RenderBackend};
 
-use crate::extra_options::Action as ExtraAction;
-use crate::garage::View;
-use crate::hud::MapBlip;
-use crate::input::ActionState;
+use crate::{extra_options::Action as ExtraAction, garage::View, hud::MapBlip, input::ActionState};
 
 pub trait Scene {
     fn extra_options(&mut self) -> Option<&mut crate::extra_options::State> {
@@ -52,8 +49,11 @@ pub trait Scene {
     }
     /// A mod's request of the player's engine switch (`bb.engine`). Scenes without a driven car ignore it.
     fn engine_command(&mut self, _command: crate::engine_switch::EngineCommand) {}
-    /// Sets the GPS route to a point on the road (render space x, y), or clears it with `None`. Returns whether the
-    /// route is set. Scenes without a road network refuse. The world map, the console and the mods come through here.
+    /// Pause route drawing under the menu. True invalidates the frozen effects.
+    fn pause_navigation(&mut self, _paused: bool) -> bool {
+        false
+    }
+    /// Sets or clears the GPS route (render space x, y). Scenes without a road network refuse.
     fn set_waypoint(&mut self, _target: Option<[f32; 2]>) -> bool {
         false
     }

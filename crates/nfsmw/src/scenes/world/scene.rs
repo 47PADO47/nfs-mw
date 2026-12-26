@@ -86,6 +86,9 @@ impl Scene for WorldScene {
     fn update(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
         self.update_scene(renderer, input, dt);
     }
+    fn pause_navigation(&mut self, paused: bool) -> bool {
+        self.guide.set_paused(paused)
+    }
     fn set_waypoint(&mut self, target: Option<[f32; 2]>) -> bool {
         self.route_to(target)
     }

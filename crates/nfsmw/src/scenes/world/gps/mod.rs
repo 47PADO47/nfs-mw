@@ -27,6 +27,7 @@ const ARROW_MODEL: &str = "MARKER_DIRECTION_AID";
 #[derive(Default)]
 pub struct Guide {
     route: Option<Gps>,
+    paused: bool,
     motion: arrow::Motion,
     /// Real seconds since the arrow was last drawn.
     undrawn: f32,
@@ -36,6 +37,13 @@ pub struct Guide {
 }
 
 impl Guide {
+    /// Pause drawing for all seats, keeping each route and its turn animation.
+    pub(super) fn set_paused(&mut self, paused: bool) -> bool {
+        let changed = self.paused != paused;
+        self.paused = paused;
+        changed && (self.route.is_some() || self.guests.iter().any(|(_, g)| g.route.is_some()))
+    }
+
     /// The guide of player `id`: the lead's own, or the guest's.
     fn of_mut(&mut self, id: PlayerId) -> Option<&mut Guide> {
         if id == LEAD {
@@ -123,7 +131,8 @@ impl WorldScene {
 
     /// Whether the picture is one of the driving cameras on the car: the arrow shows in those only.
     pub(super) fn drive_camera_shown(&self) -> bool {
-        let staged = self.nis.is_playing()
+        let staged = self.guide.paused
+            || self.cutscene_playing()
             || self.photo_shot.is_some()
             || self.moment.lens(1.0).is_some()
             || self.moment_cams_lens(1.0).is_some();
@@ -205,6 +214,16 @@ fn aim(route: &Gps, metres: f32) -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pausing_without_a_route_keeps_animation_and_needs_no_effect_refresh() {
+        let mut guide = Guide { undrawn: 0.125, ..Default::default() };
+        assert!(!guide.set_paused(true));
+        assert!(guide.paused);
+        assert!(!guide.set_paused(false));
+        assert!(!guide.paused);
+        assert_eq!(guide.undrawn, 0.125);
+    }
 
     #[test]
     fn a_guest_gets_one_guide_that_is_kept_between_targets() {

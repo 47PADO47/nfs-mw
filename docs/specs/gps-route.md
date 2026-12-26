@@ -46,6 +46,9 @@ no way to it, sets no route: the console says so, and the map closes on Yes with
     Turn and pulse run in real time.
   - The model is stored in physics axes: its point runs along -z, its thin axis is y (the installed model: thin along y,
     0.31 m; symmetric across x, 2.2 m; along z from the point at -1.78 m to the shaft's end at 1.24 m).
+  - **[verified]** In a PC free-roam drive with GPS active the arrow vanished while the pause menu was open
+    and returned on resume. The target stayed set for all three paused samples. The menu hides the guidance
+    for every seat without clearing its route or restarting its turn animation.
   - The rewrite takes the car's speed for the camera's.
 - **Minimap.** The icon of the place the route leads to gets the package's pulsing `GPS_GLOW` under it and stays on the
   rim however far it is, while the route is set ([hud-minimap.md](hud-minimap.md) section 7).
