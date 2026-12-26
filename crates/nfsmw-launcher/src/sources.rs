@@ -10,11 +10,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{job::Progress, safe_path};
 
+mod alternative;
 mod net;
 mod package;
 #[cfg(test)]
 mod tests;
 
+pub use alternative::Alternative;
 pub use package::{Install, install, origin};
 
 const MIB: u64 = 1024 * 1024;

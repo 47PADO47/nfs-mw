@@ -31,7 +31,7 @@ pub fn metadata(dir: &std::path::Path, id: &str) -> Option<toml::Value> {
     (table.get("mod")?.get("id")?.as_str()? == id).then_some(table)
 }
 
-fn title(table: &toml::Value, id: &str) -> String {
+pub fn title(table: &toml::Value, id: &str) -> String {
     for field in ["title", "name"] {
         if let Some(name) = table.get("mod").and_then(|t| t.get(field)).and_then(toml::Value::as_str).map(str::trim)
             && !name.is_empty()

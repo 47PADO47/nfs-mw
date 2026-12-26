@@ -164,19 +164,8 @@ impl App {
     fn row(&self, ui: &mut Ui, index: usize, item: &Item) -> Option<Act> {
         let chosen = self.mods.chosen.as_deref() == Some(item.row.id.as_str());
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, ROW), Sense::click_and_drag());
-        let lit = response.hovered() || response.has_focus();
+        row_background(ui, &response, chosen);
         let painter = ui.painter();
-        painter.rect_filled(rect, 0.0, theme::raised());
-        if lit || chosen {
-            painter.rect_filled(rect, 0.0, SIGNAL.gamma_multiply(if chosen { 0.22 } else { 0.12 }));
-        }
-        if chosen {
-            painter.rect_filled(Rect::from_min_size(rect.min, vec2(5.0, rect.height())), 0.0, SIGNAL);
-        }
-        if chosen || response.has_focus() {
-            let edge = if response.has_focus() { TEXT } else { SIGNAL };
-            painter.rect_stroke(rect, 0.0, Stroke::new(1.3, edge), StrokeKind::Inside);
-        }
         if !self.mods.grouped {
             response.dnd_set_drag_payload(Dragged(index));
         }
@@ -324,4 +313,22 @@ impl App {
 fn popup(button: &egui::Response, inside: impl FnOnce(&mut Ui)) {
     let frame = egui::Frame::new().fill(theme::INK).inner_margin(7).stroke(Stroke::new(1., theme::rule()));
     egui::Popup::menu(button).frame(frame).show(inside);
+}
+
+/// Installed mods and source entries share the same selection and focus treatment.
+pub(super) fn row_background(ui: &Ui, response: &egui::Response, chosen: bool) {
+    let rect = response.rect;
+    let lit = response.hovered() || response.has_focus();
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, theme::raised());
+    if lit || chosen {
+        painter.rect_filled(rect, 0.0, SIGNAL.gamma_multiply(if chosen { 0.22 } else { 0.12 }));
+    }
+    if chosen {
+        painter.rect_filled(Rect::from_min_size(rect.min, vec2(5.0, rect.height())), 0.0, SIGNAL);
+    }
+    if chosen || response.has_focus() {
+        let edge = if response.has_focus() { TEXT } else { SIGNAL };
+        painter.rect_stroke(rect, 0.0, Stroke::new(1.3, edge), StrokeKind::Inside);
+    }
 }

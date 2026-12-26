@@ -1,6 +1,9 @@
 //! Manual refresh and installation of a selected repository's content mods.
 
-use super::widgets::{self, Mark, Tone};
+use super::{
+    theme,
+    widgets::{self, Mark, Tone},
+};
 use crate::{
     app::{App, Done},
     config,
@@ -123,21 +126,31 @@ impl App {
                 ScrollArea::vertical().id_salt("packages").show(&mut cols[0], |ui| {
                     for (n, item) in listing.mods.iter().enumerate() {
                         let installed = library.items.iter().find(|i| i.row.id == item.id);
-                        let status = match installed {
-                            _ if item.blocked() => "Contains program code, install by hand",
-                            Some(i) if item.comparison(&i.row.version).is_some_and(|o| o.is_gt()) => "Update available",
+                        let status = match installed.or_else(|| item.alternative(&library)) {
+                            Some(i) if item.comparison(&i.row.version).is_some_and(|o| o.is_gt()) => "Update",
                             Some(_) => "Installed",
-                            None => item.category_name(),
+                            None => "",
                         };
                         ui.push_id(n, |ui| {
-                            let title =
-                                format!("{}\n{}   /   v{}   /   {}", item.name, status, item.version, size(item.size));
-                            let chosen = self.browser.selected == n;
-                            let label = egui::RichText::new(title).font(super::theme::strong(16.));
-                            if ui
-                                .add_sized([ui.available_width() - 14., 60.], egui::Button::selectable(chosen, label))
-                                .clicked()
-                            {
+                            let (rect, response) = ui
+                                .allocate_exact_size(egui::vec2(ui.available_width() - 14., 42.), egui::Sense::click());
+                            super::mods::row_background(ui, &response, self.browser.selected == n);
+                            let left = rect.left_center() + egui::vec2(16., 0.);
+                            let font = theme::strong(16.);
+                            let width = rect.width() - 32.;
+                            let note = if status.is_empty() { 0. } else { 82. };
+                            widgets::line(ui, left, width - note, &item.name, font, theme::TEXT);
+                            if note > 0. {
+                                widgets::line(
+                                    ui,
+                                    left + egui::vec2(width - note + 8., 0.),
+                                    note,
+                                    status,
+                                    theme::body(14.5),
+                                    theme::QUIET,
+                                );
+                            }
+                            if response.clicked() || response.gained_focus() {
                                 self.browser.selected = n;
                                 self.browser.picture = None;
                                 self.browser.confirm = None;
@@ -181,25 +194,25 @@ impl App {
             widgets::quiet(ui, format!("Needs game {min} or newer"));
         }
         for (id, version) in &item.dependencies {
-            widgets::quiet(ui, format!("Needs {id} {version}"));
+            let name = library
+                .items
+                .iter()
+                .find(|i| i.row.id == *id)
+                .map(|i| i.row.title.as_str())
+                .or_else(|| list.mods.iter().find(|other| other.id == *id).map(|e| e.name.as_str()))
+                .filter(|name| *name != id)
+                .unwrap_or("another mod");
+            widgets::quiet(ui, format!("Needs {name} {version}"));
         }
         for id in item.installs.keys() {
-            widgets::quiet(ui, format!("Uses files from {id}"));
+            let game = nfsmw_config::modding::other_games::KNOWN
+                .iter()
+                .find(|g| g.id == id)
+                .map_or("another game", |g| g.name);
+            widgets::quiet(ui, format!("Uses files from {game}"));
         }
-        if let Some(required) = item.requires.get("features").and_then(|v| v.as_array()) {
-            for name in required.iter().filter_map(|v| v.as_str()).filter(|s| sources::text(s)) {
-                widgets::quiet(ui, format!("Needs {name}"));
-            }
-        }
-        if let Some(interfaces) = item.requires.get("interfaces").and_then(|v| v.as_object()) {
-            for (id, version) in interfaces {
-                if let Some(v) = version.as_str()
-                    && sources::text(id)
-                    && sources::text(v)
-                {
-                    widgets::quiet(ui, format!("Needs {id} {v}"));
-                }
-            }
+        if !item.requires.is_empty() {
+            widgets::quiet(ui, "Requires game features. Installed mods shows whether this build supports them.");
         }
         if item.blocked() {
             widgets::marked(ui, Mark::Caution, "Contains program code, install by hand.");
@@ -218,15 +231,33 @@ impl App {
                 sources::picture(&snapshot, &entry, p).map(Answer::Picture).map_err(|e| format!("{e:#}"))
             }));
         }
+        let alternative = installed.is_none().then(|| item.alternative(&library)).flatten();
+        let mut blocked = false;
         for other in &library.items {
-            if other.row.enabled && item.conflicts_with(&other.row.id, &other.row.version) {
-                let id = &other.row.id;
-                widgets::marked(ui, Mark::Caution, &format!("Cannot run alongside {} ({id}).", other.row.title));
-                if widgets::button_sized(ui, Tone::Plain, &format!("Turn off {id}"), 15.).clicked() {
-                    self.browser.confirm = None;
-                    self.toggle_mod(ui.ctx(), id);
-                }
+            let row = &other.row;
+            if !row.enabled
+                || !item.conflicts_with(&row.id, &row.version)
+                || alternative.is_some_and(|old| old.row.id == row.id)
+            {
+                continue;
             }
+            blocked = true;
+            let name = match row.title == row.id {
+                true => "the conflicting mod",
+                false => &row.title,
+            };
+            widgets::marked(ui, Mark::Caution, &format!("Cannot run alongside {name}."));
+            if widgets::button_sized(ui, Tone::Plain, &format!("Turn off {name}"), 15.).clicked() {
+                self.browser.confirm = None;
+                self.toggle_mod(ui.ctx(), &row.id);
+            }
+        }
+        if blocked {
+            return;
+        }
+        if let Some(old) = alternative {
+            widgets::text(ui, "You already have this mod from another source.");
+            widgets::quiet(ui, format!("Installed v{}. The old copy and its settings will be kept.", old.row.version));
         }
         if let Some(i) = installed {
             let from = i.source.as_deref().unwrap_or("a local folder or ZIP");
@@ -239,6 +270,10 @@ impl App {
                     "Replace v{v} from {} with v{} from {from}? A backup will be kept.",
                     origin.as_deref().unwrap_or("a local folder or ZIP"),
                     item.version
+                ),
+                None if ask.alternative.is_some() => format!(
+                    "Replace {} with v{} from {from}? The old copy will be switched off. The new one keeps its on/off choice.",
+                    item.name, item.version
                 ),
                 None => format!("Install {} from {from}? Only install mods from authors you trust.", item.name),
             };
@@ -263,6 +298,7 @@ impl App {
         let label = match installed {
             Some(i) if item.comparison(&i.row.version).is_some_and(|o| o.is_gt()) => "Update",
             Some(_) => "Replace",
+            None if alternative.is_some() => "Replace",
             None => "Install",
         };
         if widgets::button(ui, Tone::Main, label).clicked() {
@@ -271,8 +307,9 @@ impl App {
                 .map(std::path::Path::to_owned)
                 .unwrap_or_else(|| self.paths.mods(self.own.mods_dir.as_deref()));
             let previous = installed.map(|i| (i.row.version.clone(), i.source.clone()));
+            let alternative = alternative.map(|old| sources::Alternative::new(self.paths.config.clone(), old));
             self.browser.confirm =
-                Some(Install { snapshot: list.snapshot.clone(), entry: item.clone(), root, previous });
+                Some(Install { snapshot: list.snapshot.clone(), entry: item.clone(), root, previous, alternative });
         }
     }
 }

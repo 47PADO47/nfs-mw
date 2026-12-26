@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn read(dir: &Path) -> Result<Manifest> {
+pub(crate) fn read(dir: &Path) -> Result<Manifest> {
     let file = dir.join(MANIFEST_FILE);
     ensure!(file.metadata()?.len() <= 1024 * 1024, "manifest too large");
     Ok(parse(&fs::read_to_string(file)?)?)
@@ -110,6 +110,12 @@ pub fn install(
             request.approve(staged, None, progress)?;
         }
         fs::rename(staged, &target).context("putting the mod in place")?;
+        if let Some(alt) = source.and_then(|request| request.alternative.as_ref())
+            && let Err(error) = alt.activate(&incoming.id)
+        {
+            fs::rename(&target, staged).with_context(|| format!("Could not undo installation after {error}"))?;
+            return Err(error.context("Could not switch copies. Nothing installed."));
+        }
         return Ok(target);
     };
     carry_config(&before, &old, staged, &incoming)?;
