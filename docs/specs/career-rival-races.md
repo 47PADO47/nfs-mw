@@ -10,9 +10,11 @@ After a career race against a rival is won and its photo is answered:
 
 | Races of this rival not won yet | What follows |
 |---|---|
-| None | The rival is beaten: no page |
-| Only the final pursuit (the first rival) | The pursuit starts at once: no page |
-| Any other | The page; Accept goes on with the next race |
+| None for rivals 2 through 15 | The rival is beaten: no page |
+| Exactly one for rival 1, normally the final pursuit | The pursuit starts at once: no page |
+| Any other count, including zero on a completed rival 1 replay | The page opens and Accept goes on with the next race |
+
+The count includes the pursuit. The pursuit itself ends through the story flow and has no duel photo.
 
 Back does nothing here, and the bar offers Continue only. A lost race never brings the page.
 
