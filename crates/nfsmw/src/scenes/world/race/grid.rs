@@ -45,18 +45,14 @@ pub(super) fn road_slots(
     opponents: &[super::setup::Opponent],
     plan: &mut [super::RacerPlan],
 ) {
-    use blackbox_roads::{LaneType, NavKind, RoadNav, SplitMix};
+    use blackbox_roads::{RoadNav, SplitMix};
     let Some(traffic) = traffic else { return };
     if plan.len() < 2 || plan.len() > 7 {
         return;
     }
     let (net, index) = traffic.road_graph();
     let back = -world_heading(start.heading_deg);
-    let mut nav = RoadNav::new(NavKind::Direction, LaneType::Racing, Default::default());
-    if !nav.init_at_point(net, index, start.position, back, false) {
-        return;
-    }
-    nav.preserve_offset_at(net, start.position);
+    let Some(mut nav) = RoadNav::from_grid_position(net, index, start.position, back) else { return };
     let mut unused = SplitMix(0);
     let mut slots = Vec::with_capacity(plan.len() - 1);
     let mut side = 1.5;
@@ -106,9 +102,10 @@ pub(super) fn fit_to_ground(plan: &mut [super::RacerPlan], collision: &blackbox_
         if space::ground_below(collision, point.x, point.y, point.z + 2.0, point.z - 98.0).is_some() {
             continue;
         }
-        // Keep the car on this road. First try the slightly higher ray used by the late strict
-        // placement, then the mirrored lateral position if the original lies over a gap.
-        for at in [point, alternate] {
+        // Try the higher placement ray here first. Over a gap, stay as close as possible
+        // to the assigned side by sampling the three-metre span in quarter-metre steps.
+        for step in 0..=12 {
+            let at = point.lerp(alternate, step as f32 / 12.0);
             if let Some(height) = space::ground_below(collision, at.x, at.y, at.z + 3.0, at.z - 3.0) {
                 car.spawn.position = Vec3::new(at.x, at.y, height);
                 break;

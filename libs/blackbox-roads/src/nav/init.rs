@@ -42,14 +42,42 @@ impl RoadNav {
     /// heading. Carry the starting offset up to the first join, then fit each new far endpoint
     /// to a selectable racing lane. See ai-pursuit-roadblocks.md section 2.1.
     pub fn from_road_position(net: &RoadNetwork, index: &SegmentIndex, position: Vec3, heading: Vec3) -> Option<Self> {
-        let found =
-            crate::locate::locate_with(net, index, position, heading, 0.0, |_| true, crate::locate::car_projection)?;
+        Self::direction_at(net, index, position, heading, 0.0, true)
+    }
+
+    /// Walk back from a race marker. The heading matters at crossings, and there is no
+    /// clearance inset on the line. See ai-racers-route.md section 3.
+    pub fn from_grid_position(net: &RoadNetwork, index: &SegmentIndex, position: Vec3, heading: Vec3) -> Option<Self> {
+        Self::direction_at(net, index, position, heading, 1.0, false)
+    }
+
+    fn direction_at(
+        net: &RoadNetwork,
+        index: &SegmentIndex,
+        position: Vec3,
+        heading: Vec3,
+        direction_weight: f32,
+        trail: bool,
+    ) -> Option<Self> {
+        let found = crate::locate::locate_with(
+            net,
+            index,
+            position,
+            heading,
+            direction_weight,
+            |_| true,
+            crate::locate::car_projection,
+        )?;
         let mut nav = Self::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default());
         nav.init_at_segment(net, found.segment, found.t, position, heading, false);
         // The zero-offset line can already bend away from the centre to clear a road edge.
         nav.lane_offset = Some(0.0);
         nav.offset_mode = OffsetMode::Join;
-        nav.enable_trail(net);
+        if trail {
+            nav.enable_trail(net);
+        } else {
+            nav.rebuild(net);
+        }
         // Keep the slope of the sampled unit tangent in the lateral projection.
         let right = Vec3::new(nav.forward.z, 0.0, -nav.forward.x);
         nav.set_lateral_offset(net, (position - nav.position).dot(right));
