@@ -284,14 +284,15 @@ impl UiAssets {
         Ok(assets)
     }
 
-    /// Names of the package resources with no texture or font (they draw nothing).
+    /// Names of the package resources with no texture or font (they draw nothing). The look's stand-ins are not asked for:
+    /// making one takes tens of milliseconds, and a screen the look draws itself never shows its package's fonts.
     pub fn missing_resources<'a>(&self, package: &'a Package) -> Vec<&'a str> {
         let basepoly = fe_hash_upper("BASEPOLY");
         package
             .resources
             .iter()
             .filter(|r| match r.kind {
-                ResourceKind::Font => self.font(r.handle).is_none(),
+                ResourceKind::Font => self.custom_font(r.handle).is_none() && self.stock_font(r.handle).is_none(),
                 _ => r.handle != basepoly && self.texture(r.handle).is_none(),
             })
             .map(|r| r.name.as_str())

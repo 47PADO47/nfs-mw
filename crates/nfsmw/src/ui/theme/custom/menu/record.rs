@@ -39,7 +39,7 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let Some(sheet) = tracks::sheet(&frame) else { return };
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = ease_out(self.pace().open - 0.05, 0.28);
+        let come = ease_out(self.pace().open - 0.03, 0.20);
         let sheet = Rect { x: sheet.x + 26.0 * s * (1.0 - come), ..sheet };
         let (ink, accent) = (self.colour(keys::INK, 0.86 * come), self.colour(keys::ACCENT, come));
         let rule = Rect::new(sheet.min_x() + 26.0 * s, sheet.min_y(), 52.0 * s, 2.5 * s);
@@ -108,7 +108,7 @@ impl Parts<'_, '_> {
         let text = (CELL * pitch / sizing.units(PITCH)).max(LEAST_CELL);
         for (i, row) in table.rows.iter().enumerate() {
             let y = top + (i as f32 + 0.5) * pitch;
-            let come = shown * ease_out(self.pace().open - 0.10 - i as f32 * 0.016, 0.2);
+            let come = shown * self.arrived(i + 1);
             let bar = Rect::new((left + right) / 2.0, y, right - left, pitch - 1.5 * s);
             self.table_row(row, bar, ends, (text, come), i % 2 == 0);
         }

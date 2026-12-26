@@ -7,6 +7,8 @@ use blackbox_feng::{ObjectRef, PackageId, Runtime};
 use super::cost_to_state::SHOW_SECS;
 use crate::i18n::fmt::grouped;
 
+/// How long the total stays up, in seconds.
+pub const TOTAL_BOUNTY_SECS: f32 = SHOW_SECS;
 /// The group, its title and its number.
 pub(super) const GROUP: u32 = 0xEA90_3012;
 const TITLE: u32 = 0x41A5_5ECF;
@@ -63,6 +65,11 @@ impl Flasher {
         Some(LEAVE)
     }
 
+    /// The total that is up and the seconds it has been, for a look that draws it itself.
+    fn told(&self) -> Option<(u32, f32)> {
+        self.on.then_some((self.held, SHOW_SECS - self.left))
+    }
+
     /// The group belongs in the layout: the total is up or its leave plays.
     pub fn shown(&self) -> bool {
         self.on || self.leaving > 0.0
@@ -96,6 +103,11 @@ impl TotalBounty {
 
     pub fn shown(&self) -> bool {
         self.flasher.shown()
+    }
+
+    /// The total that is up and the seconds it has been.
+    pub fn told(&self) -> Option<(u32, f32)> {
+        self.flasher.told()
     }
 
     /// Plays `script` and, while the total is up, writes the title and the total. Call it after the layout update.

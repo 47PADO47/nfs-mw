@@ -43,7 +43,7 @@ impl Parts<'_, '_> {
         let pitch = sizing.units(size.pitch);
         for (i, (label, english, rating)) in BARS.into_iter().enumerate() {
             let y = last - pitch * (BARS.len() - 1 - i) as f32;
-            let open = ease_out(self.pace().open - 0.06 - i as f32 * 0.05, 0.40);
+            let open = ease_out(self.pace().open - 0.04 - i as f32 * 0.03, 0.18);
             let name = Label::heading(game_word(label, english).to_uppercase(), size.name).opacity(open);
             self.lettered(name, (x, y - sizing.units(size.name_up)), Align::Left);
             let other = against.map(|other| other[rating].clamp(0.0, 1.0));

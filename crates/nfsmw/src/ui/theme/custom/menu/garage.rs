@@ -9,6 +9,7 @@ use super::bars::{self, BARS};
 use super::dialog::wrap;
 use super::layout::{self, MenuFrame};
 use super::list::{self as rows, row_colour};
+use super::shade::Kind;
 use super::shop::{self, WALLET_BOTTOM};
 use super::{Align, Parts, picture, report, showroom, tabs};
 use crate::i18n::t;
@@ -245,6 +246,7 @@ impl Parts<'_, '_> {
         let (s, window) = (frame.scale(), frame.window());
         let ink = self.colour(keys::INK, 1.0);
         let (left, top, far, bottom) = (window.min_x(), window.min_y(), window.max_x(), window.max_y());
+        let [strength, right, ..] = self.shade(Kind::Garage, [right, 0.0, 0.0, 0.0]);
         let (dark, open) = (fade(ink, SHADE), right + SHADE_PAST * s);
         let middle = left + 0.55 * (open - left);
         let shade = Shape::new()
@@ -253,7 +255,7 @@ impl Parts<'_, '_> {
             .down(edges(left, bottom - FOOT.0 * s, far, bottom), clear(ink), fade(ink, FOOT.1))
             .across(edges(left, top, middle, bottom), dark, fade(dark, 0.72))
             .across(edges(middle, top, open, bottom), fade(dark, 0.72), clear(ink));
-        self.shape(shade);
+        self.shape(shade.named(Kind::Garage.name(), strength));
     }
 
     /// The money, and under it what is known of the selected part, its bars at `bars`.

@@ -192,7 +192,7 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let Some(row) = row(hints, &frame) else { return };
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = ease_out(self.pace().open - 0.04, 0.22);
+        let come = ease_out(self.pace().open - 0.03, 0.17);
         let names: Vec<&str> = hints
             .iter()
             .filter(|hint| matches!(hint.place, HintPlace::Tab { .. }))

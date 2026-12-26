@@ -112,7 +112,8 @@ and a value **[exe]**:
   `frontend/pursuit_results.rs` fills the page and turns it, `frontend/pursuit_pages.rs` draws the lines of section
   3.1, and the hint bar's key 2 reads the package's button (`frontend/prompts.rs`).
 - The Custom style draws the rewards and the statistics itself (`ui/theme/custom/menu/report.rs`): the rewards stand at
-  once under their total instead of playing one by one.
+  once under their total, which counts up, instead of playing one by one. Continue and the page button answer from the
+  first frame, during that too ([custom-hud/menus.md](custom-hud/menus.md) section 2.1).
 - `scenes/world/hud.rs` drops the end card of an escape in a career's free roam.
 
 ## 5. Open

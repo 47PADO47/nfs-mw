@@ -12,6 +12,7 @@ use blackbox_ui::{Component, DEFAULT_Z, DrawList, LayoutCx, NodeKind, Rect, UiNo
 use glam::{Mat4, Vec2, Vec3, Vec4};
 
 use super::art;
+use super::tokens::fade;
 
 /// How far a leaning shape's top is shifted right of its bottom, as a share of its height. The display face's lean.
 pub const LEAN: f32 = 0.18;
@@ -176,6 +177,15 @@ impl Shape {
     /// Everything added so far and everything in `other`, drawn after it.
     pub fn and(mut self, other: Shape) -> Self {
         self.nodes.extend(other.nodes);
+        self
+    }
+
+    /// The shapes so far called `name`, at `strength` (0 to 1) of what they are.
+    pub fn named(mut self, name: u32, strength: f32) -> Self {
+        for node in &mut self.nodes {
+            node.name_hash = name;
+            node.world_colour = fade(node.world_colour, strength);
+        }
         self
     }
 

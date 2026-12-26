@@ -67,16 +67,64 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   slowly; a speed trap's photo has neither the stroke nor the movement. The buttons answer from the moment they do in the
   original, whatever still moves. **Reduced flashes** (F8 > Sky) makes the flash one soft light.
 - **Title screen:** the game's own picture and logo, and the prompt on a stroke of paint once the button is taken.
-- **Motion:** the rows come in from the left 22 ms apart. Motion reduction: everything at rest.
+- **Motion:** the title and its stroke come first, then the rows from the left in a short stagger that gets tighter down
+  the list, so a page of ten is up as soon as a page of four: all of it within a quarter of a second. Section 2.1 has the
+  way from one page to the next. Motion reduction: everything at rest.
 - **From page to page [ours]:** a press answers at once. The packages under the look are not on screen, so their entrance
   and leave scripts (about half a second each, in which the original takes no input) are run ahead: the next page is up in
   the frame of the press and listens a frame or two later (`frontend/screens/quick.rs`). A button held over from the page
   before is dead until it is let go while the others work, so one press never goes two pages on. The last press made while
   no page listens is kept for 0.4 s and carried out once, but never answers a question (a dialog). Pages that tell
-  something at their own pace (a photo, a message, the marker cards, the loading screen, results) keep the package's time.
+  something at their own pace (a photo, a message, the marker cards, the loading screen) keep the package's time, and so
+  does the ticket of an arrest, which ends in a choice that costs money. The other results answer like any page.
   Original and Remastered keep every wait.
 - **Scale:** menus have their own scale (1.0) and take `[custom_hud] text_size`, `high_contrast` and `palette`, not
   `[custom_hud] scale` ([visual-identity.md](visual-identity.md) section 6).
+
+### 2.1 In and out [ours]
+
+One movement for every page, and none of it holds up a press: a page listens while it moves.
+
+| Part | Time | Where |
+|---|---|---|
+| title, then its stroke | up by 0.17 s and 0.24 s | `list.rs`, `backdrop.rs` |
+| rows, one after the other | 0.14 s each, the last one done by 0.25 s | `list.rs`, `row_start` |
+| tabs, bars, cards, a car's facts | 0.17 to 0.24 s | the page's own file |
+| a question (dialog) | 0.16 s | `dialog.rs` |
+| results: the amount counts up | 0.55 s, the facts under it from 0.06 s | `report.rs` |
+| a page that leaves | 0.13 s, 20 units to the left, over the next page | `frontend/screens/leaving.rs` |
+| the dark under the page | 0.18 s, from the shape of the page before | `shade.rs` |
+| the HUD, when a menu opens over the game or closes | out 0.13 s, in 0.18 s | `hud/passage.rs` |
+
+- A page that is gone has no list any more, so the picture it was last drawn as is kept and fades over the next one. It is
+  a picture only: the next page has the input from its first frame. Most of it is gone in the first 0.05 s, and the words
+  of the next page start just after it, so the two are never read in one another. The line at the foot (what the row does,
+  the keys) is in one place on every page and changes over at once.
+- The dark under the words belongs to no page. It goes over from the shape of one page to that of the next, so there is no
+  bright frame between two pages.
+- The clock stands still while the game loads something: a frame counts for 1/20 s at most, so a page opened by a slow
+  frame still comes in. The movement takes the same time at every frame rate.
+- Nothing comes in again when a value changes, a dialog closes or a page of results is turned: the title and the amount
+  stand, only the lines that changed come in.
+- A loading screen, the title screen, a photo, a message of the story and the credits have an end of their own and are not
+  faded.
+
+What the original does, from the packages' scripts and the messages they end with (1200 ticks a second). "On" is the time
+from opening to the first press it takes, "off" from the press to the next page **[install]**:
+
+| Screen | On, ms | Off, ms | | Screen | On, ms | Off, ms |
+|---|---|---|---|---|---|---|
+| rewards of an escape | 16 | 416 | | track select | 16 | 500 |
+| pursuit statistics | 416 | 416, a page turn 417 | | track options | 266 | 250 |
+| ticket of an arrest | 500 | 50 | | challenge series | 500 | 500 |
+| race results | 16 | 50 | | race briefing | 16 | 500 |
+| main menu | 16 | 533 | | car select | 1016 | 50 |
+| its second level | 500 | 533 | | inbox | 16 | 416 |
+| options | 266 | 250 to 300 | | a message | 416 | 416 |
+| pause menu | 416 | 433 | | jukebox | 500 | 500 |
+| pause options | 433 | 416 to 450 | | rap sheet | 1850 | |
+| controls | 266 | 50 | | rival's races, milestones, bounty | 500 to 750 | |
+| win photo | 2016 | 433 | | dialog | 250 | 50 |
 
 ## 3. Screens
 

@@ -107,7 +107,8 @@ Heat levels above 5 (possible with tuning or mods) fill the bar and show their n
 - **Escaped:** the panel leaves; the `Banner` slot shows an escape card for 3 s: `ESCAPED`, the duration, the bounty
   earned and the new total (career), in `success`. The rewards and the statistics follow ([menus.md](menus.md)). Then the mode returns to free roam.
 - **Busted:** the panel leaves; the police camera (slot 11, [police-camera.md](police-camera.md)) and the existing bust flow take over; its ticket has the look of the results pages. The
-  Custom `Banner` shows a short `BUSTED` card where the flow leaves room for it.
+  Custom `Banner` shows a short `BUSTED` card where the flow leaves room for it. The career's total bounty, when the
+  original flashes it, is a call at the top centre for the same 2 s; after an escape it is on the escape card instead.
 
 The egui end-of-pursuit card (`hud/pursuit_end.rs`) is routed through the banner when the style is Custom (PR 8).
 Original and Remastered keep it.

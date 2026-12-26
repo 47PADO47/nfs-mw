@@ -10,6 +10,7 @@
 //! column, and the other menus are a list down the left of the content box.
 //!
 //! - [`layout`]: the places, shared with the frontend's hit tests.
+//! - `shade`: the dark under the pages, which goes on from one page to the next.
 //! - [`look`]: the `[custom_hud]` options the menus take (text size, motion reduction), carried in the skin.
 //! - [`glide`]: the selection plate's glide from row to row.
 //! - `list`, `value`, `keys`, `footer`, `dialog`: the parts of a screen; `keys` the key list's caps.
@@ -57,6 +58,7 @@ mod rival;
 mod rival_sheet;
 #[cfg(test)]
 mod screens_tests;
+mod shade;
 mod shop;
 pub mod showroom;
 mod story;
@@ -75,6 +77,7 @@ pub use glide::GlideCell;
 pub use lan::LanMenu;
 pub use look::MenuLook;
 pub use report::row_at as report_row_at;
+pub use shade::SHADES;
 pub use showroom::row_at as showroom_row_at;
 pub use swatches::swatch_at;
 pub use value::balance_at;

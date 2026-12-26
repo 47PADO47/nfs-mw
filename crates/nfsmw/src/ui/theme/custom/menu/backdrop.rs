@@ -10,6 +10,7 @@
 
 use blackbox_ui::Rect;
 
+use super::shade::Kind;
 use super::{Align, Parts};
 use crate::ui::theme::MenuStyle;
 use crate::ui::theme::custom::art;
@@ -75,8 +76,9 @@ impl Parts<'_, '_> {
             true => (PAGE_SHADE, SHADE_PAST, SHADE_FADE),
             false => (SHADE, NARROW_PAST, NARROW_FADE),
         };
-        let full = right + past * s;
-        let open = full + reach * s;
+        // A page that follows another one goes on from where the dark was.
+        let [strength, scene, alpha, full, reach] = self.shade(Kind::List, [scene, alpha, right + past * s, reach * s]);
+        let open = full + reach;
         let (top, bottom) = (window.min_y(), window.max_y());
         let dark = fade(ink, alpha);
         let soft = fade(ink, alpha * 0.55);
@@ -86,7 +88,6 @@ impl Parts<'_, '_> {
             .slab(window, fade(ink, scene))
             .down(edges(window.min_x(), top, window.max_x(), top + HEAD_HEIGHT * s), fade(ink, 0.55), clear(ink))
             .down(edges(window.min_x(), bottom - FOOT_HEIGHT * s, window.max_x(), bottom), clear(ink), fade(ink, 0.9));
-        self.shape(shade);
         let list = Shape::new()
             .blend(edges(left, top, full, bottom), [dark; 4])
             .across(edges(full, top, middle, bottom), dark, soft)
@@ -97,7 +98,7 @@ impl Parts<'_, '_> {
                 [0.0, 0.0, 1.0, 0.9],
                 [[255, 255, 255, 13], [255, 255, 255, 4], [255, 255, 255, 4], [255, 255, 255, 13]],
             );
-        self.shape(list);
+        self.shape(shade.and(list).named(Kind::List.name(), strength));
     }
 
     /// The page's title at `y`, with its brush stroke. Nothing for an empty title.
@@ -114,7 +115,7 @@ impl Parts<'_, '_> {
         let width = label.width(sizing);
         let left = frame.text_left();
         self.title_shade(left + width, y);
-        let along = ease_out(open - 0.04, 0.34);
+        let along = ease_out(open - 0.04, 0.20);
         let length = (width + STROKE_PAST * drawn * s) * along;
         let from = left - 10.0 * s;
         let height = sizing.units(STROKE_HEIGHT * drawn);
@@ -122,7 +123,7 @@ impl Parts<'_, '_> {
         let accent = self.colour(keys::ACCENT, 1.0);
         let ends = [accent, deep(accent), deep(accent), accent];
         self.shape(Shape::new().part_of(art::BRUSH, stroke, [0.0, 0.0, along, 1.0], ends));
-        let shown = ease_out(open, 0.22);
+        let shown = ease_out(open - 0.03, 0.14);
         self.text(label.opacity(shown), (left - 26.0 * s * (1.0 - shown), y), Align::Left);
     }
 
@@ -155,14 +156,14 @@ impl Parts<'_, '_> {
         let s = self.frame().scale() * self.frame().drawn();
         let pace = self.pace();
         let accent = self.colour(keys::ACCENT, 1.0);
-        let grown = ease_out(pace.open - 0.05, 0.24) * (0.95 + 0.05 * ease_back(pace.moved, 0.20));
+        let grown = ease_out(pace.open - 0.04, 0.17) * (0.95 + 0.05 * ease_back(pace.moved, 0.20));
         let width = row.w * grown;
         self.slab = (grown > UNDER_WORDS).then_some(row);
         let slab = Rect::new(row.min_x() + width / 2.0, row.y, width, row.h);
         let lead = Rect::new(row.min_x() - (LEAD_GAP + LEAD / 2.0) * s, row.y, LEAD * s, row.h);
         let light = Shape::new()
             .light((row.min_x() + 0.3 * width, row.y), (0.62 * width, 1.9 * row.h), fade(accent, 0.30))
-            .slab(lead, accent)
+            .slab(lead, fade(accent, (grown / UNDER_WORDS).min(1.0)))
             .shaded(slab, [mix(accent, [255; 4], 0.10), deep(accent)])
             .part_of(art::GRIT, slab, [0.0, 0.30, 0.9, 0.42], [fade(self.colour(keys::INK, 1.0), 0.45); 4]);
         self.shape(light);

@@ -105,7 +105,7 @@ impl Parts<'_, '_> {
             MenuValue::Part(row) => row.mark,
             _ => PartMark::None,
         };
-        let come = ease_out(self.pace().open - 0.05, 0.28);
+        let come = ease_out(self.pace().open - 0.03, 0.20);
         let sheet = Rect { x: sheet.x + 26.0 * self.frame().scale() * (1.0 - come), ..sheet };
         let about = About::of(card, sheet.w - 2.0 * PAD * self.frame().scale(), &self.frame());
         self.track_map(card, mark, sheet, (about.height, come));

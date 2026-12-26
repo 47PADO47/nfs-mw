@@ -16,7 +16,7 @@
 //!   replaces the pursuit meter but leaves the bounty row to Original draws no bounty row ([`HOSTS`], applied by the
 //!   composer), which is what that theme drew before the slot existed.
 //! - **RaceStatus, Leaderboard and Banner.** The race information group, `LeaderBoardGroup`, and the generic message and
-//!   3-2-1-GO groups. No other slot's roots are above them, so they were drawn as unclaimed nodes before their slots.
+//!   3-2-1-GO groups with the flashes of the chase's cost and the total bounty. No other slot's roots are above them, so they were drawn as unclaimed nodes before their slots.
 //! - **MilestoneBoard.** The career chase's milestones, a group of their own that no other slot's roots are above. Before
 //!   the slot a theme with its own pursuit display had the original's board drawn as well.
 //! - **DragInstruments.** What only the drag strip's package has: its tachometer with the engine heat, the shift light and

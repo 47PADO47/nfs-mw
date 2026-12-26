@@ -140,7 +140,7 @@ impl Parts<'_, '_> {
     pub(super) fn wallet(&mut self, facts: &[CarFact]) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = ease_out(self.pace().open - 0.06, 0.24);
+        let come = ease_out(self.pace().open - 0.04, 0.18);
         let y = frame.safe().min_y() + sizing.units(WALLET_IN);
         let mut right = frame.safe().max_x();
         for fact in facts.iter().rev() {

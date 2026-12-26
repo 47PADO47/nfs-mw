@@ -223,6 +223,11 @@ impl HudBinding {
         self.police.radar_beat()
     }
 
+    /// The career's total bounty while its flasher is up, and the seconds it has been.
+    pub fn total_bounty(&self) -> Option<(u32, f32)> {
+        self.total_bounty.told()
+    }
+
     pub fn advance_blips(&mut self, dt: f32) {
         self.blips.advance(dt);
     }

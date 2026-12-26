@@ -12,6 +12,7 @@ use super::bars::{self, BARS};
 use super::blacklist::status_text;
 use super::dialog::{tape, wrap};
 use super::layout::MenuFrame;
+use super::shade::Kind;
 use super::{Align, Parts, tabs};
 use crate::i18n::t;
 use crate::ui::theme::custom::parts::edges;
@@ -149,7 +150,8 @@ impl Parts<'_, '_> {
             .down(edges(left, window.min_y(), right, window.min_y() + HEAD * s), fade(ink, 0.70), clear(ink))
             .down(edges(left, foot, right, middle), clear(ink), fade(ink, 0.62))
             .down(edges(left, middle, right, window.max_y()), fade(ink, 0.62), fade(ink, 0.95));
-        self.shape(shade);
+        let [strength, ..] = self.shade(Kind::Showroom, [0.0; 4]);
+        self.shape(shade.named(Kind::Showroom.name(), strength));
     }
 
     /// The arrows at the screen's sides. The one that was pressed jumps.
@@ -162,7 +164,7 @@ impl Parts<'_, '_> {
         let pace = self.pace();
         let went = way(pace.left, card);
         let push = 1.0 - ease_out(pace.moved, NUDGE_SECS);
-        let come = ease_out(pace.open - 0.10, 0.25);
+        let come = ease_out(pace.open - 0.05, 0.18);
         let mut shape = Shape::new();
         for way in [-1.0_f32, 1.0] {
             let pressed = match way == went {
@@ -255,7 +257,7 @@ impl Parts<'_, '_> {
     fn facts(&mut self, card: &CarCard) {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let come = ease_out(self.pace().open - 0.08, 0.25);
+        let come = ease_out(self.pace().open - 0.05, 0.18);
         let y = frame.footer_y() - sizing.units(FACT_UP);
         let drop = sizing.units(FACT_DROP);
         let mut x = self.fact_row(&card.facts, (frame.text_left(), y), come);

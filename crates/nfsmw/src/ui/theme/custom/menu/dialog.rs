@@ -9,6 +9,7 @@ use glam::Vec2;
 use super::field::{self, Field};
 use super::layout::MenuFrame;
 use super::list::row_colour;
+use super::shade::Kind;
 use super::{Align, Parts};
 use crate::ui::raster_text::{CUSTOM_LABEL_FONT_KEY, width_units};
 use crate::ui::theme::custom::parts::edges;
@@ -134,7 +135,7 @@ impl Parts<'_, '_> {
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
         let dialog = DialogFrame::of(&frame, &list.title, &list.message, list.entries.len());
-        let open = ease_out(self.pace().open, 0.20);
+        let open = ease_out(self.pace().open, 0.16);
         let window = frame.window();
         let (ink, accent) = (self.colour(keys::INK, 1.0), self.colour(keys::ACCENT, 1.0));
         let plate = Rect::new(dialog.plate.x, dialog.plate.y, dialog.plate.w, dialog.plate.h * (0.6 + 0.4 * open));
@@ -143,9 +144,11 @@ impl Parts<'_, '_> {
         let clearing = edges(foot.min_x(), foot.min_y() - FOOT * s, foot.max_x(), foot.min_y());
         let dim = Shape::new()
             .upright()
-            .slab(window, fade(ink, SCRIM * open))
-            .down(clearing, clear(ink), fade(ink, FOOT_DIM * open))
-            .slab(foot, fade(ink, FOOT_DIM * open));
+            .slab(window, fade(ink, SCRIM))
+            .down(clearing, clear(ink), fade(ink, FOOT_DIM))
+            .slab(foot, fade(ink, FOOT_DIM));
+        let [strength, ..] = self.shade(Kind::Dialog, [0.0; 4]);
+        self.shape(dim.named(Kind::Dialog.name(), strength));
         let band = edges(window.min_x(), plate.min_y(), window.max_x(), plate.max_y());
         let (half, gone) = (Rect::new(0.0, plate.y, 0.0, plate.h), clear(ink));
         let solid = fade(ink, 0.97 * open);
@@ -168,11 +171,11 @@ impl Parts<'_, '_> {
                 fade(ink, 0.35 * open),
                 gone,
             );
-        self.shape(dim.and(sheet));
+        self.shape(sheet);
         let strip = Rect::new(plate.x, plate.min_y(), plate.w + edge, TAPE * s);
         self.shape(tape(strip, fade(accent, open), fade(ink, open)));
         let left = plate.min_x() + PAD * s;
-        let shown = ease_out(self.pace().open - 0.06, 0.18);
+        let shown = ease_out(self.pace().open - 0.04, 0.14);
         if let Some(y) = dialog.title_y {
             let room = plate.w - 2.0 * PAD * s;
             let heading = Label::stencil(list.title.to_uppercase(), TITLE_SIZE).fitted(room, sizing).opacity(shown);

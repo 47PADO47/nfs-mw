@@ -10,6 +10,7 @@ use glam::Vec2;
 use super::layout::MenuFrame;
 use super::list::row_colour;
 use super::{Align, Parts, tabs};
+use crate::i18n::fmt::grouped;
 use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::shape::{Shape, clear, ease_out};
 use crate::ui::theme::custom::text::{Label, Sizing, size};
@@ -50,6 +51,20 @@ const ANSWER_TOP: f32 = 12.0;
 const ANSWER_GAP: f32 = 10.0;
 const ANSWER_TEXT: f32 = 17.0;
 const ANSWER_PAD: f32 = 16.0;
+
+/// When an amount starts to be counted up and how long that takes, in seconds, and the least one that is: a place or a
+/// handful is read at once.
+const COUNT_FROM: f32 = 0.05;
+const COUNT_SECS: f32 = 0.55;
+const COUNT_LEAST: i64 = 100;
+
+/// The amount `figure` on its way up from nothing, at `share` of it; `None` when it has arrived, or is no plain amount (a
+/// time, a place).
+fn counted(figure: &str, share: f32) -> Option<String> {
+    let digits: String = figure.chars().filter(char::is_ascii_digit).collect();
+    let amount = digits.parse::<i64>().ok().filter(|amount| *amount >= COUNT_LEAST && grouped(*amount) == figure)?;
+    (share < 1.0).then(|| grouped((amount as f64 * f64::from(share)).round() as i64))
+}
 
 /// Where the parts of a results page are, in one menu frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -202,19 +217,23 @@ impl Parts<'_, '_> {
     fn headline(&mut self, headline: &Headline, page: &Page) {
         let frame = self.frame();
         let (s, sizing) = (page.scale, frame.sizing());
-        let open = self.pace().open;
+        // The pages of one chase say the same figure: it stands still while they turn.
+        let open = self.told("headline", (&headline.figure, &headline.of, &headline.facts));
         let y = frame.list_top() + sizing.units(FIGURE_Y);
-        let come = ease_out(open - 0.05, 0.26);
+        let come = ease_out(open - 0.03, 0.18);
         let colour = match headline.won {
             true => keys::ACCENT,
             false => keys::TEXT,
         };
-        let figure = Label::stencil(headline.figure.clone(), FIGURE).colour(colour).opacity(come);
+        let figure = |text: String| Label::stencil(text, FIGURE).colour(colour).opacity(come);
         // A short figure is as tall as the space allows; a time is wider, and set smaller to leave room for the facts.
-        let figure = figure.fitted((page.right - page.left) * 0.48, sizing);
+        let whole = figure(headline.figure.clone()).fitted((page.right - page.left) * 0.48, sizing);
         let left = frame.text_left() - 34.0 * s * (1.0 - come);
-        let mut x = left + figure.width(sizing);
-        self.text(figure, (left, y), Align::Left);
+        let mut x = left + whole.width(sizing);
+        // What was earned is counted up. Everything beside it has its place from the start.
+        let counted = counted(&headline.figure, ease_out(open - COUNT_FROM, COUNT_SECS));
+        let counted = counted.map(|text| figure(text).fitted((page.right - page.left) * 0.48, sizing));
+        self.text(counted.unwrap_or(whole), (left, y), Align::Left);
         if !headline.of.is_empty() {
             let of = Label::stencil(headline.of.clone(), OF).colour(keys::TEXT_SECONDARY).opacity(come);
             let width = of.width(sizing);
@@ -223,7 +242,7 @@ impl Parts<'_, '_> {
         }
         for (i, (name, value)) in headline.facts.iter().enumerate() {
             x += FACT_GAP * s;
-            let shown = ease_out(open - 0.14 - 0.06 * i as f32, 0.22);
+            let shown = ease_out(open - 0.06 - 0.03 * i as f32, 0.15);
             let slide = -14.0 * s * (1.0 - shown);
             let name = Label::heading(name.to_uppercase(), size::HEADING + 1.0).colour(keys::TEXT_SECONDARY);
             let value = Label::numeric(value.clone(), FACT).colour(keys::TEXT);

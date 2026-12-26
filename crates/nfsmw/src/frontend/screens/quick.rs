@@ -8,7 +8,7 @@
 use super::{Env, Screens};
 use crate::frontend::ids::screen::DIALOG;
 use crate::frontend::logic::Command;
-use crate::ui::theme::MenuStyle;
+use crate::ui::theme::{MenuList, MenuStyle, MenuValue};
 use blackbox_feng::PackageId;
 
 /// What a page's scripts are run ahead by at a time, and how often in a frame at most: a whole leave in one frame.
@@ -117,7 +117,8 @@ impl Screens {
         }
         self.give_control();
         let ready = self.listens() || (self.top_accepts_input() && self.quick.gives_up());
-        let asks = self.top() == Some(DIALOG) || self.stack.last().is_some_and(|top| top.logic.takes_raw_input());
+        let raw = self.stack.last().is_some_and(|top| top.logic.takes_raw_input());
+        let asks = self.top() == Some(DIALOG) || raw || (!ready && self.ends_in_a_choice());
         self.quick.pad(dt, pad, ready, asks)
     }
 
@@ -141,16 +142,23 @@ impl Screens {
         }
     }
 
+    /// Whether the page on top is a report that ends in a choice: the ticket after a bust, which comes up while the player
+    /// may still be pressing at the car.
+    fn ends_in_a_choice(&self) -> bool {
+        let list = self.stack.last().and_then(|top| top.logic.list(&self.assets));
+        list.is_some_and(|list| list.style == MenuStyle::Report && has_answers(&list))
+    }
+
     /// The page on top while it does not listen, when it is one of those a player goes through: the pages that tell
-    /// something at their own pace (a photo, a message, the loading screen) keep it.
+    /// something at their own pace (a photo, a message, the loading screen) keep it, and so does a ticket.
     fn in_between(&self) -> Option<PackageId> {
         let top = self.stack.last().filter(|top| top.logic.vertical() && !top.logic.takes_raw_input())?;
         if self.listens() {
             return None;
         }
-        let style = top.logic.list(&self.assets)?.style;
+        let list = top.logic.list(&self.assets)?;
         let passed = matches!(
-            style,
+            list.style,
             MenuStyle::Main
                 | MenuStyle::Sub
                 | MenuStyle::Pause
@@ -163,9 +171,14 @@ impl Screens {
                 | MenuStyle::Palette
                 | MenuStyle::Tracks
                 | MenuStyle::RapSheet
-        );
+        ) || (list.style == MenuStyle::Report && !has_answers(&list));
         passed.then_some(top.id)
     }
+}
+
+/// Whether `list` ends in answers to choose from.
+fn has_answers(list: &MenuList) -> bool {
+    list.entries.iter().any(|entry| matches!(entry.value, MenuValue::Choice { .. }))
 }
 
 #[cfg(test)]
