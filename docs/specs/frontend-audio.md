@@ -119,7 +119,7 @@ arrives. Conditions read from the PC handlers include:
 | Array scroller | A direction reads and clears the movement latch. SMS excludes horizontal directions. Challenge Series and My Cars consume the latch but preserve the original candidate except for Back, which returns 5. |
 | Splash | Suppress cues before the screen is ready. |
 | Dialog | A horizontal cue requires a focused button whose name differs from the cached button. Back requires a dismissible dialog. |
-| Car Select | Suppress vertical cues in career, customization and car lot modes. |
+| Car Select | Suppress vertical cues in career, customization (including Add Car) and car lot modes. The separate My Cars grid keeps vertical navigation cues. |
 | Paint | Suppress paint-type cues 41 and 42 for rim paint or a selected remap part with fewer than two colors. |
 | Performance | Replace accept with 49 for Engine, 53 for Transmission, 50 for Suspension or Brakes, 52 for Nitrous, 54 for Tires and 51 for Induction. |
 

@@ -27,10 +27,13 @@ fn drag_grid(dir: &game_install::GameDir) -> (WorldScene, NullBackend) {
     let mut renderer = NullBackend::new(crate::settings::test_caps::native());
     scene.init(&mut renderer).unwrap();
     let input = ActionState::default();
-    assert!((0..20_000).any(|_| {
-        scene.update(&mut renderer, &input, STEP);
-        scene.ready()
-    }));
+    // Give the streaming workers time to populate the grid before advancing the race clock.
+    let start = std::time::Instant::now();
+    while !scene.ready() {
+        scene.update(&mut renderer, &input, 0.0);
+        assert!(start.elapsed().as_secs() < 90, "initial drag world streaming timed out");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     scene.start_race("1.7.3", RaceOptions { opponents: Some(1), ..Default::default() }).unwrap();
     (scene, renderer)
 }
@@ -39,6 +42,9 @@ fn launch(scene: &mut WorldScene, renderer: &mut NullBackend) {
     let input = ActionState::default();
     for _ in 0..20_000 {
         scene.update(renderer, &input, STEP);
+        if !scene.ready() {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
         let Some(session) = scene.race.as_ref() else { continue };
         if session.engine.as_ref().is_some_and(|race| race.phase() == Phase::Racing) {
             assert_eq!(session.kind, RaceType::Drag);
@@ -144,7 +150,10 @@ fn installed_drag_manual_shifts_and_overrev_survive_restart() {
         let drive = scene.players.lead_mut().unwrap();
         drive.set_remote_input(Some(DriveInput { throttle: 1.0, ..Default::default() }));
         scene.update(&mut renderer, &input, STEP);
-        cues += scene.take_world_effect_audio().iter().filter(|s| s.moment == Some(blown)).count();
+        for cue in scene.take_world_effect_audio().iter().filter(|s| s.moment == Some(blown)) {
+            assert_eq!(cue.position, glam::Vec3::ZERO, "engine failure follows the player");
+            cues += 1;
+        }
         if matches!(scene.race.as_ref().unwrap().stage, Stage::Results { .. }) {
             break;
         }

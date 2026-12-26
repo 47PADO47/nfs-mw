@@ -40,18 +40,12 @@ fn run_with_win_at_origin() -> FinalRun {
     FinalRun::new(markers(win, None, None), world_heading(0.0), None, place())
 }
 
-#[test]
-#[ignore = "needs installed career races, cars, roads and world collision"]
-fn installed_finale_audio_posts_one_fly_in_as_the_chase_starts() {
+fn challenge_world(dir: &game_install::GameDir) -> (WorldScene, crate::app::test_backend::NullBackend) {
     use crate::app::test_backend::NullBackend;
-    use crate::career::{Career, CareerData, CareerHandle};
     use crate::input::ActionState;
-    use crate::scenes::world::drive::STEP;
-    use crate::scenes::world::race::RaceOptions;
     use crate::scenes::world::{DriveOptions, Options};
     use crate::viewer::Scene;
 
-    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
     let options = Options {
         at: Some([2151.0, 1399.0]),
         height: 40.0,
@@ -61,7 +55,7 @@ fn installed_finale_audio_posts_one_fly_in_as_the_chase_starts() {
         wait_for_load: true,
         drive: Some(DriveOptions { car: "911TURBO".into(), script: None }),
     };
-    let mut scene = WorldScene::open(&dir, options).unwrap();
+    let mut scene = WorldScene::open(dir, options).unwrap();
     let mut renderer = NullBackend::new(crate::settings::test_caps::native());
     scene.init(&mut renderer).unwrap();
     let input = ActionState::default();
@@ -72,6 +66,56 @@ fn installed_finale_audio_posts_one_fly_in_as_the_chase_starts() {
         assert!(start.elapsed().as_secs() < 90, "initial world streaming timed out");
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
+    (scene, renderer)
+}
+
+#[test]
+#[ignore = "needs installed challenges, cars, roads and world collision"]
+fn installed_pursuit_challenge_posts_one_fly_in_as_the_chase_starts() {
+    use crate::input::ActionState;
+    use crate::scenes::world::drive::STEP;
+    use crate::viewer::Scene;
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let (mut scene, mut renderer) = challenge_world(&dir);
+    scene.start_race("19.8.1", Default::default()).unwrap();
+    let cue = blackbox_attrib::vlt_hash("fly_in_camera");
+    let mut heard = 0;
+    let input = ActionState::default();
+    let start = std::time::Instant::now();
+    loop {
+        scene.update(&mut renderer, &input, STEP);
+        let began = scene.race.as_ref().and_then(|r| r.challenge.as_ref()).unwrap().began;
+        for post in scene.take_world_effect_audio().iter().filter(|s| s.moment == Some(cue)) {
+            assert!(began);
+            assert_eq!(post.position, Vec3::ZERO);
+            heard += 1;
+        }
+        if began {
+            break;
+        }
+        assert!(start.elapsed().as_secs() < 90, "the challenge never started");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(heard, 1);
+    for _ in 0..30 {
+        scene.update(&mut renderer, &input, STEP);
+        assert!(scene.take_world_effect_audio().iter().all(|s| s.moment != Some(cue)));
+    }
+    scene.close(&mut renderer);
+}
+
+#[test]
+#[ignore = "needs installed career races, cars, roads and world collision"]
+fn installed_finale_audio_posts_one_fly_in_as_the_chase_starts() {
+    use crate::career::{Career, CareerData, CareerHandle};
+    use crate::input::ActionState;
+    use crate::scenes::world::drive::STEP;
+    use crate::scenes::world::race::RaceOptions;
+    use crate::viewer::Scene;
+
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
+    let (mut scene, mut renderer) = challenge_world(&dir);
+    let input = ActionState::default();
     // A replay has the same opening sound and pursuit, but the original award has been collected.
     let handle = CareerHandle::default();
     let mut career = Career::new("Replay", CareerData::cached(&dir).unwrap(), &Default::default()).unwrap();
