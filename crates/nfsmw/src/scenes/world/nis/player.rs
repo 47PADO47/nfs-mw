@@ -110,14 +110,18 @@ impl Playing {
     /// The linked cars' poses now, in render space and before the ground lift, each with the target it drives.
     fn spots(&self) -> Vec<(Target, CarSpot)> {
         let Some(links) = self.links.as_ref() else { return Vec::new() };
-        let time = self.run.scene_time();
-        links
-            .iter()
-            .filter_map(|&(slot, target)| {
-                let car = self.cars.iter().find(|car| car.slot == slot)?;
-                Some((target, car.spot(&self.anchor, time)))
-            })
-            .collect()
+        self.spots_at(links, self.run.scene_time()).map(|(_, target, spot)| (target, spot)).collect()
+    }
+
+    fn spots_at<'a>(
+        &'a self,
+        links: &'a [(usize, Target)],
+        time: f32,
+    ) -> impl Iterator<Item = (usize, Target, CarSpot)> + 'a {
+        links.iter().filter_map(move |&(slot, target)| {
+            let car = self.cars.iter().find(|car| car.slot == slot)?;
+            Some((slot, target, car.spot(&self.anchor, time)))
+        })
     }
 }
 
@@ -144,7 +148,7 @@ pub struct NisPlayer {
     screen: NisScreen,
     /// The characters of the scenes that ended, freed by the next [`NisPlayer::prepare_characters`].
     retired: Vec<Characters>,
-    /// A start scene's stream continues through 3–2–1 after its camera ends.
+    /// A start scene's stream continues through 3â€“2â€“1 after its camera ends.
     countdown_audio: Option<NisAudioRequest>,
     audio_serial: u32,
     pub(super) object_cues: Vec<(u32, nfsmw_data::world::sequences::WorldEvent)>,
@@ -303,20 +307,7 @@ impl NisPlayer {
         let before = playing.run.elapsed();
         let finished = playing.run.advance(dt * speed) == PlaybackState::Finished;
         self.cut |= playing.enters_shot();
-        let step = playing.run.elapsed() - before;
-        let mut events = playing.advance_events(step);
-        events.retain(|event| {
-            let NisEvent::Car { system, event } = *event else { return true };
-            // A channel with no car fires nothing in the original (live log, `nis-events.md` section 2.2).
-            let slot = super::car_events::slot_of(system).filter(|&slot| playing.has_car(slot));
-            if let Some(slot) = slot {
-                playing.motion[slot].apply(event, playing.run.elapsed());
-            }
-            false
-        });
-        for motion in &mut playing.motion {
-            motion.advance_rev(step);
-        }
+        let events = playing.advance_events(before);
         self.screen.advance(dt);
         if finished {
             self.end(NisOutcome::Completed);

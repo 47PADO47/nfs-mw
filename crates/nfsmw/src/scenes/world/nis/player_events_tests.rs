@@ -109,3 +109,89 @@ fn installed_nis_lighting_follows_the_authored_camera_cuts() {
         }
     }
 }
+
+#[test]
+fn opening_steps_track_the_scene_clock_independently_of_render_rate() {
+    for rate in [30, 60, 116, 144] {
+        let mut nis = NisPlayer::default();
+        nis.start(plan("IntroNisDD", NisKind::Intro)).unwrap();
+        let mut count = 0;
+        for _ in 0..rate {
+            nis.advance(1.0 / rate as f32);
+            count += nis.car_memory().unwrap().ticks.len();
+        }
+        nis.advance(0.001);
+        count += nis.car_memory().unwrap().ticks.len();
+        assert_eq!(count, 60, "{rate} fps");
+        nis.advance(0.0);
+        assert!(nis.car_memory().unwrap().ticks.is_empty());
+    }
+}
+
+#[test]
+fn a_late_detach_cannot_release_an_earlier_tick_in_the_same_frame() {
+    let mut package = sequence();
+    let systems = &mut package.engines[0].systems;
+    let system = systems.remove(&10).unwrap();
+    systems.insert(blackbox_attrib::vlt_hash("car1"), system);
+    package.actions.get_mut(&40).unwrap().times = vec![(0.026, 101)];
+    let id = 0x257A_10A8_u32;
+    package.event_lists.insert(101, vec![Event { id, data: id.to_le_bytes().to_vec() }]);
+    for frames in [vec![0.04], vec![0.01; 4], vec![0.025, 0.015]] {
+        let mut nis = NisPlayer::default();
+        nis.start(plan("IntroNisDD", NisKind::Intro)).unwrap();
+        nis.play.as_mut().unwrap().events = NisEvents::start(Arc::new(package.clone()), "IntroNisDD");
+        let mut attached = Vec::new();
+        for dt in frames {
+            nis.advance(dt);
+            attached.extend(nis.car_memory().unwrap().ticks.iter().map(|(_, motion)| motion[0].attached));
+        }
+        assert_eq!(attached, [true, false]);
+    }
+}
+
+#[test]
+#[ignore = "needs installed opening car animation and event bundle"]
+fn installed_opening_collision_samples_agree_across_render_rates() {
+    use crate::scenes::world::nis::cars::read_tracks;
+    use nfsmw_data::nis::{CameraLibrary, NisBundle};
+
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let name = "IntroNisDD";
+    let library = CameraLibrary::load(&dir).unwrap();
+    let bundle = NisBundle::load(&dir, name).unwrap();
+    let camera = library.track(name, 0).unwrap();
+    let origin = Anchor::facing(Vec3::ZERO, 0);
+    let sample = |fps: u32| {
+        let plan = Plan::new(name, &bundle.scene, Some(camera.clone()), origin, NisKind::Intro).unwrap();
+        let cars = read_tracks(&bundle.anim.banks);
+        let links = cars.iter().map(|car| (car.slot, Target::Spawned(car.slot))).collect();
+        let mut nis = NisPlayer::default();
+        nis.start_with_cars(plan, cars, bundle.sequence.clone(), Characters::default()).unwrap();
+        nis.set_links(links);
+        nis.end_city_wait();
+        let mut samples = Vec::new();
+        for _ in 0..fps * 60 {
+            nis.advance(1.0 / fps as f32);
+            let Some(memory) = nis.car_memory() else { break };
+            for tick in std::mem::take(&mut memory.ticks) {
+                if !(36.0..39.5).contains(&tick.0) {
+                    continue;
+                }
+                for (target, spot, motion) in nis.collision_sample(tick) {
+                    samples.push((tick.0, target, spot, motion.attached, motion.brake_lock));
+                }
+            }
+        }
+        assert!(samples.iter().any(|(_, _, _, attached, _)| !attached));
+        samples
+    };
+    let reference = sample(60);
+    for fps in [30, 116, 144] {
+        let other = sample(fps);
+        assert_eq!(other.len(), reference.len());
+        for (a, b) in reference.iter().zip(other) {
+            assert_eq!(a, &b, "{fps} fps");
+        }
+    }
+}

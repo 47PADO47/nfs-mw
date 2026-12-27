@@ -159,8 +159,8 @@ impl WorldScene {
         let name = self.nis.playing_name().unwrap_or_default();
         let opening = name.eq_ignore_ascii_case("IntroNisDD");
         let simulate_traffic = opening || name.eq_ignore_ascii_case("EndingNis03");
-        let crash_channels = simulate_traffic.then(|| spots.clone());
         let mut travels = Vec::with_capacity(spots.len());
+        let mut support = self.nis.car_memory().map(|m| std::mem::take(&mut m.support)).unwrap_or_default();
         for (target, channel) in &mut spots {
             let target = *target;
             let spot = *channel;
@@ -174,39 +174,14 @@ impl WorldScene {
                 Some(memory) => memory.coasts.place(target, spot, attached, braking, dt),
                 None => spot,
             };
-            let last = self.nis.car_memory().and_then(|memory| memory.ground(target, spot.position));
-            let ground = self.ground_at(spot.position).or_else(|| self.grid_ground(target, spot.position));
-            if let (Some(height), Some(memory)) = (ground, self.nis.car_memory()) {
-                memory.set_ground(target, spot.position.with_z(height));
-            }
-            let ground = ground.or(last);
-            if let Some(road) = ground
-                && let Some((treads, scale, _)) = self.target_treads(target)
-                && let Some((placed, travel)) = super::road_pose::place(spot, treads, scale, road, |p, reach| {
-                    space::ground_below(self.residency.collision(), p.x, p.y, road + reach, road - reach)
-                })
-            {
-                *channel = placed;
-                if opening
-                    && !matches!(target, Target::Spawned(_))
-                    && let Some(memory) = self.nis.car_memory()
-                {
-                    memory.opening_crest(target, &mut channel.position, attached, dt);
-                }
-                travels.push(travel);
-                continue;
-            }
-            travels.push([0.0; 4]);
-            let lift = match target {
-                Target::Player => self.players.lead().and_then(|drive| drive.sim()).map(|sim| sim.nis_ground_lift()),
-                Target::Traffic(index) | Target::Spawned(index) => {
-                    self.traffic.as_ref().and_then(|traffic| traffic.nis_ground_lift(index))
-                }
-            };
-            *channel = cars::lifted(spot, ground, clearance(lift));
+            *channel = spot;
+            travels.push(self.support_car(&mut support, target, channel, dt, opening, simulate_traffic && !attached));
         }
-        if let Some(channels) = crash_channels {
-            self.step_opening_crash(&channels, &mut spots, &mut travels, dt);
+        if let Some(memory) = self.nis.car_memory() {
+            memory.support = support;
+        }
+        if simulate_traffic {
+            self.step_opening_crash(&mut spots, &mut travels, dt);
         }
         if let Some(player) = self.players.lead_mut() {
             player.part_smoke(self.traffic.as_ref());
@@ -214,12 +189,13 @@ impl WorldScene {
         }
         self.follow_camera_car(&spots);
         let mut listener_velocity = Vec3::ZERO;
+        let mut marks = Vec::new();
         for (slot, ((target, spot), travel)) in spots.into_iter().zip(travels).enumerate() {
             let movement = self.nis.car_memory().and_then(|m| m.velocity(target, spot, dt));
             let velocity = movement.map_or(Vec3::ZERO, |(v, _)| v);
             self.set_nis_car(target, Some(spot), dt, travel, spot.rotation.inverse() * velocity);
             if let Some(movement) = movement {
-                self.nis_tyre_smoke(slot, target, spot, travel, dt, movement);
+                marks.extend(self.nis_tyre_smoke(slot, target, spot, travel, dt, movement));
             }
             let motion = self.nis.car_motion(target).map(|(m, _)| m).unwrap_or_default();
             match target {
@@ -246,6 +222,7 @@ impl WorldScene {
                 }
             }
         }
+        self.nis_tyre_marks(marks, dt);
         // The race simulation is frozen during a scene. Its world emitters still run on scene time.
         if dt > 0.0 {
             self.step_scene_objects(dt);
@@ -359,7 +336,7 @@ impl WorldScene {
 
     /// Some world-space intros end far above or below the road. Near the grid we have an
     /// independent height reference from the car already seated on its starting surface.
-    fn grid_ground(&self, target: Target, at: Vec3) -> Option<f32> {
+    pub(super) fn grid_ground(&self, target: Target, at: Vec3) -> Option<f32> {
         if !self.nis.race_start_scene() {
             return None;
         }
@@ -374,7 +351,7 @@ impl WorldScene {
     }
 
     /// A missed clip-height cast may start under the street. Retry at the mapped road deck.
-    fn ground_at(&self, at: Vec3) -> Option<f32> {
+    pub(super) fn ground_at(&self, at: Vec3) -> Option<f32> {
         let probe = |from, to| space::ground_below(self.residency.collision(), at.x, at.y, from, to);
         first_ground_below(probe, at.z, None).or_else(|| {
             let (net, index) = self.traffic.as_ref()?.road_graph();

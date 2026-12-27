@@ -69,7 +69,9 @@ to its cubic neighbour. An isolated endpoint uses only its own chord. Zero kind 
   times the current frequency, wrapping at the clip length. Multiply all six values by amplitude.
   The first three are the vector part of a quaternion whose scalar part is the square root of
   one minus the vector length. The other three translate the view. **[ours]** Normalize the
-  rotation to keep a rigid camera frame. A missing named clip gives no shake.
+  rotation to keep a rigid camera frame. The PC game holds each entry for a thirtieth of a second, two even frames at
+  60 a second. At other rates that is a still camera and then a jump, so run a Catmull-Rom curve through the looping
+  entries: they are reached at the same times and at the same strength. A missing named clip gives no shake.
 - With no name, generate two independent angular displacements. The arguments are seconds times
   frequency times 1.618 and 1.382. Add six octaves of linearly interpolated value noise, doubling
   the argument and halving the weight at each octave. Use the same signed value at each integer.

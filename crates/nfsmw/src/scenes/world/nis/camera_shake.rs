@@ -15,14 +15,31 @@ pub(super) fn apply(lens: &mut Lens, key: &Key, sample: CameraSample, seconds: f
         0 => procedural(time, amplitude, sample.fov),
         _ => {
             let Some(clip) = key.effects.shake_clip.as_deref().filter(|c| !c.is_empty()) else { return };
-            let index = (time * 30.0) as usize % clip.len();
-            recorded(clip[index], amplitude)
+            recorded(between(clip, time * RATE), amplitude)
         }
     };
     lens.view = delta * lens.view;
     let frame = lens.view.inverse();
     lens.position = frame.w_axis.truncate();
     lens.forward = -frame.z_axis.truncate().normalize_or_zero();
+}
+
+/// The recorded poses a second.
+const RATE: f32 = 30.0;
+
+/// The pose of the looping `clip` at `at` poses from its start, on a curve through the poses round it. [ours] The PC game
+/// holds each pose for a thirtieth of a second, an even two frames at 60 a second; at 116 that is three or four frames of a
+/// still camera and then a jump.
+fn between(clip: &[[f32; 6]], at: f32) -> [f32; 6] {
+    let (index, part) = (at.max(0.0) as usize, at.max(0.0).fract());
+    let pose = |offset: usize| clip[(index + clip.len() - 1 + offset) % clip.len()];
+    let [before, from, to, after] = std::array::from_fn(pose);
+    std::array::from_fn(|i| {
+        let (rise, next) = ((to[i] - before[i]) * 0.5, (after[i] - from[i]) * 0.5);
+        let step = to[i] - from[i];
+        let curve = (3.0 * step - 2.0 * rise - next) + part * (rise + next - 2.0 * step);
+        from[i] + part * (rise + part * curve)
+    })
 }
 
 /// PC view axes are right, down, forward. Ours are right, up, back.
@@ -75,6 +92,19 @@ mod tests {
         let rotated = recorded([0., 0.08, 0., 0., 0., 0.], 1.0);
         assert!(rotated.transform_vector3(Vec3::NEG_Z).x > 0.0);
         assert!((rotated.determinant() - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_recorded_shake_moves_between_its_poses_and_loops() {
+        let clip = [0.0, 1.0, 4.0, 1.0].map(|v| [v; 6]);
+        for (index, pose) in clip.iter().enumerate() {
+            assert_eq!(between(&clip, index as f32), *pose);
+        }
+        let between = |at: f32| between(&clip, at)[0];
+        assert!((1.0..4.0).contains(&between(1.5)));
+        assert!((between(3.999) - between(4.001)).abs() < 0.01, "no jump where it starts again");
+        let steps = (0..400).map(|i| (between((i + 1) as f32 * 0.01) - between(i as f32 * 0.01)).abs());
+        assert!(steps.fold(0.0, f32::max) < 0.05, "no step");
     }
 
     #[test]

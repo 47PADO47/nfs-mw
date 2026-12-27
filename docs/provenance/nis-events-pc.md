@@ -132,3 +132,12 @@ camera updates during the slow-motion collision. In the first straight stretch a
 release, the samples advance about 0.0117 scene seconds per update. The remake advances its
 collision bodies at 60 steps per scene second, even in slow motion. Interpolating completed
 steps for display follows the existing driving renderer. It is a host presentation choice.
+
+## Opening collision clock and ownership
+
+The [collision sampling rule](../specs/nis-events-3.md) is a host implementation decision.
+Two host traces at different render cadences sampled different final animation poses.
+A PC body trace shows angular motion on all three axes through the patrol car's release.
+The host estimates that motion from successive road-supported poses. No collision outcome
+or vehicle trajectory is prescribed. The installed regression compares animation and
+ownership inputs across four render rates. It does not assert identical road residency.

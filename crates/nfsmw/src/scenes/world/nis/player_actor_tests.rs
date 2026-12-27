@@ -105,3 +105,20 @@ fn hybrid_points_follow_the_cars_position_alone() {
     assert_eq!(place(car), Some(Vec3::new(11.0, 22.0, 8.0)));
     assert_eq!(place(None), None);
 }
+
+#[test]
+fn the_opening_take_waits_for_the_ready_counter_but_other_intros_keep_their_start() {
+    for name in ["IntroNisDD", "IntroNis05"] {
+        let mut nis = NisPlayer::default();
+        nis.start_settling(plan(name, NisKind::Intro)).unwrap();
+        nis.advance(SETTLE_SECS / 2.0);
+        assert_eq!(nis.audio_request().is_none(), name == "IntroNisDD");
+        nis.advance(SETTLE_SECS / 2.0);
+        let request = nis.audio_request().unwrap().clone();
+        assert_eq!(request.scene.as_deref(), Some(name));
+        nis.advance(0.25);
+        assert_eq!(nis.audio_request(), Some(&request));
+        nis.stop();
+        assert!(nis.audio_request().is_none());
+    }
+}

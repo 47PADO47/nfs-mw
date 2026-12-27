@@ -84,3 +84,11 @@ loaded tyre contacts to the same smoke layer without drawing skid marks for them
 Their wheel accumulators are independent. Retain the shared bound on particles and
 honour dry weather, smoke enable, quality and tint. After GO let the puffs decay.
 The smoke response to scripted slip uses the remake's existing ramp and emitter.
+
+### Brake locks across ownership changes
+
+In the opening, the last rear locks of the opponent and two traffic channels have no
+matching unlock before the channels are released. Later straight runs have no sustained
+twin trails in the PC capture. Treat a return from physics to animation as a fresh
+brake state for this scene [inferred]. A redundant attach leaves a live cue alone.
+Keep the lock for the release itself. New skid and burnout cues still apply.

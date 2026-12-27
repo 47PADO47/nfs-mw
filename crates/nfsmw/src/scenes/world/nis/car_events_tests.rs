@@ -88,3 +88,19 @@ fn the_body_motion_clock_stops_during_a_release_and_resumes_once() {
     car.apply(CarEvent::Reattach { repair: false }, 2.25);
     assert_eq!(at(car, 2.5), next);
 }
+
+#[test]
+fn the_opening_releases_a_stale_lock_when_physics_hands_the_car_back() {
+    let mut motion = CarMotion::default();
+    let lock = CarEvent::BrakeLock { front: false, rear: true };
+    let attach = CarEvent::Reattach { repair: false };
+    motion.apply_opening(lock, 0.0);
+    motion.apply_opening(attach, 0.1);
+    assert!(motion.locked(true));
+    motion.apply_opening(CarEvent::Detach, 0.2);
+    assert!(motion.locked(true));
+    motion.apply_opening(attach, 0.3);
+    assert!(!motion.locked(true));
+    motion.apply_opening(lock, 0.4);
+    assert!(motion.locked(true));
+}

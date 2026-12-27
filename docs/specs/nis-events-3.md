@@ -82,8 +82,13 @@ The release of a scene also hides the camera overlay (section 4). **[pc]**
   across the footprint for the body and the remaining height difference for each wheel. When a clip lies below the
   street and misses collision, recheck at the nearest mapped deck height, at the actor's own coordinates. Rigs without separate wheel
   geometry use their chassis footprint. Released opening traffic takes its rotation and suspension pose from physics.
-  The opening crash solver places the animated collision box with its physical tyre clearance before release.
+  The opening crash solver keeps an attached car's collision box where the car is drawn, so a release starts from the
+  pose on screen.
   For upright released actors the display corrects tyre penetration at the road surface. Airborne wheels retain droop.
+- **[ours]** Four treads on a rigid body pass every seam and kerb on as a tilt of one or two degrees from one frame to the
+  next. Give the body critically damped springs of 25 per second in height, pitch and roll: they take what its own speed
+  cannot follow at 60 m/s² and 20 rad/s², up to 6 cm and 0.05 rad. Keep the treads where the road put them. A larger step
+  is another deck and is taken at once, a cut or a release starts the springs again, and a steady grade leaves no lag.
 - Detach stops channel placement and hands the last velocity to the normal vehicle
   chassis. The half-throttle and burnout inputs belong to the attached spline suspension.
   During the opening pile-up the player and opponent both take zero throttle, full
@@ -158,8 +163,9 @@ Read in the PC camera mover. **[pc]**
   shake tilt the drawn body; the brake lock holds the wheels still; the lights set the car's light bar and head lights; the
   repairs repair the car. The events of a channel with no car are dropped.
 - In `IntroNisDD` and `EndingNis03`, hold the last continuous velocity when the scene
-  releases a channel. Sample wheel compression and speed at the last attached pose
-  so the first impact sees loaded springs. Advance all released bodies, resolve pairs, finish world contacts
+  releases a channel, the climb of the road included. Start the body at the pose drawn last, carried on to the next
+  physics tick, and keep the pose of the tick before for the picture in between: position, tilt and speed go on
+  without a step. Sample wheel compression and speed at the last attached pose so the first impact sees loaded springs. Advance all released bodies, resolve pairs, finish world contacts
   for every body, then respond to the scene controls. Preserve the underlying race state
   by using temporary bodies for borrowed cars. A reattached car follows its clip again.
   Other scenes retain the existing channel and coasting fallback. **[ours]**
@@ -200,3 +206,16 @@ The remake restores the four lighting fields in ENISTimeOfDay and applies ENISRa
 For an attached car, feed signed burnout and locked tread motion to the scene
 smoke layer described in tire-effects.md. The same driven wheels carry the spin
 and the smoke. Scene time is independent of the frozen race clock.
+
+### Fixed collision samples in the opening [ours]
+
+An event received late in a display frame must not change earlier contacts in that frame. Sample linked
+channels and their current inputs at each completed 60 Hz scene tick, including every tick in a slow frame.
+Keep road support and spring history on that clock, separate from the render samples. Between ticks the
+display follows the animation or interpolates the last two physical poses. Continue to dispatch the remaining
+fraction of the frame for visual cues. This is a host timing rule, not a measured original simulation rate.
+
+In the recorded opening, the released patrol body has nonzero rotation rates on all
+three axes immediately before and after the ownership change [measured]. Carry the
+shortest world-space rotation between consecutive supported poses into the free
+body [ours]. A channel cut contributes no spin. The junction keeps its yaw-only rule.

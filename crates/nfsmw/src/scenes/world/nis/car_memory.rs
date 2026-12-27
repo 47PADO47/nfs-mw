@@ -19,14 +19,15 @@ struct Rolling {
     target: Target,
     at: Vec3,
     forward: Vec3,
-    airborne: Option<f32>,
     spin: [f32; 4],
 }
 
 /// The playing scene's memory of its cars.
 #[derive(Debug, Default)]
 pub struct CarMemory {
-    grounds: Vec<(Target, Vec3)>,
+    pub(super) support: Support,
+    pub(super) tick_alpha: f32,
+    pub(super) ticks: Vec<super::opening_crash::Tick>,
     rolling: Vec<Rolling>,
     /// The scene time of the last frame.
     clock: Option<f32>,
@@ -56,54 +57,6 @@ impl CarMemory {
         Some((delta / dt, turn / dt))
     }
 
-    pub(super) fn airborne(&self, target: Target) -> bool {
-        self.rolling.iter().any(|r| r.target == target && r.airborne.is_some())
-    }
-
-    /// The two opening racers retain vertical momentum as the road falls away.
-    /// The observed acceleration includes gravity and the chase's aerodynamic load.
-    pub(super) fn opening_crest(&mut self, target: Target, at: &mut Vec3, attached: bool, dt: f32) -> bool {
-        const FALL: f32 = 23.5;
-        let Some(last) = self.rolling.iter_mut().find(|r| r.target == target) else { return false };
-        let delta = (*at - last.at).truncate();
-        if !attached || delta.length() > CUT_JUMP {
-            last.airborne = None;
-            return false;
-        }
-        if dt <= 0.0 {
-            if last.airborne.is_some() {
-                at.z = last.at.z;
-                return true;
-            }
-            return false;
-        }
-        let speed = delta.length() / dt;
-        if speed > 120.0 {
-            last.airborne = None;
-            return false;
-        }
-        let vz = match last.airborne {
-            Some(vz) => vz,
-            None => {
-                let forward = last.forward.truncate();
-                let climb = delta.dot(forward) * last.forward.z / (dt * forward.length_squared().max(0.01));
-                // Ignore small road seams and vertical discontinuities between decks.
-                if climb < 5.0 || climb > speed * 0.25 {
-                    return false;
-                }
-                climb
-            }
-        };
-        let height = last.at.z + dt * (vz - 0.5 * FALL * dt);
-        if height <= at.z || height - at.z > GROUND_ABOVE {
-            last.airborne = None;
-            return false;
-        }
-        at.z = height;
-        last.airborne = Some(vz - FALL * dt);
-        true
-    }
-
     /// Adds only the authored burnout travel to driven wheels, keeping it across frames.
     pub fn burnout(&mut self, target: Target, travel: f32, radii: [f32; 4], driven: [bool; 4]) -> Option<[f32; 4]> {
         let rolling = self.rolling.iter_mut().find(|r| r.target == target)?;
@@ -114,7 +67,17 @@ impl CarMemory {
         }
         Some(rolling.spin)
     }
+}
 
+/// The display and the fixed physics clock follow the same road independently.
+#[derive(Debug, Default)]
+pub(super) struct Support {
+    grounds: Vec<(Target, Vec3)>,
+    pub(super) flights: super::flight::Flights,
+    pub(super) sprung: super::sprung::Sprung,
+}
+
+impl Support {
     /// The ground `target` last stood on in this scene.
     pub fn ground(&self, target: Target, at: Vec3) -> Option<f32> {
         self.grounds
@@ -146,7 +109,7 @@ impl CarMemory {
         held: [bool; 4],
     ) -> [f32; 4] {
         let Some(rolling) = self.rolling.iter_mut().find(|r| r.target == target) else {
-            self.rolling.push(Rolling { target, at, forward, airborne: None, spin: start });
+            self.rolling.push(Rolling { target, at, forward, spin: start });
             return start;
         };
         rolling.forward = forward;
@@ -262,32 +225,8 @@ mod tests {
     }
 
     #[test]
-    fn the_opening_crest_carries_vertical_speed_until_landing_and_resets_at_cuts() {
-        let target = Target::Player;
-        let mut memory = CarMemory::default();
-        for hz in [30, 60, 120] {
-            let dt = 1.0 / hz as f32;
-            let uphill = Vec3::new(1.0, 0.0, 0.14).normalize();
-            memory.roll(target, Vec3::ZERO, uphill, [0.3; 4], [0.0; 4], [false; 4]);
-            let mut peak = 0.0_f32;
-            for step in 1..=hz {
-                let mut at = Vec3::X * (50.0 * dt * step as f32);
-                memory.opening_crest(target, &mut at, true, dt);
-                memory.roll(target, at, Vec3::X, [0.3; 4], [0.0; 4], [false; 4]);
-                peak = peak.max(at.z);
-            }
-            assert!((peak - 1.04).abs() < 0.01);
-            assert_eq!(memory.rolling[0].at.z, 0.0);
-            memory.roll(target, Vec3::ZERO, uphill, [0.3; 4], [0.0; 4], [false; 4]);
-            let mut cut = Vec3::X * 100.0;
-            assert!(!memory.opening_crest(target, &mut cut, true, dt));
-            assert_eq!(cut.z, 0.0);
-        }
-    }
-
-    #[test]
     fn the_memory_keeps_one_ground_per_car() {
-        let mut memory = CarMemory::default();
+        let mut memory = Support::default();
         memory.set_ground(Target::Player, Vec3::Z * 1.0);
         memory.set_ground(Target::Traffic(3), Vec3::Z * 2.0);
         memory.set_ground(Target::Player, Vec3::Z * 4.0);

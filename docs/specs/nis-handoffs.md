@@ -88,6 +88,8 @@ by 1 minus 0.016 times the absolute forward speed in m/s. Blend toward
 the authored angle with a unit weight, then clamp to the vehicle limit.
 Compute sideways slip at each wheel in its rolling frame, including yaw,
 and combine it with longitudinal slip for the existing tyre smoke curve.
+The same slip leaves tyre marks on the road, with the curve of the normal
+tyres [PC pictures: dark marks behind both cars from 8.6 s of the opening].
 Only the two front wheels change. The installed cues use weights 10 or 20.
 
 A world geometry cue switches a named scenery group. Enable the normal
@@ -138,6 +140,24 @@ also discards a pending request on the same frame.
 cross the crest. The scene controls planar position while the suspension
 can leave the road. Between launch and landing the measured fall in
 vertical velocity is about 23 to 24 m/s per second for both vehicles.
-[Ours] Carry their uphill velocity above falling wheel support using the
-mean effective acceleration for this opening sequence. Retain the road
-fit on gentle slopes. Clear the arc at a cut, detachment or landing.
+In the air the original's noses tip down at a steady 25 degrees a second,
+from 8 to 12 degrees up at the launch to 8 to 12 degrees down at the
+landing, over both crests (14.5 s and 17.9 s).
+[Ours] Let the front axle fly where the road falls away faster than that.
+It leaves with the climb of the road under the car and falls with the mean
+effective acceleration of this opening sequence. Once it is 5 cm clear, the
+body turns nose down at that acceleration divided by the speed (the rear
+follows the same arc a wheelbase later), which is 25 degrees a second here.
+The road holds the rear up but never throws it: a touch does not stop the
+turn. When the front lands, the rear falls to the road. A wheel hangs 10 cm
+down at most. Clear the arc at a cut, detachment or landing.
+
+## Street furniture in the opening
+
+[PC pictures] The cars on their clips knock over what they drive into: the
+BMW goes through a bus stop at 9.4 s and its bin and sign fly past the
+camera until 11 s. They are full bodies there.
+[Ours] In each physics tick the placed bodies meet the street furniture
+with their own speed. The furniture flies off, the car keeps to its clip.
+The world's own tick is frozen during a scene, so the scene's tick moves the
+furniture. Its contact sounds are dropped: the scene's recording has them.

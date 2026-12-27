@@ -43,6 +43,7 @@ impl BlackboxPresenter {
         };
         let (id, aspect) = match self.raster.get(text, (font_key, size)) {
             Some(entry) => entry,
+            None if !self.pace.admits() => return,
             None => {
                 let rendered = match size {
                     0 => raster_text::render(text, face),

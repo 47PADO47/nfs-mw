@@ -360,3 +360,47 @@ fn installed_collapsed_gas_station_survives_streaming_without_repeating_its_expl
     assert!(!blips.is_empty(), "the expired section restores its actual minimap output");
     assert!(fired_positions.iter().any(|&at| icons.shown_near(at, HIDE_RADIUS) > 0));
 }
+
+#[test]
+#[ignore = "needs installed scenery sequences"]
+fn installed_scenery_preparation_preserves_the_first_stimulus_and_leaves_the_clock_idle() {
+    let install = installed().expect("installed breaker data");
+    let target = install
+        .placed
+        .iter()
+        .find(|p| {
+            p.prop.as_ref().unwrap().dynamics.as_ref().unwrap().event_sequencer == vlt_hash("gaspumpexplosion_seq")
+        })
+        .unwrap();
+    let centre = Vec3::from_array(target.spawner.unwrap().position);
+    let id = target.spawner.unwrap().unique_id + 1;
+    let (mut cold, _) = world(&install, centre);
+    let (mut warm, _) = world(&install, centre);
+    strike(&mut cold, id);
+    strike(&mut warm, id);
+    let pending = warm.scenery.pending.len();
+    assert!(pending > 0);
+    let mut cursor = 0;
+    for _ in 0..=warm.scenery.models.len() {
+        warm.prepare_scenery(&install.data, &mut cursor);
+        if cursor == 0 {
+            break;
+        }
+    }
+    assert_eq!(cursor, 0);
+    assert_eq!(warm.scenery.pending.len(), pending);
+    assert!(warm.scenery.models[&id].player.is_some());
+    assert!(warm.scenery.ready.is_empty());
+    assert!(warm.scenery.blasts.is_empty());
+    let ground = FlatGround::new(centre.y - 0.5);
+    for _ in 0..60 {
+        cold.step(&ground, STEP);
+        warm.step(&ground, STEP);
+        let a = cold.update_scenery(&install.data);
+        let b = warm.update_scenery(&install.data);
+        assert_eq!(a.len(), b.len());
+        assert_eq!(cold.scenery.blasts, warm.scenery.blasts);
+        assert_eq!(cold.scenery.authored_blasts, warm.scenery.authored_blasts);
+        assert_eq!(cold.fragment_count(), warm.fragment_count());
+    }
+}

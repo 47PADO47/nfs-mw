@@ -1,10 +1,21 @@
 //! The spline controls the treads during an intro, while the car's physics is parked.
 
-use blackbox_vehicle::SMOKE_RANGE;
+use blackbox_vehicle::{SKID_RANGE, SMOKE_RANGE};
 use glam::Vec3;
 
 use super::cars::{CarSpot, Target};
-use crate::scenes::world::{WorldScene, effects::Contact};
+use crate::scenes::world::effects::{Contact, project_slide};
+use crate::scenes::world::{WorldScene, space};
+
+/// The first tyre mark id of the scene's cars; the traffic's own keys stay below it.
+const MARK_IDS: u32 = 0xFFFF_FF00;
+
+/// The tyre marks of one car in this frame.
+pub(super) type Marks = (u32, [Option<Contact>; 4]);
+
+fn ramp(slip: f32, (from, to): (f32, f32)) -> f32 {
+    ((slip - from) / (to - from)).clamp(0.0, 1.0)
+}
 
 #[derive(Clone, Copy)]
 struct Slide {
@@ -33,13 +44,13 @@ impl Slide {
                 _ => 0.0,
             };
             let slip = longitudinal.hypot(velocity.dot(Vec3::Z.cross(rolling)));
-            let smoke = ((slip - SMOKE_RANGE.0) / (SMOKE_RANGE.1 - SMOKE_RANGE.0)).clamp(0.0, 1.0);
-            (smoke > 0.0).then(|| Contact {
+            let (skid, smoke) = (ramp(slip, SKID_RANGE), ramp(slip, SMOKE_RANGE));
+            (skid > 0.0).then(|| Contact {
                 point: spot.position + spot.rotation * treads[i],
                 normal,
                 forward,
                 section: 0,
-                skid: 0.0,
+                skid,
                 smoke,
                 width: 0.24,
                 loose: false,
@@ -50,7 +61,8 @@ impl Slide {
 }
 
 impl WorldScene {
-    /// Use the displayed steering and suspension at the end of the step, with motion from the previous pose.
+    /// Use the displayed steering and suspension at the end of the step, with motion from the previous pose. Returns the
+    /// marks the tyres leave, for [`WorldScene::nis_tyre_marks`].
     pub(super) fn nis_tyre_smoke(
         &mut self,
         slot: usize,
@@ -59,17 +71,17 @@ impl WorldScene {
         travel: [f32; 4],
         dt: f32,
         (velocity, yaw_rate): (Vec3, f32),
-    ) {
-        let Some((motion, _)) = self.nis.car_motion(target) else { return };
+    ) -> Option<Marks> {
+        let (motion, _) = self.nis.car_motion(target)?;
         let locked = motion.brake_lock;
         if !motion.attached
             || velocity.length() > 120.0
             || (yaw_rate * dt).abs() > std::f32::consts::FRAC_PI_2
-            || self.nis.car_memory().is_some_and(|memory| memory.airborne(target))
+            || self.nis.car_memory().is_some_and(|memory| memory.support.flights.airborne(target))
         {
-            return;
+            return None;
         }
-        let Some((treads, scale, _)) = self.target_treads(target) else { return };
+        let (treads, scale, _) = self.target_treads(target)?;
         let treads = std::array::from_fn(|i| treads[i] + Vec3::Z * (travel[i] * scale));
         let geometry = match target {
             Target::Player => self.players.lead().and_then(|p| Some((p.sim()?.nis_geometry(), p.render_pose()))),
@@ -77,10 +89,24 @@ impl WorldScene {
                 self.traffic.as_ref().and_then(|t| t.nis_geometry(i).zip(t.car_render_pose(i)))
             }
         };
-        let Some(((_, _, driven), pose)) = geometry else { return };
+        let ((_, _, driven), pose) = geometry?;
         let slide = Slide { driven, locked, burnout: motion.burnout, velocity, yaw_rate, steer: pose.wheels[0].steer };
-        if let Some(player) = self.players.lead_mut() {
-            player.effects.actor_smoke(slot, slide.contacts(spot, treads), velocity, dt);
+        let contacts = slide.contacts(spot, treads);
+        self.players.lead_mut()?.effects.actor_smoke(slot, contacts, velocity, dt);
+        let on_road = contacts.map(|contact| {
+            let c = contact?;
+            let (at, forward) = (Vec3::from(space::to_physics(c.point)), Vec3::from(space::to_physics(c.forward)));
+            project_slide(at, forward, (c.skid, c.smoke), self.residency.collision())
+        });
+        Some((MARK_IDS + slot as u32, on_road))
+    }
+
+    /// Draws the frame's tyre marks of all scene cars together: a car that is left out ends its strips.
+    pub(super) fn nis_tyre_marks(&mut self, marks: Vec<Marks>, dt: f32) {
+        if dt > 0.0
+            && let Some(player) = self.players.lead_mut()
+        {
+            player.effects.actor_marks(marks.into_iter());
         }
     }
 }

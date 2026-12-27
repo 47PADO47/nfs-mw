@@ -188,6 +188,8 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
     let mut released = [false; 2];
     let mut rejoined = [false; 2];
     let mut previous = None;
+    let mut peak_roll = [0.0_f32; 2];
+    let mut rolling = false;
     let mut moving_steps = 0;
     let input = ActionState::default();
     for _ in 0..40_000 {
@@ -203,13 +205,27 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
         }
         for ch in &now.channels {
             let Some(target) = ch.target else { continue };
-            let at = match target {
-                super::nis::Target::Player => scene.players.lead().unwrap().render_pose().position,
+            let pose = match target {
+                super::nis::Target::Player => scene.players.lead().unwrap().render_pose(),
                 super::nis::Target::Traffic(i) | super::nis::Target::Spawned(i) => {
-                    scene.traffic.as_ref().unwrap().car_render_pose(i).unwrap().position
+                    scene.traffic.as_ref().unwrap().car_render_pose(i).unwrap()
                 }
             };
-            assert!(at.is_finite());
+            let at = pose.position;
+            assert!(at.is_finite() && pose.rotation.is_finite());
+            if now.scene_time < 38.7
+                && let Some(i) = [9, 13].iter().position(|&slot| slot == ch.slot)
+            {
+                let left = pose.rotation * glam::Vec3::Y;
+                let up = pose.rotation * glam::Vec3::Z;
+                let roll = left.z.atan2(up.z).to_degrees();
+                peak_roll[i] = peak_roll[i].max(roll.abs());
+            }
+            if ch.slot == 1 && (39.5..41.0).contains(&now.scene_time) {
+                let (motion, _) = scene.nis.car_motion(target).unwrap();
+                assert!(motion.attached && !motion.locked(true), "stale rear lock at {}", now.scene_time);
+                rolling = true;
+            }
             if now.frame % 3 == 0 {
                 eprintln!("release {:.5} {} {} {} {}", now.scene_time, ch.slot, at.x, at.y, at.z);
             }
@@ -235,6 +251,8 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
             break;
         }
     }
+    eprintln!("peak absolute roll of cop2 and cop6 in degrees {peak_roll:?}");
+    assert!(rolling, "sampled the straight after reattachment");
     assert_eq!(released, [true; 2]);
     assert_eq!(rejoined, [true; 2]);
     assert!(moving_steps >= 10, "sampled only {moving_steps} moving steps");
