@@ -81,7 +81,7 @@ fn toggles_flip_and_cycle_and_record_the_change() {
 }
 #[test]
 fn every_category_has_rows() {
-    assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 8);
+    assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 9);
     assert!(rows(Category::Video, &crate::settings::test_caps::native()).len() < 40);
     assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 25);
     assert_eq!(rows(Category::Player, &crate::settings::test_caps::native()).len(), 12);
@@ -118,6 +118,20 @@ fn the_speech_volume_row_is_a_slider_that_records_its_change() {
     assert_eq!(s.speech_volume.0, 90);
     assert_eq!(changes, Partial { speech_volume: Some(s.speech_volume), ..Partial::default() });
 }
+#[test]
+fn movie_surround_only_changes_the_movie_preference() {
+    let (mut s, mut changes) = (defaults(), Partial::default());
+    let setting = Setting::MovieSurround;
+    assert!(rows(Category::Audio, &crate::settings::test_caps::native()).iter().any(|r| r.setting == setting));
+    assert_eq!(setting.data(&s), Data::Text("Automatic".into()));
+    assert!(setting.step(&mut s, &mut changes, true));
+    assert_eq!(setting.data(&s), Data::Text("Off".into()));
+    assert_eq!(changes, Partial { movie_surround: Some(false), ..Default::default() });
+    assert!(!Settings::from(changes).movie_surround);
+    assert!(setting.step(&mut s, &mut changes, false));
+    assert!(s.movie_surround);
+}
+
 #[test]
 fn the_speech_volume_row_reads_police_dispatch() {
     let audio = rows(Category::Audio, &crate::settings::test_caps::native());

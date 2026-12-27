@@ -121,6 +121,7 @@ pub fn partial_of(s: &Settings) -> Partial {
         game_moments: Some(s.game_moments),
         player_rows: Some(s.player_rows),
         interactive_music: Some(s.interactive_music),
+        movie_surround: Some(s.movie_surround),
         detail: None,
         appearance: Some(s.appearance),
         deadzone_mode: Some(c.deadzone_mode),

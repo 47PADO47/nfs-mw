@@ -49,6 +49,7 @@ impl From<Partial> for Settings {
             tire_smoke: p.tire_smoke.unwrap_or(true),
             radio: p.radio.unwrap_or(true),
             interactive_music: p.interactive_music.unwrap_or(true),
+            movie_surround: p.movie_surround.unwrap_or(true),
             skip_intro: p.skip_intro.unwrap_or(false),
             car_shading: p.car_shading.unwrap_or_default(),
             traffic: p.traffic.unwrap_or(DEFAULT_TRAFFIC).min(64),

@@ -28,6 +28,7 @@ pub enum Setting {
     MenuMusicVolume,
     GameMusicVolume,
     SpeechVolume,
+    MovieSurround,
     Vsync,
     MaxFps,
     Metrics,
@@ -125,8 +126,7 @@ impl Title {
     }
 }
 
-/// What a row's data shows: a key of the language table, or text already in the current language (a catalogue
-/// message, a number, a name). Data is read each time the row is drawn, so a language change shows at once.
+/// The row's label or text, resolved on every draw so language changes show immediately.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Data {
     Label(u32),
@@ -377,6 +377,7 @@ impl Setting {
                 s.game_music_volume = nudge(s.game_music_volume, forward);
                 changed.game_music_volume = Some(s.game_music_volume);
             }
+            Setting::MovieSurround => toggle!(s, changed, movie_surround),
             Setting::SpeechVolume => {
                 s.speech_volume = nudge(s.speech_volume, forward);
                 changed.speech_volume = Some(s.speech_volume);

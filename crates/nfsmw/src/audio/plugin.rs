@@ -124,11 +124,17 @@ pub(super) fn drive_car(
     let preview = frontend.is_some_and(|frontend| frontend.jukebox_active());
     if let Some(settings) = settings.as_ref() {
         let wanted = volumes_in_context(settings, driving, preview);
+        #[cfg(windows)]
+        {
+            audio.movie_surround = settings.movie_surround;
+        }
         if audio.volumes() != wanted {
             audio.set_volumes(wanted);
         }
     }
     audio.set_race_paused(hold);
+    #[cfg(windows)]
+    audio.update_surround();
     if hold {
         // Pausing hides the car state. Stopping its voices here would destroy
         // the stream positions that the mixer is holding for resume.

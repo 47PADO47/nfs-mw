@@ -15,6 +15,7 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninit
 use windows::core::{HRESULT, Interface, PCWSTR};
 
 const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+const AUDIO: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
 
 type Startup = unsafe extern "system" fn(u32, u32) -> HRESULT;
 type Shutdown = unsafe extern "system" fn() -> HRESULT;
@@ -40,6 +41,50 @@ impl Drop for Runtime {
 }
 
 pub(super) fn read(path: &Path, size: [u32; 2], mut send: impl FnMut(i64, YuvFrame) -> bool) -> Result<()> {
+    samples(path, VIDEO, |r| check_format(r, size), |time, sample| Ok(send(time, unpack(sample, size)?)))
+}
+
+pub(super) fn audio(path: &Path, mut send: impl FnMut(Vec<[i16; 6]>) -> bool) -> Result<()> {
+    let mut frames = 0i64;
+    samples(path, AUDIO, check_audio, |time, sample| {
+        // WMA timestamps have millisecond precision. Do not drift across a discontinuity.
+        ensure!((time - frames * 10_000_000 / 44_100).abs() < 200_000, "discontinuous soundtrack");
+        let locked = lock(sample)?;
+        let bytes = locked.bytes();
+        ensure!(!bytes.is_empty() && bytes.len().is_multiple_of(12), "incomplete audio frame");
+        let pcm: Vec<_> = bytes
+            .as_chunks::<12>()
+            .0
+            .iter()
+            .map(|frame| std::array::from_fn(|i| i16::from_le_bytes([frame[2 * i], frame[2 * i + 1]])))
+            .collect();
+        frames += pcm.len() as i64;
+        Ok(send(pcm))
+    })
+}
+
+fn check_audio(reader: &IMFSourceReader) -> Result<()> {
+    // SAFETY: reader belongs to this worker. All attributes use Windows SDK identifiers.
+    unsafe {
+        let media = reader.GetCurrentMediaType(AUDIO)?;
+        ensure!(
+            media.GetGUID(&MF_MT_SUBTYPE)? == MFAudioFormat_PCM
+                && media.GetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE)? == 16
+                && media.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)? == 44_100
+                && media.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)? == 6
+                && media.GetUINT32(&MF_MT_AUDIO_CHANNEL_MASK)? == 0x3f,
+            "unexpected movie surround layout"
+        );
+    }
+    Ok(())
+}
+
+fn samples(
+    path: &Path,
+    stream: u32,
+    check: impl Fn(&IMFSourceReader) -> Result<()>,
+    mut visit: impl FnMut(i64, &IMFSample) -> Result<bool>,
+) -> Result<()> {
     // The overlay index canonicalizes paths. The source reader treats a verbatim
     // drive prefix as a network name and returns ERROR_BAD_NETPATH.
     let mut name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
@@ -78,27 +123,32 @@ pub(super) fn read(path: &Path, size: [u32; 2], mut send: impl FnMut(i64, YuvFra
         ensure!(!raw.is_null(), "no Windows media reader");
         let reader = IMFSourceReader::from_raw(raw);
         reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)?;
-        reader.SetStreamSelection(VIDEO, true)?;
+        reader.SetStreamSelection(stream, true)?;
         let mut raw = ptr::null_mut();
         create_type(&mut raw).ok()?;
-        ensure!(!raw.is_null(), "no video media type");
+        ensure!(!raw.is_null(), "no media type");
         let media = IMFMediaType::from_raw(raw);
-        media.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
-        media.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
-        reader.SetCurrentMediaType(VIDEO, None, &media)?;
+        let (major, sub) = if stream == VIDEO {
+            (MFMediaType_Video, MFVideoFormat_NV12)
+        } else {
+            (MFMediaType_Audio, MFAudioFormat_PCM)
+        };
+        media.SetGUID(&MF_MT_MAJOR_TYPE, &major)?;
+        media.SetGUID(&MF_MT_SUBTYPE, &sub)?;
+        reader.SetCurrentMediaType(stream, None, &media)?;
         (apartment, runtime, reader)
     };
-    check_format(&reader, size)?;
+    check(&reader)?;
     loop {
         let (mut flags, mut time, mut sample) = (0, 0, None);
         // SAFETY: synchronous reader, valid output slots, no callbacks or shared pointers.
-        unsafe { reader.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut time), Some(&mut sample))? };
+        unsafe { reader.ReadSample(stream, 0, None, Some(&mut flags), Some(&mut time), Some(&mut sample))? };
         ensure!(flags & MF_SOURCE_READERF_ERROR.0 as u32 == 0, "Media Foundation read error");
         if flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32 != 0 {
-            check_format(&reader, size)?;
+            check(&reader)?;
         }
         if let Some(sample) = sample
-            && !send(time, unpack(&sample, size)?)
+            && !visit(time, &sample)?
         {
             return Ok(());
         }
@@ -120,30 +170,45 @@ fn check_format(reader: &IMFSourceReader, [width, height]: [u32; 2]) -> Result<(
     Ok(())
 }
 
-struct Locked(IMFMediaBuffer);
+struct Locked {
+    buffer: IMFMediaBuffer,
+    data: *mut u8,
+    len: usize,
+}
+
+impl Locked {
+    fn bytes(&self) -> &[u8] {
+        // SAFETY: the lock guarantees this range is readable until drop. The slice borrows the guard.
+        unsafe { std::slice::from_raw_parts(self.data, self.len) }
+    }
+}
 impl Drop for Locked {
     fn drop(&mut self) {
         // SAFETY: only constructed after Lock succeeded. The borrowed pixels are no longer used.
         unsafe {
-            let _ = self.0.Unlock();
+            let _ = self.buffer.Unlock();
         }
     }
 }
 
-fn unpack(sample: &IMFSample, [w, h]: [u32; 2]) -> Result<YuvFrame> {
+fn lock(sample: &IMFSample) -> Result<Locked> {
     let (mut raw, mut len) = (ptr::null_mut(), 0);
     // SAFETY: the sample is local and stays live. Lock writes to the two output variables.
-    let _locked = unsafe {
+    let locked = unsafe {
         let buffer = sample.ConvertToContiguousBuffer()?;
         buffer.Lock(&mut raw, None, Some(&mut len))?;
-        Locked(buffer)
+        Locked { buffer, data: raw, len: len as usize }
     };
+    ensure!(!raw.is_null(), "missing sample data");
+    Ok(locked)
+}
+
+fn unpack(sample: &IMFSample, [w, h]: [u32; 2]) -> Result<YuvFrame> {
+    let locked = lock(sample)?;
+    let bytes = locked.bytes();
     let (width, height) = (w as usize, h as usize);
     let count = width * height;
-    ensure!(!raw.is_null() && len as usize == count + count / 2, "invalid NV12 buffer size {len}");
-    // SAFETY: Lock grants read access to len bytes until the guard unlocks. Only owned
-    // copies leave the function. Dimensions are fixed by the verified clip list.
-    let bytes = unsafe { std::slice::from_raw_parts(raw, len as usize) };
+    ensure!(bytes.len() == count + count / 2, "invalid NV12 buffer size {}", bytes.len());
     let (luma, chroma) = bytes.split_at_checked(count).context("short video sample")?;
     let (u, v) = chroma.as_chunks::<2>().0.iter().map(|&[u, v]| (u, v)).unzip();
     Ok(YuvFrame { width, height, y: luma.to_vec(), u, v })

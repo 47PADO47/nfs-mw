@@ -141,6 +141,7 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     }
     changes.radio.into_iter().for_each(|v| put("radio", Value::Boolean(v)));
     changes.interactive_music.into_iter().for_each(|v| put("interactive_music", Value::Boolean(v)));
+    changes.movie_surround.into_iter().for_each(|v| put("movie_surround", Value::Boolean(v)));
     if let Some(v) = changes.traffic {
         put("traffic", Value::Integer(i64::from(v)));
     }
@@ -458,6 +459,7 @@ mod tests {
             speech_volume: Some(Percent(50)),
             hud: Some(false),
             radio: Some(false),
+            movie_surround: Some(false),
             traffic_lights: Some(false),
             cop_health_bars: Some(true),
             transmission: Some(crate::settings::Transmission::Manual),

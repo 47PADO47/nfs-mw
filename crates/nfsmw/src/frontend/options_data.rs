@@ -40,6 +40,7 @@ impl Setting {
             },
             Setting::UiStyle => Data::Text(s.ui_style.label()),
             Setting::CustomHudSkin => Data::Text(s.custom_hud_skin.label()),
+            Setting::MovieSurround => message(if s.movie_surround { "options-movie-automatic" } else { "options-off" }),
             Setting::SpeedUnits => Data::Text(s.speed_units.label()),
             Setting::Rider(setting) => setting.data(s),
             Setting::UiTheme if s.ui_style == UiStyle::Custom => message(match s.ui_theme {

@@ -17,7 +17,12 @@ fn tone() -> Pcm {
 
 /// The tone at the linear gain `gain`.
 fn clip(gain: f32) -> Clip {
-    Clip { pcm: tone(), gain }
+    Clip {
+        pcm: tone(),
+        gain,
+        #[cfg(windows)]
+        surround: None,
+    }
 }
 
 /// A scene that plays a movie: it hands its sound over once and says whether the movie still plays.
@@ -145,7 +150,7 @@ fn a_movie_that_runs_out_is_recorded_as_ended() {
     let (mut audio, trace, _dir) = rig("end");
     let mut short = tone();
     short.samples.truncate(22_050);
-    let mut scene = MovieStandIn { clip: Some(Clip { pcm: short, gain: 1.0 }), playing: true, nis: None };
+    let mut scene = MovieStandIn { clip: Some(Clip { pcm: short, ..clip(1.0) }), playing: true, nis: None };
     run(&mut audio, &mut scene, 1.5);
     scene.playing = false;
     run(&mut audio, &mut scene, 0.1);

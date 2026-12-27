@@ -30,10 +30,14 @@ impl Audio {
     /// Plays the sound the scene hands over (a movie's), and stops the sound of a movie that is over: run out, skipped
     /// or stopped while its scene stays in the window.
     pub(crate) fn follow_clip(&mut self, scene: &mut dyn Scene) {
-        if let Some(clip) = scene.take_clip()
-            && let Err(e) = self.play_music(pcm::sound(&clip.pcm).volume(volume::decibels(clip.gain)))
-        {
-            log::warn!("the scene's sound: {e}");
+        if let Some(clip) = scene.take_clip() {
+            match self.play_music(pcm::sound(&clip.pcm).volume(volume::decibels(clip.gain))) {
+                Err(e) => log::warn!("the scene's sound: {e}"),
+                #[cfg(windows)]
+                Ok(()) => self.start_surround(clip.surround, clip.gain),
+                #[cfg(not(windows))]
+                Ok(()) => {}
+            }
         }
         if self.music.is_some() && !scene.clip_playing() {
             self.stop_music("movie over");

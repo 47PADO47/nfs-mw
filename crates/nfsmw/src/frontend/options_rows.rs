@@ -31,6 +31,7 @@ pub fn rows(category: Category, caps: &Capabilities, style: UiStyle) -> Vec<Row>
             row(Setting::SpeechVolume, Title::Key("options-police-dispatch-volume")),
             player_row(PlayerRow::InteractiveMusic),
             player_row(PlayerRow::EaTrax),
+            row(Setting::MovieSurround, Title::Key("options-movie-surround")),
         ],
         Category::Video => super::video_rows::first(caps),
         Category::VideoAdvanced => super::video_rows::advanced(caps),

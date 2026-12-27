@@ -135,7 +135,7 @@ impl App {
             Part::Movies => (
                 "Movies",
                 "27 films in 720p and 5 tutorials in 576p on Windows",
-                "1.17 GB  ·  A few seconds on SSD  ·  Keeps PC audio and subtitles",
+                "1.17 GB  ·  A few seconds on SSD  ·  26 movies with optional 5.1 audio",
             ),
         };
         ui.horizontal(|ui| {

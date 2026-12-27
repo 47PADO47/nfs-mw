@@ -8,9 +8,12 @@ use blackbox_movie::{MovieHeader, YuvFrame};
 use game_install::{GameDir, Provider};
 use nfsmw_data::xbox_movies::{FILMS, Film, MOD_ID};
 
-pub(super) struct Alternative {
+#[derive(Clone)]
+pub(crate) struct Alternative {
     film: &'static Film,
     path: PathBuf,
+    #[cfg(windows)]
+    verified: std::sync::Arc<std::sync::OnceLock<Result<std::fs::File, String>>>,
 }
 
 pub(super) fn alternative(dir: &GameDir, file: &str) -> Option<Alternative> {
@@ -28,7 +31,40 @@ pub(super) fn alternative(dir: &GameDir, file: &str) -> Option<Alternative> {
         }
         return None;
     }
-    Some(Alternative { film, path: dir.resolve(&rel)?.to_owned() })
+    Some(Alternative {
+        film,
+        path: dir.resolve(&rel)?.to_owned(),
+        #[cfg(windows)]
+        verified: Default::default(),
+    })
+}
+
+impl Alternative {
+    pub(super) fn matches(&self, header: MovieHeader) -> bool {
+        header.frame_count == self.film.pc_frames
+            && (header.fps() - 30000. / 1001.).abs() <= 0.001
+            && (header.width, header.height) == (1024, 512)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn stem(&self) -> &'static str {
+        self.film.stem
+    }
+
+    #[cfg(windows)]
+    fn verify(&self) -> anyhow::Result<()> {
+        self.verified
+            .get_or_init(|| verify(self).map_err(|e| format!("{e:#}")))
+            .as_ref()
+            .map(|_| ())
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn audio(&self, send: impl FnMut(Vec<[i16; 6]>) -> bool) -> anyhow::Result<()> {
+        self.verify()?;
+        super::wmf::audio(&self.path, send)
+    }
 }
 
 struct Frame {
@@ -45,10 +81,7 @@ pub(super) struct Pictures {
 impl Pictures {
     pub fn start(clip: Alternative, header: MovieHeader, first: u32) -> Option<Self> {
         let name = clip.film.stem;
-        if header.frame_count != clip.film.pc_frames
-            || (header.fps() - 30000. / 1001.).abs() > 0.001
-            || (header.width, header.height) != (1024, 512)
-        {
+        if !clip.matches(header) {
             log::warn!("{name}: different cut, using the PC movie");
             return None;
         }
@@ -89,7 +122,7 @@ fn decode(clip: Alternative, _first: u32, _tx: &mpsc::SyncSender<Frame>) -> anyh
 }
 
 #[cfg(windows)]
-fn decode(clip: Alternative, first: u32, tx: &mpsc::SyncSender<Frame>) -> anyhow::Result<()> {
+fn verify(clip: &Alternative) -> anyhow::Result<std::fs::File> {
     use anyhow::ensure;
     use sha2::{Digest, Sha256};
     use std::io::Read;
@@ -107,6 +140,13 @@ fn decode(clip: Alternative, first: u32, tx: &mpsc::SyncSender<Frame>) -> anyhow
         hash.update(&buffer[..n]);
     }
     ensure!(format!("{:x}", hash.finalize()) == clip.film.sha256, "damaged WMV");
+    Ok(file)
+}
+
+#[cfg(windows)]
+fn decode(clip: Alternative, first: u32, tx: &mpsc::SyncSender<Frame>) -> anyhow::Result<()> {
+    use anyhow::ensure;
+    clip.verify()?;
     let mut count = 0;
     let mut cancelled = false;
     super::wmf::read(&clip.path, clip.film.size, |time, image| {

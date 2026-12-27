@@ -121,6 +121,7 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         game_moments: None,
         player_rows: None,
         interactive_music: None,
+        movie_surround: None,
         detail: None,
         appearance: None,
         always_rain: None,
