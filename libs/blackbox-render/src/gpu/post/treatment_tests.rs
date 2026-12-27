@@ -7,7 +7,7 @@ use blackbox_gfx::{ColourLook, ColourTreatment, RgbaImage};
 #[test]
 fn treatment_shaders_and_uniform_layout_validate() {
     validate("treatment filter", &treatment::filter_wgsl());
-    let module = validate("treatment composite", treatment_composite::SOURCE);
+    let module = validate_composite();
     let uniform = module.global_variables.iter().find(|(_, g)| g.space == wgpu::naga::AddressSpace::Uniform).unwrap().1;
     assert_eq!(
         module.types[uniform.ty].inner.size(module.to_ctx()) as usize,

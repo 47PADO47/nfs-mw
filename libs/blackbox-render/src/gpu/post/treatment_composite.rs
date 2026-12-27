@@ -16,7 +16,7 @@ pub(super) struct Parameters {
     strengths: [f32; 4],
     black_curve: [f32; 4],
     colour_curve: [f32; 4],
-    /// `x` is the exposure of the fused tone mapping, `y` what the graded colour is multiplied by.
+    /// `x` is the exposure of the fused tone mapping, `y` the brightness, `z` the fused vignette.
     tonemap: [f32; 4],
 }
 
@@ -162,6 +162,12 @@ impl Composite {
     pub(super) fn set_tonemap(&mut self, exposure: Option<f32>) {
         self.tonemap = exposure;
         self.params.tonemap[0] = exposure.unwrap_or(0.0);
+    }
+
+    /// Only the plain treatment entry point includes the optional vignette.
+    pub(super) fn set_vignette(&mut self, intensity: f32) -> bool {
+        self.params.tonemap[2] = intensity;
+        self.tonemap.is_none()
     }
 
     pub(super) fn draw(

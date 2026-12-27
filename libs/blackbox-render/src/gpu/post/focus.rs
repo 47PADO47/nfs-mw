@@ -28,6 +28,10 @@ impl PostPass for FocusPass {
         "screen mask"
     }
 
+    fn idle_mask(&self) -> bool {
+        self.params.a[0] <= 0.0
+    }
+
     fn set_focus(&mut self, settings: FocusFilter) {
         let s = settings.sanitized();
         self.params = Params { a: [s.vignette, 0.0, 0.0, 0.0], b: [0.0; 4] };
