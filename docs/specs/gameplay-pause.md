@@ -12,3 +12,12 @@ retires the prior session's sound even when the world stays loaded.
 Stop a discarded police line immediately on a held track so its fade
 cannot play when the next session resumes the track.
 See [pause evidence](../provenance/frontend-audio.md#pause-pending-streams-and-focus).
+
+## Focus loss
+
+The PC holds its streams on loss of application focus [exe]. In the
+offline driving scene, keep the picture and its gameplay audio on the
+same clock while a visible window is deactivated. Resume on focus
+return without opening a menu or clearing a manual pause. Holding the
+offline world with the audio is a host choice. Hidden runs and worlds
+that must keep ticking under a menu are excluded.

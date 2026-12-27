@@ -1,6 +1,19 @@
 use super::*;
 use crate::viewer::Scene;
 
+#[test]
+fn only_a_visible_inactive_offline_game_takes_a_focus_hold() {
+    let mut window = Window { visible: true, focused: false, ..Default::default() };
+    assert!(focus_hold(&Stage::Playing, &window, false));
+    assert!(!focus_hold(&Stage::Paused, &window, false));
+    assert!(!focus_hold(&Stage::Playing, &window, true));
+    window.visible = false;
+    assert!(!focus_hold(&Stage::Playing, &window, false));
+    window.visible = true;
+    window.focused = true;
+    assert!(!focus_hold(&Stage::Playing, &window, false));
+}
+
 #[derive(Default)]
 struct Screen {
     staging: bool,

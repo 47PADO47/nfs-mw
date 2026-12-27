@@ -107,6 +107,17 @@ fn update(
     mut map: MapParams,
 ) {
     let _trace = blackbox_trace::scope("Frontend: update");
+    // Keep an inactive offline window's scene clock together with its audio.
+    let hold = focus_hold(&fe.stage, &window, host.scene.runs_while_paused());
+    if hold != fe.focus_hold {
+        fe.focus_hold = hold;
+        if fe.stage == Stage::Playing {
+            fe.paused.set(hold);
+        }
+    }
+    if hold {
+        return;
+    }
     let (mut garage, mut lab, mut focus) = overlays;
     if fe.graphics_requested {
         fe.graphics_requested = false;
@@ -416,6 +427,10 @@ fn update(
         exit.write(AppExit::Success);
     }
     fe.changed = changed;
+}
+
+fn focus_hold(stage: &Stage, window: &Window, runs_while_paused: bool) -> bool {
+    *stage == Stage::Playing && window.visible && !window.focused && !runs_while_paused
 }
 
 /// The time card is already an in-game screen. Only forced dialogs may interrupt it.
