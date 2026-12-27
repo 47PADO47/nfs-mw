@@ -99,15 +99,7 @@ impl ProfileDir {
     /// Writes the profile of `alias`, creating its folder. The file is replaced as a whole
     /// ([`save_store::replace_file`]), so a failed write leaves the old one in place. The bytes are not checked here.
     pub fn write(&self, alias: &str, bytes: &[u8]) -> Result<()> {
-        super::paired_save::recover(self, alias)?;
-        self.write_native(alias, bytes)
-    }
-
-    /// Writes the profile, and with it what its career earned beside it.
-    pub(super) fn write_native(&self, alias: &str, bytes: &[u8]) -> Result<()> {
-        self.replace_profile(alias, bytes)?;
-        crate::palmont::progress::career_saved(&self.mod_data_dir(alias)?);
-        Ok(())
+        self.write_career(alias, bytes, None)
     }
 
     /// Writes the profile alone: for a change to the stored one that does not save the career being played.

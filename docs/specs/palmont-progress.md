@@ -51,8 +51,10 @@ deleted. It holds the number of races won, the duels won, the messages that arri
 of each race by event id.
 
 - No file means nothing done, so older profiles need no change, and older builds ignore the file.
-- What a race in the career brings is written when the career is saved, right after the profile, as its cash is part of that
-  save. Leaving without a save loses both, so a duel is never won without its cash. A race from the menu and the state of the
+- A career race and its cash commit together. The paired-save journal keeps the old and new progress alongside any garage
+  change. The extensions are written first. Replacing the profile commits them. On interruption the next load or save
+  restores the extensions for the profile on disk. A failed save keeps the earnings in memory for retry.
+  Leaving without a save loses both, so a duel is never won without its cash. A race from the menu and the state of the
   messages are written at once.
 - It is written to a temporary file, flushed, that then replaces it.
 - A file that does not read is kept as `palmont.toml.damaged` and the progress starts again. A file of a newer version is
