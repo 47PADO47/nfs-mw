@@ -3,6 +3,8 @@
 //! next. The look fades it instead, for about as long as its menu pages take (`frontend/screens/leaving.rs`). The HUD that
 //! goes is the one that was drawn last: nothing is bound or composed while it is hidden.
 
+use std::time::Duration;
+
 use blackbox_ui::UiTree;
 
 use super::frame_cache::FrameCache;
@@ -14,6 +16,8 @@ use crate::ui::{Presenter, UiAssets};
 const OUT_SECS: f32 = 0.13;
 const IN_SECS: f32 = 0.18;
 const LONGEST_STEP: f32 = 1.0 / 20.0;
+/// What a frame spends on the pictures of a HUD on its way in.
+const PICTURES: Duration = Duration::from_micros(1500);
 
 /// How much of the HUD shows, 0 to 1.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -36,6 +40,11 @@ impl Passage {
             false => 0.0,
         };
         self.0
+    }
+
+    /// The time a frame has for new pictures: little while the HUD comes, which hides the ones that are late.
+    pub fn pictures(self) -> Option<Duration> {
+        (self.0 < 1.0).then_some(PICTURES)
     }
 
     /// The HUD's layer `tree` as much as it shows; `None` when that is all of it.
@@ -80,9 +89,9 @@ mod tests {
         for _ in 0..20 {
             passage.come(FRAME, true);
         }
-        assert_eq!(passage, Passage(1.0));
+        assert_eq!((passage, passage.pictures()), (Passage(1.0), None));
         let left = passage.go(FRAME, true);
-        assert!(left > 0.8 && left < 1.0);
+        assert!(left > 0.8 && left < 1.0 && passage.pictures().is_some());
         assert!(passage.come(FRAME, true) > left, "back before it was gone");
         for _ in 0..20 {
             passage.go(FRAME, true);

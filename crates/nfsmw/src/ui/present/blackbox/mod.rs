@@ -5,11 +5,13 @@ mod colours;
 mod cut;
 mod fallback;
 mod mirror;
+mod pace;
 mod raster_cache;
 mod strings;
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use blackbox_feng::{NodeKind, UiNode, UiTree, font::TextStyle};
 use blackbox_gfx::{UiLayer, UiMesh, UiTextureComposition, UiTextureId, UiVertex};
@@ -18,6 +20,7 @@ use glam::{Vec2, Vec3, Vec4};
 
 use self::mirror::{MIRROR_BEZEL, faded_alpha, mirror_picture};
 pub use self::mirror::{MIRROR_PICTURE, mirror_frame_opacity};
+use self::pace::Pace;
 use self::raster_cache::RasterCache;
 use super::{Screen, mask, repeat};
 use crate::gui::{OwnedPatch, UiOutput};
@@ -80,6 +83,7 @@ pub struct BlackboxPresenter {
     /// Strings rasterised in the Windows font: the texture and the image's width over height, by the string. Bounded:
     /// strings that stop being drawn have their textures freed (`raster_cache.rs`).
     raster: RasterCache,
+    pace: Pace,
 }
 
 fn id_of(hash: u32) -> UiTextureId {
@@ -163,6 +167,11 @@ impl BlackboxPresenter {
         (self.uploaded.len(), self.masked.len(), self.mask_sources.len())
     }
 
+    /// Lets the frame's `present` calls make new pictures for `budget` only (`pace.rs`); `None` makes them all.
+    pub fn pace(&mut self, budget: Option<Duration>) {
+        self.pace = Pace::new(budget);
+    }
+
     /// Builds the HUD meshes for `tree` and prepends them to the frame's UI layer (egui's panels stay on top);
     /// uploads the textures it has not uploaded yet.
     pub fn present(&mut self, tree: &UiTree, assets: &UiAssets, screen: Screen, out: &mut UiOutput) {
@@ -216,6 +225,9 @@ impl BlackboxPresenter {
         if self.uploaded.contains(&resolved) {
             return Some((id_of(resolved), additive));
         }
+        if !self.pace.admits() {
+            return None;
+        }
         let image = assets.image(resolved)?;
         send(id_of(resolved), image, out);
         self.uploaded.insert(resolved);
@@ -265,6 +277,9 @@ impl BlackboxPresenter {
         let (size, additive) = match self.repeated.entry(key) {
             Entry::Occupied(e) => *e.get(),
             Entry::Vacant(e) => {
+                if !self.pace.admits() {
+                    return true;
+                }
                 let Some(image) = assets.image(key) else { return false };
                 if image.width == 0 || image.height == 0 {
                     return false;
@@ -315,6 +330,9 @@ impl BlackboxPresenter {
         let id = slot.id;
         if slot.built == Some(built) {
             return Some((id, additive));
+        }
+        if [base, mask].iter().any(|source| !self.mask_sources.contains(source)) && !self.pace.admits() {
+            return None;
         }
         let picture = self.mask_source(base, assets, out);
         let mask_image = self.mask_source(mask, assets, out);

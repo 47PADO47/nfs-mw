@@ -481,10 +481,12 @@ fn present(
     let skin_tree = skin_on.then(|| asi.frame(&assets.0, &state, screen, time.delta_secs())).flatten();
     let coming = [Some(radio_layer), hud_tree].map(|tree| passage.over(tree));
     let [radio_layer, hud_tree] = [coming[0].as_ref().or(Some(radio_layer)), coming[1].as_ref().or(hud_tree)];
+    presenter.0.pace(passage.pictures());
     for layer in [radio_layer, hud_tree, skin_tree.as_ref(), Some(busted_layer)].into_iter().flatten() {
         if layer.nodes.is_empty() {
             continue;
         }
         presenter.0.present(layer, &assets.0, screen, &mut out);
     }
+    presenter.0.pace(None);
 }

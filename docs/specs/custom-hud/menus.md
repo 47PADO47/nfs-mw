@@ -110,6 +110,8 @@ One movement for every page, and none of it holds up a press: a page listens whi
 | the dark under the page | 0.18 s, from the shape of the page before | `shade.rs` |
 | the HUD, when a menu opens over the game or closes | out 0.13 s, in 0.18 s | `hud/passage.rs` |
 
+- While the HUD fades in, new pictures (words, numbers, icons) are made for at most 1.5 ms of each frame; the rest wait
+  for the next frame. The first frame after a scene used to make all of them at once and took three times as long.
 - A page that is gone has no list any more, so the picture it was last drawn as is kept and fades over the next one. It is
   a picture only: the next page has the input from its first frame. Most of it is gone in the first 0.05 s, and the words
   of the next page start just after it, so the two are never read in one another. The line at the foot (what the row does,

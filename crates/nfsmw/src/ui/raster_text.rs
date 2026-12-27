@@ -414,7 +414,9 @@ fn render_scaled(text: &str, face: Face, font: &FontArc, size: PxScale) -> Image
                 return;
             }
             let at = (py as u32 * width + px as u32) as usize * 4;
-            let alpha = (coverage.powf(look.weight) * 255.0).round() as u8;
+            // Most pixels are wholly in or out of the stroke, and a power costs more than all the rest of one.
+            let weighed = if coverage > 0.0 && coverage < 1.0 { coverage.powf(look.weight) } else { coverage };
+            let alpha = (weighed * 255.0).round() as u8;
             let kept = alpha.max(rgba[at + 3]);
             rgba[at..at + 4].copy_from_slice(&[255, 255, 255, kept]);
         });
