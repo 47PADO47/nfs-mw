@@ -136,7 +136,7 @@ impl ProfileDir {
         if mods.exists() {
             fs::remove_dir_all(&mods).with_context(|| format!("cannot delete {}", mods.display()))?;
         }
-        let options = dir.join(super::player_options::FILE_NAME);
+        let options = self.options_path(alias)?;
         if options.exists() {
             fs::remove_file(&options).with_context(|| format!("cannot delete {}", options.display()))?;
         }
