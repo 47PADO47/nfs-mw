@@ -40,6 +40,43 @@ mod installed {
     }
 
     #[test]
+    #[ignore = "requires the English PC game, imported Xbox movies and the Windows decoder"]
+    fn xbox_surround_decode_all_audio() -> Result<()> {
+        let root = files()?.join("XBOX_MOVIES").canonicalize()?;
+        let pc = PathBuf::from(env::var_os("NFSMW_GAME_DIR").context("PC")?).join("MOVIES");
+        let mut count = 0;
+        for film in FILMS {
+            if film.stem == "ealogo" || film.stem.ends_with("_tutorial") {
+                continue;
+            }
+            let mut active = [false; 6];
+            let mut frames = 0;
+            wmf::audio(&root.join(film.file()), |block| {
+                frames += block.len();
+                for frame in block {
+                    for (used, v) in active.iter_mut().zip(frame) {
+                        *used |= v != 0;
+                    }
+                }
+                true
+            })
+            .with_context(|| film.stem)?;
+            println!("{} {frames} frames {active:?}", film.stem);
+            assert!(active.iter().enumerate().all(|(i, v)| *v || i == 3 && film.stem == "psa"));
+            // Several story movies have audio beyond the last picture. Compare
+            // soundtrack to soundtrack. Only the attract loop has an extra Xbox tail.
+            let file = pc.join(format!("{}_english_ntsc.vp6", film.stem));
+            let pcm = crate::movie::sound::decode(&file, &false.into())?.context("missing PC audio")?;
+            let tail = if film.stem == "attract_movie" { 0.470 } else { 0. };
+            let delta = frames as f64 / 44100. - pcm.duration_secs();
+            assert!((delta - tail).abs() < 0.005, "{} audio difference {delta}", film.stem);
+            count += 1;
+        }
+        assert_eq!(count, 26);
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "requires imported Xbox movies and the Windows decoder"]
     fn xbox_media_foundation_decodes_all_samples() -> Result<()> {
         let root = files()?.join("XBOX_MOVIES").canonicalize()?;
@@ -153,6 +190,8 @@ mod installed {
         );
         assert!(count >= 100);
         assert_eq!(high > 80, hd);
+        // Only a verified overlay may supply audio. A damaged WMV has a candidate but cannot play.
+        assert_eq!(sound.surround.as_ref().is_some_and(|track| track.verify().is_ok()), hd);
         let before = movie.elapsed();
         movie.advance(0.);
         assert_eq!(movie.elapsed(), before);

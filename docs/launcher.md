@@ -98,9 +98,13 @@ selected mods, turn it on there. Remove a part from either page without the ISO.
 priority −100 so a higher-priority mod supplying the same file or texture keeps it. In particular a
 replacement world stream can take precedence over all its Xbox textures. See [texture packs](texture-packs.md).
 
-On Windows, [movies](formats/video.md) can use the disc picture with the English NTSC PC soundtrack,
-timing and subtitles. Any mod supplying a replacement PC movie wins for that film. Other PC languages,
-missing codecs, damaged imports and systems without Windows Media Foundation use the PC movie.
+On Windows, [movies](formats/video.md) use the disc picture with English NTSC PC timing and subtitles.
+**Audio → Movie Surround** defaults to **Automatic**. On a Windows 5.1 or 7.1 speaker output, 26 films
+can use the disc's 5.1 soundtrack. Headphones, stereo and the other six movies keep the PC soundtrack.
+Choose **Off** to keep PC stereo if the receiver reports more speakers than are connected.
+
+Any mod supplying a replacement PC movie wins for that film. Other PC languages, missing codecs,
+damaged imports and systems without Windows Media Foundation use the PC movie.
 
 The mods are for personal use only. The packager rejects their IDs, local license or private marker.
 See [disc and texture formats](formats/xbox-art.md) for edition checks and the selection rules.

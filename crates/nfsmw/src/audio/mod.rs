@@ -62,9 +62,13 @@ mod refs;
 mod scene_sound;
 mod silent;
 mod siren;
+#[cfg(windows)]
+mod speaker_output;
 mod speech;
 mod stream_levels;
 mod streams;
+#[cfg(windows)]
+mod surround;
 mod thunder;
 mod trace;
 pub mod traffic;
@@ -187,6 +191,10 @@ pub struct Audio {
     /// The scene's soundtrack that is playing (a movie's sound), with its trace instance, kept so it can be stopped
     /// when the movie or the scene goes.
     music: Option<(StaticSoundHandle, u64)>,
+    #[cfg(windows)]
+    movie_surround: bool,
+    #[cfg(windows)]
+    surround: Option<surround::Playback>,
     /// The host's scene-change count the scene's sounds were last stopped for (`scene_sound.rs`).
     scene_seen: u32,
 }
@@ -295,6 +303,10 @@ impl Audio {
             second_car: None,
             second_failed: None,
             music: None,
+            #[cfg(windows)]
+            movie_surround: true,
+            #[cfg(windows)]
+            surround: None,
             scene_seen: 0,
         };
         if let Some(path) = std::env::var_os("NFSMW_AUDIO_TRACE")
@@ -410,6 +422,10 @@ impl Audio {
 
     /// Stops the soundtrack, if one is playing; `reason` goes to the audio trace.
     pub fn stop_music(&mut self, reason: &str) {
+        #[cfg(windows)]
+        {
+            self.surround = None;
+        }
         let Some((mut handle, instance)) = self.music.take() else { return };
         let event = match handle.state() {
             kira::sound::PlaybackState::Stopped => streams::Event::End,

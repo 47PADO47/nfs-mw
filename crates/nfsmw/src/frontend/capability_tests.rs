@@ -46,8 +46,8 @@ fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
     assert_eq!(advanced.last(), Some(&text("All Graphics Settings")));
     assert_eq!(
         titles(Category::Audio, &test_caps::native()).len(),
-        8,
-        "master, effects, engine, menu music, game music, dispatch, interactive music and EA Trax"
+        9,
+        "six volume controls, interactive music, EA Trax and movie surround"
     );
     let gameplay = titles(Category::Gameplay, &test_caps::native());
     assert_eq!(gameplay.len(), 25);
@@ -77,7 +77,7 @@ fn a_full_renderer_has_every_row_next_to_the_setting_it_belongs_with() {
         assert!(!video.contains(&text(hidden)), "{hidden} belongs in F8");
     }
     assert_eq!(at("Renderer (After Restart)"), at("Graphics API (After Restart)") + 1);
-    assert_eq!(titles(Category::Audio, &test_caps::full()).len(), 8, "only the Video screen has them");
+    assert_eq!(titles(Category::Audio, &test_caps::full()).len(), 9, "only the Video screen has them");
 }
 
 #[test]
