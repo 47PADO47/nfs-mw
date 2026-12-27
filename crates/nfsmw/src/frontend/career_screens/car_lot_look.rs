@@ -6,7 +6,7 @@ use nfsmw_career::carlot::{LotCar, LotState};
 use nfsmw_career::economy::sale_proceeds;
 use nfsmw_career::stable::Stable;
 
-use super::car_lot::{Item, Key, set_text, show};
+use super::car_lot::{Item, Key, set_text};
 use super::car_lot_bars::{installed_package, ratings, set_bars};
 use crate::career::Career;
 use crate::frontend::logic::Cx;
@@ -26,16 +26,11 @@ const NUMBER_OF: u32 = 0xB203_7BDC;
 const LOCKED_GROUP: u32 = 0xD0F7_C7CC;
 /// The locked notice's sentence (the custom race's car select fills the same string).
 const LOCKED_TEXT: u32 = 0x2D25_B2C4;
-/// The car name strings (the model-name picture names the car instead; one shares its name with the debug label) and the heat
-/// meter, which belongs to the career's own car select.
-const HIDDEN: [u32; 3] = [0xD6D3_2016, 0x79D6_E45C, 0xBDE6_E3BA];
+/// Only the career's own car selection shows heat.
+const HEAT_METER: u32 = 0xBDE6_E3BA;
 /// Posted to the package when the lot opens: the `Funds:` and `Cost:` lines and the Showcase button appear (the groups answer it
 /// with their own scripts).
 pub(super) const LOT_MODE: u32 = 0x5415_E304;
-/// The car name strings the package fills with sample text: blanked as well as hidden, since the package's own scripts show a
-/// hidden string again. The package's own footer buttons (Back, Accept, Showcase) are drawn (`prompts/package_footer.rs`).
-const DEBUG_LABEL: u32 = 0x000F_04B1;
-const BLANKED: [u32; 2] = [0xD6D3_2016, 0x79D6_E45C];
 const SCRIPT_SHOW: u32 = 0x001C_A7C0;
 const SCRIPT_HIDE: u32 = 0x0016_A259;
 /// The `Funds:`/`Cost:` values and the Sell button.
@@ -69,9 +64,7 @@ pub(super) fn pool_car(name: &str) -> Option<(PoolCar, std::sync::Arc<CarPool>)>
 /// Draws the package around the shown car: the counter, the manufacturer logo and model picture in place of the name, the
 /// bars, the lock notice, and the cost and funds lines; the heat meter of the career's car select stays hidden.
 pub(super) fn draw(cx: &mut Cx, shown: &Shown<'_>) {
-    for name in HIDDEN {
-        cx.hide(name, true);
-    }
+    cx.hide(HEAT_METER, true);
     identity(cx, shown);
     set_bars(cx, shown.ratings);
     let locked = shown.row.is_some_and(|row| row.locked);
@@ -96,16 +89,26 @@ fn unlock_sentence(member: u8) -> Option<String> {
     Some(text::fill_sentence(&template, &alias, member))
 }
 
+/// The logo pictures replace all car name strings. A single lookup misses the duplicate
+/// in Car_Select, and a later package script can reveal a hidden string again.
+pub(in crate::frontend) fn hide_sample_names(cx: &mut Cx) {
+    let names: Vec<_> = cx
+        .rt
+        .package(cx.package)
+        .into_iter()
+        .flat_map(|package| package.objects.iter().enumerate())
+        .filter(|(_, object)| matches!(object.name_hash, 0xd6d3_2016 | 0x79d6_e45c))
+        .map(|(index, _)| blackbox_feng::ObjectRef { package: cx.package, index })
+        .collect();
+    for object in names {
+        cx.rt.set_hidden(object, true);
+        cx.rt.set_text(object, String::new());
+    }
+}
+
 /// Shared car identity, including career select. Raw catalogue names and the duplicate debug string stay hidden.
 pub(super) fn identity(cx: &mut Cx, shown: &Shown<'_>) {
-    for &name in &HIDDEN[..2] {
-        cx.hide(name, true);
-    }
-    for name in BLANKED {
-        cx.text_object(name, "");
-    }
-    // The debug label shares the car name strings' name hash, which finds only the first of them.
-    show(cx, DEBUG_LABEL, false);
+    hide_sample_names(cx);
     let place = if shown.len == 0 { 0 } else { shown.cursor + 1 };
     cx.text_group(NUMBER, &place.to_string());
     cx.text_group(NUMBER_OF, &shown.len.to_string());

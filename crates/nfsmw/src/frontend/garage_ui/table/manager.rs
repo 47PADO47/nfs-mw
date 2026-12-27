@@ -3,6 +3,7 @@
 use super::super::inspection::{manufacturer, pictures, slot_title as inspection_title};
 use super::super::{GarageUi, Page, Request, chrome};
 use crate::frontend::car_card::{Press, press};
+use crate::frontend::career_screens::car_lot_look::hide_sample_names;
 use crate::frontend::logic::{Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::frontend::scroll_bar::{self, Span};
 use crate::garage::{MenuEvent, Selection, menu_rows::Row};
@@ -453,22 +454,5 @@ impl ScreenLogic for Manager {
             }
             _ => Footer::GarageManager { add: true, showcase: self.can_showcase() },
         }
-    }
-}
-
-/// Hide the two name strings of the `Car_Select` package: they hold the sample text `temp123` and `tempXXX`, and the screens
-/// name a car with the two pictures instead (`inspection::pictures`).
-fn hide_sample_names(cx: &mut Cx) {
-    let names: Vec<_> = cx
-        .rt
-        .package(cx.package)
-        .into_iter()
-        .flat_map(|package| package.objects.iter().enumerate())
-        .filter(|(_, object)| matches!(object.name_hash, 0xd6d3_2016 | 0x79d6_e45c))
-        .map(|(index, _)| ObjectRef { package: cx.package, index })
-        .collect();
-    for object in names {
-        cx.rt.set_hidden(object, true);
-        cx.rt.set_text(object, String::new());
     }
 }

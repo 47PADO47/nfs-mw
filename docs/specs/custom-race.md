@@ -190,6 +190,9 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
   Select the remembered entry when present, otherwise the head of the list.
   **[observed]** With no alias the stock PC selector opens on the Lexus IS 300 at 1/32. **[ours]** A remembered selection
   whose vehicle disappeared falls back to the career-start preset. See [ride selection](../provenance/menu-ride-selection.md).
+- **Car name [exe, observed]:** the logos replace the name strings. Hide and blank every copy of the
+  car name and its shadow in the selector, including the duplicate that holds the debug caption.
+  Apply the same rule to the other car selectors. See [header evidence](../provenance/menu-ride-selection.md#car-name-objects).
 - **List header:** the label and picture of the list (Stock `0xD9D6B954`/`0x3A541F7F`, Bonus `0xD8A058F7`/`0xBE5AD8A2`, Preset
   `0x0D8500C3`/`0x03704F3D`) **[decomp]**; the counter, the manufacturer logo (`0x3E01AD1D`) and the model-name picture
   (`0xB05DD708`) as the Quick Play brief ([quick-play.md](quick-play.md) section 4); the three bars as the car lot's.

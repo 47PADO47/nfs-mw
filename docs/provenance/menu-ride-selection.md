@@ -29,3 +29,12 @@ reference, Frontend database and Safehouse screens. No implementation copied.
   After Resume Career, free roam and Jump to Safe House, Back returned to the career menu and
   a second Back to Main. Both kept the Punto. Consistent with 0x532890 and 0x544E50, where
   the career screen refreshes the database ride and the main menu makes no such request.
+
+## Car name objects
+
+28 December 2026, same PC build. Header refresh (0x7ADA50) hides the car name and shadow before
+setting the logo pictures. The package lookup and hide operations (0x524850, 0x5B8550, 0x514C70)
+act on an object. There is no test of its English text. In a no-alias Custom Race capture the Lexus
+header shows only the pictures and the counter. In two live car lot dumps both strings named
+0xD6D32016 (GUIDs 0xE283B and 0xF04B1) have bit 0 set and neither draws. In the host only the
+first was hidden. Handle both copies as part of the header, as My Cars already did.
