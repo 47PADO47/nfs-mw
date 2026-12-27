@@ -63,9 +63,7 @@ impl MenuPlayer {
         let class = "FX_Camera";
         self.seed = self.seed.wrapping_add(1);
         let module = EffectModule::load(audio, bank, class, self.seed)?;
-        // The camera takes its full-volume input from the common SFX channel.
-        let master = blackbox_mixmap::db_from_q15(blackbox_mixmap::UNITY);
-        let gain = blackbox_mixmap::q15_from_db(-900 - 288 + master);
+        let gain = blackbox_mixmap::q15_from_db(-900 - 288 + audio.options().effects_db());
         let words = vec![0, gain, 0, 0, 0, 0, 0, 0];
         audio.trace.record(crate::audio::trace::Record {
             event: "photo_finish_trigger",

@@ -19,12 +19,12 @@ pub(crate) struct CueNote {
     pub gate: Option<String>,
 }
 
-/// The front-end effects bus as the mixer sets it: master times effects, zero while a movie mutes the cues.
+/// The front-end effects bus as the mixer sets it: relative to full, zero while a movie mutes the cues.
 fn sfx_bus(audio: &Audio) -> f32 {
     if audio.movie_active {
         return 0.0;
     }
-    audio.volumes.master * audio.volumes.sfx
+    audio.options().relative(super::Group::Sfx)
 }
 
 fn detail(audio: &Audio, note: Option<&CueNote>, result: &str) -> String {

@@ -113,6 +113,7 @@ impl Slot {
 
 impl Audio {
     pub(crate) fn update_world_effect_audio(&mut self, requests: Vec<WorldEffectAudio>, view: AudioView, dt: f32) {
+        let view = self.mix_view(view);
         let mut slot = std::mem::take(&mut self.world_effects);
         for request in requests {
             slot.start(self, request, view);

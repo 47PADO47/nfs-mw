@@ -86,10 +86,8 @@ impl Bus {
             self.shared.groups[slot].store(gain.to_bits(), Ordering::Relaxed);
         }
     }
-    pub fn volumes(&self, volumes: crate::audio::Volumes) {
-        for (slot, gain) in self.shared.groups.iter().zip([volumes.sfx, volumes.engine, volumes.music, volumes.hud]) {
-            slot.store(gain.to_bits(), Ordering::Relaxed);
-        }
+    pub fn hud(&self, gain: f32) {
+        self.shared.groups[3].store(gain.to_bits(), Ordering::Relaxed);
     }
     pub fn supported(&self) -> bool {
         self.shared.effective.load(Ordering::Relaxed) != u32::MAX && self.shared.errors.load(Ordering::Relaxed) == 0

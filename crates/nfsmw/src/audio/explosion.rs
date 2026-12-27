@@ -47,6 +47,7 @@ impl Drop for Slot {
 }
 
 pub(super) fn publish(mixer: &mut Mixer, point: Vec3, view: AudioView) {
+    view.options.publish(mixer);
     mixer.set_camera(view.camera_state);
     for (index, value) in view.distances(point).into_iter().enumerate() {
         mixer.set_input(InputKey::controller(0, 0, 2, index as u8), value);
@@ -118,6 +119,7 @@ impl Audio {
         if !dt.is_finite() || dt <= 0.0 {
             return;
         }
+        let view = self.mix_view(view);
         let slot = &mut self.explosion;
         if slot.voice.as_ref().is_some_and(|voice| voice.state() == PlaybackState::Stopped)
             || slot.point.distance(view.car_position) > RANGE
@@ -144,6 +146,7 @@ impl Audio {
         }
         // The shared stream decides: a chained blast does not restart it, a queued one is released at its marker.
         let Some((rank, at)) = self.request_moment(Owner::Petrol, MOMENT, Some(point), &view) else { return };
+        let view = self.mix_view(view);
         let point = at.unwrap_or(point);
         let slot = &mut self.explosion;
         let (Some(recording), Some(mixer)) = (&slot.recording, &mut slot.mixer) else { return };

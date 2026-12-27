@@ -27,6 +27,7 @@ pub struct AudioView {
     pub view_value: i32,
     pub environment: super::environment::EnvironmentContext,
     pub speedbreaker: bool,
+    pub(crate) options: super::volume::Options,
     pub(crate) stream_mix: Option<super::stream_levels::Shared>,
     pub(crate) speedbreaker_mix: Option<super::speedbreaker::Mode>,
 }
@@ -47,6 +48,7 @@ impl Default for AudioView {
             environment: Default::default(),
             speedbreaker: false,
             speedbreaker_mix: None,
+            options: Default::default(),
             stream_mix: None,
         }
     }
@@ -55,6 +57,7 @@ impl Default for AudioView {
 impl super::Audio {
     /// Share the latest completed envelopes with every voice, including new ones.
     pub(super) fn mix_view(&self, mut view: AudioView) -> AudioView {
+        view.options = self.options();
         view.speedbreaker_mix = self.speedbreaker.snapshot();
         view.stream_mix = self.stream_levels.snapshot();
         view
@@ -63,6 +66,7 @@ impl super::Audio {
 
 impl AudioView {
     pub(super) fn publish_mix(&self, mixer: &mut blackbox_mixmap::Mixer) {
+        self.options.publish(mixer);
         super::speedbreaker::publish(mixer, self);
         super::stream_levels::publish(mixer, self.stream_mix);
     }

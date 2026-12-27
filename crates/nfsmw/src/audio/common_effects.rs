@@ -89,9 +89,6 @@ impl CommonPlayback {
             counts[0] = 1;
             let mut mixer = Mixer::new(map, &counts);
             mixer.attach(OBJECT, true);
-            for index in 0..4 {
-                mixer.set_input(InputKey::controller(0, 0, 0, index), 0);
-            }
             self.mixer = Some(mixer);
         }
         let slot = event.slot();
@@ -120,6 +117,7 @@ impl CommonPlayback {
         if dt.is_finite() && dt > 0.0 {
             self.debt += f64::from(dt);
         }
+        audio.options().publish(mixer);
         let mut ticks = 0;
         while self.debt + 1e-9 >= TICK && ticks < MAX_TICKS {
             self.debt = (self.debt - TICK).max(0.0);

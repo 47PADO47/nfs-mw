@@ -65,7 +65,7 @@ impl Voice {
         };
         let (definition, data) = (moment.definition, moment.takes[plays % moment.takes.len()].sound.clone());
         let Some(mixer) = self.mixer(audio) else { return };
-        explosion::publish(mixer, point, view);
+        explosion::publish(mixer, point, audio.mix_view(view));
         set_movie(mixer, audio.movie_active);
         mixer.set_input(InputKey::object(0, 0, 6, 5), 32767);
         mixer.process(1.0 / 60.0);

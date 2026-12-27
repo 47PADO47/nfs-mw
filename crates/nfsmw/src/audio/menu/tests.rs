@@ -119,10 +119,10 @@ fn equal_authored_events_survive_even_with_matching_input_feedback() {
 fn slider_gain_is_consumed_only_by_the_next_common_menu_cue() {
     let gain = blackbox_mixmap::q15_from_db(-1423);
     preview_common_level(0.5);
-    assert_eq!(class_gain(90, Group::Sfx), blackbox_mixmap::q15_from_db(-1534));
-    assert_eq!(class_gain(4, Group::Hud), 32767);
-    assert_eq!(class_gain(4, Group::Sfx), (gain * 16383) >> 15);
-    assert_eq!(class_gain(4, Group::Sfx), gain);
+    assert_eq!(class_gain(90, Group::Sfx, -1), blackbox_mixmap::q15_from_db(-1534));
+    assert_eq!(class_gain(4, Group::Hud, -1), 32767);
+    assert_eq!(class_gain(4, Group::Sfx, -1), (gain * 16383) >> 15);
+    assert_eq!(class_gain(4, Group::Sfx, -1), gain);
 }
 
 #[test]
@@ -260,8 +260,8 @@ fn installed_movie_gate_blocks_menu_cues_and_photo_keeps_them() {
     let fehud = blackbox_mixmap::ObjectRef { state: 0, instance: 0, object: 7 };
     mixer.attach(fehud, true);
     mixer.process(1.0 / 60.0);
-    assert_eq!(mixer.raw_slot(fehud, 1), Some(class_gain(4, Group::Sfx) as u16));
-    assert_eq!(mixer.raw_slot(fehud, 2), Some(class_gain(90, Group::Sfx) as u16));
+    assert_eq!(mixer.raw_slot(fehud, 1), Some(class_gain(4, Group::Sfx, -1) as u16));
+    assert_eq!(mixer.raw_slot(fehud, 2), Some(class_gain(90, Group::Sfx, -1) as u16));
     let mut audio = Audio::replay(dir, 48_000);
     let mut player = MenuPlayer::default();
     audio.set_presentation_mix(None, true);

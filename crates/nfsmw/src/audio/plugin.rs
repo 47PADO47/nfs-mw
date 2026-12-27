@@ -135,6 +135,7 @@ pub(super) fn drive_car(
         if audio.volumes() != wanted {
             audio.set_volumes(wanted);
         }
+        audio.music_options = [settings.menu_music_volume.amplitude(), settings.game_music_volume.amplitude()];
     }
     audio.set_race_paused(hold);
     #[cfg(windows)]

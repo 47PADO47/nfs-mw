@@ -25,10 +25,14 @@ mod session_tests;
 
 impl Default for SpeechSlot {
     fn default() -> Self {
-        Self { state: State::Unloaded, volume: 0.9, context: Context::default(), pursuit_secs: 0.0 }
+        Self { state: State::Unloaded, volume: 1.0, context: Context::default(), pursuit_secs: 0.0 }
     }
 }
 impl SpeechSlot {
+    pub(in crate::audio) fn volume(&self) -> f32 {
+        self.volume
+    }
+
     pub(in crate::audio) fn channel_busy(&self) -> bool {
         match &self.state {
             State::Ready(speech) => speech.dispatcher.busy(),
@@ -115,7 +119,7 @@ impl Audio {
             Box::new(KiraSink::new(track)),
             Rng::for_run(Stream::SpeechEvents),
         );
-        speech.set_volume(self.speech.volume);
+        speech.set_volume(self.speech_track_gain());
         speech.sink.set_paused(self.streams_paused());
         Ok(speech)
     }
@@ -142,6 +146,20 @@ impl Audio {
     /// The speech volume (linear, 0 to 1). Zero refuses requests and keeps speech from loading.
     pub fn set_speech_volume(&mut self, amplitude: f32) {
         self.speech.volume = amplitude;
+        self.apply_speech_volume();
+    }
+
+    fn speech_track_gain(&self) -> f32 {
+        if self.stream_levels.active() {
+            // The authored slot includes both sliders. Retain the request gate.
+            if self.speech.audible() { 1.0 } else { 0.0 }
+        } else {
+            self.options().relative(crate::audio::Group::Radio)
+        }
+    }
+
+    pub(in crate::audio) fn apply_speech_volume(&mut self) {
+        let amplitude = self.speech_track_gain();
         if let Some(out) = self.output.as_mut() {
             out.radio.set_volume(crate::audio::volume::decibels(amplitude), kira::Tween::default());
         }

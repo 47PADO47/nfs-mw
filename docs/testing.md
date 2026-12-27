@@ -356,7 +356,7 @@ Every front-end sound message a screen sends is one `fe_cue` record (`crates/nfs
 | `candidate` | the trigger the message maps to before the screen's gates |
 | `result` | `played` with `voice=started instance=N`, or `voice=dropped: ...`/`failed: ...` when no voice started; `suppressed` with `gate=...` |
 | `gate` | `frame: ...` (the same cue already came this frame), `screen gate: <logic>` (the screen's own filter), `no trigger: <logic>`, `unmapped input`, `orbit footer: direction`, `rival bio: input back` |
-| `bus`, `effective` | the effects bus: `master`, `sfx`, their product as the cue meets it, and the `movie_active` and `world_muted` presentation state |
+| `bus`, `effective` | the effects bus: `master`, `sfx`, the mapped control gain relative to full, and the `movie_active` and `world_muted` presentation state |
 
 A started voice also has its `menu_trigger` record with the same instance.
 

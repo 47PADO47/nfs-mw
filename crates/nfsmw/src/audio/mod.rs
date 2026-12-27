@@ -88,7 +88,6 @@ use std::sync::Arc;
 use blackbox_attrib::Database;
 use ea_audio::abk::Bank;
 use game_install::GameDir;
-use kira::Tween;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use kira::track::TrackHandle;
 use nfsmw_data::sound::{CarSound, EngineLoops, SoundUpgrades};
@@ -109,6 +108,7 @@ pub use volume::{Group, Volumes};
 struct Output {
     manager: OutputManager,
     parents: Vec<TrackHandle>,
+    plain: output::PlainTracks,
     sfx: TrackHandle,
     world: TrackHandle,
     music: TrackHandle,
@@ -149,6 +149,7 @@ pub struct Audio {
     radio_static: radio_static::Slot,
     dir: GameDir,
     volumes: Volumes,
+    music_options: [f32; 2],
     world_muted: bool,
     photo: Option<bool>,
     race_paused: bool,
@@ -281,6 +282,7 @@ impl Audio {
             radio_static: radio_static::Slot::default(),
             dir,
             volumes,
+            music_options: [volumes.music; 2],
             world_muted: false,
             photo: None,
             race_paused: false,
@@ -334,32 +336,6 @@ impl Audio {
         self.output.is_some()
     }
 
-    pub fn volumes(&self) -> Volumes {
-        self.volumes
-    }
-
-    pub fn set_volumes(&mut self, volumes: Volumes) {
-        self.volumes = volumes;
-        let Some(out) = self.output.as_mut() else { return };
-        out.wet.volumes(volumes);
-        let tween = Tween::default();
-        out.manager.volume(volume::decibels(volumes.master), tween);
-        out.sfx.set_volume(volume::decibels(volumes.sfx), tween);
-        out.music.set_volume(volume::decibels(volumes.music), tween);
-        out.hud.set_volume(volume::decibels(volumes.hud), tween);
-        self.set_world_levels();
-    }
-
-    fn set_world_levels(&mut self) {
-        let Some(out) = self.output.as_mut() else { return };
-        let gain = if self.world_muted { 0.0 } else { self.stream_levels.world_gain() };
-        let engine = self.volumes.engine * gain;
-        let world = self.volumes.sfx * gain;
-        out.world.set_volume(volume::decibels(world), Tween::default());
-        out.engine.set_volume(volume::decibels(engine), Tween::default());
-        out.wet.world_levels(engine, world);
-    }
-
     fn output(&mut self) -> Result<&mut Output, String> {
         self.output.as_mut().ok_or_else(|| "no sound device".to_owned())
     }
@@ -407,12 +383,23 @@ impl Audio {
     pub fn play(&mut self, group: Group, data: StaticSoundData) -> Result<StaticSoundHandle, String> {
         let out = self.output()?;
         let track = match group {
-            Group::Sfx => &mut out.sfx,
-            Group::World => &mut out.world,
+            Group::Sfx => &mut out.plain.sfx,
+            Group::World => &mut out.plain.world,
             Group::Music => &mut out.music,
-            Group::Engine => &mut out.engine,
+            Group::Engine => &mut out.plain.engine,
             Group::Hud => &mut out.hud,
             Group::Radio => &mut out.radio,
+        };
+        track.play(data).map_err(|e| e.to_string())
+    }
+
+    /// The source volume already includes the map's settings and master.
+    fn play_mapped(&mut self, group: Group, data: StaticSoundData) -> Result<StaticSoundHandle, String> {
+        let out = self.output()?;
+        let track = match group {
+            Group::Engine => &mut out.engine,
+            Group::World => &mut out.world,
+            _ => return self.play(group, data),
         };
         track.play(data).map_err(|e| e.to_string())
     }
