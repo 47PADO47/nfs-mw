@@ -140,7 +140,7 @@ impl ProfileDir {
         if options.exists() {
             fs::remove_file(&options).with_context(|| format!("cannot delete {}", options.display()))?;
         }
-        let backups = dir.join(BACKUP_DIR);
+        let backups = self.backup_dir(alias);
         if backups.exists() {
             fs::remove_dir_all(&backups).with_context(|| format!("cannot delete {}", backups.display()))?;
         }
