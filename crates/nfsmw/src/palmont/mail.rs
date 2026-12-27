@@ -50,7 +50,14 @@ pub struct Inbox {
 
 impl Inbox {
     pub fn list(&mut self, tab: InboxTab) -> (Vec<ListEntry>, bool) {
-        self.list_with(tab, CHANGES.load(Ordering::Relaxed), Progress::load)
+        self.list_with(tab, CHANGES.load(Ordering::Relaxed), || {
+            // The safe house can open before the world is built. Only then consult the next world's settings.
+            let enabled = match crate::career::CareerHandle::shared().is_prelude() {
+                true => super::wanted(),
+                false => crate::carbon_city::joined(),
+            };
+            enabled.then(Progress::load).flatten()
+        })
     }
 
     fn list_with(
@@ -100,6 +107,15 @@ fn change(number: u32, change: impl Fn(&mut super::progress::Received)) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_city_means_no_message_or_unread_marker() {
+        let mut inbox = Inbox::default();
+        let mut progress = Progress::default();
+        deliver(&mut progress);
+        assert!(inbox.list_with(InboxTab::Tips, 0, || Some(progress)).1);
+        assert_eq!(inbox.list_with(InboxTab::Tips, 1, || None), (vec![], false));
+    }
 
     #[test]
     fn an_open_inbox_only_reloads_after_a_change() {
