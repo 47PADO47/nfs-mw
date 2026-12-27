@@ -130,3 +130,19 @@ The PC pending SMS update calls the engage widget through its interface after de
 indicator animation reaches the same common sound request as entering a zone. The sound player also
 pulses mixer input 4 on trigger 19. In the installed output map, event 31 of state zero uses this input.
 No other event, control, submix or output master in any of the thirteen states takes this event as input.
+
+### Pause, pending streams and focus
+
+PC 1.3 sound control at 0x4B9080 combines active reasons and changes
+the hold on music, speech and the NIS/effects channel only on action
+edges (0x4B2510 and 0x4B24F0). The legacy pause call at 0x4AF1E0 is
+empty. The front end's first pause owner sets the all-systems reason
+(0x542530, 0x525760) and the last releases it (0x525790). Window
+deactivation and activation at 0x6DB702 also set and clear this sound
+reason. The window handler alone does not establish a simulation pause.
+
+Two early race pause recordings each contain two intervals with no
+measurable output between UI cues. They establish the mix at that
+point, not individual channel offsets, every cinematic, or speaker
+configuration. The [host clock and cleanup](../specs/gameplay-pause.md) are integration
+choices. No change to mixer gain curves.

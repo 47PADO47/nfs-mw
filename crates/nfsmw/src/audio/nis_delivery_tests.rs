@@ -120,3 +120,38 @@ fn installed_prologue_streams_reach_the_mix() {
         assert!(peak > 0.001, "{scene} is silent");
     }
 }
+
+#[test]
+fn pending_decode_measures_only_time_that_the_scene_could_advance() {
+    let start = Instant::now();
+    let mut nis = NisAudio::default();
+    nis.asked = Some(start);
+    let ms = |n| start + Duration::from_millis(n);
+    nis.hold_decode_clock(true, ms(13));
+    nis.hold_decode_clock(true, ms(1000));
+    nis.hold_decode_clock(false, ms(2013));
+    assert_eq!(ms(2020).duration_since(nis.asked.unwrap()), Duration::from_millis(20));
+    nis.hold_decode_clock(true, ms(2025));
+    nis.asked = Some(ms(2040));
+    nis.hold_decode_clock(false, ms(3100));
+    assert_eq!(nis.asked, Some(ms(3100)));
+}
+
+#[test]
+fn a_completed_decode_waits_for_resume_and_cannot_start_after_cancellation() {
+    let dir = std::env::temp_dir().join(format!("nfsmw-pending-nis-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut audio = Audio::replay(GameDir::open(&dir).unwrap(), 48_000);
+    std::fs::remove_dir(&dir).unwrap();
+    let request = NisAudioRequest { scene: Some("example".into()), ..Default::default() };
+    let pending: Slot = Arc::new(Mutex::new(Some(Ok(None))));
+    audio.nis.requested.set(Some(&request));
+    audio.nis.pending = Some(("example".into(), pending.clone()));
+    audio.set_race_paused(true);
+    audio.update_nis(Some(&request));
+    assert!(audio.nis.pending.is_some());
+    audio.set_race_paused(false);
+    audio.update_nis(None);
+    assert!(audio.nis.pending.is_none());
+    assert!(lock(&pending).is_some(), "a superseded decode must never reach the output");
+}

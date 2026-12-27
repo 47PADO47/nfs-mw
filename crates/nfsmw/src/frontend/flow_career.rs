@@ -111,6 +111,8 @@ impl Frontend {
         if !host.scene.restart_race() {
             return;
         }
+        // The world stays resident but the outgoing race's sound belongs to the old run.
+        host.scene_changes = host.scene_changes.wrapping_add(1);
         // The race goes back to its own grid: no loading screen covers it (`flow_cover.rs`).
         self.restarting = true;
         self.resume();

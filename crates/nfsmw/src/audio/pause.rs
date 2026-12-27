@@ -1,4 +1,4 @@
-//! Gameplay pause holds the tracks without blocking the menu. See docs/specs/frontend-audio.md.
+//! Gameplay pause holds the tracks without blocking the menu. See docs/specs/gameplay-pause.md.
 
 use kira::{Tween, track::TrackHandle};
 
@@ -6,7 +6,8 @@ use super::Audio;
 
 pub(super) fn hold(track: &mut TrackHandle, paused: bool) {
     match paused {
-        true => track.pause(Tween::default()),
+        // Do not consume a fade-out's worth of playback on every pause.
+        true => track.pause(Tween { duration: std::time::Duration::ZERO, ..Tween::default() }),
         false => track.resume(Tween::default()),
     }
 }

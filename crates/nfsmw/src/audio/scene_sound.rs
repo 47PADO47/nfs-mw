@@ -40,7 +40,11 @@ impl Audio {
             PlaybackState::Stopped => streams::Event::End,
             _ => streams::Event::Stop,
         };
-        handle.stop(Tween::default());
+        let mut fade = Tween::default();
+        if self.race_paused {
+            fade.duration = std::time::Duration::ZERO;
+        }
+        handle.stop(fade);
         self.trace_stream(event, streams::Kind::Movie, instance, reason);
     }
 
