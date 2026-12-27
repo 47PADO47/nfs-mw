@@ -82,9 +82,12 @@ use the linear music fallback.
 | 50 / 50 | −28.37 | −15.07 | 1 / 1 / 3 | 13 | 1122 / 988 |
 | Either zero | −84.29 | −84.29 | 0 / 0 / 0 | 0 | 0 / 0 |
 
-These are isolated outputs at rest. The last row falls below the Q15 cutoff. Engine and effects
-retain their individual dynamic bases, distance and event terms. A control value alone does
-not measure the loudness of a running car.
+These are isolated outputs at rest. The pursuit submix includes state 0 control 18, a +2.88 dB
+boost scaled by control 19 (game music). At zero speech input, its unscaled result is −0.02 dB
+after the Q15 round trip. Retain the scaled residual before converting to whole percent.
+
+The last row falls below the Q15 cutoff. Engine and effects retain their individual dynamic bases,
+distance and event terms. A control value alone does not measure the loudness of a running car.
 
 ## 5. Shared vehicle and speech levels
 

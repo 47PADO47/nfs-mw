@@ -44,7 +44,7 @@ fn installed_option_sweep_matches_pc_outputs() {
         [
             0x1a2c2d49bf308351,
             0x820d69d3fe3b6ee6,
-            0x25f59366309b50fb,
+            0x70612e4b625556ef,
             0xa1a9b0058979231e,
             0x45efd652dcc602e1,
             0x16e21401e837c617
@@ -79,17 +79,19 @@ fn installed_option_categories_are_independent() {
             assert_eq!([streams.menu_song, streams.game_song, streams.pursuit], [0.18, 0.14, 0.25]);
             assert!((db(streams.radio_static) + 8.02).abs() < 0.03);
         }
-        (levels.engine_volume, levels.wind)
+        // Road output 13 takes the effects control alone. Wind also reads
+        // engine-scaled state 2 control 14, even at constant speed.
+        (levels.engine_volume, car.ambient().road_transition[1] as f32)
     };
-    let (engine, wind) = drive(1., 1., 1.);
-    assert!(engine > 0. && wind > 0.);
-    assert_eq!(drive(1., 0., 1.), (0., wind));
+    let (engine, road) = drive(1., 1., 1.);
+    assert!(engine > 0. && road > 0.);
+    assert_eq!(drive(1., 0., 1.), (0., road));
     assert_eq!(drive(1., 1., 0.), (engine, 0.));
     assert_eq!(drive(0., 1., 1.), (0., 0.));
     for (master, category, expected) in [(1., 0.5, -6.01), (0.5, 1., -9.05), (0.5, 0.5, -15.06)] {
-        let (motor, air) = drive(master, category, category);
-        eprintln!("master {master} category {category} engine {} wind {}", db(motor / engine), db(air / wind));
+        let (motor, surface) = drive(master, category, category);
+        eprintln!("master {master} category {category} engine {} road {}", db(motor / engine), db(surface / road));
         assert!((db(motor / engine) - expected).abs() < 0.05);
-        assert!((db(air / wind) - expected).abs() < 0.05);
+        assert!((db(surface / road) - expected).abs() < 0.05);
     }
 }
