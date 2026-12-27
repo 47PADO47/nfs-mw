@@ -119,8 +119,10 @@ fn installed_garage_manager_adds_only_after_car_confirmation_and_deletes_only_af
     let mut model = model();
     model.custom_slots_enabled = true;
     let mut h = Harness::open(Page::Manager, model);
+    assert_eq!(h.ui.0.lock().unwrap().view, Some(crate::garage::View::EmptyCars));
     h.press(pad::ACCEPT);
     assert_eq!(h.top(), "Car_Select.fng");
+    assert_eq!(h.ui.0.lock().unwrap().view, Some(crate::garage::View::Cars));
     assert!(h.model.custom_slots.is_empty(), "opening Add cannot duplicate a car");
     h.press(pad::ACCEPT);
     assert_eq!(h.model.custom_slots.len(), 1);
@@ -135,6 +137,7 @@ fn installed_garage_manager_adds_only_after_car_confirmation_and_deletes_only_af
     h.press(pad::LEFT);
     h.press(pad::ACCEPT);
     assert!(h.model.custom_slots.is_empty());
+    assert_eq!(h.ui.0.lock().unwrap().view, Some(crate::garage::View::EmptyCars));
 }
 
 #[test]

@@ -72,6 +72,7 @@ fn only_the_first_car_lot_uses_the_packages_second_footer_layout() {
     for first_car in [false, true] {
         let mut rt = Runtime::new();
         let package = rt.load(def.clone());
+        crate::frontend::prompts::package_footer::reveal_keys(&mut rt, package, screen::CAR_SELECT);
         let mut cx = Cx {
             rt: &mut rt,
             package,
@@ -96,6 +97,43 @@ fn only_the_first_car_lot_uses_the_packages_second_footer_layout() {
                 first_car,
                 "group {name:08x}, first-car mode = {first_car}"
             );
+        }
+        for _ in 0..120 {
+            cx.rt.update(1.0 / 60.0);
+        }
+        let raw = cx.rt.tree(package);
+        use crate::frontend::prompts::package_footer;
+        use crate::input::{Action, Bindings, InputDevice};
+        for device in [InputDevice::Keyboard, InputDevice::Xbox, InputDevice::Keyboard, InputDevice::Xbox] {
+            let mut shown = raw.clone();
+            let footer = super::super::car_lot_first::footer(first_car, true);
+            let hits = package_footer::apply(
+                &mut shown,
+                |node| def.objects[node.index].flags,
+                screen::CAR_SELECT,
+                footer,
+                &Bindings::default(),
+                device,
+            );
+            let mut expected = vec![Action::MenuAccept, Action::MenuButton3];
+            if !first_car {
+                expected.insert(0, Action::MenuBack);
+            }
+            assert_eq!(
+                hits.iter().map(|area| area.action).collect::<Vec<_>>(),
+                expected,
+                "{device:?}, first={first_car}"
+            );
+            let drawn = |guid| shown.draw_order.iter().any(|&i| shown.nodes[i].guid == guid);
+            let keyboard = device == InputDevice::Keyboard;
+            for guid in [0x0010_66A2, 0x0010_66A3, 0x0010_66A4, 0x0010_66A5, 0x0010_6571] {
+                assert_eq!(drawn(guid), keyboard, "keyboard button {guid:x}, first={first_car}");
+            }
+            for guid in [0x000E_3528, 0x000E_3543, 0x000E_2B7E] {
+                assert_eq!(drawn(guid), !keyboard, "pad button {guid:x}, first={first_car}");
+            }
+            assert_eq!(drawn(0x0010_656C), keyboard && !first_car);
+            assert_eq!(drawn(0x000E_2B64), !keyboard && !first_car);
         }
     }
 }

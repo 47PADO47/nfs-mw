@@ -3,7 +3,6 @@
 
 use super::{Cx, Manager, Pick, inspection_title};
 use crate::frontend::car_card::page;
-use crate::garage::Category;
 use crate::i18n::t;
 use crate::ui::theme::remastered::menu::layout::window_start;
 use crate::ui::theme::{
@@ -68,7 +67,7 @@ impl Manager {
     pub(super) fn car_page(&self) -> MenuList {
         let model = self.handle.model();
         let title = t!("car-select-add");
-        let cars: Vec<_> = model.cars.iter().filter(|car| car.category == Category::Racing).collect();
+        let cars: Vec<_> = model.add_cars().collect();
         let Some(car) = cars.get(self.picked) else { return page(title, String::new(), CarCard::default()) };
         let (name, maker) = crate::car_names::display(&car.folder, &car.manufacturer, &[], &crate::i18n::game);
         let card = CarCard {

@@ -69,10 +69,7 @@ impl CareerData {
         let gameplay = gameplay::load(dir)?;
         let attributes = shared::attributes(dir)?;
         let frontend = frontend_database(dir, &attributes)?;
-        let cars = career_cars::in_stable_order(
-            career_cars::catalogue(&frontend),
-            &career_cars::vehicle_walk_order(&frontend),
-        );
+        let cars = stable_catalogue(&frontend);
         let heat = pursuit::career_heat(&attributes);
         let ranks = rank_thresholds::rank_thresholds(&frontend);
         let mut data = CareerData::from_parts(gameplay, &cars, heat, ranks);
@@ -137,6 +134,17 @@ pub fn car_stats(dir: &GameDir, physics: &PhysicsData, name: &str) -> Option<Car
     })?;
     let time_to_100 = time_to_speed(SPEED_100_MPH, performance.top_speed, |speed| performance.acceleration_at(speed));
     Some(CarStats { top_speed: performance.top_speed, handling: performance.start_grip, time_to_100 })
+}
+
+/// The same stable order as the career, without loading its events or profile.
+pub(crate) fn stock_catalogue(dir: &GameDir) -> Result<Vec<CatalogueCar>> {
+    let attributes = shared::attributes(dir)?;
+    let frontend = frontend_database(dir, &attributes)?;
+    Ok(stable_catalogue(&frontend))
+}
+
+fn stable_catalogue(frontend: &Database) -> Vec<CatalogueCar> {
+    career_cars::in_stable_order(career_cars::catalogue(frontend), &career_cars::vehicle_walk_order(frontend))
 }
 
 /// The attribute database with `GLOBAL/FE_ATTRIB.bin` added: the `frontend` collections of the car lot and the rap

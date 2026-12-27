@@ -207,6 +207,16 @@ impl Career {
         self.settings.set_nodes(&nodes);
     }
 
+    /// The imported profile's selected car for this race type (docs/formats/career-save.md).
+    pub(crate) fn quick_race_handle(&self, race: nfsmw_data::gameplay::RaceType) -> Option<u32> {
+        let start = 0xF466 + 4 * race as usize;
+        let handle = u32::from_le_bytes(self.profile.raw().get(start..start + 4)?.try_into().ok()?);
+        match handle {
+            0 | u32::MAX | 0x1234_5678 | nfsmw_career::settings::STARTER_CAR_HANDLE => None,
+            _ => Some(handle),
+        }
+    }
+
     /// The Blacklist's current bin, the stage the career is at (16 for the prologue, 1 for the last rival).
     pub fn stage(&self) -> u8 {
         self.blacklist.current_bin()

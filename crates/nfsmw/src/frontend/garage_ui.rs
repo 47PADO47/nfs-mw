@@ -137,6 +137,17 @@ impl GarageUi {
         }
     }
 
+    fn manager_view(&self, add: bool) {
+        use crate::garage::View;
+        let mut state = self.0.lock().unwrap();
+        let view = match add {
+            true => View::EmptyCars,
+            false => View::Cars,
+        };
+        state.view = Some(view);
+        state.requests.push(Request::View(view, Page::Manager.camera()));
+    }
+
     fn enter(&self, page: Page) {
         if matches!(
             page,

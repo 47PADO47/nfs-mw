@@ -5,7 +5,7 @@ use super::super::{GarageUi, Page, Request, chrome};
 use crate::frontend::car_card::{Press, press};
 use crate::frontend::logic::{Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::frontend::scroll_bar::{self, Span};
-use crate::garage::{Category, MenuEvent, Selection, menu_rows::Row};
+use crate::garage::{MenuEvent, Selection, menu_rows::Row};
 use crate::ui::{UiAssets, theme::MenuList};
 use blackbox_feng::{ObjectRef, ids::*};
 use glam::Vec2;
@@ -54,7 +54,7 @@ impl Manager {
         let model = self.handle.model();
         match self.page {
             Page::Manager => model.custom_slots.len() + usize::from(model.custom_slots.len() < model.custom_slot_limit),
-            _ => model.cars.iter().filter(|car| car.category == Category::Racing).count(),
+            _ => model.add_cars().count(),
         }
     }
 
@@ -65,6 +65,15 @@ impl Manager {
 
     fn slot(&self, index: usize) -> Option<(String, String)> {
         self.handle.model().custom_slots.get(index).cloned()
+    }
+
+    fn unavailable(&self) -> bool {
+        if self.page != Page::Manager {
+            return false;
+        }
+        let state = self.handle.0.lock().unwrap();
+        let model = &state.model;
+        model.custom_slots.get(self.picked).is_some_and(|(id, _)| !model.custom_slot_cars.contains_key(id))
     }
 
     fn can_showcase(&self) -> bool {
@@ -87,7 +96,7 @@ impl Manager {
         }
         if self.page == Page::AddCar {
             let model = self.handle.model();
-            if let Some(car) = model.cars.iter().filter(|car| car.category == Category::Racing).nth(index) {
+            if let Some(car) = model.add_cars().nth(index) {
                 let at = model.cars.iter().position(|entry| entry.folder == car.folder).unwrap_or(0);
                 self.handle.preview(Row::Car, at);
             }
@@ -197,11 +206,12 @@ impl Manager {
                     false => 0x06d4_1ccc,
                 };
                 cx.rt.post_to_package(cx.package, message);
+                self.handle.manager_view(add);
                 self.mode = Some(add);
             }
             return;
         }
-        let Some(car) = model.cars.iter().filter(|car| car.category == Category::Racing).nth(self.picked) else {
+        let Some(car) = model.add_cars().nth(self.picked) else {
             return;
         };
         chrome::selection(cx, &car.name, self.picked + 1, self.len());
@@ -218,7 +228,7 @@ impl Manager {
     }
 
     fn accept(&mut self) {
-        if self.done {
+        if self.done || self.unavailable() {
             return;
         }
         if self.handle.model().preview_loading {
@@ -298,17 +308,19 @@ impl ScreenLogic for Manager {
                 .unwrap_or(0);
         }
         if self.page == Page::AddCar {
+            // Stock selection starts at the head unless the previous quick-race choice is itself stock.
             let model = self.handle.model();
-            self.picked = model
-                .cars
-                .iter()
-                .filter(|car| car.category == Category::Racing)
-                .position(|car| car.folder == model.draft.car)
-                .unwrap_or(0);
-            self.choose(cx, self.picked);
+            let at = crate::frontend::quick_play::pool::cars().and_then(|pool| {
+                let name = crate::frontend::custom_race::state::remembered_car(&pool, 0)?;
+                let chosen = pool.cars.iter().find(|car| car.name.eq_ignore_ascii_case(&name))?;
+                model.add_cars().position(|car| car.folder == chosen.folder)
+            });
+            self.choose(cx, at.unwrap_or(0));
         }
         self.refresh(cx);
-        self.handle.enter(self.page);
+        if self.page != Page::Manager {
+            self.handle.enter(self.page);
+        }
     }
     fn resume(&mut self, cx: &mut Cx) {
         chrome::restore(cx);
@@ -332,7 +344,9 @@ impl ScreenLogic for Manager {
         if let Some(object) = cx.rt.current_button(cx.package) {
             cx.rt.post(cx.package, BUTTON_HIGHLIGHT, Some(object));
         }
-        self.handle.enter(self.page);
+        if self.page != Page::Manager {
+            self.handle.enter(self.page);
+        }
     }
     fn message(&mut self, cx: &mut Cx, message: u32) {
         if self.done {
@@ -369,7 +383,7 @@ impl ScreenLogic for Manager {
     }
     fn pad_pressed(&mut self, _cx: &mut Cx, bits: u32) {
         use blackbox_feng::runtime::pad;
-        if self.done || self.handle.model().preview_loading {
+        if self.done || self.handle.model().preview_loading || self.unavailable() {
             return;
         }
         if bits & (pad::BUTTON0 << 5) != 0 && self.slot(self.picked).is_some() {
@@ -420,12 +434,7 @@ impl ScreenLogic for Manager {
                     .unwrap_or(0);
             }
             if self.page == Page::AddCar {
-                self.picked = model
-                    .cars
-                    .iter()
-                    .filter(|car| car.category == Category::Racing)
-                    .position(|car| car.folder == model.draft.car)
-                    .unwrap_or(0);
+                self.picked = model.add_cars().position(|car| car.folder == model.draft.car).unwrap_or(0);
             }
         }
         // The car has loaded: an Accept that waited for it goes on, unless the selection moved since.
@@ -435,7 +444,7 @@ impl ScreenLogic for Manager {
         self.refresh(cx);
     }
     fn footer(&self) -> Footer {
-        if self.handle.model().preview_loading {
+        if self.handle.model().preview_loading || self.unavailable() {
             return Footer::GarageLoading;
         }
         match self.page {

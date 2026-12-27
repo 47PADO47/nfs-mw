@@ -2,6 +2,9 @@
 
 ## Sources and limits
 
+For car visibility see also the [ride selection record](../provenance/menu-ride-selection.md)
+(PC executable, proprietary, and dbalatoni13/nfsmw, CC0).
+
 **[verified]** Package and object facts were measured from the installed PC
 `FrontB.lzc`, using the project's `Catalog` parser and `dump-screen` command.
 The original PC 1.3 executable used for static checks has SHA-256
@@ -60,11 +63,18 @@ navigation](garage-navigation.md) for the manager grid and separate Add Car list
 wraps within each five-column row, including a short final row. Vertical movement stops at the outer rows; moving down
 into a missing column of the final row selects that row's last actual entry.
 
+**[exe]** On entering the manager, hide the car before considering the highlighted tile. Add New Car has no
+ride. Leave the room and camera running without a car, shadow or reflection, even with no saved cars or immediately
+after deleting the last one. Moving from a car to Add cancels its pending preview. Only a saved tile or the separate
+stock selector requests another car. **[ours]** For an unavailable saved vehicle, display the career-start preset
+without substituting it into the saved record or making it editable as that vehicle.
+
 The data list contains saved quick-race car records in stable order. It appends an Add New Car entry when fewer than
 twenty custom cars exist and both the car-record and customization-record stores have capacity. The add tile uses
 texture `0x91d3a6ba` and label `0x29ae0714`. This tile is last and participates in the displayed count. It opens
 `Car_Select.fng`; it does not duplicate the currently selected setup as a side effect of opening the manager. The Add
-selector uses the stock-car list, including its initially selected model. Preview a stock setup before the first
+selector uses the stock-car list. **[observed]** With no alias the first row is the Lexus IS 300, 1/32.
+Keep non-stock records available to load existing saves. **[ours]** Player mods follow the stock entries. Preview a stock setup before the first
 navigation gesture; confirming the same model must not copy the fitted record's parts, paint or tuning. Cancel
 restores the prior record selection and preview without creating a record. Left/Right cycles the stock list
 circularly. Up/Down list-filter navigation is inactive in customization mode. The native manufacturer arrows send

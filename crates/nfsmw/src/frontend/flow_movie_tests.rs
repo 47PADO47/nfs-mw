@@ -40,10 +40,10 @@ pub(super) struct Rig {
 }
 
 impl Rig {
-    fn new(dir: GameDir, assets: UiAssets) -> Self {
+    fn new(dir: GameDir, assets: UiAssets, start: Start) -> Self {
         let settings = Settings::from(Partial::default());
         let catalog = Catalog::load(&dir, &SCREEN_FILES);
-        let fe = Frontend::new(Screens::new(catalog, Arc::new(assets)), dir, Start::Drive, None);
+        let fe = Frontend::new(Screens::new(catalog, Arc::new(assets)), dir, start, None);
         let mut host = Host::new(Box::new(Still), &settings, None);
         host.renderer = Some(Box::new(NullBackend::new(test_caps::native())));
         Self { fe, host, settings, changed: Partial::default() }
@@ -62,7 +62,7 @@ pub(super) fn install_rig() -> Option<Rig> {
     let root = std::env::var_os("NFSMW_GAME_DIR")?;
     let dir = GameDir::open(std::path::PathBuf::from(root)).unwrap();
     let assets = UiAssets::load(&dir).unwrap();
-    Some(Rig::new(dir, assets))
+    Some(Rig::new(dir, assets, Start::Drive))
 }
 
 #[test]
@@ -155,4 +155,75 @@ fn a_skipped_front_end_movie_leaves_no_sound() {
         audio.render_replay(800);
     }
     assert!(audio.active_streams().is_empty(), "left playing: {:?}", audio.active_streams());
+}
+
+#[test]
+fn direct_menu_start_keeps_the_hero_ride_through_new_career() {
+    use super::ids::screen;
+    use super::logic::Sub;
+    use super::look::{CarLook, Look};
+    use blackbox_feng::runtime::pad;
+
+    let Some(root) = std::env::var_os("NFSMW_GAME_DIR") else { return };
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    crate::career::CareerHandle::shared().clear();
+    let dir = GameDir::open(root).unwrap();
+    let assets = UiAssets::load(&dir).unwrap();
+    let mut rig = Rig::new(dir, assets, Start::Menu);
+    rig.with(|fe, host, env| {
+        env.settings.boot_to_menu = true;
+        fe.begin(host, env);
+        let mut step = |press, name, look| {
+            for frame in 0..150 {
+                let commands = fe.screens.update(1.0 / 60.0, if frame == 0 { press } else { 0 }, env);
+                fe.apply(commands, host, env);
+                fe.sync_backdrop(host);
+            }
+            assert_eq!(fe.screens.top(), Some(name));
+            assert_eq!(fe.look, look, "{name}");
+        };
+        step(0, screen::MAIN_MENU, Look::Main);
+        step(pad::ACCEPT, MAIN_MENU_SUB, Look::Car(CarLook::career_start()));
+        step(pad::ACCEPT, screen::DIALOG, Look::Car(CarLook::career_start()));
+        for sub in [Sub::Options, Sub::QuickRace, Sub::CustomRace] {
+            fe.show_menu_at(MAIN_MENU_SUB, Args { sub, ..Default::default() }, host, env);
+            assert_eq!(fe.look, Look::Main, "{sub:?}");
+        }
+        fe.show_menu_at(screen::MC_PROFILE_MANAGER, Args::default(), host, env);
+        assert_eq!(fe.look, Look::Main);
+    });
+}
+
+#[test]
+fn returning_to_main_retains_the_current_career_ride_only_for_its_profile() {
+    use super::logic::Sub;
+    use super::look::{CarLook, Look};
+    use crate::career::{Career, CareerData, CareerHandle};
+    let Some(mut rig) = install_rig() else { return };
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let data = CareerData::cached(&rig.fe.dir).unwrap();
+    let mut career = Career::new("return", data, &Default::default()).unwrap();
+    let punto = career.data.cars.iter().find(|c| c.name.eq_ignore_ascii_case("punto")).unwrap();
+    career.stable.cars[0] = nfsmw_career::stable::CarRecord {
+        handle: 7,
+        frontend_key: punto.frontend_key,
+        vehicle_key: punto.vehicle_key,
+        flags: nfsmw_career::stable::CarRecord::FLAG_OWNED,
+        ..nfsmw_career::stable::CarRecord::free()
+    };
+    career.settings.car_handle = 7;
+    rig.fe.career = CareerHandle::shared();
+    rig.fe.career.load(career);
+    rig.with(|fe, host, env| {
+        let punto = Look::Car(CarLook::of_profile(&fe.career));
+        fe.show_menu(host, env);
+        assert_eq!(fe.look, Look::Main);
+        fe.show_menu_at(MAIN_MENU_SUB, Args { sub: Sub::Career, ..Default::default() }, host, env);
+        assert_eq!(fe.look, punto);
+        fe.show_menu(host, env);
+        assert_eq!(fe.look, punto);
+        fe.career.clear();
+        fe.sync_backdrop(host);
+        assert_eq!(fe.look, Look::Main);
+    });
 }

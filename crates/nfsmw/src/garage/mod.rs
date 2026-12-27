@@ -50,6 +50,8 @@ pub use view::show;
 /// Installed front-end platform displayed by a normal garage page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
+    /// The Add New Car tile, before opening the stock selector.
+    EmptyCars,
     Cars,
     Customization,
     Backroom,
@@ -210,6 +212,8 @@ pub struct Model {
     pub custom_slot: Option<String>,
     pub custom_slots_enabled: bool,
     pub custom_slot_limit: usize,
+    /// Number of cars at the front of the catalogue that Add Car offers. Other entries can still load a save.
+    pub add_car_count: Option<usize>,
     pub pending_delete: bool,
     pub shop_error: Option<String>,
     pub selection_locked: bool,
@@ -253,6 +257,10 @@ pub enum PreviewUpdate {
 pub(crate) const GAUGE_MARKERS: usize = 13;
 
 impl Model {
+    pub fn add_cars(&self) -> impl Iterator<Item = &Car> {
+        self.cars.iter().filter(|car| car.category == Category::Racing).take(self.add_car_count.unwrap_or(usize::MAX))
+    }
+
     pub fn selected(&self) -> Option<&Car> {
         self.cars.iter().find(|car| car.folder == self.draft.car)
     }

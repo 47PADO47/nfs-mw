@@ -21,25 +21,25 @@ the [provenance file](../provenance/menu-backdrop-looks.md).
 
 `MenuScene::with_look(dir, look)` builds the backdrop (`frontend/scene.rs`); `Frontend::sync_backdrop` swaps it when the screen
 on top asks for another look. An unavailable named car gives way to the default car; if that is missing too, the flat dark
-backdrop stays. A captured owned-career record that fails to decode instead leaves no car, avoiding an unrelated car
-under the selected identity. Saved parts and RGB handling are specified in
+backdrop stays. An unavailable saved car uses the same fallback, without applying its
+customization to the replacement. Saved parts and RGB handling are specified in
 [career-car-select-presentation.md](career-car-select-presentation.md).
 
 ## 2. Which car
 
-### 2.1 The default car: the red BMW M3 E46 GTR **[verified]**
+### 2.1 The default ride
 
-`CarLook::default_car()` is the car type `BMWM3GTRE46` with no preset, in its stock paint: a red M3 with the wide arches, the GTR
-body kit and the big rear wing. It is what a loaded profile with no usable current car, and no profile at all, show. The other
-candidates, rendered with `nfsmw view-car` (provenance, section 4):
+**[exe, observed]** With no alias the main and career menus show the silver and blue career-start car,
+`BMWM3GTRE46` with `M3GTRCAREERSTART`. The vehicle database creates that ride separately from the stock cars.
+Starting directly at Main skips alias selection. On a fresh profile the Career submenu and the New Career
+name prompt must retain the preset, as do the other main-menu submenus until a car is selected.
+**[observed]** Returning from Career to Main retains the displayed current career car. Main still uses
+its own camera and list spacing. Loading an alias at startup alone does not select that car.
+See [ride selection](../provenance/menu-ride-selection.md).
 
-| Folder / preset | Picture |
-|---|---|
-| `BMWM3GTRE46`, stock | red, wide arches, big wing: **the default** |
-| `BMWM3GTRE46`, preset `M3GTRCAREERSTART` | white with the same body kit and wing (the career-start car, the main menu's car) |
-| `BMWM3GTR`, stock | dark grey street M3 GTR with no arches and a small spoiler (free roam's `DEFAULT_CAR`) |
-
-The earlier `CarLook::starter()` named `BMWM3GTR`; that is the grey car, not the red one, so it was wrong.
+**[ours]** Use that whole ride for a missing profile, record or vehicle and for standalone Free Roam without
+a specified car. A named stock car remains stock. In particular `BMWM3GTR` is the grey street car and the bare
+`BMWM3GTRE46` is red. Neither folder alone identifies the preset.
 
 ### 2.2 The profile's car **[ours, from exe + verified data]**
 

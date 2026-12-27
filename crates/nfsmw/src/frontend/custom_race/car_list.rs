@@ -193,6 +193,23 @@ fn preset_entry(preset: &PoolPreset, open: bool, unlock: Unlock) -> Entry {
     }
 }
 
+/// A pick the profile stored by handle. Use the slot identity for saved cars even when their models match.
+pub(super) fn imported_key(pool: &CarPool, record: &nfsmw_career::stable::CarRecord) -> String {
+    if record.is_quick_race() {
+        return format!("custom:native-{:08x}", record.handle);
+    }
+    if record.is_owned() {
+        return format!("custom:{}", crate::garage::my_cars::career_id(record.handle));
+    }
+    if let Some(preset) = pool.presets.iter().find(|p| blackbox_hash::bstring_hash(&p.name) == record.handle) {
+        return preset.name.clone();
+    }
+    pool.cars
+        .iter()
+        .find(|car| car.handle == record.frontend_key)
+        .map_or_else(|| DEFAULT_PRESET.to_owned(), |car| car.name.clone())
+}
+
 /// The list and position of the car remembered under `key`, in the lists of a pool; `None` when no list has it.
 pub fn find(pool: &CarPool, progress: &Progress, key: &str) -> Option<(List, usize)> {
     List::ALL.into_iter().find_map(|list| {
@@ -239,6 +256,18 @@ mod tests {
             customs: Vec::new(),
             series: Default::default(),
         }
+    }
+
+    #[test]
+    fn opening_uses_the_imported_custom_slot_even_when_two_models_match() {
+        let mut progress = progress(16);
+        progress.customs = vec![slot("native-00000057", "a3"), slot("native-0000006f", "a3")];
+        use nfsmw_career::stable::CarRecord;
+        let record = CarRecord { handle: 0x6f, flags: CarRecord::FLAG_QUICK_RACE, ..CarRecord::free() };
+        let pool = pool();
+        let key = imported_key(&pool, &record);
+        assert_eq!(find(&pool, &progress, &key), Some((List::MyCars, 1)));
+        assert_eq!(imported_key(&pool, &CarRecord { flags: 1, frontend_key: 1, ..record }), "cobaltss");
     }
 
     #[test]

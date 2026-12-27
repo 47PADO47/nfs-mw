@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::test_backend::NullBackend;
 
-fn settled(scene: &mut GarageScene, renderer: &mut NullBackend) {
+pub(super) fn settled(scene: &mut GarageScene, renderer: &mut NullBackend) {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while !scene.ready() {
         assert!(std::time::Instant::now() < until, "asynchronous car preview must finish");
@@ -24,6 +24,8 @@ fn my_cars_loads_previews_discards_confirms_and_frees_models() {
         scene.update(&mut renderer, &ActionState::default(), 1.0 / 60.0);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
+    scene.preview_garage(&mut renderer, scene.model.draft.clone()).unwrap();
+    settled(&mut scene, &mut renderer);
     assert!(scene.model.message.is_none(), "{:?}", scene.model.message);
     assert!(scene.model.selected().unwrap().performance.categories.iter().any(|part| part.max_level > 0));
     assert_room_and_car(&mut scene);
@@ -132,6 +134,8 @@ fn batch12_my_cars_reuses_uploaded_geometry_for_unchanged_and_gauge_previews() {
         scene.update(&mut renderer, &ActionState::default(), 1.0 / 60.0);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
+    scene.preview_garage(&mut renderer, scene.model.draft.clone()).unwrap();
+    settled(&mut scene, &mut renderer);
     assert!(scene.model.message.is_none(), "{:?}", scene.model.message);
     let meshes = renderer.mesh_labels.clone();
     let textures = renderer.texture_labels.clone();
@@ -166,6 +170,8 @@ fn batch12_my_cars_restores_a_previous_car_without_uploading_it_again() {
         scene.update(&mut renderer, &ActionState::default(), 1.0 / 60.0);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
+    scene.preview_garage(&mut renderer, scene.model.draft.clone()).unwrap();
+    settled(&mut scene, &mut renderer);
     assert!(scene.model.message.is_none(), "{:?}", scene.model.message);
     let original = scene.model.draft.clone();
     let meshes = renderer.mesh_labels.clone();

@@ -34,7 +34,7 @@ impl WorldScene {
         camera: &'static str,
     ) -> Result<()> {
         let stage = match stage {
-            View::Cars => GarageStage::Cars,
+            View::Cars | View::EmptyCars => GarageStage::Cars,
             View::Customization => GarageStage::Customization,
             View::Backroom => GarageStage::Backroom,
         };

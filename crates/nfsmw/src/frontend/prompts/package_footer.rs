@@ -97,7 +97,9 @@ fn buttons(name: &str, footer: Footer) -> Option<&'static [Button]> {
         Footer::RaceResults { .. } if is(screen::POST_RACE_RESULTS) => Some(&RESULTS),
         Footer::SmsMessage { .. } => Some(&MESSAGE),
         Footer::SmsInbox { .. } => Some(&INBOX),
-        Footer::CarSelect | Footer::CarSelectLocked if is(screen::CAR_SELECT) => Some(&CAR_SELECT),
+        Footer::CarSelect | Footer::CarSelectLocked | Footer::FirstCar { .. } if is(screen::CAR_SELECT) => {
+            Some(&CAR_SELECT)
+        }
         // Use the bound hint row for the optional career actions.
         Footer::CareerCarSelect { marker: false, sell: false, .. } if is(screen::CAR_SELECT) => Some(&CAR_SELECT),
         _ => None,
@@ -127,17 +129,21 @@ pub fn apply(
         return areas(tree, buttons, pad);
     }
     let flags: Vec<u32> = tree.nodes.iter().map(&flags).collect();
-    let other: Vec<usize> = match pad {
+    let mut other: Vec<usize> = match pad {
         false => (0..tree.nodes.len()).filter(|&i| flags[i] & PAD != 0).collect(),
         true => (0..tree.nodes.len()).filter(|&i| flags[i] & KEYBOARD != 0 && holds_key_art(tree, i)).collect(),
     };
+    // Some packages flag the caption, box and key separately, leaving their group unflagged.
+    // Hide the complete inactive copy, including the siblings of its key art.
+    other.extend(buttons.iter().filter_map(|button| {
+        let group = match pad {
+            true => button.keys,
+            false => button.pad,
+        };
+        button_root(tree, group)
+    }));
     hide_subtrees(tree, &other);
     hide_by_state(tree, footer);
-    if footer == Footer::RivalBioContinue {
-        let [continue_button] = BIO_CONTINUE;
-        let other = if pad { continue_button.keys } else { continue_button.pad };
-        legacy::hide_roots(tree, &[other]);
-    }
     if matches!(footer, Footer::RacePhoto { race: true })
         && let Some(backdrop) = tree.draw_order.iter().position(|&i| tree.nodes[i].name_hash == 0x286A_9CD4)
     {
@@ -186,6 +192,16 @@ fn hide_by_state(tree: &mut UiTree, footer: Footer) {
         }
         // The original's message setup hides the Re-Play buttons of a message that is not a voice message.
         Footer::SmsMessage { replay: false } => legacy::hide_roots(tree, &[MESSAGE[2].keys, MESSAGE[2].pad]),
+        Footer::FirstCar { offered } => {
+            legacy::hide_roots(tree, &CAR_SELECT_UNUSED);
+            let hidden: Vec<_> = CAR_SELECT
+                .iter()
+                .filter(|b| !offered || b.action == Action::MenuBack)
+                .flat_map(|b| [b.keys, b.pad])
+                .filter_map(|group| button_root(tree, group))
+                .collect();
+            hide_subtrees(tree, &hidden);
+        }
         Footer::CarSelect => legacy::hide_roots(tree, &CAR_SELECT_UNUSED),
         // A locked car: Back only.
         Footer::CarSelectLocked => {

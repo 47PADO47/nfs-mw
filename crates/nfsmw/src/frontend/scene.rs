@@ -85,7 +85,8 @@ impl MenuScene {
 
     /// The backdrop of a menu (`look.rs`).
     pub fn with_look(dir: Option<GameDir>, look: Look) -> Self {
-        Self { dir, look, intro: INTRO_SECONDS, ..Default::default() }
+        let empty = look == Look::EmptyCars;
+        Self { dir, look, hide_car: empty, room_first: empty, intro: INTRO_SECONDS, ..Default::default() }
     }
 
     /// The same backdrop with the front end's camera: a camera that already plays keeps playing across a change of look.
@@ -179,9 +180,11 @@ impl Scene for MenuScene {
         if self.dir.is_none() {
             return false;
         }
+        self.hide_car = look == Look::EmptyCars;
+        self.room_first = self.hide_car;
         self.look = look;
         self.begin_build();
-        self.awaiting_car = true;
+        self.awaiting_car = !self.hide_car;
         self.still = None;
         true
     }
@@ -276,7 +279,7 @@ impl Scene for MenuScene {
         self.update_car(renderer, dt);
         self.inspect(input, dt);
         self.update_fx(renderer, dt);
-        if self.awaiting_car {
+        if self.car_hidden() {
             self.update_menu_casters(renderer);
             renderer.set_planar_reflection_scene(None);
             return;
