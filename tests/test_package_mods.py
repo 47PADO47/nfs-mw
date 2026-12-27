@@ -61,6 +61,7 @@ class Packaging(unittest.TestCase):
             build(self.mods, self.output)
         marker.unlink()
         for manifest in (MOD.replace("CC0", "LicenseRef-Local-Disc-Only"),
+                         MOD.replace("test.trees", "local.xbox360-movies"),
                          MOD.replace("test.trees", "local.xbox360-world")):
             self.manifest.write_text(manifest, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Local disc content"):
@@ -80,7 +81,7 @@ class Packaging(unittest.TestCase):
 
     def test_no_programs_or_whole_game_containers(self):
         for name in ["hidden.DLL", "test.exe", ".so", "a.so.1", "GLOBALB.LZC", "InGameB.lzc", "ATTRIBUTES.BIN",
-                     "KEEP.BIN", "track.bun", "renamed.bin"]:
+                     "KEEP.BIN", "track.bun", "intro.WMV", "renamed.bin"]:
             with self.subTest(name=name):
                 path = self.mod / name
                 path.write_bytes(b"MZ" if name == "renamed.bin" else b"data")

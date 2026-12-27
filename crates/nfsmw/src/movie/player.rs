@@ -1,5 +1,6 @@
-//! The picture of a movie, made off the frame thread: a worker reads the file, decodes the VP6 frames and turns them into
-//! RGBA, and sends them ahead of the clock through a small bounded queue. The frame thread only takes what is due.
+//! The picture of a movie, made off the frame thread. A worker decodes VP6 and uses the
+//! corresponding WMV picture when ready. Only the selected picture is converted to RGBA.
+//! The frame thread takes what is due from a bounded queue.
 
 use std::fs::File;
 use std::io::BufReader;
@@ -7,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TryRecvError, channel, sync_channel};
 use std::thread;
 
+use super::xbox::{Alternative, Pictures};
 use anyhow::{Context, Result, anyhow};
 use blackbox_movie::{Demuxer, MovieHeader, Packet, Timeline, Vp6Decoder, YuvFrame};
 
@@ -19,6 +21,7 @@ const READ_BUFFER: usize = 1 << 20;
 pub(super) struct Picture {
     pub index: u32,
     pub rgba: Vec<u8>,
+    pub xbox_size: Option<[u32; 2]>,
 }
 
 /// What the worker sends.
@@ -41,12 +44,12 @@ pub(super) struct VideoStream {
 impl VideoStream {
     /// Starts the worker on the movie file at `path`, which decodes from the frame due at `start` seconds. Opening the
     /// file and reading its header happen on the worker; the first [`Message`] reports them.
-    pub fn spawn(path: PathBuf, start: f64) -> Result<Self> {
+    pub fn spawn(path: PathBuf, start: f64, alternative: Option<Alternative>) -> Result<Self> {
         let (tx, messages) = sync_channel(AHEAD);
         let (recycle, spare) = channel();
         thread::Builder::new()
             .name("movie-video".into())
-            .spawn(move || run(&path, start, &tx, &spare))
+            .spawn(move || run(&path, start, &tx, &spare, alternative))
             .context("starting the video decoder")?;
         Ok(Self { messages, recycle })
     }
@@ -64,15 +67,21 @@ impl VideoStream {
 }
 
 /// The worker: decodes the movie into `tx` and ends with it, with a [`Message::Failed`] first on an error.
-fn run(path: &Path, start: f64, tx: &SyncSender<Message>, spare: &Receiver<Vec<u8>>) {
-    let Err(e) = decode(path, start, tx, spare) else { return };
+fn run(path: &Path, start: f64, tx: &SyncSender<Message>, spare: &Receiver<Vec<u8>>, alternative: Option<Alternative>) {
+    let Err(e) = decode(path, start, tx, spare, alternative) else { return };
     // A receiver that is gone has no use for the reason.
     let _ = tx.send(Message::Failed(format!("{e:#}")));
 }
 
 /// Decodes every frame from the one due at `start`, in order, and sends it. A full queue makes this wait, which keeps
 /// the worker a few frames ahead of the clock and no more. Returns quietly when the receiver is dropped.
-fn decode(path: &Path, start: f64, tx: &SyncSender<Message>, spare: &Receiver<Vec<u8>>) -> Result<()> {
+fn decode(
+    path: &Path,
+    start: f64,
+    tx: &SyncSender<Message>,
+    spare: &Receiver<Vec<u8>>,
+    alternative: Option<Alternative>,
+) -> Result<()> {
     let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
     let mut demuxer = Demuxer::new(BufReader::with_capacity(READ_BUFFER, file)).context("reading the movie")?;
     let header = *demuxer.header();
@@ -82,6 +91,7 @@ fn decode(path: &Path, start: f64, tx: &SyncSender<Message>, spare: &Receiver<Ve
     }
     // Frames before this one are decoded, because later frames predict from them, and not sent.
     let first = Timeline::from_header(&header).frame_at(start).unwrap_or(0);
+    let mut xbox = alternative.and_then(|clip| Pictures::start(clip, header, first));
     let mut yuv = YuvFrame::default();
     while let Some(packet) = demuxer.next_packet().map_err(|e| anyhow!("reading a frame: {e}"))? {
         let Packet::Video(video) = packet else { continue };
@@ -90,9 +100,12 @@ fn decode(path: &Path, start: f64, tx: &SyncSender<Message>, spare: &Receiver<Ve
             continue;
         }
         let mut rgba = spare.try_recv().unwrap_or_default();
-        rgba.resize(yuv.rgba_len(), 0);
-        yuv.to_rgba(&mut rgba);
-        if tx.send(Message::Frame(Picture { index: video.index, rgba })).is_err() {
+        let hd = xbox.as_mut().and_then(|stream| stream.at(video.index));
+        let xbox_size = hd.map(|frame| [frame.width as u32, frame.height as u32]);
+        let frame = hd.unwrap_or(&yuv);
+        rgba.resize(frame.rgba_len(), 0);
+        frame.to_rgba(&mut rgba);
+        if tx.send(Message::Frame(Picture { index: video.index, rgba, xbox_size })).is_err() {
             return Ok(());
         }
     }

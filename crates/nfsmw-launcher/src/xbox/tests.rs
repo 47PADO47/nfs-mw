@@ -126,3 +126,50 @@ fn xbox_world_table_has_distinct_targets_and_bounded_dimensions() {
     assert_eq!(seen.len(), 72);
     assert!(usa::SKY.iter().all(|key| seen.insert(*key)));
 }
+
+#[test]
+#[ignore = "requires an owned USA image, a PC install and a fresh output directory"]
+fn xbox_owned_movies() -> Result<()> {
+    use nfsmw_data::xbox_movies::FILMS;
+    use std::{env, path::PathBuf, time::Instant};
+    let iso = PathBuf::from(env::var_os("NFSMW_XBOX_ISO").context("ISO")?);
+    let pc = PathBuf::from(env::var_os("NFSMW_GAME_DIR").context("PC")?);
+    let mods = PathBuf::from(env::var_os("NFSMW_XBOX_TEST_OUTPUT").context("Output")?);
+    fs::create_dir(&mods)?;
+    let now = Instant::now();
+    let progress = Progress::default();
+    install(&iso, &pc, &mods, Part::Movies, &progress)?;
+    assert_eq!(progress.part(), Some(1.));
+    let dir = mods.join(Part::Movies.id());
+    let movies = dir.join("files/XBOX_MOVIES");
+    assert_eq!(fs::read_dir(&movies)?.count(), FILMS.len());
+    assert!(dir.join(".nfsmw-local-only").is_file());
+    for film in FILMS {
+        assert_eq!(movies.join(film.file()).metadata()?.len(), film.bytes);
+    }
+    println!("{} movies imported in {:?}", FILMS.len(), now.elapsed());
+    Ok(())
+}
+
+#[test]
+fn xbox_movie_pack_is_private_and_contains_only_the_matched_english_clips() -> Result<()> {
+    use nfsmw_data::xbox_movies::{FILMS, MOD_ID};
+    let temp = tempfile::tempdir()?;
+    let mods = temp.path().join("mods");
+    stage_mod(&mods, Part::Movies, &Progress::default(), |_| Ok(()))?;
+    let manifest = versions::read(&mods.join(MOD_ID))?;
+    assert_eq!(manifest.license.as_deref(), Some("LicenseRef-Local-Disc-Only"));
+    assert!(manifest.priority < 0);
+    let mut names = std::collections::BTreeSet::new();
+    for film in FILMS {
+        assert!(names.insert(film.file()));
+        assert!(film.file().ends_with("_english_ntsc.wmv"));
+        assert_eq!(Path::new(&film.file()).components().count(), 1);
+        assert!(film.sha256.len() == 64 && film.sha256.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(film.size[0] * 9, film.size[1] * 16);
+    }
+    assert_eq!(names.len(), 32);
+    assert!(!names.contains("eahd_bumper_english_ntsc.wmv"));
+    assert_eq!(FILMS.iter().filter(|f| f.size == [1280, 720]).count(), 27);
+    Ok(())
+}

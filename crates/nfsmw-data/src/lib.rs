@@ -49,6 +49,7 @@ pub mod traffic;
 pub mod vehicle_effects;
 pub mod visual_treatment;
 pub mod world;
+pub mod xbox_movies;
 
 pub use files::{memo, shared_unwrapped};
 pub use files::{read_unwrapped, read_wanted_textures, visit_wanted_textures};

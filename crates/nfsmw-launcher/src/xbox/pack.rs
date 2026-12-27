@@ -100,6 +100,7 @@ pub fn rebuild(pc: &[u8], xbox: &[u8], part: Part, progress: &Progress) -> Resul
     let expected = match part {
         Part::Vinyls => by_key.len(),
         Part::World => usa::SKY.len(),
+        Part::Movies => anyhow::bail!("Movies have no texture pack"),
     };
     ensure!(count == expected, "The PC textures differ. Choose an unmodified copy of the PC game.");
     let records = old

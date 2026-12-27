@@ -1,4 +1,4 @@
-//! Optional artwork from the player's own Xbox 360 disc. All conversion is local.
+//! Optional artwork and movies from the player's own Xbox 360 disc. All conversion is local.
 
 mod disc;
 mod pack;
@@ -24,6 +24,7 @@ const VINYLS: u64 = 10874;
 pub enum Part {
     Vinyls,
     World,
+    Movies,
 }
 
 impl Part {
@@ -31,12 +32,14 @@ impl Part {
         match self {
             Self::Vinyls => "local.xbox360-vinyls",
             Self::World => "local.xbox360-world",
+            Self::Movies => nfsmw_data::xbox_movies::MOD_ID,
         }
     }
     pub fn name(self) -> &'static str {
         match self {
             Self::Vinyls => "Xbox 360 vinyls",
             Self::World => "Xbox 360 world and sky",
+            Self::Movies => "Xbox 360 movies",
         }
     }
 
@@ -57,10 +60,14 @@ supported = ["nfsmw"]
 [content]
 priority = -100
 [manager]
-category = "textures"
+category = "{}"
 "#,
             self.id(),
-            self.name()
+            self.name(),
+            match self {
+                Self::Movies => "other",
+                _ => "textures",
+            }
         )
     }
 }
@@ -156,6 +163,7 @@ fn convert(game: &GameDir, disc: &Disc, stage: &Path, part: Part, progress: &Pro
                 world(disc, stage, progress)?;
                 overlay(game, disc, SKY_FILE, SKY_DIGEST, part, stage, progress).context(SKY_FILE)?;
             }
+            Part::Movies => disc.copy_movies(stage, progress)?,
         }
         Ok(())
     })

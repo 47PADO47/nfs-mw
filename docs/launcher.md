@@ -81,21 +81,26 @@ The launcher reads ISO 9660 images (with Joliet names) and copies the game's fil
 of all discs at once. It reads only files a player can see on the disc, opens no copy protection, and changes nothing in
 the registry. It is tested with synthetic PC images. The PC installer refuses console discs.
 
-### Optional Xbox 360 artwork
+### Optional Xbox 360 imports
 
-Choose the PC game first. Open **Game files → Manage Xbox artwork** and choose or drop your own
+Choose the PC game first. Open **Game files → Manage Xbox imports** and choose or drop your own
 Most Wanted (2005) Xbox 360 USA ISO. Import each part separately. The launcher reads the image in place.
-It needs no external converter. Movies continue to use the PC files.
+It needs no external converter.
 
 | Part | Contents | Space | Approximate time |
 |---|---|---:|---:|
 | Car vinyls | 43 PC-compatible vinyl packs with 1,024 × 1,024 images and masks | 1.15 GB | 1–3 minutes |
 | World and sky | 72 DDS files and the PC sky pack with eight larger images | 41 MB | A few seconds |
+| Movies | 27 films at 720p and five tutorials at 576p | 1.17 GB | A few seconds on SSD |
 
 Cancel discards the unfinished part. Each complete part appears in **Mods**. If your profile allows only
-selected mods, turn it on there. Remove a part from either page without the ISO. Both mods start at
+selected mods, turn it on there. Remove a part from either page without the ISO. All three mods start at
 priority −100 so a higher-priority mod supplying the same file or texture keeps it. In particular a
 replacement world stream can take precedence over all its Xbox textures. See [texture packs](texture-packs.md).
+
+On Windows, [movies](formats/video.md) can use the disc picture with the English NTSC PC soundtrack,
+timing and subtitles. Any mod supplying a replacement PC movie wins for that film. Other PC languages,
+missing codecs, damaged imports and systems without Windows Media Foundation use the PC movie.
 
 The mods are for personal use only. The packager rejects their IDs, local license or private marker.
 See [disc and texture formats](formats/xbox-art.md) for edition checks and the selection rules.
