@@ -10,6 +10,7 @@ fn cop(id: u32) -> CarFacts {
         position: Vec3::ZERO,
         velocity: Vec3::ZERO,
         cop: true,
+        rival: None,
         in_formation: false,
         roadblock: false,
         lights_on: true,

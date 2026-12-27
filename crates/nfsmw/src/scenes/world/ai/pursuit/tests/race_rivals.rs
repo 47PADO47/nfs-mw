@@ -119,3 +119,24 @@ fn scripted_bail_dismisses_rival_units_with_or_without_a_player_chase() {
         assert!(!world.opponent_busted(1));
     }
 }
+
+#[test]
+fn an_opponent_chase_has_a_siren_before_the_player_is_chased() {
+    use blackbox_pursuit::siren::State;
+    let mut world = field(1.0);
+    let sound = |world: &mut TrafficWorld| world.siren_frame(0.1).unwrap().sources[0].state;
+    for _ in 0..44 {
+        assert_eq!(sound(&mut world), State::Off);
+    }
+    world.rival.traffic_hit(1);
+    world.cars[3].queue_sight_task();
+    world.update_sight(0.25, &|_, _| None);
+    assert!(world.cars[3].rival_unit && !world.is_pursuing());
+    assert_eq!(sound(&mut world), State::Yelp);
+    for _ in 0..18 {
+        sound(&mut world);
+    }
+    assert_eq!(sound(&mut world), State::Wail);
+    world.bail_pursuit();
+    assert_eq!(sound(&mut world), State::Off);
+}
