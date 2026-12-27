@@ -241,6 +241,8 @@ pub struct Settings {
     pub radio: bool,
     /// The pursuit music takes the songs' place during a chase (the original's Interactive Music).
     pub interactive_music: bool,
+    /// Use the imported 5.1 movie mix on compatible speaker outputs.
+    pub movie_surround: bool,
     /// Start at the main menu instead of the boot movies and the title screen (the `--skip-boot` flag).
     pub skip_intro: bool,
     /// The preset the settings it covers still match, else `Custom` (see [`GraphicsPreset`]).

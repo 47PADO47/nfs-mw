@@ -21,4 +21,6 @@ pub struct Fullscreen {
 pub struct Clip {
     pub pcm: ea_audio::Pcm,
     pub gain: f32,
+    #[cfg(windows)]
+    pub(crate) surround: Option<crate::movie::Alternative>,
 }

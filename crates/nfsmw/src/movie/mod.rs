@@ -9,6 +9,8 @@ mod subtitles;
 #[cfg(windows)]
 mod wmf;
 mod xbox;
+#[cfg(windows)]
+pub(crate) use xbox::Alternative;
 #[cfg(all(test, windows))]
 mod xbox_render;
 

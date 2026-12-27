@@ -118,6 +118,7 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         tire_smoke: field(&table, origin, "tire_smoke", boolean),
         radio: field(&table, origin, "radio", boolean),
         interactive_music: field(&table, origin, "interactive_music", boolean),
+        movie_surround: field(&table, origin, "movie_surround", boolean),
         skip_intro: field(&table, origin, "skip_intro", boolean),
         graphics_preset: field(&table, origin, "graphics_preset", |v| GraphicsPreset::from_str(text_of(v)?)),
         car_shading: field(&table, origin, "car_shading", |v| CarShading::from_str(text_of(v)?)),

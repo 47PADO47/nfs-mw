@@ -55,6 +55,9 @@ impl Audio {
         }
         let was_paused = self.streams_paused();
         self.race_paused = paused;
+        if let Some(out) = self.output.as_mut() {
+            hold(&mut out.movie, paused);
+        }
         self.update_stream_pause(was_paused);
         if let Some(out) = self.output.as_mut() {
             for track in [&mut out.engine, &mut out.world, &mut out.hud] {

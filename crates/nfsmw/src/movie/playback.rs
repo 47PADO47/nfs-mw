@@ -108,6 +108,8 @@ pub struct MoviePlayback {
     /// Both workers are ready: the clock runs.
     playing: bool,
     audio: Option<Pcm>,
+    #[cfg(windows)]
+    surround: Option<super::Alternative>,
     /// The latest frame, until [`MoviePlayback::picture`] hands it out.
     frame: Option<Vec<u8>>,
     /// Dimensions of the current Xbox frame, including when it remains on screen.
@@ -130,7 +132,10 @@ impl MoviePlayback {
             .resolve(&format!("MOVIES/{file}"))
             .with_context(|| format!("opening {file}: it is not in the install"))?
             .to_path_buf();
-        let video = VideoStream::spawn(path.clone(), start, super::xbox::alternative(dir, &file))?;
+        let alternative = super::xbox::alternative(dir, &file);
+        #[cfg(windows)]
+        let surround = alternative.clone().filter(|_| start == 0.0);
+        let video = VideoStream::spawn(path.clone(), start, alternative)?;
         let sound = SoundDecoder::spawn(path)?;
         let subtitles = subtitles::load(dir, &file);
         Ok(Self {
@@ -141,6 +146,8 @@ impl MoviePlayback {
             sound_ready: false,
             playing: false,
             audio: None,
+            #[cfg(windows)]
+            surround,
             frame: None,
             xbox_size: None,
             shown: false,
@@ -221,6 +228,10 @@ impl MoviePlayback {
         match self.video.try_next() {
             Ok(Message::Opened(header)) => {
                 let size = [u32::from(header.width), u32::from(header.height)];
+                #[cfg(windows)]
+                {
+                    self.surround = self.surround.take().filter(|clip| clip.matches(header));
+                }
                 let timeline = Timeline::from_header(&header);
                 self.opened = Some(Opened { size, duration: header.duration(), timeline });
             }
@@ -324,7 +335,12 @@ impl MoviePlayback {
             return None;
         }
         let pcm = self.audio.take()?;
-        Some(Clip { pcm, gain: level::gain(&self.name) })
+        Some(Clip {
+            pcm,
+            gain: level::gain(&self.name),
+            #[cfg(windows)]
+            surround: self.surround.take(),
+        })
     }
 
     /// Whether the movie is over: its picture and its sound have ended, or it was skipped.
