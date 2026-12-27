@@ -6,10 +6,11 @@ Everything you need to build, run and contribute to the project.
 
 | Tool | Version | What it's for |
 |---|---|---|
-| **Rust** (stable) | latest stable | Building the project. Install via [rustup](https://rustup.rs/). |
-| **NFS: Most Wanted** | PC v1.3 or Black Edition | The game install — all data is read at runtime. |
+| **Rust** | [Repository toolchain](../rust-toolchain.toml) | Install via [rustup](https://rustup.rs/) to pick up the nightly compiler and components. |
+| **NFS: Most Wanted** | PC v1.3 or Black Edition | Required for play, viewers and install tests. You can build and run synthetic tests without it. |
 
-That's it for building and running the viewers.
+On Ubuntu, install `libudev-dev`, `libasound2-dev` and `pkg-config`. The Linux launcher uses X11 and
+the desktop portal for file dialogs. See the [build command](../README.md#build-and-check) for the native game and launcher.
 
 ## Recommended
 
