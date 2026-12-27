@@ -1,4 +1,4 @@
-//! Gameplay pause holds the tracks without blocking the menu. See docs/specs/frontend-audio.md.
+//! Gameplay pause holds the tracks without blocking the menu. See docs/specs/gameplay-pause.md.
 
 use kira::{Tween, track::TrackHandle};
 
@@ -6,7 +6,8 @@ use super::Audio;
 
 pub(super) fn hold(track: &mut TrackHandle, paused: bool) {
     match paused {
-        true => track.pause(Tween::default()),
+        // Do not consume a fade-out's worth of playback on every pause.
+        true => track.pause(Tween { duration: std::time::Duration::ZERO, ..Tween::default() }),
         false => track.resume(Tween::default()),
     }
 }
@@ -29,24 +30,41 @@ impl Audio {
         self.nis.set_paused(paused);
     }
 
-    /// The photo fades the mix during its entrance and takes pause ownership at the shutter.
+    #[cfg(test)]
     pub(super) fn set_presentation_mix(&mut self, photo: Option<bool>, movie: bool) {
-        if (photo, movie) == (self.photo, self.movie_active) {
+        self.set_scene_mix(photo, movie, false);
+    }
+
+    /// The movie ends at the cut. The driving mix waits for the incoming picture.
+    pub(super) fn set_scene_mix(&mut self, photo: Option<bool>, movie: bool, covered: bool) {
+        let mute = photo == Some(true) || movie || covered;
+        if (photo, movie, mute) == (self.photo, self.movie_active, self.world_muted) {
             return;
         }
         let was_paused = self.streams_paused();
         self.photo = photo;
         self.movie_active = movie;
-        self.world_muted = photo == Some(true) || movie;
+        if self.world_muted != mute && !self.race_paused {
+            self.hold_driving_tracks(mute);
+        }
+        self.world_muted = mute;
         self.update_stream_pause(was_paused);
         self.set_world_levels();
         let phase = match (photo, movie) {
             (_, true) => "movie",
             (Some(false), false) => "photo_fade",
             (Some(true), false) => "photo",
+            (None, false) if covered => "covered",
             (None, false) => "resume",
         };
         self.trace.note("presentation_mix", phase);
+    }
+
+    fn hold_driving_tracks(&mut self, hold_audio: bool) {
+        if let Some(out) = self.output.as_mut() {
+            hold(&mut out.engine, hold_audio);
+            hold(&mut out.world, hold_audio);
+        }
     }
 
     pub(super) fn set_race_paused(&mut self, paused: bool) {
@@ -60,9 +78,10 @@ impl Audio {
         }
         self.update_stream_pause(was_paused);
         if let Some(out) = self.output.as_mut() {
-            for track in [&mut out.engine, &mut out.world, &mut out.hud] {
-                hold(track, paused);
-            }
+            hold(&mut out.hud, paused);
+        }
+        if !self.world_muted {
+            self.hold_driving_tracks(paused);
         }
         self.trace.note("gameplay_audio", if paused { "pause" } else { "resume" });
     }

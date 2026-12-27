@@ -30,11 +30,12 @@ pub trait Sink {
 pub struct KiraSink {
     track: Option<TrackHandle>,
     handle: Option<StaticSoundHandle>,
+    paused: bool,
 }
 
 impl KiraSink {
     pub fn new(track: Option<TrackHandle>) -> Self {
-        Self { track, handle: None }
+        Self { track, handle: None, paused: false }
     }
 }
 
@@ -51,10 +52,16 @@ impl Sink for KiraSink {
 
     fn stop(&mut self) {
         let Some(mut handle) = self.handle.take() else { return };
-        handle.stop(Tween::default());
+        // A fade on a held track would start when the next session resumes it.
+        let mut fade = Tween::default();
+        if self.paused {
+            fade.duration = std::time::Duration::ZERO;
+        }
+        handle.stop(fade);
     }
 
     fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
         if let Some(track) = self.track.as_mut() {
             crate::audio::pause::hold(track, paused);
         }

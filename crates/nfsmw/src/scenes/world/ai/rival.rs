@@ -29,6 +29,7 @@ struct Chase {
     performance: Performance,
     bust: Busted,
     unseen: f32,
+    elapsed: f32,
     spawn: f32,
 }
 
@@ -39,6 +40,18 @@ impl RivalPursuit {
 
     pub(super) fn target(&self) -> Option<Body> {
         self.chase.as_ref().map(|c| c.body)
+    }
+
+    pub(super) fn siren_chase(&self) -> Option<super::sirens::Chase> {
+        let chase = self.chase.as_ref()?;
+        Some(super::sirens::Chase {
+            speech_phase: Some(blackbox_pursuit::siren::Phase::Running),
+            on: true,
+            heat: chase.heat,
+            secs: chase.elapsed,
+            unseen: chase.unseen,
+            pressing: false,
+        })
     }
 
     pub(super) fn level(&self) -> u32 {
@@ -80,6 +93,21 @@ impl TrafficWorld {
     pub(super) fn clear_rival_pursuit(&mut self) {
         self.rival = RivalPursuit::default();
         self.cars.retain(|c| !c.rival_unit);
+    }
+
+    /// The script dismisses the entire pursuit list, even if the player was never seen.
+    pub(super) fn bail_rival_pursuit(&mut self) {
+        if self.rival.chase.take().is_none() {
+            return;
+        }
+        let cruise = self.search_cruise();
+        for car in self.cars.iter_mut().filter(|car| car.rival_unit) {
+            car.rival_unit = false;
+            if car.is_live_police() && !car.start_flee(cruise, &self.network, &self.index) {
+                // With no traffic lane to flee along, never redirect the car to the player.
+                car.resume_patrol(cruise, &self.network, &self.index);
+            }
+        }
     }
 
     fn release_rival_units(&mut self) {
@@ -134,8 +162,16 @@ impl TrafficWorld {
             let Some((id, body, performance)) = target else { continue };
             if self.cars[i].join_pursuit(model.car, performance, &self.network, &self.index) {
                 self.cars[i].rival_unit = true;
-                self.rival.chase =
-                    Some(Chase { id, body, heat, performance, bust: Busted::default(), unseen: 0.0, spawn: 0.0 });
+                self.rival.chase = Some(Chase {
+                    id,
+                    body,
+                    heat,
+                    performance,
+                    bust: Busted::default(),
+                    unseen: 0.0,
+                    elapsed: 0.0,
+                    spawn: 0.0,
+                });
                 log::info!("police: pursuit of opponent {id} at heat {heat}");
             }
             break;
@@ -172,6 +208,7 @@ impl TrafficWorld {
         let tuning = self.police.bust_tuning();
         let mut distance = f32::INFINITY;
         let mut seen = false;
+        chase.elapsed += dt;
         chase.spawn -= dt;
         for car in self.cars.iter().filter(|c| c.rival_unit && c.is_live_police() && c.sight_active()) {
             let delta = body.position - car.physics_position();

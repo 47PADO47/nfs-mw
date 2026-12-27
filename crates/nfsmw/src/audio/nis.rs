@@ -116,6 +116,7 @@ pub(super) struct NisAudio {
     pending: Option<(String, Slot)>,
     /// When the take was asked for: the scene's clock runs from then on.
     asked: Option<Instant>,
+    held_since: Option<Instant>,
 }
 
 impl Drop for NisAudio {
@@ -153,11 +154,23 @@ pub(super) fn skip_pending() -> bool {
 
 impl NisAudio {
     pub(super) fn set_paused(&mut self, paused: bool) {
+        self.hold_decode_clock(paused, Instant::now());
         if let Some(voice) = self.voice.as_mut() {
             match paused {
-                true => voice.pause(Tween::default()),
+                true => voice.pause(Tween { duration: Duration::ZERO, ..Tween::default() }),
                 false => voice.resume(Tween::default()),
             }
+        }
+    }
+
+    fn hold_decode_clock(&mut self, paused: bool, now: Instant) {
+        if paused {
+            self.held_since.get_or_insert(now);
+            return;
+        }
+        if let (Some(start), Some(asked)) = (self.held_since.take(), &mut self.asked) {
+            // A request made inside a hold has no running time yet.
+            *asked += now.duration_since(start.max(*asked));
         }
     }
 
@@ -181,6 +194,7 @@ impl NisAudio {
     /// whether it still played, when there was a voice.
     pub fn stop(&mut self) -> Option<(u64, bool)> {
         self.pending = None;
+        self.asked = None;
         let mut voice = self.voice.take()?;
         let playing = voice.state() != PlaybackState::Stopped;
         voice.stop(Tween { duration: Duration::ZERO, ..Tween::default() });
@@ -254,11 +268,13 @@ impl Audio {
     /// Follow the NIS player's request. A changed request stops the voice, and a scene starts decoding its take, which
     /// plays on the first update after it is ready, from as far in as the decoding took.
     pub(super) fn update_nis(&mut self, wanted: Option<&NisAudioRequest>) {
-        self.play_ready_nis_take();
         if let Some(instance) = self.nis.take_ended() {
             self.trace_stream(Event::End, Kind::Nis, instance, "take over");
         }
         if !self.nis.requested.set(wanted) {
+            if !self.streams_paused() {
+                self.play_ready_nis_take();
+            }
             return;
         }
         self.trace.record(super::trace::Record {
@@ -301,9 +317,6 @@ impl Audio {
                 self.nis.voice = Some(voice);
                 self.nis.voice_instance = instance;
                 self.nis.voice_scene = Some(scene);
-                if self.streams_paused() {
-                    self.nis.set_paused(true);
-                }
             }
             Err(error) => log::warn!("NIS audio cannot play {scene}: {error}"),
         }

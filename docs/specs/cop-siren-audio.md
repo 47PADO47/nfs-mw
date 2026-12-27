@@ -168,3 +168,12 @@ sources.
 - The speech-line condition of the pressing branch, the speech focus, and `DistanceToView` (taken as the camera) are
   approximations (section 2).
 - Which cop cars the original treats as cop-context for the four slots (patrol cars are assumed to count) is inferred.
+
+### Opponent chases in races
+
+An officer assigned to an opponent can sound its siren before the player
+is chased [PC observed]. Use that pursuit's heat and time and keep the
+car's existing siren clock. The player dispatcher's opening exchange,
+lost-contact phase and formation commands belong only to the player's
+chase. Use the ordinary running phase for an opponent without its own
+dispatcher [inferred]. Retain the equipment damage and light bar gates.

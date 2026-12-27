@@ -323,3 +323,39 @@ impl OpeningDamage {
         }
     }
 }
+
+#[test]
+#[ignore = "requires installed career grid, time card and scene data, no renderer"]
+fn installed_bull_followup_covers_the_grid_through_the_time_card() {
+    let (mut scene, mut renderer) = prologue_world();
+    scene.queue_race("16.1.1".into(), RaceOptions { career: true, ..Default::default() });
+    let mut queued = 0;
+    let mut card = 0;
+    for _ in 0..20_000 {
+        scene.update(&mut renderer, &ActionState::default(), STEP);
+        if scene.race_staging() {
+            assert!(scene.covers_world_audio());
+            queued += 1;
+            assert_eq!(card, 0);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            continue;
+        }
+        let hud = scene.hud_state().expect("world HUD");
+        if hud.message_card {
+            assert!(scene.covers_world_audio());
+            assert!(!hud.visible);
+            assert!(scene.fullscreen().is_some_and(|p| p.rgba == Some(vec![0, 0, 0, 255])));
+            card += 1;
+            continue;
+        }
+        assert!(scene.nis.is_playing() || scene.clip_playing(), "uncovered grid after {card} card frames");
+        if scene.nis.is_loading() {
+            assert!(scene.covers_world_audio());
+            assert!(scene.fullscreen().is_some());
+        }
+        break;
+    }
+    assert!(queued > 0 && card > 30, "staging {queued} frames, card {card}");
+    assert!(scene.nis.is_playing() || scene.clip_playing());
+    scene.close(&mut renderer);
+}

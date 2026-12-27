@@ -139,6 +139,7 @@ pub struct Frontend {
     startup: bool,
     pub(super) script: Option<UiScript>,
     pub(super) paused: PauseFlag,
+    pub(super) focus_hold: bool,
     /// Hides the world while the loading screen is up (`loading.rs`).
     pub(super) conceal: ConcealFlag,
     /// Where the start of free roam is while the loading screen is up (`flow_loading.rs`).
@@ -237,7 +238,7 @@ pub struct Frontend {
 impl Frontend {
     /// The pause stack holds gameplay audio. Other menu overlays have their own sound rules.
     pub(crate) fn holds_game_audio(&self) -> bool {
-        self.stage == Stage::Paused && self.screens.has_pause_menu()
+        self.focus_hold || (self.stage == Stage::Paused && self.screens.has_pause_menu())
     }
 
     /// A screen of the rap sheet is open, itself or under another one: it has its own background sound and no songs.
@@ -264,6 +265,7 @@ impl Frontend {
             startup: false,
             script,
             paused: PauseFlag::default(),
+            focus_hold: false,
             conceal: ConcealFlag::default(),
             load: None,
             save_job: None,

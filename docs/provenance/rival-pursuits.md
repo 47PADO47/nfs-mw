@@ -43,3 +43,13 @@ PC 0x432046 calls the idle patrol search on the car's update. At
 check at 0x429EF0 tests sight and the reasons for pursuit. The separate
 quarter-second clock of a cop already in pursuit does not gate the
 idle search. The host resolves pending observations after vehicle contacts.
+
+### Scripted bailout
+
+The installed prologue sprint handler requests a bailout with both flags
+set before suppressing new police. The PC event receiver at 0x62AC30
+checks the radio flag separately and walks the full pursuit list when
+the second flag is set. It calls slot 0x110 for each entry, with no test
+of the target's driver type. The implementation at 0x4198E0 marks that
+pursuit as bailed and notifies the manager. See also
+[the race script](story-flow.md#prologue-sprint-police).

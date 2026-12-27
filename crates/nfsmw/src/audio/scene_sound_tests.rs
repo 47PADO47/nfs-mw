@@ -228,3 +228,78 @@ mod tempdir {
         }
     }
 }
+
+#[test]
+fn a_line_discarded_while_paused_is_silent_when_the_speech_track_returns() {
+    use crate::audio::speech::{KiraSink, Sink};
+    let (mut audio, _path, _dir) = rig("discard-held-speech");
+    let track = audio.output().unwrap().manager.add_sub_track(Default::default()).unwrap();
+    let mut speech = KiraSink::new(Some(track));
+    let peak = |audio: &mut Audio| audio.render_replay(4800).iter().copied().map(f32::abs).fold(0.0, f32::max);
+    speech.play(&tone()).unwrap();
+    assert!(peak(&mut audio) > 0.01);
+    speech.set_paused(true);
+    assert!(peak(&mut audio) < 0.001);
+    speech.stop();
+    speech.set_paused(false);
+    assert!(peak(&mut audio) < 0.001);
+    speech.play(&tone()).unwrap();
+    assert!(peak(&mut audio) > 0.01);
+}
+
+#[test]
+fn repeated_pauses_hold_the_movie_and_scene_voice_without_restarting_either() {
+    let (mut audio, path, _dir) = rig("pause-movie-voice");
+    let mut movie = MovieStandIn { clip: Some(clip(1.0)), playing: true, nis: None };
+    audio.follow_clip(&mut movie);
+    let voice = audio.play(Group::Sfx, super::super::pcm::sound(&tone())).unwrap();
+    audio.nis.set_voice(voice);
+    let peak =
+        |audio: &mut Audio, frames| audio.render_replay(frames).iter().copied().map(f32::abs).fold(0.0, f32::max);
+    for pass in 1..=4 {
+        assert!(peak(&mut audio, 4800) > 0.01);
+        audio.set_race_paused(true);
+        assert!(peak(&mut audio, 4800) < 0.001);
+        let at = audio.music.as_ref().unwrap().0.position();
+        assert!((at - f64::from(pass) * 0.1).abs() < 0.001, "movie clock at {at}");
+        assert!(peak(&mut audio, 4800) < 0.001);
+        assert_eq!(audio.music.as_ref().unwrap().0.position(), at);
+        assert!(audio.nis_playing());
+        audio.set_race_paused(false);
+    }
+    audio.set_race_paused(true);
+    audio.follow_scene_change(1);
+    audio.set_race_paused(false);
+    assert!(audio.active_streams().is_empty());
+    assert!(peak(&mut audio, 4800) < 0.001);
+    let trace = trace_lines(&mut audio, &path);
+    assert_eq!(trace.iter().filter(|l| l.contains("stream_start") && l.contains("movie")).count(), 1);
+    assert_eq!(trace.iter().filter(|l| l.contains("gameplay_audio") && l.contains("pause")).count(), 5);
+}
+
+#[test]
+fn the_driving_mix_stays_silent_from_the_first_covered_block_through_nested_handoffs() {
+    for group in [Group::Engine, Group::World] {
+        let (mut audio, path, _dir) = rig("story-handoff");
+        let play = |audio: &mut Audio| audio.play(group, super::super::pcm::sound(&tone())).unwrap();
+        let _old = play(&mut audio);
+        let peak = |audio: &mut Audio| audio.render_replay(800).iter().copied().map(f32::abs).fold(0.0, f32::max);
+        assert!(peak(&mut audio) > 0.01);
+        for (photo, movie, covered) in
+            [(Some(true), false, false), (None, false, true), (None, true, false), (None, false, true)]
+        {
+            audio.set_scene_mix(photo, movie, covered);
+            assert!(peak(&mut audio) < 0.0001, "{group:?} leaked at the cut");
+        }
+        let _new = play(&mut audio);
+        for frame in 0..120 {
+            audio.set_race_paused((10..30).contains(&frame));
+            audio.set_scene_mix(None, false, true);
+            assert!(peak(&mut audio) < 0.0001, "{group:?} leaked on covered frame {frame}");
+        }
+        audio.set_scene_mix(None, false, false);
+        assert!(peak(&mut audio) > 0.01);
+        let log = trace_lines(&mut audio, &path);
+        assert_eq!(log.iter().filter(|l| l.contains("presentation_mix") && l.contains("resume")).count(), 1);
+    }
+}
