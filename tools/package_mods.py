@@ -31,7 +31,8 @@ def plain(path):
     attrs = getattr(path.lstat(), "st_file_attributes", 0)
     check(not path.is_symlink() and not attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT, f"Link refused: {path}")
     name = path.name.lower()
-    check(name not in (".git", ".env", ".nfsmw-source") and not name.startswith(".env."), f"Private file: {path}")
+    check(name not in (".git", ".env", ".nfsmw-source", ".nfsmw-local-only") and not name.startswith(".env."),
+          f"Private file: {path}")
     check(not name.endswith((".", " ")) and not re.search(r'[<>:"/\\|?*\x00-\x1f]', name),
           f"Invalid package name: {path}")
 
@@ -70,6 +71,8 @@ def package(folder, out, release):
     check("library" not in doc, f"Program code: {manifest}")
     mod = doc["mod"]
     key = mod["id"]
+    check(key not in {"local.xbox360-vinyls", "local.xbox360-world"}
+          and mod.get("license") != "LicenseRef-Local-Disc-Only", f"Local disc content: {key}")
     check(ID.fullmatch(key) and ".." not in key, f"Invalid ID: {key}")
     check(VERSION.fullmatch(mod["version"]), f"Invalid version: {key}")
     manager = doc.get("manager", {})
