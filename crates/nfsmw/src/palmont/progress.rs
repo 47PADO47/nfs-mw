@@ -125,8 +125,8 @@ impl Progress {
         if !won {
             return false;
         }
-        record.wins += 1;
-        self.wins += 1;
+        record.wins = record.wins.saturating_add(1);
+        self.wins = self.wins.saturating_add(1);
         pays && !std::mem::replace(&mut record.paid, true)
     }
 
@@ -266,6 +266,14 @@ mod tests {
         let read = Progress::read(&file).unwrap();
         assert_eq!((read.wins, read.races["palmont.2.1.1"]), (2, Record { wins: 2, paid: true, best: Some(80.0) }));
         assert!(read.has_message("hello") && read.has_won_duel("someone"));
+    }
+
+    #[test]
+    fn maximum_stored_wins_do_not_wrap_or_panic_on_the_next_win() {
+        let text = "version = 1\nwins = 4294967295\n[races.street]\nwins = 4294967295";
+        let mut progress: Progress = toml::from_str(text).unwrap();
+        assert!(progress.finish("street", true, None, true));
+        assert_eq!((progress.wins, progress.races["street"].wins), (u32::MAX, u32::MAX));
     }
 
     #[test]
