@@ -192,6 +192,7 @@ impl TrackSelect {
         let none = Text::Game(NO_RECORD).resolve().unwrap_or_default();
         cx.text_object(RECORD, &none);
         cx.hide(LOCKED_PANEL, true);
+        cx.hide(MAP, true);
         self.facts.clear();
         self.shown = None;
     }

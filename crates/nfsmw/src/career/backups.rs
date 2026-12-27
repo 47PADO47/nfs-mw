@@ -20,6 +20,15 @@ const KEPT: usize = 3;
 const UNFINISHED: &str = "unfinished";
 
 impl ProfileDir {
+    pub(super) fn backup_dir(&self, alias: &str) -> PathBuf {
+        // The profile file already occupies this name for a player called Backups.
+        let name = match alias.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(BACKUP_DIR) {
+            true => "profile-backups",
+            false => BACKUP_DIR,
+        };
+        self.root().join(alias).join(name)
+    }
+
     /// Copies the career of `alias` as it is on the disk, unless the newest copy is the same, and drops the oldest
     /// copies. A failure is logged: it must not stop the career from loading.
     pub fn back_up(&self, alias: &str) {
@@ -30,7 +39,7 @@ impl ProfileDir {
 
     /// The folder of the newest copy.
     pub(super) fn newest_backup(&self, alias: &str) -> Option<PathBuf> {
-        let backups = self.root().join(alias).join(BACKUP_DIR);
+        let backups = self.backup_dir(alias);
         let newest = numbers(&backups).ok()?.pop()?;
         Some(folder(&backups, newest))
     }
@@ -42,7 +51,7 @@ impl ProfileDir {
         }
         let career = self.root().join(alias);
         let now = content(&career, alias)?;
-        let backups = career.join(BACKUP_DIR);
+        let backups = self.backup_dir(alias);
         let mut all = numbers(&backups)?;
         if let Some(newest) = all.last()
             && content(&folder(&backups, *newest), alias)? == now

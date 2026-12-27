@@ -8,6 +8,7 @@ use blackbox_gfx::RenderBackend;
 pub(crate) fn enter(renderer: &mut dyn RenderBackend) {
     hold(renderer);
     renderer.set_focus_filter(Default::default());
+    renderer.set_motion_blur(None);
     renderer.set_local_lights(&[]);
     renderer.set_ray_reflection_instances(&[]);
     // Particles and the drops on the lens.

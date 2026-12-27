@@ -280,10 +280,11 @@ fn print_reply(line: &str, result: &Result<String, String>) {
 /// Push changed settings into the parts that hold them: the frame limiter and the swapchain.
 pub fn sync_settings(settings: Res<Settings>, mut host: NonSendMut<Host>, mut applied: Local<Option<Settings>>) {
     let _trace = blackbox_trace::scope("Settings: synchronize scene");
-    if applied
-        .as_ref()
-        .is_none_or(|before| before.always_rain != settings.always_rain || before.rain_amount != settings.rain_amount)
-    {
+    if applied.as_ref().is_none_or(|before| {
+        before.always_rain != settings.always_rain
+            || before.rain_amount != settings.rain_amount
+            || before.enhanced_weather.mode != settings.enhanced_weather.mode
+    }) {
         host.set_rain(settings.always_rain, settings.rain_amount.amplitude());
     }
     host.set_world_tuning(WorldTuning::from(&*settings));

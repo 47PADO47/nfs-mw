@@ -63,6 +63,12 @@ fn environment_and_live_rain_reach_paused_play_and_replacement() {
     let mut app = bevy_app::App::new();
     app.insert_resource(settings).insert_non_send(host).add_systems(bevy_app::Update, super::exec::sync_settings);
     app.update();
+    // The console can force rain on the scene without changing either rain setting.
+    app.world_mut().non_send_mut::<Host>().scene.set_rain(true, 1.0);
+    assert_eq!(seen.lock().unwrap().rain, (true, 1.0));
+    app.world_mut().resource_mut::<Settings>().enhanced_weather.mode = crate::settings::WeatherMode::Clear;
+    app.update();
+    assert_eq!(seen.lock().unwrap().rain, (false, 1.0));
     {
         let mut settings = app.world_mut().resource_mut::<Settings>();
         settings.always_rain = true;

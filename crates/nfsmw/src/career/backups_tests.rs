@@ -49,6 +49,19 @@ fn a_damaged_career_can_be_put_back_from_its_newest_copy() {
 }
 
 #[test]
+fn a_player_named_backups_can_keep_and_remove_copies() {
+    let scratch = Scratch::new("collision");
+    let dir = scratch.dir();
+    let alias = "backups";
+    let bytes = profile(true);
+    dir.write(alias, &bytes).unwrap();
+    dir.back_up(alias);
+    assert_eq!(fs::read(dir.newest_backup(alias).unwrap().join(alias)).unwrap(), bytes);
+    dir.remove(alias).unwrap();
+    assert!(!dir.root().join(alias).exists());
+}
+
+#[test]
 fn the_last_three_different_copies_stay() {
     let scratch = Scratch::new("three");
     let dir = scratch.dir();

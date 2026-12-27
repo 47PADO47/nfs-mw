@@ -33,6 +33,20 @@ fn save_with(options: &[(usize, u8)]) -> Vec<u8> {
 }
 
 #[test]
+fn an_alias_named_after_the_options_file_keeps_its_profile() {
+    let scratch = Scratch::new("collision");
+    let dir = scratch.dir();
+    let alias = "options.toml";
+    let bytes = save_with(&[]);
+    dir.write(alias, &bytes).unwrap();
+    create_in(&dir, alias, None);
+    assert_eq!(dir.read(alias).unwrap(), bytes);
+    assert!(read(&dir.options_path(alias).unwrap()).is_some());
+    dir.remove(alias).unwrap();
+    assert!(!dir.root().join(alias).exists());
+}
+
+#[test]
 fn a_new_career_starts_on_the_originals_settings() {
     let scratch = Scratch::new("new");
     create_in(&scratch.dir(), "PLAYER", None);

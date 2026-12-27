@@ -18,6 +18,15 @@ pub(in crate::scenes::world) struct RaceSky {
 struct Time {
     chosen: DayTime,
     before: DayClock,
+    had_cycle: bool,
+}
+
+impl Time {
+    fn restore(self, sun: &mut super::super::sun::Sun) -> DayClock {
+        // A temporary night must release its cycle before update_day chooses the sun mode.
+        sun.set_cycle(self.had_cycle.then(|| self.before.hour()));
+        self.before
+    }
 }
 
 struct Weather {
@@ -53,7 +62,8 @@ impl WorldScene {
     /// Starts a race under what was chosen for it. The clock runs on from its time; the weather stays.
     pub(super) fn wear_race_sky(&mut self, time: Option<DayTime>, weather: Option<WeatherMode>) {
         if let Some(chosen) = time {
-            self.race_sky.time = Some(Time { chosen, before: self.day.clone() });
+            let had_cycle = self.sun.cycle().is_some();
+            self.race_sky.time = Some(Time { chosen, before: self.day.clone(), had_cycle });
             self.day.start_at(chosen.hour());
             self.update_day(0.0, true);
         }
@@ -75,7 +85,7 @@ impl WorldScene {
     pub(super) fn shed_race_sky(&mut self) {
         let RaceSky { time, weather } = std::mem::take(&mut self.race_sky);
         if let Some(time) = time {
-            self.day = time.before;
+            self.day = time.restore(&mut self.sun);
             self.update_day(0.0, true);
             self.reflection_last = None;
         }
@@ -101,9 +111,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_temporary_night_releases_the_cycle_before_the_fixed_sun_returns() {
+        use crate::viewer::{Environment, SunMode};
+        let mut before = DayClock::new(Default::default());
+        before.configure(Environment { sun_mode: SunMode::FixedPhase, sun_phase: 0.25, ..Default::default() });
+        let mut sun = crate::scenes::world::sun::Sun::new();
+        sun.set_cycle(Some(22.0));
+        let time = Time { chosen: DayTime::Night, before, had_cycle: false };
+        let restored = time.restore(&mut sun).environment();
+        assert!(sun.cycle().is_none());
+        assert_eq!((restored.sun_mode, restored.sun_phase), (SunMode::FixedPhase, 0.25));
+    }
+
+    #[test]
     fn only_a_chosen_night_brings_the_cycle_and_its_lamps() {
-        let sky =
-            |chosen| RaceSky { time: Some(Time { chosen, before: DayClock::new(Default::default()) }), weather: None };
+        let sky = |chosen| RaceSky {
+            time: Some(Time { chosen, before: DayClock::new(Default::default()), had_cycle: false }),
+            weather: None,
+        };
         let plain = RenderExperiments { full_day_night: false, local_street_lights: false, ..Default::default() };
         let night = sky(DayTime::Night).options(plain);
         assert!(night.full_day_night && night.local_street_lights && night.local_headlights);

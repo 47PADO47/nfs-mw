@@ -12,6 +12,7 @@ use blackbox_gfx::{
 #[derive(Default)]
 pub struct ResourceCounts {
     pub focus_filter: blackbox_gfx::FocusFilter,
+    pub motion_blur: Option<blackbox_gfx::MotionBlur>,
     pub meshes: usize,
     pub textures: usize,
     pub texture_destructions: usize,
@@ -213,6 +214,9 @@ impl RenderBackend for NullBackend {
     fn set_focus_filter(&mut self, filter: blackbox_gfx::FocusFilter) {
         self.resources.lock().unwrap().focus_filter = filter;
         self.surroundings.focus = filter;
+    }
+    fn set_motion_blur(&mut self, blur: Option<blackbox_gfx::MotionBlur>) {
+        self.resources.lock().unwrap().motion_blur = blur;
     }
     fn set_night_blend(&mut self, blend: Option<f32>) {
         self.surroundings.night = blend;

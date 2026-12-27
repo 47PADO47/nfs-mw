@@ -16,12 +16,16 @@ use crate::settings::player_rows::{PlayerRows, SplitTime};
 use crate::settings::{CameraMode, MinimapMode, Partial, SpeedUnits, Transmission};
 
 /// The file's name in the folder of the profile.
-pub(super) const FILE_NAME: &str = "options.toml";
+const FILE_NAME: &str = "options.toml";
 
 impl ProfileDir {
     /// The settings file of `alias`. Does not create it, and does not check that it exists.
     pub fn options_path(&self, alias: &str) -> Result<PathBuf> {
         let mods = self.mod_data_dir(alias)?;
+        // Imported and command-line aliases can include dots. The profile itself is named after its alias.
+        if alias.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(FILE_NAME) {
+            return Ok(mods.with_file_name("player-options.toml"));
+        }
         Ok(mods.with_file_name(FILE_NAME))
     }
 }
