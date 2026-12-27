@@ -13,6 +13,10 @@ pub(super) fn classify(
     layers: &[Option<u32>],
     surfaces: &[Option<NormalMaterialDesc>],
 ) {
+    // New vertices already have mode zero. Without cutouts no corner can need a different mode or a copy.
+    if !mesh.has_cutouts {
+        return;
+    }
     // The mode each source vertex was first used with, by index: every triangle corner looks it up, so a table instead
     // of a map. Copies made below are appended past its end and never looked up.
     let mut first = vec![UNSEEN; mesh.vertices.len()];
