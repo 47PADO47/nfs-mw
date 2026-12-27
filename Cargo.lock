@@ -1534,7 +1534,7 @@ dependencies = [
  "glam 0.34.1",
  "log",
  "png",
- "pollster",
+ "pollster 0.4.0",
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
@@ -1664,7 +1664,7 @@ dependencies = [
  "glam 0.34.1",
  "log",
  "naga",
- "pollster",
+ "pollster 0.4.0",
  "wgpu",
 ]
 
@@ -1805,7 +1805,7 @@ dependencies = [
  "half",
  "log",
  "naga",
- "pollster",
+ "pollster 0.4.0",
  "raw-window-handle",
  "rayon",
  "thiserror 2.0.21",
@@ -1867,7 +1867,7 @@ name = "blackbox-smaa"
 version = "0.1.0"
 dependencies = [
  "naga",
- "pollster",
+ "pollster 0.4.0",
  "smaa",
  "wgpu",
 ]
@@ -2944,6 +2944,7 @@ dependencies = [
  "bytemuck",
  "document-features",
  "egui",
+ "egui-wgpu",
  "egui-winit",
  "egui_glow",
  "glow",
@@ -2988,6 +2989,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "egui-wgpu"
+version = "0.36.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5cef1f6d1bba40b09a4d0d62cb822b81030922cfbf65c5373398c3a3caafc5bd"
+dependencies = [
+ "ahash",
+ "bytemuck",
+ "document-features",
+ "egui",
+ "epaint",
+ "log",
+ "profiling",
+ "thiserror 2.0.21",
+ "type-map",
+ "web-time",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
 name = "egui-winit"
 version = "0.36.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3018,6 +3039,7 @@ dependencies = [
  "glow",
  "log",
  "profiling",
+ "winit",
 ]
 
 [[package]]
@@ -3372,7 +3394,7 @@ dependencies = [
  "bytemuck",
  "glam 0.34.1",
  "naga",
- "pollster",
+ "pollster 0.4.0",
  "thiserror 2.0.21",
  "wgpu",
 ]
@@ -3638,6 +3660,7 @@ dependencies = [
  "cgl",
  "dispatch2",
  "glutin_egl_sys",
+ "glutin_glx_sys",
  "glutin_wgl_sys",
  "libloading",
  "objc2 0.6.5",
@@ -3647,6 +3670,7 @@ dependencies = [
  "once_cell",
  "raw-window-handle",
  "windows-sys 0.52.0",
+ "x11-dl",
 ]
 
 [[package]]
@@ -3669,6 +3693,16 @@ checksum = "4c4680ba6195f424febdc3ba46e7a42a0e58743f2edb115297b86d7f8ecc02d2"
 dependencies = [
  "gl_generator",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "glutin_glx_sys"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a7bb2938045a88b612499fbcba375a77198e01306f52272e692f8c1f3751185"
+dependencies = [
+ "gl_generator",
+ "x11-dl",
 ]
 
 [[package]]
@@ -5595,6 +5629,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
 
 [[package]]
+name = "pollster"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab"
+
+[[package]]
 name = "poly1305"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5973,6 +6013,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-uniform-type-identifiers 0.3.2",
  "percent-encoding",
+ "pollster 1.0.3",
  "raw-window-handle",
  "wasm-bindgen",
  "wasm-bindgen-futures",

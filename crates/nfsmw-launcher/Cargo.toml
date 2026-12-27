@@ -33,6 +33,10 @@ toml.workspace = true
 ureq.workspace = true
 zip.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { workspace = true, features = ["x11"] }
+rfd = { workspace = true, features = ["xdg-portal"] }
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", default-features = false, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
