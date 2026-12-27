@@ -27,6 +27,7 @@ pub struct Alternative {
     dir: PathBuf,
     id: String,
     version: String,
+    source: Option<String>,
     enabled: bool,
 }
 
@@ -37,8 +38,17 @@ impl Alternative {
             dir: old.dir.clone(),
             id: old.row.id.clone(),
             version: old.row.version.clone(),
+            source: old.source.clone(),
             enabled: old.row.enabled,
         }
+    }
+
+    pub fn notice(&self) -> String {
+        let from = self.source.as_deref().unwrap_or("a local folder or ZIP");
+        format!(
+            "Switches off {} v{} from {from}. Its files stay in place. The new copy keeps its on/off choice.",
+            self.id, self.version
+        )
     }
 
     pub(super) fn check(&self, staged: &Path, item: &Entry) -> Result<()> {

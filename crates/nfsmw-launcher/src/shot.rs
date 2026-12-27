@@ -1,5 +1,6 @@
 //! A picture of one page, for the documentation and for checking the look: `--shot out.png --page mods [--size 3840x2160] [--scale 2]`.
 //! `--click 520,430` presses a place in the window first, in points; it can be given more than once.
+//! `--progress-shot path` also captures the midpoint of a batch install, without interrupting the job.
 //! `--pick path` answers the file dialogs. The window stays outside the screen and never takes the focus.
 
 use std::path::PathBuf;
@@ -17,6 +18,8 @@ const SETTLE: u32 = 12;
 #[derive(Debug, Clone)]
 pub struct Shot {
     out: PathBuf,
+    progress: Option<PathBuf>,
+    pending: Option<PathBuf>,
     pub page: Option<Page>,
     /// The step of the first start to show, when the page is that one.
     pub step: Option<usize>,
@@ -36,6 +39,8 @@ impl Shot {
     pub fn from_arguments(arguments: impl Iterator<Item = String>) -> Result<Option<Self>> {
         let mut shot = Self {
             out: PathBuf::new(),
+            progress: None,
+            pending: None,
             page: None,
             step: None,
             chosen: None,
@@ -54,6 +59,7 @@ impl Shot {
             let value = arguments.next().with_context(|| format!("{name} needs a value"))?;
             match name.as_str() {
                 "--shot" => shot.out = value.into(),
+                "--progress-shot" => shot.progress = Some(value.into()),
                 "--page" => shot.page = Some(Page::named(&value).with_context(|| format!("no page {value}"))?),
                 "--step" => shot.step = Some(value.parse()?),
                 "--pick" => shot.pick = Some(value.into()),
@@ -99,11 +105,15 @@ impl Shot {
     }
 
     /// Fix the scale, and take the picture once nothing is `busy` any more.
-    pub fn step(&mut self, ctx: &egui::Context, busy: bool) {
+    pub fn step(&mut self, ctx: &egui::Context, busy: bool, installing: bool) {
         ctx.set_pixels_per_point(self.scale);
         let pixels = vec2(self.size.0, self.size.1) / self.scale;
         if (ctx.viewport_rect().size() - pixels).length() > 1.0 {
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(pixels));
+        }
+        if installing && self.progress.is_some() {
+            self.pending = self.progress.take();
+            ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::UserData::default()));
         }
         self.calm = if busy { 0 } else { self.calm + 1 };
         if self.calm == SETTLE && self.clicks.is_empty() {
@@ -118,12 +128,19 @@ impl Shot {
         if let Some(picture) = taken {
             let [width, height] = picture.size;
             let bytes: Vec<u8> = picture.pixels.iter().flat_map(|pixel| [pixel.r(), pixel.g(), pixel.b()]).collect();
-            let saved =
-                image::save_buffer(&self.out, &bytes, width as u32, height as u32, image::ExtendedColorType::Rgb8);
+            let saved = image::save_buffer(
+                self.pending.as_ref().unwrap_or(&self.out),
+                &bytes,
+                width as u32,
+                height as u32,
+                image::ExtendedColorType::Rgb8,
+            );
             if let Err(error) = saved {
                 eprintln!("the picture is not saved: {error}");
             }
-            ctx.send_viewport_cmd(ViewportCommand::Close);
+            if self.pending.take().is_none() {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
         }
         ctx.request_repaint();
     }

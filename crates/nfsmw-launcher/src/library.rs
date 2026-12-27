@@ -35,6 +35,7 @@ pub struct Item {
     pub replaces: bool,
     /// It has program code of its own.
     pub has_code: bool,
+    pub conflicts: BTreeMap<String, semver::VersionReq>,
 }
 
 /// A setting of a mod with its value.
@@ -176,6 +177,7 @@ fn item(row: Row, dir: &Path, rank: usize, config: &str, manager: &ModManager, o
         },
         previous: crate::versions::previous(dir, &row.id),
         source: crate::sources::origin(dir),
+        conflicts: manifest.iter().flat_map(|m| &m.conflicts).map(|d| (d.id.clone(), d.requirement.clone())).collect(),
         has_code: manifest.is_some_and(|manifest| manifest.library.file_for(std::env::consts::OS).is_some()),
         picture: row.details.picture(),
         linked_to: link(dir),
