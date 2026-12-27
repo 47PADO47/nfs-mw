@@ -42,12 +42,14 @@ fn level(size: f32, height: f32) -> [Vec3; 4] {
     [(-size, -size), (size, -size), (size, size), (-size, size)].map(|(x, y)| Vec3::new(x, y, height))
 }
 
+fn vulkan_rt_enabled() -> bool {
+    std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() == Ok("1") && test_support::test_api() == crate::Backend::Vulkan
+}
+
 #[test]
 #[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
 fn a_roof_darkens_the_ground_below_it_and_a_red_wall_tints_it() {
-    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1")
-        || test_support::test_api() != crate::Backend::Vulkan
-    {
+    if !vulkan_rt_enabled() {
         return;
     }
     let _gpu = test_support::serial();
@@ -90,4 +92,54 @@ fn a_roof_darkens_the_ground_below_it_and_a_red_wall_tints_it() {
     r.capture(SIZE.0, SIZE.1, &frame, &[ground]).expect("capture");
     assert!(r.bounce.is_none(), "switched off it frees its images");
     assert_eq!(r.shared.shadows.bounce.texture().width(), 1);
+}
+
+// The temporal pass stores its sample count in alpha after the first blur. Read the centre row in half-resolution cells.
+fn history_row(r: &Renderer) -> Vec<f32> {
+    let images = &r.bounce.as_ref().expect("bounce light").images;
+    let size = super::Images::half(images.size);
+    let bytes = r.read_raw_texture(images.last_history().texture(), size, 8).expect("bounce history");
+    let row = bytes.chunks_exact(8 * size.0 as usize).nth(size.1 as usize / 2).unwrap();
+    row.as_chunks::<8>().0.iter().map(|p| half_float(u16::from_le_bytes([p[6], p[7]]))).collect()
+}
+
+#[test]
+#[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
+fn zoom_keeps_bounce_on_moving_surfaces_but_not_on_the_ground_they_uncover() {
+    if !vulkan_rt_enabled() {
+        return;
+    }
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("Vulkan RT renderer");
+    let ground = quad(&mut r, level(10.0, 0.0), [0.2; 3]);
+    let mut moving = quad(&mut r, level(0.5, 1.0), [0.7; 3]);
+    moving.key = InstanceKey::new(1, 0);
+    r.set_render_experiments(RenderExperiments { bounce_light: true, ..Default::default() });
+
+    let eye = Vec3::Z * 6.0;
+    let frame = |fov_y, camera_cut| FrameParams {
+        view: glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y),
+        projection: Projection::PerspectiveInfiniteReverse { fov_y, aspect: 4.0 / 3.0, near: 0.1 },
+        camera_position: eye,
+        light_dir: Vec3::NEG_Z,
+        clear_color: [0.0; 3],
+        fog: None,
+        scattering: None,
+        surface_light: None,
+        camera_cut,
+        shadow_tuning: None,
+    };
+    for i in 0..8 {
+        r.render(&frame(1.08 - i as f32 * 0.01, false), &[ground, moving]).unwrap();
+    }
+    // Move the raised square across the image as the camera zooms in. Its new centre is 35 cells to the right.
+    moving.transform = Mat4::from_translation(Vec3::X * 1.6);
+    r.render(&frame(1.0, false), &[ground, moving]).unwrap();
+    let row = history_row(&r);
+    let mid = row.len() / 2;
+    assert!(row[mid - 35] >= 4.0, "stationary ground lost history during zoom");
+    assert!(row[mid + 35] >= 4.0, "the moving surface lost its own history");
+    assert_eq!(row[mid], 1.0, "newly visible ground inherited the moving surface");
+    r.render(&frame(0.99, true), &[ground, moving]).unwrap();
+    assert_eq!(history_row(&r)[mid + 35], 1.0, "a camera cut must discard history");
 }

@@ -86,7 +86,7 @@ impl Renderer {
             pass.images = Images::new(&self.device, size);
             pass.previous = None;
         }
-        let motion = self.effect_motion.as_ref().filter(|m| !m.reset && !still && !frame.camera_cut);
+        let motion = self.effect_motion.as_ref().filter(|m| m.can_reproject && !still);
         let previous = pass.previous.filter(|_| motion.is_some());
         let jitter = motion.map_or(glam::Vec2::ZERO, |m| m.jitter_delta);
         let clip_to_world = self.world_to_clip(frame).inverse();
