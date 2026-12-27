@@ -15,6 +15,8 @@ const COAST_SLOPE: f32 = 0.38;
 
 /// How far before a place Rockport's picture does not show the extra picture takes over: the exit is seen from the highway.
 const EARLY_M: f32 = 600.0;
+/// The farthest the minimap shows from the car, zoomed all the way out, metres.
+const SEEN_M: f32 = 820.0;
 
 /// A square picture cut into `side` x `side` tiles.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -89,13 +91,18 @@ pub fn world_square(rockport: &Calibration, extra: &Calibration) -> Calibration 
 }
 
 /// Which picture the minimap shows for a car at `p`: the extra one where that covers the car and Rockport's leaves
-/// something out there or close by, else Rockport's. The extra one has Rockport's in its place, so the change is not seen.
+/// something out there or close by, else Rockport's. The extra one has Rockport's in its place, so the change is not seen,
+/// as long as it covers all the minimap shows: along Rockport's north coast it ends in the middle of the city, and
+/// Rockport's own stays.
 pub fn extra_shows(rockport: &Calibration, extra: &Calibration, p: [f32; 2]) -> bool {
-    let near = (0..8).map(|i| {
-        let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
-        [p[0] + cos * EARLY_M, p[1] + sin * EARLY_M]
-    });
-    covers(extra, p) && near.chain([p]).any(|p| !rockport_shows(rockport, p))
+    let around = |reach: f32| {
+        (0..8).map(move |i| {
+            let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+            [p[0] + cos * reach, p[1] + sin * reach]
+        })
+    };
+    let leaves_out = |p: [f32; 2]| !rockport_shows(rockport, p);
+    covers(extra, p) && (leaves_out(p) || (around(EARLY_M).any(leaves_out) && around(SEEN_M).all(|p| covers(extra, p))))
 }
 
 /// The square of tile `n` of a picture, numbered along the rows from the top left.

@@ -57,7 +57,7 @@ Rockport's own do; the tiles are named by `STEM`. `world_picture(stage)` is the 
 
 Rockport's picture stays wherever it has the roads round the car. It also covers the hills with the exit and the canyon
 road (x -1300..-590, y 900..2640, south of Rockport's coast road) but shows nothing there. Within 600 m of a place it leaves out, the
-minimap takes the extra tiles and their calibration; the HUD's pieces, masks, blips and arrow work as on Rockport's, and icons stay on
+minimap takes the extra tiles and their calibration, unless they end within the 820 m it can show (along the north coast); the HUD's pieces, masks, blips and arrow work as on Rockport's, and icons stay on
 the same circle at its edge. A tile is drawn
 128 HUD units wide as the game's are, so the whole extra picture is `side x 128` units wide for the blips. The Custom
 HUD's map draws the same tiles (`MapPicture` with its own number of tiles a side).

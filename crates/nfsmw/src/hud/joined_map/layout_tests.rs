@@ -73,6 +73,15 @@ fn the_minimap_keeps_rockports_picture_away_from_the_way_out() {
 }
 
 #[test]
+fn the_north_coast_keeps_rockports_picture_where_the_extra_one_ends() {
+    let extra = extra_square(&ROCKPORT, 8, [[-9100.0, -2700.0], [-590.0, 4300.0]]).unwrap().calibration;
+    // The petrol station by the coast road: less than 600 m from the top edge, the extra picture ends just east of it.
+    let station = [762.34, 4524.6];
+    assert!(covers(&extra, station) && !covers(&extra, [station[0] + 500.0, station[1]]));
+    assert!(!extra_shows(&ROCKPORT, &extra, station));
+}
+
+#[test]
 fn the_tiles_fill_the_picture_from_the_top_left() {
     let square = extra_square(&ROCKPORT, 8, [[-9100.0, -2700.0], [-590.0, 4300.0]]).unwrap();
     let Calibration { origin: [left, low], width } = square.calibration;
