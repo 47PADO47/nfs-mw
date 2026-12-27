@@ -28,12 +28,22 @@ mod treatment_tests;
 const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 fn validate(name: &str, source: &str) -> wgpu::naga::Module {
+    validate_with(name, source, wgpu::naga::valid::Capabilities::empty())
+}
+
+fn validate_composite() -> wgpu::naga::Module {
+    // quantizeToF16 rounds an f32 to the scratch image precision without requiring native f16 arithmetic.
+    validate_with(
+        "treatment composite",
+        super::treatment_composite::SOURCE,
+        wgpu::naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32,
+    )
+}
+
+fn validate_with(name: &str, source: &str, capabilities: wgpu::naga::valid::Capabilities) -> wgpu::naga::Module {
     let module =
         wgpu::naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(source)));
-    let mut validator = wgpu::naga::valid::Validator::new(
-        wgpu::naga::valid::ValidationFlags::all(),
-        wgpu::naga::valid::Capabilities::empty(),
-    );
+    let mut validator = wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), capabilities);
     validator.validate(&module).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(source)));
     module
 }

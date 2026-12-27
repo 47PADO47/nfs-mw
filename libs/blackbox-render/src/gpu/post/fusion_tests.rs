@@ -18,7 +18,7 @@ fn the_filmic_curve_is_spelled_the_same_in_every_shader_that_has_it() {
 
 #[test]
 fn the_fused_entry_points_exist() {
-    let module = validate("treatment composite", treatment_composite::SOURCE);
+    let module = validate_composite();
     for entry in ["fs_main", "fs_main_tonemap"] {
         assert!(module.entry_points.iter().any(|e| e.name == entry), "treatment composite lacks {entry}");
     }

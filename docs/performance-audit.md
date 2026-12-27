@@ -383,6 +383,80 @@ Left alone: moving lamp fitting onto the model loader could delay the next car. 
 about 3.9 ms, including 0.8 ms of road reflections. DLSS took 2.3–2.4 ms, motion blur 0.2–0.4 ms and sun shafts
 about 0.2 ms. No repeatable graphics or memory bottleneck explained the car stalls.
 
+## Round fourteen — post effects, depth draws and traffic (2026-12-27)
+
+Same setup and definitions as round thirteen, with its result as the new baseline. Two 33-second traces per build
+and scene, alternating before and after. The last two columns are mean GPU times in ms. The three effects are
+scene treatment, vignette and the screen mask together, including frames that still use the separate draws.
+
+| Scene | Average FPS | 1% low FPS | Worst ms | Three effects | Whole GPU frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rockport race, dry | 122.2 → 127.2 | 52.5 → 64.6 | 22.1 → 23.0 | 0.432 → 0.204 | 7.81 → 7.54 |
+| Rockport chase, heat 3 | 123.5 → 125.7 | 77.8 → 81.2 | 24.4 → 20.2 | 0.320 → 0.170 | 7.94 → 7.79 |
+| Palmont circuit | 139.8 → 142.7 | 80.9 → 82.6 | 17.4 → 65.4 | 0.269 → 0.145 | 6.94 → 6.81 |
+| Rockport race, wet night | 91.6 → 91.7 | 46.1 → 53.9 | 24.8 → 23.5 | 0.340 → 0.208 | 10.43 → 10.51 |
+
+- Scene treatment includes the vignette when the next two draws are the vignette and an idle mask. It rounds
+  both intermediate results to half precision, like the two images it replaces. Active masks keep their own draws.
+  The whole post chain fell from 3.42 to 3.18 ms dry, 3.25 to 3.09 in pursuit and 3.17 to 3.04 in Palmont.
+  Wet nights had no consistent overall gain. Post took 3.41 and 3.90 ms against 3.58 and 3.60, with other passes
+  including bloom varying between runs.
+- Prewarm builds screen displacement for both targets. The pass joins the chain at the first drop as before.
+  Inserting it early changed scratch image lifetime and coincided with two wet runs at 3.90 ms post. An earlier
+  baseline chase spent 12.9 ms compiling displacement. Warm repeats took 0.2 ms. Neither new chase compiled it.
+- Opaque depth and normal draws reuse the bound texture unless writing material guides. Cutouts still bind their
+  own texture. Median recording saved 0.02 ms in both races and Palmont. The next encoder finish on a worker
+  shortened by 0.25–0.31 ms, overlapping other work. Depth GPU time stayed within 0.003 ms.
+- The model loader hands off each car as before. A worker fits its lamps while the frame thread uploads the parts,
+  joining in the same install before simulation. Each race installed the same 51 models in order at the first
+  traffic update following model customization. Median install times fell from 9.9–10.8 to 6.6–7.1 ms.
+  The slowest dry frame containing an upload fell from 22.1 to 17.4 ms. The 23.0 ms frame spent 13.8 ms in the HUD.
+
+At a 30 FPS cap, the first two traffic cars appeared at 10.97�11.04 and 21.17�21.31 simulation seconds
+in three baseline races, and at 10.97�11.00 and 21.17�21.20 in two new runs. The later counts and driving
+lines varied even between baseline runs. These checks do not establish identical spawns for a whole race.
+
+Matched 4K stills in dry daylight, wet night, Palmont and a car close-up showed no visible regression. The
+95th percentile of the largest channel change was 7, 2, 1 and 1 out of 255 respectively. The corresponding
+repeat captures of the old build gave 11, 2, 0 and 2. A Vulkan test compares the combined draw with the
+separate draws to within one channel step, including transitions to an active mask and frame generation.
+
+One Palmont frame spent 59.4 ms in queue submission, with nearby GPU frames under 8 ms. Its cause is unknown.
+The other run peaked at 17.8 ms. No repeat of the 49.9 ms preparation stall from round thirteen.
+
+### Follow-up on lamp fitting and the Palmont stall
+
+The table above used the shared renderer pool for lamp fitting. Up to 13 ray mesh jobs overlapped there, and
+a single one took up to 3.8 ms. Finishing command encoders also uses that pool. The final version starts one
+scoped thread for the lamps and fits them on the caller if thread creation fails. Four installed cars completed
+with all 16 pool workers held. In one more dry race the median cost to start the thread was 0.034 ms on the
+caller and 0.267 ms until the worker began fitting. All 51 installs still ran on the first available update.
+Median install time was 6.95 ms, average FPS 129.7, 1% low 63.2 and worst frame 19.4 ms.
+
+Three further alternating Palmont runs peaked at 19.8, 17.1 and 16.4 ms before this round and 18.8, 16.2
+and 18.2 ms with the final version. None of the 55,928 queue submissions exceeded 15 ms. The longest took
+6.46 ms before and 2.38 ms after. The 65.4 ms frame remains unexplained.
+
+### Work measured and left alone
+
+The colour pass took about 3.9 ms on wet nights against 1.8 dry. Switching off one effect at a time between
+control intervals gave the following upper bounds. They overlap, and removing any visible effect changes the picture.
+
+| Wet colour work | GPU ms |
+| --- | ---: |
+| Local lights, including 0.15 for shadow lookups and 0.29 for glints | 1.20 |
+| Road redraw, including 0.54 for pools and 0.19 for reflection lookup | 0.79 |
+| Wet surfaces | 0.35 |
+| Blended layers and soft effects, measured separately | 0.36 and 0.58 |
+| Car reflection rays and car raindrops, measured separately | 0.60 and 0.02 |
+
+Sharing the road surface between draws would need a way to preserve reflection inputs and blending order.
+Nine trials per alternative against adjacent controls gave the following savings in ms. Vector light masks +0.058,
+two early lamp exits +0.001 and −0.004, earlier pool rejection −0.014, earlier glossy cutout rejection −0.031,
+hardware face rejection −0.034. The unchanged control measured +0.029 with standard error 0.081. None was kept.
+After accounting for nested timers only about 0.03 ms lay outside the top-level GPU scopes. No duplicate draws
+were established in ambient occlusion, shadow tracing or the reflection faces.
+
 ## How to measure
 
 Set `NFSMW_GAME_DIR` to the install first. Then run:

@@ -120,6 +120,7 @@ pub(super) struct PassIo<'a> {
 }
 
 pub(super) trait PostPass {
+    fn warm_distortion(&mut self, _device: &wgpu::Device, _format: wgpu::TextureFormat) {}
     /// The lens regions to draw, or `None` for no view (nothing to draw).
     fn set_distortion(&mut self, _view: Option<&wgpu::TextureView>, _regions: &[blackbox_gfx::DistortionRegion]) {}
     fn name(&self) -> &'static str;
@@ -152,15 +153,18 @@ pub(super) trait PostPass {
     ) {
     }
 
-    /// The exposure, when this is the tone-mapping pass: a pass before it may run it as part of its last draw
-    /// (see [`fusion`]).
+    /// Adjacent effects that can share a draw in `fusion`. The chain clears each absorber every frame.
+    fn idle_mask(&self) -> bool {
+        false
+    }
+    fn absorb_vignette(&mut self, _intensity: f32) -> bool {
+        false
+    }
     fn tonemap_exposure(&self) -> Option<f32> {
         None
     }
 
-    /// Run a tone mapping with `exposure` as part of this pass's last draw, or none for `None` (the chain tells
-    /// every pass on every frame). Returns whether this pass can do so; the chain drops the tone-mapping pass
-    /// after a pass that returns true.
+    /// A true result lets the chain drop the following tone map.
     fn absorb_tonemap(&mut self, _exposure: Option<f32>) -> bool {
         false
     }
@@ -204,8 +208,7 @@ impl Scratch {
 }
 
 pub(super) struct PostChain {
-    /// The post effects and the other passes, in order. The output copy is not one of them. The final
-    /// display pass (see `display.rs`), when there is one, is the last of them.
+    /// Ordered passes, ending with display mapping when present. The output copy is separate.
     passes: Vec<Box<dyn PostPass>>,
     /// The copy to the output, run after `passes` only when the last pass cannot write the output itself.
     resolve: resolve::Resolve,
@@ -226,9 +229,9 @@ pub(super) struct PostChain {
     effect_count: usize,
     /// Keep a disabled bloom pass warm across live toggles.
     dormant_bloom: Option<Box<dyn PostPass>>,
+    dormant_distortion: Option<Box<dyn PostPass>>,
     settings: crate::PostSettings,
-    /// Fuse the tone mapping into the pass before it (see [`fusion`]). Always on outside the tests, which turn
-    /// it off to compare against the separate passes.
+    /// Tests disable fusion to compare the separate draws.
     fuse: bool,
     profile: Option<treatment::Profile>,
     /// What the colour cube pass last drew with (`colour_cube::GradeKey`); none while it grades nothing.
@@ -258,6 +261,7 @@ impl PostChain {
             steps: Vec::new(),
             effect_count: 0,
             dormant_bloom: None,
+            dormant_distortion: None,
             settings: crate::PostSettings::default(),
             fuse: true,
             profile: None,
@@ -380,8 +384,6 @@ impl PostChain {
         self.resolve.encode(ctx, &io, encoder);
     }
 
-    /// Record every pass. The last one writes `output`: the output copy follows the passes only when
-    /// [`plan::needs_resolve`] says the last pass cannot write it exactly.
     /// [`Self::encode_timed`] without timers, for the tests.
     #[cfg(test)]
     pub(super) fn encode(
@@ -393,7 +395,7 @@ impl PostChain {
         self.encode_timed(ctx, encoder, output, &mut |_, _, _, _| {});
     }
 
-    /// [`Self::encode`], calling `timer(encoder, index, name, start)` around each pass of the chain, in order.
+    /// Record the chain, timing each draw. Only [`plan::needs_resolve`] adds an output copy.
     pub(super) fn encode_timed(
         &mut self,
         ctx: &PassContext<'_>,
@@ -438,6 +440,7 @@ impl PostChain {
         }
         let scene_last = chain.len() == rain_after && (ctx.rain.is_some() || reconstructed && rain_after == 1);
         fusion::fuse_tonemap(&mut chain, *fuse);
+        fusion::fuse_edges(&mut chain, ctx, *fuse, self.settings.vignette);
         extents.clear();
         extents.extend(chain.iter().map(|pass| pass.extent()));
         if plan::needs_resolve(extents.as_slice(), scene_last, scene.size, ctx.output_size, output.1) {

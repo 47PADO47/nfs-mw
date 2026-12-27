@@ -38,6 +38,11 @@ fn check(backend: wgpu::Backends) {
     );
     let view = map.create_view(&Default::default());
     let mut chain = PostChain::new(&gpu.device, None);
+    let formats = [wgpu::TextureFormat::Rgba8Unorm, crate::gpu::targets::HDR_FORMAT];
+    chain.warm_distortion(&gpu.device, &formats);
+    assert!(!chain.has(NAME));
+    assert!(chain.dormant_distortion.is_some());
+    assert!(!chain.has_passes(), "a prewarmed lens cannot add a draw or force an offscreen scene");
     let region = DistortionRegion {
         uv_rect: [0.0, 0.0, 1.0, 1.0],
         rect: [0.25, 0.25, 0.5, 0.5],
@@ -48,7 +53,8 @@ fn check(backend: wgpu::Backends) {
     };
     chain.set_distortion(&gpu.device, Some(&view), &[region]);
     chain.set_effects(&gpu.device, PostSettings { antialiasing: Antialiasing::Fxaa, ..Default::default() });
-    assert_eq!(chain.names(), ["fxaa", NAME]);
+    chain.warm_distortion(&gpu.device, &formats);
+    assert_eq!(chain.names(), ["fxaa", NAME], "warming again keeps the active drops");
     let pixels = gpu.run(&mut chain, (64, 64), wgpu::Color { r: 0.5, g: 0.25, b: 0.1, a: 1.0 }, (64, 64));
     assert!(near(pixels[0], [128, 64, 26, 255]), "outside droplet {:?}", pixels[0]);
     assert!(near(pixels[32 * 64 + 32], [153, 77, 31, 255]), "stock 1.2 multiplier {:?}", pixels[32 * 64 + 32]);
