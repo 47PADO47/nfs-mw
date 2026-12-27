@@ -99,6 +99,29 @@ fn particles_are_born_at_the_pipes_and_shot_backwards() {
 }
 
 #[test]
+fn an_opponents_gear_change_is_silent_in_stock_but_nitrous_still_burns() {
+    let mut fx = flames(0);
+    for gear in [1, 2, 3, 2] {
+        fx.step_opponent(STEP, &car(gear));
+        assert!(!active(&fx).shift.active());
+        assert_eq!(fx.live(), 0);
+    }
+    fx.step_opponent(STEP, &CarState { nitrous: true, ..car(3) });
+    assert!(active(&fx).nitrous);
+    assert!(fx.live() > 0);
+}
+
+#[test]
+fn enhanced_opponents_keep_their_shift_flame() {
+    let mut fx = flames(0);
+    fx.set_enhanced(true);
+    fx.step_opponent(STEP, &car(1));
+    fx.step_opponent(STEP, &car(2));
+    assert!(active(&fx).shift.active());
+    assert!(fx.live() > 0);
+}
+
+#[test]
 fn a_gear_change_flames_only_where_the_engine_allows_it() {
     // A car that cannot be upgraded flames at a shift from the start.
     let mut open = flames(0);

@@ -287,21 +287,28 @@ fn every_race_of_the_side_bins_can_be_started() {
     }
 }
 
-/// Walks a straight line through every gate of every race of the install and checks that the race ends with the
-/// walker first, with the laps counted.
+/// Walk every racing course to first place. A story-only event ends at its outro without crossing a gate.
 #[test]
 #[ignore = "needs the game (set NFSMW_GAME_DIR)"]
 fn every_install_course_can_be_finished_by_walking_through_its_gates() {
+    use super::super::intro::{IntroEnd, intro_end};
+
     let root = std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR");
     let dir = game_install::GameDir::open(std::path::PathBuf::from(root)).unwrap();
     let data = nfsmw_data::gameplay::load(&dir).unwrap();
-    let (mut ran, mut skipped) = (0, 0);
+    let (mut ran, mut shells, mut skipped) = (0, 0, 0);
     for race in data.races.iter().filter(|r| runnable(r.race_type)) {
         let options = RaceOptions::default();
         let Ok(course) = course_of(&data, race, &options) else {
             skipped += 1;
             continue;
         };
+        if race.story.nis_shell {
+            assert!(course.checkpoints.is_empty() && course.finish.is_none(), "{}", race.name);
+            assert_eq!(intro_end(race.story.nis_shell), IntroEnd::Outro, "{}", race.name);
+            shells += 1;
+            continue;
+        }
         let start = course.start;
         let mut engine = blackbox_race::Race::new(course.clone(), config_of(race), &[(true, start), (false, start)]);
         engine.start_now();
@@ -324,7 +331,7 @@ fn every_install_course_can_be_finished_by_walking_through_its_gates() {
         assert_eq!(engine.places()[0], 1, "{}", race.name);
         ran += 1;
     }
-    eprintln!("{ran} courses finished, {skipped} races without a course");
+    eprintln!("{ran} courses finished, {shells} story-only events, {skipped} races without a course");
     assert!(ran > 200, "{ran}");
 }
 

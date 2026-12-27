@@ -3,7 +3,21 @@
 use blackbox_particles::Frame;
 
 use super::trigger::{self, blowoff_allowed, flame_intensity_with};
-use super::{Active, CarState};
+use super::{Active, CarState, ExhaustFlames, State};
+
+impl ExhaustFlames {
+    /// The stock game sends shift events for the player only. Forget the previous gear so a change in
+    /// an opponent's telemetry cannot start a flame. Keep the actual gear for the other effects.
+    pub(in crate::scenes::world) fn step_opponent(&mut self, dt: f32, car: &CarState) {
+        if !self.enhanced
+            && let State::Ready(active) = &mut self.state
+            && !active.mod_car
+        {
+            active.shift.reset();
+        }
+        self.step(dt, car);
+    }
+}
 
 /// Whether the game's orange blow-off and backfire is not drawn: the nitrous burns, or a variant's pop effect stands in
 /// for it. That effect plays only with the pedal up (`variant::PEDAL_DOWN`), so a flame under power (the shift blow-off, a

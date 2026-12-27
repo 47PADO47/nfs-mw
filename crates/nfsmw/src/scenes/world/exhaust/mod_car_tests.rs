@@ -93,6 +93,14 @@ fn a_mod_car_without_shift_timing_falls_back_on_the_racers() {
 }
 
 #[test]
+fn a_mod_opponent_keeps_its_powered_upshift_flame() {
+    let mut fx = flames(true, MOD_SHIFT_TIMING, 0);
+    fx.step_opponent(STEP, &car(3, 1.0));
+    fx.step_opponent(STEP, &car(4, 1.0));
+    assert_eq!(active(&fx).intensity, 1.0);
+}
+
+#[test]
 fn a_mod_car_blows_off_flames_at_an_up_shift_under_power_even_with_the_default_timing() {
     let mut fx = flames(true, MOD_SHIFT_TIMING, 0);
     run(&mut fx, 5, &car(3, 1.0));
