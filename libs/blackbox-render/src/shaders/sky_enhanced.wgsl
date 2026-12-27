@@ -85,6 +85,10 @@ fn fog_colour() -> vec3<f32> {
     return mix(sky_linear(globals.fog_color.rgb), vec3(0.042, 0.052, 0.070), material.moon.w);
 }
 
+// How much of the clear day sky is haze, and how much brighter that makes it.
+const DAY_HAZE = 0.55;
+const HAZE_LIGHT = 1.3;
+
 fn atmosphere(ray: vec3<f32>, sun: vec3<f32>, coverage: f32) -> vec3<f32> {
     let horizon = pow(1.0 - max(ray.z, 0.0), 5.0);
     // Keep the horizon and atmospheric fog when the entire daylight contribution vanishes.
@@ -100,7 +104,12 @@ fn atmosphere(ray: vec3<f32>, sun: vec3<f32>, coverage: f32) -> vec3<f32> {
     let air = 1.0 / max(ray.z + 0.16, 0.16);
     let extinction = exp(-vec3(0.045, 0.10, 0.22) * air);
     let rayleigh = 0.75 * (1.0 + mu * mu);
-    let sky = vec3(0.24, 0.42, 0.72) * (vec3(1.0) - extinction) * vec3(4.8, 3.6, 2.5) * rayleigh;
+    let clean_air = vec3(0.24, 0.42, 0.72) * (vec3(1.0) - extinction) * vec3(4.8, 3.6, 2.5) * rayleigh;
+    // The authored day is hazy: its sky has 1.5 times as much blue as red light, clean air alone gives 5 to 7 times.
+    // Haze also scatters more light. It goes as the sun gets low, and an overcast keeps its brightness.
+    let haze = dot(clean_air, vec3(0.24, 0.56, 0.20)) * vec3(0.77, 1.10, 0.995);
+    let day = 1.0 - dusk;
+    let sky = mix(clean_air, haze, DAY_HAZE * day) * mix(1.0, HAZE_LIGHT, day * (1.0 - coverage));
     let sunward = smoothstep(-0.35, 0.85, dot(normalize(vec3(ray.xy, 0.001)), normalize(vec3(sun.xy, 0.001))));
     let warm_horizon = mix(fog, vec3(0.82, 0.30, 0.09), clamp(dusk * mix(0.30, 0.85, sunward) * material.appearance.w, 0.0, 1.0));
     var colour = mix(sky, warm_horizon, horizon * 0.85);
