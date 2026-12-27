@@ -1,4 +1,4 @@
-//! Reads the files of a CD or DVD image (`.iso`): the ISO 9660 directory tree, with the long Joliet names when the disc has them.
+//! Reads ISO 9660 images (including Joliet) and Xbox 360 game partitions (XDVDFS).
 //!
 //! The image is a file the user made of a disc they own. Nothing here gets around a copy protection: a protected or encrypted
 //! file is read as the bytes it is. Every number in the image is checked against the file before it is used.
@@ -8,6 +8,7 @@
 mod directory;
 #[cfg(test)]
 mod tests;
+mod xbox;
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
