@@ -79,8 +79,26 @@ is never written.
 
 The launcher reads ISO 9660 images (with Joliet names) and copies the game's files to a new folder. It takes the images
 of all discs at once. It reads only files a player can see on the disc, opens no copy protection, and changes nothing in
-the registry. It is tested with images made by the tests, not yet with one of a real PC disc. An image of a console version is
-recognised and refused.
+the registry. It is tested with synthetic PC images. The PC installer refuses console discs.
+
+### Optional Xbox 360 artwork
+
+Choose the PC game first. Open **Game files → Manage Xbox artwork** and choose or drop your own
+Most Wanted (2005) Xbox 360 USA ISO. Import each part separately. The launcher reads the image in place.
+It needs no external converter. Movies continue to use the PC files.
+
+| Part | Contents | Space | Approximate time |
+|---|---|---:|---:|
+| Car vinyls | 43 PC-compatible vinyl packs with 1,024 × 1,024 images and masks | 1.15 GB | 1–3 minutes |
+| World and sky | 72 DDS files and the PC sky pack with eight larger images | 41 MB | A few seconds |
+
+Cancel discards the unfinished part. Each complete part appears in **Mods**. If your profile allows only
+selected mods, turn it on there. Remove a part from either page without the ISO. Both mods start at
+priority −100 so a higher-priority mod supplying the same file or texture keeps it. In particular a
+replacement world stream can take precedence over all its Xbox textures. See [texture packs](texture-packs.md).
+
+The mods are for personal use only. The packager rejects their IDs, local license or private marker.
+See [disc and texture formats](formats/xbox-art.md) for edition checks and the selection rules.
 
 ## Updates
 

@@ -16,3 +16,4 @@ pub mod source_page;
 pub mod theme;
 pub mod updates;
 pub mod widgets;
+pub mod xbox;

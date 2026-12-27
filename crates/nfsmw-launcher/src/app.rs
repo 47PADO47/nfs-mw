@@ -64,6 +64,7 @@ pub enum Pick {
     Game,
     /// The disc images, then the folder to copy to.
     Discs,
+    Xbox,
     CopyTo,
     /// Another game, by its place in [`other_games::KNOWN`].
     Other(usize),
@@ -81,6 +82,7 @@ pub enum Pick {
 pub enum Done {
     /// The mod with this id is there now.
     Added(String),
+    Cancelled,
     Removed,
 }
 
@@ -89,6 +91,7 @@ impl Done {
         match self {
             Done::Added(_) => "Mod installed. See Installed mods for its switch and requirements.",
             Done::Removed => "The mod is removed.",
+            Done::Cancelled => "Import cancelled. Your mods are unchanged.",
         }
     }
 }
@@ -128,6 +131,7 @@ pub struct App {
     pub places: Vec<Place>,
     pub picking: Option<(Pick, Job<Vec<PathBuf>>)>,
     pub discs: Vec<PathBuf>,
+    pub xbox: ui::xbox::Artwork,
     pub importing: Option<Job<Result<PathBuf, String>>>,
     pub library: Rc<Library>,
     pub reading: Option<Job<Library>>,
@@ -176,6 +180,7 @@ impl App {
             places: Vec::new(),
             picking: None,
             discs: Vec::new(),
+            xbox: Default::default(),
             importing: None,
             library: Rc::default(),
             reading: None,
@@ -296,6 +301,7 @@ impl App {
             self.answer = Some(answer);
         }
         self.collect_actions(ctx);
+        self.collect_xbox(ctx);
         self.collect_sources(ctx);
         self.watch_game(ctx);
     }
@@ -331,7 +337,12 @@ impl App {
             }
             return;
         }
-        if self.setup.is_some() || typing {
+        if self.setup.is_some() || typing || self.xbox.installing.is_some() {
+            return;
+        }
+        if self.page == Page::Files && self.xbox.open && pressed(Key::Escape) {
+            self.xbox.open = false;
+            self.message = None;
             return;
         }
         if self.browser.open && self.page == Page::Mods && pressed(Key::Escape) {
@@ -357,6 +368,7 @@ impl App {
             || self.checking.is_some()
             || self.art.is_none()
             || self.adding.is_some()
+            || self.xbox.checking.is_some()
             || self.picking.is_some()
             || self.running.is_some()
             || self.looking.is_some()
@@ -408,9 +420,12 @@ impl eframe::App for App {
                 self.show_setup(ui, menu, page, step);
                 return;
             }
-            ui.scope_builder(UiBuilder::new().max_rect(menu), |ui| self.show_menu(ui));
+            ui.scope_builder(UiBuilder::new().max_rect(menu), |ui| {
+                ui.add_enabled_ui(self.xbox.installing.is_none(), |ui| self.show_menu(ui));
+            });
             ui.scope_builder(UiBuilder::new().max_rect(page), |ui| match self.page {
                 Page::Play => self.show_home(ui),
+                Page::Files if self.xbox.open => self.show_xbox(ui),
                 Page::Files => self.show_files(ui),
                 Page::Settings if self.advanced => self.show_advanced(ui),
                 Page::Settings => self.show_settings(ui),
