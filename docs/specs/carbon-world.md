@@ -11,7 +11,7 @@ The F5 panel, Places, "NFS Carbon's city": the folder of the install and a switc
 ```toml
 [carbon]
 enabled = true
-folder = "D:/Games/Need for Speed Carbon"
+folder = "/path/to/Need for Speed Carbon"
 ```
 
 The environment variable `NFSC_GAME_DIR` turns it on for one run and wins over the file. It is read when a world loads. Only
