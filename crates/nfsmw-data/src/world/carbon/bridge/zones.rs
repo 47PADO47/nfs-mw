@@ -126,8 +126,12 @@ pub fn join(visible: &mut VisibleSections, numbers: Numbers) {
 }
 
 /// The strip of land along a part of a line.
-pub fn strip(line: &Line, [from, to]: [f32; 2], reach: f32, zone: i16) -> Boundary {
-    let count = 40;
+pub fn strip(line: &Line, ends: [f32; 2], reach: f32, zone: i16) -> Boundary {
+    strip_of(line, ends, reach, zone, 40)
+}
+
+/// The same in `count` steps.
+pub fn strip_of(line: &Line, [from, to]: [f32; 2], reach: f32, zone: i16, count: usize) -> Boundary {
     let side = |right: f32| {
         (0..=count).map(move |i| {
             let [x, y, _] = line.at(from + (to - from) * i as f32 / count as f32).beside(right, 0.0);

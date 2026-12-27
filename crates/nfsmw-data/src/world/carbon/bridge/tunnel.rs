@@ -15,6 +15,10 @@ pub(super) const FRONT: [&str; 2] = ["ARC_WALL_ROCK_01_D", "ARC_WALL_ROCK_01_N"]
 
 /// The type of a tunnel's zone (`docs/formats/road-network.md`).
 const TUNNEL: u32 = 3;
+/// Into how many zones the tunnel is cut, and the steps along each.
+const PIECES: usize = 6;
+const STEPS: usize = 7;
+const SEAM: f32 = 0.5;
 /// The height of the walls and of the ceiling, and how far the ceiling's edge is in from them.
 const SPRING: f32 = 4.6;
 pub const CEILING: f32 = 6.6;
@@ -57,18 +61,29 @@ fn holds(road: &Road, along: f32) -> bool {
     (road.tunnel.start..=road.tunnel.end).contains(&along) && !road.tunnel.is_empty()
 }
 
-/// The tunnel as the zone the police, the sound and the cameras know one by.
-pub fn track_zone() -> TrackZone {
+/// The tunnel as the zones the police, the sound, the cameras and the rain know one by: one after the other, as the renderer
+/// takes roofs of at most sixteen corners.
+pub fn track_zones() -> Vec<TrackZone> {
     let road = exit();
-    let strip = zones::strip(&road.line, [road.tunnel.start, road.tunnel.end], road.half_widths()[0], 0);
-    let middle = road.line.at((road.tunnel.start + road.tunnel.end) / 2.0);
-    let [start, end] = [road.tunnel.start, road.tunnel.end].map(|along| road.line.at(along).position[2]);
+    let length = (road.tunnel.end - road.tunnel.start) / PIECES as f32;
+    (0..PIECES)
+        .map(|index| {
+            let from = road.tunnel.start + length * index as f32;
+            // They reach into each other a little, so that no drop falls between them.
+            track_zone(road, [(from - SEAM).max(road.tunnel.start), (from + length + SEAM).min(road.tunnel.end)])
+        })
+        .collect()
+}
+
+fn track_zone(road: &Road, [from, to]: [f32; 2]) -> TrackZone {
+    let strip = zones::strip_of(&road.line, [from, to], road.half_widths()[0], 0, STEPS);
+    let heights = (0..=STEPS).map(|i| road.line.at(from + (to - from) * i as f32 / STEPS as f32).position[2]);
     TrackZone {
         kind: TUNNEL,
         position: strip.centre.into(),
-        direction: Vec2::from_angle(middle.heading),
+        direction: Vec2::from_angle(road.line.at((from + to) / 2.0).heading),
         // A zone's elevation is its ceiling: all of the road is under it.
-        elevation: start.max(end).max(middle.position[2]) + CEILING,
+        elevation: heights.fold(f32::NEG_INFINITY, f32::max) + CEILING,
         visit_info: 0,
         data: [0; 4],
         bbox_min: strip.bbox_min.into(),
@@ -124,6 +139,20 @@ fn front(road: &Road, index: usize, along: f32, onward: f32) -> Mesh {
 mod tests {
     use super::super::roads;
     use super::*;
+
+    #[test]
+    fn a_roof_the_renderer_takes_is_over_the_whole_tunnel() {
+        let (road, zones) = (exit(), track_zones());
+        assert!(zones.iter().all(|zone| zone.polygon.len() <= 16));
+        for i in 0..=400 {
+            let along = road.tunnel.start + 0.1 + (road.tunnel.end - road.tunnel.start - 0.2) * i as f32 / 400.0;
+            for right in [-6.5, 0.0, 6.5] {
+                let [x, y, z] = road.line.at(along).beside(right, CEILING - 0.5);
+                let covered = zones.iter().any(|zone| zone.elevation >= z && zone.contains(Vec2::new(x, y)));
+                assert!(covered, "{along} m along, {right} m to the right");
+            }
+        }
+    }
 
     #[test]
     fn each_mouth_faces_whoever_drives_in() {

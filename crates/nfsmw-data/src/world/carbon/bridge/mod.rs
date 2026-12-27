@@ -37,7 +37,7 @@ use blackbox_streaming::StreamingSection;
 pub use clear::{clear, collision as clear_collision};
 use routes::{bridge, exit, roads};
 pub use traffic::join as join_roads;
-pub use tunnel::track_zone;
+pub use tunnel::track_zones;
 pub use zones::{Numbers, join as join_zones};
 
 /// Everything a section made here holds.

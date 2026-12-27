@@ -210,7 +210,7 @@ impl WorldIndex {
         let adopted = city.breakers.adopted();
         super::breakers::join(self, city.breakers);
         let mut zones = city.zones;
-        zones.push(bridge::track_zone());
+        zones.extend(bridge::track_zones());
         super::zones::join(&mut self.track_zones, zones);
         self.visible.region.extend(city.visible.region);
         // First: the canyon lies in land that belongs to Rockport's zones too, and the first zone that holds a place has it.

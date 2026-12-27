@@ -198,3 +198,21 @@ fn no_two_placements_of_the_two_cities_share_a_number() {
     );
     assert!(clashes.is_empty(), "{} placements share a number with another", clashes.len());
 }
+
+#[test]
+#[ignore = "needs both games (set NFSMW_GAME_DIR and NFSC_GAME_DIR)"]
+fn the_rain_takes_every_roof_of_both_cities() {
+    let Some(path) = std::env::var_os("NFSMW_GAME_DIR") else { return };
+    let Some(carbon) = open_install(None).unwrap() else { return };
+    let dir = game_install::GameDir::open(path).unwrap();
+    let mut index = WorldIndex::open(&dir, DEFAULT_TRACK).unwrap();
+    index.join(CarbonCity::load(&carbon).unwrap()).unwrap();
+    let zones = index.track_zones.unwrap().zones;
+    let roofs: Vec<_> = zones.iter().filter(|zone| [3, 4, 5, 7].contains(&zone.kind)).collect();
+    let refused: Vec<_> = roofs
+        .iter()
+        .filter(|zone| !(3..=16).contains(&zone.polygon.len()))
+        .map(|zone| (zone.kind, zone.position, zone.polygon.len()))
+        .collect();
+    assert!(roofs.len() > 6 && refused.is_empty(), "{} roofs, refused: {refused:?}", roofs.len());
+}
