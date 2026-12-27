@@ -28,6 +28,7 @@ pub enum Dialog {
 enum Reply {
     Copy(PathBuf),
     Add(Found),
+    WithRequirements(Found, crate::sources::repair::Needs),
     Remove(PathBuf),
     Import(Incoming),
     Close,
@@ -66,6 +67,7 @@ impl App {
         match reply {
             Reply::Copy(into) => self.copy_discs(&ctx, into),
             Reply::Add(found) => self.add_mod(&ctx, found),
+            Reply::WithRequirements(found, needs) => self.find_requirements(&ctx, needs, Some(found)),
             Reply::Remove(dir) => self.remove_mod(&ctx, dir),
             Reply::Import(incoming) => self.import_settings(&ctx, &incoming),
             Reply::Close => {}
@@ -120,6 +122,19 @@ fn add(ui: &mut Ui, found: &[Found], library: &crate::library::Library) -> Optio
                 widgets::marked(ui, Mark::Caution, line);
             }
             let label = if before.is_some() { "Replace" } else { "Add" };
+            let needs = crate::sources::repair::missing(one, library);
+            if !needs.is_empty() {
+                widgets::quiet(ui, "Other mods are needed. Check Sources and review them before adding this copy.");
+                ui.horizontal_wrapped(|ui| {
+                    if widgets::button_sized(ui, Tone::Main, &format!("{label} with requirements"), 16.).clicked() {
+                        reply = Some(Reply::WithRequirements(one.clone(), needs));
+                    }
+                    if widgets::button_sized(ui, Tone::Plain, &format!("{label} this mod only"), 16.).clicked() {
+                        reply = Some(Reply::Add(one.clone()));
+                    }
+                });
+                return;
+            }
             if widgets::button(ui, Tone::Main, label).clicked() {
                 reply = Some(Reply::Add(one.clone()));
             }

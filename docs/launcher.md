@@ -12,13 +12,20 @@ choices of the Settings page) is in `crates/nfsmw-config`. Disc images are read 
   end of its log, with buttons to copy it or open the folder.
 - **Game files**: the copies of Most Wanted found on this PC and what each one lacks, a folder picker, and a copy from
   the player's own PC disc images. Below it the other games, which are optional; Carbon adds its city.
-- **Settings**: window, resolution, graphics preset, ray tracing, frame rate limit, vsync and where the game starts. The rest stays
-  in the game. A value set in the game that is not one of the choices is shown and kept. "Advanced graphics" opens a
+- **Settings**: window, resolution, interface style, graphics preset, ray tracing, frame rate limit, vsync and where
+  the game starts. The rest stays in the game. A value set in the game that is not one of the choices is shown and kept. "Advanced graphics" opens a
   second page, and Export and Import keep or share the settings (both below).
 - **Mods**: see [mod-manager.md](specs/mod-manager.md) and [public mod sources](modding/sources.md).
 - **Updates**: see below.
 
-The first start goes through three steps: the game, the screen, the extras. Each can be skipped.
+First start has four steps. Choose your game and screen settings, then review **Other games** and
+**Your mods**. Found games start ticked. Unticking one excludes its mods from setup selection
+and keeps its folder. The Carbon tick also sets the Palmont map option. Mods are optional and
+the launcher can still start the game when the list is unavailable.
+
+**Your screen** and **Settings** both change the game's `ui_style`. **Original** keeps the 2005
+interface and is the default. **Custom** uses the redesigned interface. **Remastered** has vertical
+menus and new gauges. The launcher leaves mod themes and the HUD palette alone.
 
 Everything works with the mouse, the keyboard (arrows, Tab, Enter, Escape; Page Up and Page Down change page) and a
 controller (d-pad or stick, A, B, shoulder buttons).

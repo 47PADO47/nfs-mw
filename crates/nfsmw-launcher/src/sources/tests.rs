@@ -132,7 +132,7 @@ fn offline_and_malformed_replies_do_not_install() {
             anyhow::bail!("offline")
         }
     }
-    assert!(fetch(repo(), &Offline, &Progress::default()).unwrap_err().to_string().contains("offline"));
+    assert!(fetch(repo(), &Offline, &Progress::default(), None).unwrap_err().to_string().contains("offline"));
     assert!(parse(snapshot(), br#"{"format":2,"mods":[]}"#).is_err());
     assert!(net::bytes(&Fake(vec![0; 10]), "https://github.com/", 4, &Progress::default()).is_err());
 }
@@ -156,7 +156,7 @@ fn run_example(folder: &Path) {
     let place = Place::new("publisher");
     let source = net::Folder(folder.to_owned());
     assert!(source.open(&snapshot().raw("../mods.json"), false).is_err());
-    let listing = fetch(repo(), &source, &Progress::default()).unwrap();
+    let listing = fetch(repo(), &source, &Progress::default(), None).unwrap();
     let n = listing.mods.len();
     assert!(n > 0);
     for entry in listing.mods {

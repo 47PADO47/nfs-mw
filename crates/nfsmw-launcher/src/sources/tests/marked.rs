@@ -25,7 +25,7 @@ fn filtered_marks_keep_hidden_roots_and_share_their_requirements() {
     }
     list.mods[2].dependencies.insert("base".into(), "*".into());
     let library = crate::library::Library::default();
-    let catalog = Catalog { list: &list, library: &library, places: &[] };
+    let catalog = Catalog { list: &list, library: &library, places: &[], setup: None };
     let mut marks = Selection::default();
     catalog.toggle(&mut marks, 0).unwrap();
     assert_eq!(marks.order, [3, 2, 0]);
@@ -51,7 +51,7 @@ fn automatic_marks_skip_code_missing_games_installed_and_conflicts_in_both_direc
     list.mods[3].dependencies.insert("carbon".into(), "*".into());
     list.mods[4].conflicts.insert("second".into(), "*".into());
     list.mods[6].conflicts.insert("old".into(), "*".into());
-    let catalog = Catalog { list: &list, library: &library, places: &[] };
+    let catalog = Catalog { list: &list, library: &library, places: &[], setup: None };
     let mut marks = Selection::default();
     let skipped = catalog.select_all(&mut marks, &[0, 1, 2, 3, 4, 5, 6, 7, 8]);
     assert_eq!(marks.order, [4, 8]);
@@ -77,7 +77,7 @@ fn missing_incompatible_or_cyclic_needs_leave_no_partial_marks() {
     list.mods[2].dependencies.insert("absent".into(), "*".into());
     list.mods[3].dependencies.insert("ok".into(), "^2".into());
     let library = crate::library::Library::default();
-    let catalog = Catalog { list: &list, library: &library, places: &[] };
+    let catalog = Catalog { list: &list, library: &library, places: &[], setup: None };
     let mut marks = catalog.resolve(vec![4]).unwrap();
     assert_eq!(catalog.select_all(&mut marks, &[0, 1, 2, 3]).len(), 4);
     assert_eq!(marks.order, [4]);
@@ -91,14 +91,14 @@ fn installed_needs_are_reused_and_a_reviewed_update_runs_first() {
     let mut list = list(&["paint", "base"]);
     list.mods[0].dependencies.insert("base".into(), "^1".into());
     list.mods[1].version = "1.1.0".into();
-    let catalog = Catalog { list: &list, library: &library, places: &[] };
+    let catalog = Catalog { list: &list, library: &library, places: &[], setup: None };
     assert_eq!(catalog.resolve(vec![0]).unwrap().order, [0]);
     let marks = catalog.resolve(vec![0, 1]).unwrap();
     assert_eq!(marks.order, [1, 0]);
     let requests = catalog.requests(&marks, &place.mods(), &place.config());
     assert_eq!(requests[0].previous, Some(("1.0.0".into(), None)));
     list.mods[1].version = "2.0.0".into();
-    let catalog = Catalog { list: &list, library: &library, places: &[] };
+    let catalog = Catalog { list: &list, library: &library, places: &[], setup: None };
     assert!(catalog.resolve(vec![0, 1]).is_err());
 }
 
@@ -114,7 +114,7 @@ fn local_batch(place: &Place) -> (Batch, net::Folder) {
         e.package = Some(file);
     }
     let library = place.read();
-    let catalog = Catalog { list: &list, library: &library, places: &[] };
+    let catalog = Catalog { list: &list, library: &library, places: &[], setup: None };
     let marks = catalog.resolve(vec![0, 1, 2]).unwrap();
     (Batch::new(catalog.requests(&marks, &place.mods(), &place.config())), net::Folder(place.0.clone()))
 }
@@ -168,4 +168,75 @@ fn cancellation_at_extraction_removes_the_arriving_folder() {
     assert_eq!(result.remaining, 2);
     assert!(!place.0.join(format!("mods.arriving-{}", std::process::id())).exists());
     assert_eq!(place.read().items.len(), 1);
+}
+
+#[test]
+fn setup_only_offers_games_that_are_found_and_ticked_and_prunes_their_dependents() {
+    use crate::choices::SetupGames;
+    use nfsmw_config::modding::other_games::{KNOWN, Place as Game, Source};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("launcher.toml");
+    let mut list = list(&["independent", "carbon", "needs-carbon", "city", "fairhaven"]);
+    list.mods[1].installs.insert("nfsc".into(), json!({}));
+    list.mods[2].dependencies.insert("carbon".into(), "^1".into());
+    list.mods[3].requires.insert("features".into(), json!(["palmont"]));
+    list.mods[4].installs.insert("nfsmw2012".into(), json!({}));
+    let places = KNOWN
+        .iter()
+        .map(|game| Game { game, dir: dir.path().to_owned(), source: Source::Given, missing: None })
+        .collect::<Vec<_>>();
+    let library = crate::library::Library::default();
+    let mut games = SetupGames::default();
+    let catalog = Catalog { list: &list, library: &library, places: &places, setup: Some(&games) };
+    let mut marks = Selection::default();
+    assert!(catalog.select_all(&mut marks, &[0, 1, 2, 3, 4]).is_empty());
+    assert_eq!(marks.order.len(), 5);
+    games.set(&path, "nfsc", false).unwrap();
+    let mut games = SetupGames::read(&crate::config::read(&path).unwrap());
+    assert!(!games.selected("nfsc"));
+    assert!(games.selected("nfsmw2012"));
+    let catalog = Catalog { list: &list, library: &library, places: &places, setup: Some(&games) };
+    marks = catalog.available_marks(&marks);
+    assert_eq!(marks.order, [0, 4]);
+    for n in [1, 2, 3] {
+        assert_eq!(catalog.toggle(&mut marks, n).unwrap_err(), "Needs Carbon");
+    }
+    assert_eq!(catalog.select_all(&mut marks, &[0, 1, 2, 3, 4]).len(), 3);
+    games.set(&path, "nfsc", true).unwrap();
+    let catalog = Catalog { list: &list, library: &library, places: &places[..1], setup: Some(&games) };
+    assert!(catalog.resolve(vec![2]).is_ok());
+    assert_eq!(catalog.resolve(vec![4]).unwrap_err(), "Needs Most Wanted (2012)");
+    assert_eq!(catalog.available_marks(&marks).order, [0]);
+}
+
+#[test]
+fn setup_does_not_change_manual_marking_in_sources() {
+    let mut list = list(&["carbon"]);
+    list.mods[0].installs.insert("nfsc".into(), json!({}));
+    let library = crate::library::Library::default();
+    let catalog = Catalog { list: &list, library: &library, places: &[], setup: None };
+    assert_eq!(catalog.resolve(vec![0]).unwrap().order, [0]);
+}
+
+#[test]
+fn one_mark_installs_its_dependency_first_and_nothing_else() {
+    let place = Place::new("source-single");
+    let (all, folder) = local_batch(&place);
+    let list = Listing { snapshot: snapshot(), mods: all.requests.into_iter().map(|r| r.entry).collect() };
+    let selected = list.mods.iter().position(|e| e.id == "paint").unwrap();
+    let library = place.read();
+    let catalog = Catalog { list: &list, library: &library, places: &[], setup: None };
+    let mut marks = Selection::default();
+    catalog.toggle(&mut marks, selected).unwrap();
+    assert_eq!(marks.roots, [selected]);
+    let batch = Batch::new(catalog.requests(&marks, &place.mods(), &place.config()));
+    let mut order = Vec::new();
+    let result = batch.run_with(&Progress::default(), |r, p| {
+        order.push(r.entry.id.clone());
+        r.run(&folder, p)
+    });
+    assert_eq!(order, ["base", "paint"]);
+    assert_eq!(result.installed.len(), 2);
+    assert_eq!(place.read().items.len(), 2);
 }

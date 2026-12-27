@@ -1,9 +1,8 @@
 //! One mod: what it is, its settings, what it needs, and which files it shares with others.
 
-use std::path::Path;
-
+use super::pictures::{self, Gallery, Picture};
 use blackbox_modding::host::MenuKind;
-use eframe::egui::{ColorImage, Context, Rect, ScrollArea, Sense, Slider, Ui, Vec2, pos2};
+use eframe::egui::{ScrollArea, Sense, Slider, Ui, Vec2};
 
 use super::theme;
 use super::widgets::{self, Mark, Tone};
@@ -54,28 +53,13 @@ impl App {
             if let Some(repo) = &item.source {
                 widgets::quiet(ui, format!("From {repo}"));
             }
+            self.requirements(ui, library, item);
             self.picture(ui, item);
-            if item.row.enabled
-                && let Some(reason) = &item.row.reason
-            {
-                widgets::marked(ui, Mark::Bad, reason);
-            }
             if item.has_code {
                 widgets::marked(ui, Mark::Off, "It runs program code of its own.");
             }
             self.buttons(ui, library, at, item);
             self.settings_of(ui, item);
-            if !item.needs.is_empty() {
-                widgets::section(ui, "Works with");
-                for need in &item.needs {
-                    widgets::marked(ui, Mark::of(need.met), &need.text);
-                    if let Some(fix) = &need.fix
-                        && widgets::button_sized(ui, Tone::Main, &format!("{} {}", fix.label(), fix.id), 15.).clicked()
-                    {
-                        self.toggle_mod(ui.ctx(), &fix.id);
-                    }
-                }
-            }
             shared(ui, library, item);
             inventory_ui(ui, item);
             if !details.changelog.is_empty() {
@@ -156,28 +140,17 @@ impl App {
     }
 
     fn picture(&mut self, ui: &mut Ui, item: &Item) {
-        let Some(path) = &item.picture else { return };
+        let Some(path) = item.pictures.first() else { return };
         if self.picture.as_ref().is_none_or(|(known, _)| known != path) {
             self.picture = Some((path.clone(), None));
-            self.loading_picture = Some(load(ui.ctx(), path));
+            let path = path.clone();
+            self.loading_picture = Some(Job::start(ui.ctx(), move |_| pictures::decode(&path)));
         }
         let Some((_, Some(texture))) = &self.picture else { return };
-        let size = texture.size_vec2();
-        let size = size * (ui.available_width() / size.x).min(240.0 / size.y);
-        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        ui.painter().image(texture.id(), rect, uv, eframe::egui::Color32::WHITE);
+        if pictures::thumbnail(ui, texture) {
+            self.gallery = Some(Gallery::new(item.pictures.iter().cloned().map(Picture::File).collect(), texture));
+        }
     }
-}
-
-/// Read a mod's picture on a thread. One that is broken or enormous is left out.
-fn load(ctx: &Context, path: &Path) -> Job<Option<ColorImage>> {
-    let path = path.to_path_buf();
-    Job::start(ctx, move |_| {
-        let picture = nfsmw_config::modding::catalog::preview(&path)?;
-        let size = [picture.width() as usize, picture.height() as usize];
-        Some(ColorImage::from_rgba_unmultiplied(size, picture.as_raw()))
-    })
 }
 
 /// The control a setting's kind has. Gives the value it was set to.

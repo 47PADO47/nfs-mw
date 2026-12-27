@@ -6,10 +6,11 @@ use super::theme::{self, INK, QUIET, SIGNAL, TEXT};
 use super::widgets::{self, Tone};
 use crate::app::App;
 
-const STEPS: [(&str, &str); 3] = [
+const STEPS: [(&str, &str); 4] = [
     ("Your game", "Where your own copy of Most Wanted is"),
     ("Your screen", "The settings that matter now"),
-    ("Your extras", "Other games and mods, if you like"),
+    ("Other games", "Choose games for extra content"),
+    ("Your mods", "Pick what to install before playing"),
 ];
 
 impl App {
@@ -32,10 +33,19 @@ impl App {
             }
         });
         let ctx = ui.ctx().clone();
-        let foot = 64.0;
-        let content = Rect::from_min_max(page.min, page.max - vec2(0.0, foot));
+        let last = step == 3;
+        if last && (self.browser.reviewing() || self.browser.installing()) {
+            ui.scope_builder(UiBuilder::new().max_rect(page), |ui| self.browser.review(ui));
+            return;
+        }
+        let content = Rect::from_min_max(page.min, page.max - vec2(0.0, 64.));
         ui.scope_builder(UiBuilder::new().max_rect(content), |ui| {
-            widgets::title(ui, STEPS[step.min(2)].0);
+            widgets::title(ui, STEPS[step.min(3)].0);
+            if last {
+                self.show_message(ui);
+                self.source_list(ui);
+                return;
+            }
             ScrollArea::vertical().id_salt(step).auto_shrink([false, false]).show(ui, |ui| {
                 self.show_message(ui);
                 if step != 1 {
@@ -44,41 +54,59 @@ impl App {
                 match step {
                     0 => self.game_choice(ui),
                     1 => self.settings_rows(ui, false),
-                    _ => self.extras(ui),
+                    _ => self.other_games(ui),
                 }
             });
         });
-        let buttons = Rect::from_min_max(content.left_bottom() + vec2(0.0, 14.0), page.max);
+        let buttons = Rect::from_min_max(content.left_bottom() + vec2(0., 14.), page.max);
         ui.scope_builder(UiBuilder::new().max_rect(buttons), |ui| {
             ui.horizontal(|ui| {
-                let ready = self.is_ready() && self.importing.is_none();
-                ui.add_enabled_ui(ready, |ui| {
-                    let label = if step < 2 { "Next" } else { "Play" };
-                    if widgets::button_sized(ui, Tone::Main, label, 24.0).clicked() {
+                let ready = self.is_ready() && self.importing.is_none() && self.picking.is_none();
+                let install = self.install_play_label().filter(|_| last);
+                let label = match last {
+                    true => install.as_deref().unwrap_or("Play"),
+                    false => "Next",
+                };
+                let size = match install {
+                    Some(_) => 18.,
+                    None => 22.,
+                };
+                ui.add_enabled_ui(ready && (install.is_none() || self.reading.is_none()), |ui| {
+                    if widgets::button_sized(ui, Tone::Main, label, size).clicked() {
+                        self.message = None;
                         match step {
                             0 | 1 => self.setup = Some(step + 1),
+                            2 => {
+                                self.join_carbon(self.setup_games.selected("nfsc"));
+                                self.reload(&ctx);
+                                self.revisit_marks();
+                                self.setup = Some(3);
+                            }
+                            _ if install.is_some() => self.review_marked(),
                             _ => self.play(&ctx),
                         }
-                        self.message = None;
                     }
                 });
-                if step > 0 && widgets::button_sized(ui, Tone::Plain, "Back", 24.0).clicked() {
+                if step > 0 && widgets::button_sized(ui, Tone::Plain, "Back", size).clicked() {
+                    self.message = None;
                     self.setup = Some(step - 1);
                 }
-                let leave = if step == 2 { "To the launcher" } else { "Skip" };
-                if widgets::button_sized(ui, Tone::Plain, leave, 24.0).clicked() {
+                if install.is_some() {
+                    ui.add_enabled_ui(ready, |ui| {
+                        if widgets::button_sized(ui, Tone::Plain, "Play without installing", size).clicked() {
+                            self.play(&ctx);
+                        }
+                    });
+                }
+                let leave = match last {
+                    true => "To the launcher",
+                    false => "Skip",
+                };
+                if widgets::button_sized(ui, Tone::Plain, leave, size).clicked() {
                     self.setup = None;
+                    self.message = None;
                 }
             });
         });
-    }
-
-    fn extras(&mut self, ui: &mut Ui) {
-        self.other_games(ui);
-        ui.add_space(8.0);
-        widgets::section(ui, "Mods");
-        let count = self.library.items.len();
-        let have = if count == 0 { "You have none yet.".to_owned() } else { format!("You have {count}.") };
-        widgets::text(ui, format!("{have} Add and arrange them later under Mods."));
     }
 }

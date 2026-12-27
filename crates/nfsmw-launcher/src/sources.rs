@@ -1,5 +1,5 @@
-//! Explicit, read-only access to a player's chosen public mod repository.
-//! Network requests only run on a player action. All files in a listing use the same commit.
+//! Read-only access to public mod repositories. Setup preloads the default list in the background.
+//! Outside setup, only opening Sources or requesting a repair starts a fetch. Each listing pins one commit.
 
 use anyhow::{Context, Result, ensure};
 use blackbox_modding::host::manifest::is_valid_id;
@@ -14,6 +14,8 @@ mod alternative;
 pub mod batch;
 mod net;
 mod package;
+pub mod repair;
+pub mod saved;
 pub mod selection;
 #[cfg(test)]
 mod tests;
@@ -42,14 +44,14 @@ fn plain(s: &str) -> bool {
 
 impl Repo {
     pub fn parse(link: &str) -> Result<Self> {
-        let url = link.trim().trim_end_matches('/');
+        let url = link.trim().trim_end_matches('/').to_ascii_lowercase();
         let slug = url.strip_prefix("https://github.com/").context("Use https://github.com/owner/repository")?;
         let slug = slug.strip_suffix(".git").unwrap_or(slug);
         ensure!(
             slug.split('/').count() == 2 && slug.split('/').all(plain),
             "Use the repository link without a branch or file name"
         );
-        Ok(Self { slug: slug.to_ascii_lowercase() })
+        Ok(Self { slug: slug.to_owned() })
     }
 }
 
@@ -88,6 +90,8 @@ pub struct Entry {
     package: Option<String>,
     release: Option<Release>,
     pub preview: Option<String>,
+    #[serde(default)]
+    pub previews: Vec<String>,
     #[serde(default, alias = "has_code")]
     pub code: bool,
     library: Option<serde_json::Value>,
@@ -132,10 +136,15 @@ impl Entry {
             _ => false,
         };
         ensure!(valid, "Expected a relative ZIP path or a release tag and ZIP asset");
-        if let Some(path) = &self.preview {
+        ensure!(self.previews.len() <= 16, "Too many preview pictures");
+        for path in self.preview.iter().chain(&self.previews) {
             ensure!(relative(path) && (path.ends_with(".png") || path.ends_with(".jpg")), "Invalid preview path");
         }
         Ok(())
+    }
+
+    pub fn first_picture(&self) -> Option<&str> {
+        self.preview.as_deref().or_else(|| self.previews.first().map(String::as_str))
     }
 
     pub fn blocked(&self) -> bool {
@@ -188,25 +197,35 @@ fn parse(snapshot: Snapshot, data: &[u8]) -> Result<Listing> {
     Ok(Listing { snapshot, mods: index.mods })
 }
 
-fn fetch(repo: Repo, source: &dyn net::Fetch, progress: &Progress) -> Result<Listing> {
+fn fetch(
+    repo: Repo,
+    source: &dyn net::Fetch,
+    progress: &Progress,
+    launcher: Option<&std::path::Path>,
+) -> Result<Listing> {
     let commit = net::head(&repo, source, progress)?;
     let snapshot = Snapshot { repo, commit };
     let data = net::bytes(source, &snapshot.raw("mods.json"), MAX_INDEX, progress)?;
-    parse(snapshot, &data)
+    let listing = parse(snapshot, &data)?;
+    if let Some(path) = launcher {
+        repair::remember(path, &listing.snapshot.repo, &data);
+    }
+    Ok(listing)
 }
 
-pub fn refresh(repo: Repo, progress: &Progress) -> Result<Listing> {
-    fetch(repo, &*net::source(), progress)
+pub fn refresh(repo: Repo, launcher: &std::path::Path, progress: &Progress) -> Result<Listing> {
+    fetch(repo, &*net::source(), progress, Some(launcher))
 }
 
-pub fn picture(snapshot: &Snapshot, entry: &Entry, progress: &Progress) -> Result<eframe::egui::ColorImage> {
+pub fn picture(snapshot: &Snapshot, path: &str, progress: &Progress) -> Result<eframe::egui::ColorImage> {
     ensure!(!snapshot.commit.is_empty(), "Example only");
-    let url = snapshot.raw(entry.preview.as_deref().context("No preview")?);
+    ensure!(relative(path), "Invalid preview path");
+    let url = snapshot.raw(path);
     let bytes = net::bytes(&*net::source(), &url, MAX_PICTURE, progress)?;
     let temp = tempfile::NamedTempFile::new()?;
     std::fs::write(temp.path(), bytes)?;
-    let p = nfsmw_config::modding::catalog::preview(temp.path()).context("Preview could not be decoded")?;
-    Ok(eframe::egui::ColorImage::from_rgba_unmultiplied([p.width() as usize, p.height() as usize], p.as_raw()))
+    net::check(progress)?;
+    crate::ui::pictures::decode(temp.path()).context("Preview could not be decoded")
 }
 
 /// The existing screenshot harness may supply a local index. This never authorizes an install.

@@ -63,6 +63,7 @@ pub struct Catalog<'a> {
     pub list: &'a Listing,
     pub library: &'a Library,
     pub places: &'a [Place],
+    pub setup: Option<&'a crate::choices::SetupGames>,
 }
 
 fn satisfies(requirement: &str, version: &str) -> bool {
@@ -70,6 +71,30 @@ fn satisfies(requirement: &str, version: &str) -> bool {
 }
 
 impl Catalog<'_> {
+    /// The setup ticks restrict manual marks too. The regular page still permits manual installation.
+    pub fn blocked_game(&self, entry: &Entry) -> Option<String> {
+        let games = self.setup?;
+        let palmont = entry
+            .requires
+            .get("features")
+            .and_then(|v| v.as_array())
+            .is_some_and(|items| items.iter().any(|v| v == "palmont"));
+        let mut needs = entry.installs.keys().map(String::as_str).chain(palmont.then_some("nfsc"));
+        let id = needs
+            .find(|id| !games.selected(id) || !self.places.iter().any(|p| p.game.id == *id && p.found().is_some()))?;
+        let name = match id {
+            "nfsc" => "Carbon",
+            "nfsmw2012" => "Most Wanted (2012)",
+            other => other,
+        };
+        Some(format!("Needs {name}"))
+    }
+
+    pub fn available_marks(&self, marks: &Selection) -> Selection {
+        let roots = marks.roots.iter().copied().filter(|&n| self.resolve(vec![n]).is_ok()).collect();
+        self.resolve(roots).unwrap_or_default()
+    }
+
     /// Expand the graph without recursing through untrusted input. A failed addition never changes earlier marks.
     pub fn resolve(&self, roots: Vec<usize>) -> Result<Selection, String> {
         let entries = &self.list.mods;
@@ -81,6 +106,9 @@ impl Catalog<'_> {
             let n = pending[at];
             let entry = &entries[n];
             at += 1;
+            if let Some(reason) = self.blocked_game(entry) {
+                return Err(reason);
+            }
             if entry.blocked() {
                 return Err(format!("{} contains code.", entry.name));
             }

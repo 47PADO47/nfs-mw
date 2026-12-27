@@ -135,7 +135,7 @@ impl App {
                     && place.found().is_some()
                     && KNOWN[at].id == "nfsc"
                 {
-                    self.join_carbon(true);
+                    self.join_carbon(self.setup.is_none() || self.setup_games.selected("nfsc"));
                 }
                 self.reload(ctx);
             }

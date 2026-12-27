@@ -27,7 +27,7 @@ pub struct Item {
     pub previous: Option<PathBuf>,
     pub source: Option<String>,
     pub settings: Vec<Shown>,
-    pub picture: Option<PathBuf>,
+    pub pictures: Vec<PathBuf>,
     pub dir: PathBuf,
     /// Its folder is a link; this is where it leads.
     pub linked_to: Option<PathBuf>,
@@ -35,6 +35,8 @@ pub struct Item {
     pub replaces: bool,
     /// It has program code of its own.
     pub has_code: bool,
+    pub dependencies: BTreeMap<String, semver::VersionReq>,
+    pub recommends: BTreeMap<String, semver::VersionReq>,
     pub conflicts: BTreeMap<String, semver::VersionReq>,
 }
 
@@ -52,6 +54,7 @@ pub struct Library {
     /// Folders that hold no readable mod, with the reason.
     pub broken: Vec<(String, String)>,
     pub changes: Changes,
+    pub hints: crate::sources::repair::Hints,
     pub mode: ModsMode,
     manager: ModManager,
     priorities: Priorities,
@@ -126,7 +129,11 @@ impl Library {
         items.sort_by_key(|item| order::rank(&item.place));
         let broken = run.rejected.iter().filter(|rejected| rejected.id.is_none());
         let broken = broken.map(|rejected| (rejected.folder.clone(), rejected.reason.to_string())).collect();
-        Self { items, broken, changes, mode, manager, priorities }
+        let hints = match items.iter().any(|i| !i.dependencies.is_empty()) {
+            true => crate::sources::repair::Hints::read(&config_file.with_file_name("launcher.toml")),
+            false => Default::default(),
+        };
+        Self { items, broken, changes, mode, manager, priorities, hints }
     }
 
     /// Switch a mod on or off, in the config file. The library is read again after it.
@@ -177,9 +184,19 @@ fn item(row: Row, dir: &Path, rank: usize, config: &str, manager: &ModManager, o
         },
         previous: crate::versions::previous(dir, &row.id),
         source: crate::sources::origin(dir),
+        dependencies: manifest
+            .iter()
+            .flat_map(|m| &m.dependencies)
+            .map(|d| (d.id.clone(), d.requirement.clone()))
+            .collect(),
+        recommends: manifest
+            .iter()
+            .flat_map(|m| &m.recommends)
+            .map(|d| (d.id.clone(), d.requirement.clone()))
+            .collect(),
         conflicts: manifest.iter().flat_map(|m| &m.conflicts).map(|d| (d.id.clone(), d.requirement.clone())).collect(),
         has_code: manifest.is_some_and(|manifest| manifest.library.file_for(std::env::consts::OS).is_some()),
-        picture: row.details.picture(),
+        pictures: crate::ui::pictures::installed(dir, row.details.picture()),
         linked_to: link(dir),
         replaces: dir.join("replace").is_dir(),
         dir: dir.to_path_buf(),

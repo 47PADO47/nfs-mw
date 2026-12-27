@@ -129,6 +129,7 @@ pub struct App {
     pub found: Vec<Install>,
     pub searching: Option<Job<Vec<Install>>>,
     pub places: Vec<Place>,
+    pub setup_games: crate::choices::SetupGames,
     pub picking: Option<(Pick, Job<Vec<PathBuf>>)>,
     pub discs: Vec<PathBuf>,
     pub xbox: ui::xbox::Artwork,
@@ -141,6 +142,7 @@ pub struct App {
     pub adding: Option<Job<Result<Done, String>>>,
     pub browser: ui::source_page::Browser,
     pub mods: ModsView,
+    pub gallery: Option<ui::pictures::Gallery>,
     pub picture: Option<(PathBuf, Option<TextureHandle>)>,
     pub loading_picture: Option<Job<Option<eframe::egui::ColorImage>>>,
     pub dialog: Option<Dialog>,
@@ -161,7 +163,8 @@ impl App {
     pub fn new(ctx: &Context, paths: Paths, shot: Option<Shot>) -> Self {
         ui::theme::install(ctx);
         let build = Build::read(&paths.build);
-        let own = Own::read(&config::read(&paths.launcher).unwrap_or_default(), &build);
+        let settings = config::read(&paths.launcher).unwrap_or_default();
+        let own = Own::read(&settings, &build);
         let source = updates::Source::of(&own, &build);
         let first = !paths.config.is_file();
         let mut app = Self {
@@ -178,6 +181,7 @@ impl App {
             found: Vec::new(),
             searching: Some(Job::start(ctx, |_| game_files::search())),
             places: Vec::new(),
+            setup_games: crate::choices::SetupGames::read(&settings),
             picking: None,
             discs: Vec::new(),
             xbox: Default::default(),
@@ -189,6 +193,7 @@ impl App {
             adding: None,
             browser: Default::default(),
             mods: ModsView { grouped: true, ..Default::default() },
+            gallery: None,
             picture: None,
             loading_picture: None,
             dialog: None,
@@ -205,12 +210,6 @@ impl App {
             paths,
             shot,
         };
-        if let Ok(table) = config::read(&app.paths.launcher)
-            && let Some(link) = config::text(&table, "mods_repository")
-            && crate::sources::Repo::parse(link).is_ok()
-        {
-            app.browser.link = link.to_owned();
-        }
         app.reload(ctx);
         app.setup = (first || !app.is_ready()).then_some(0);
         if let Some(shot) = &app.shot {
@@ -224,6 +223,9 @@ impl App {
             {
                 app.message = Some((Mark::Bad, e.to_string()));
             }
+        }
+        if app.setup.is_some() {
+            app.browser.begin_setup(ctx, &settings, app.paths.launcher.clone());
         }
         if app.own.check_updates {
             app.check_updates(ctx);
@@ -337,7 +339,17 @@ impl App {
             }
             return;
         }
-        if self.setup.is_some() || typing || self.xbox.installing.is_some() {
+        if let Some(step) = self.setup {
+            if !typing && pressed(Key::Escape) {
+                match self.browser.installing() || self.browser.reviewing() {
+                    true => self.browser.back(),
+                    false => self.setup = step.checked_sub(1),
+                }
+                self.message = None;
+            }
+            return;
+        }
+        if typing || self.xbox.installing.is_some() {
             return;
         }
         if self.page == Page::Files && self.xbox.open && pressed(Key::Escape) {
@@ -376,6 +388,7 @@ impl App {
             || self.running.is_some()
             || self.looking.is_some()
             || self.loading_picture.is_some()
+            || self.gallery.as_ref().is_some_and(ui::pictures::Gallery::busy)
             || self.browser.busy()
     }
 
@@ -408,6 +421,9 @@ impl eframe::App for App {
 
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.collect(ctx);
+        if self.gallery.is_some() {
+            return;
+        }
         self.keys(ctx);
         if !self.browser.installing() && !self.browser.reviewing() {
             self.take_dropped(ctx);
@@ -417,10 +433,13 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         let whole = ui.ctx().viewport_rect();
         self.picture_behind(ui, whole);
-        ui::frame::show(ui, whole);
+        let enlarged = self.gallery.is_some();
+        if !enlarged {
+            ui::frame::show(ui, whole);
+        }
         let menu = Rect::from_min_max(whole.min + vec2(40.0, 64.0), pos2(whole.left() + 330.0, whole.bottom() - 24.0));
         let page = Rect::from_min_max(pos2(menu.right() + 22.0, whole.top() + 64.0), whole.max - vec2(40.0, 24.0));
-        ui.add_enabled_ui(self.dialog.is_none(), |ui| {
+        ui.add_enabled_ui(!enlarged && self.dialog.is_none(), |ui| {
             if let Some(step) = self.setup {
                 self.show_setup(ui, menu, page, step);
                 return;
@@ -441,6 +460,9 @@ impl eframe::App for App {
             });
         });
         self.show_dialog(ui);
+        if enlarged && self.gallery.as_mut().is_some_and(|viewer| viewer.show(ui)) {
+            self.gallery = None;
+        }
         let busy = self.is_busy();
         if let Some(shot) = &mut self.shot {
             shot.step(ui.ctx(), busy, self.browser.show_progress());
