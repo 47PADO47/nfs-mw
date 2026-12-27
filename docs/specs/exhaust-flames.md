@@ -26,9 +26,9 @@ searched for and absent from the sources.
 1. The only exhaust visuals in the sources are **two particle effect groups** started on the car's tail-pipe
    markers: the *nitrous* group (`fxcar_nos`: a short blue-to-orange flame plus a faint grey glow) and the
    *miss-shift* group (`fxcar_exhaust_bmw`: grey smoke puffs). [decomp, verified]
-2. The nitrous group plays **while the nitrous burns**, and also **after every gear change** (up or down) of a
-   player or AI-racer car whose engine is upgraded (or cannot be upgraded), for a time that depends on the car
-   (about 0.28 s on most cars, 0.06 s on the FXX Evo) and only above 10 m/s. This is the "pop" at a shift. [decomp]
+2. The nitrous group plays **while the nitrous burns**, and also **after a shift event** for an upgraded player
+   car or one without engine upgrades, above 10 m/s (about 0.28 s on most cars, 0.06 s on the FXX Evo).
+   In a PC race, only the player's gear changes sent these events. [PC capture]
 3. The miss-shift smoke is raised only by the drag-race engine class. [decomp]
 4. The **sputters** (the crackle of the engine sound, `CARSFX_SparkChatter`) are sound only. The car renderer never
    reads them; no visual is tied to a lift-off crackle. [decomp: not found] The rewrite adds one on purpose (section 8.3).
@@ -63,16 +63,15 @@ clear the miss-shift flag
   [inferred]. A stock engine of a car that can be upgraded gives no flame at a shift; a car with
   `engine_upgrades = 0` (BMW M3 GTR, FXX Evo, SF90, SL 65, Camaro, Corvette C6.R, Porsche 911 GT2 and the career
   start BMW M3 E46 among them) always has it; every upgrade level above 0 turns it on. [verified values]
-  A computer opponent has its engine level raised to match its performance before the render connection is created, so an
-  opponent in a race has the flag as well. [read, not measured]
+  A computer opponent can have this flag after performance matching. The flag alone does not start the flame.
+  Enhanced and mod-car effects retain their own opponent shift triggers. [ours]
   The remake updates this ordinary engine level from the garage's installed package when the package changes; Junkman
   flags do not change it. The eligibility equation and loaded emitter data remain the same.
 - **`shifting`** (a float, 0 when idle): set to `+1` by an up-shift event and `-1` by a down-shift event
-  (`VehicleRenderConn::E_UPSHIFT = 3`, `E_DOWNSHIFT = 4`; `E_MISS_SHIFT = 0`), through
-  `CarRenderConn::OnEvent`. **Who raises these events is [not found]**: nothing in the sources calls
-  `VehicleRenderConn::HandleEvent`; the physics raises `EPlayerShift` (every gear change of the player's car,
-  `DoGearChange`) and `EMissShift` / `EPerfectShift` (drag only). Reading it as "once per gear change of the car" is
-  [inferred] from the names and from the engine animation below.
+  (`VehicleRenderConn::E_UPSHIFT = 3`, `E_DOWNSHIFT = 4`, `E_MISS_SHIFT = 0`). The player's shift message
+  compares the previous and new gear and sends this event to the render connection. In the measured race
+  all 12 player changes sent it. Nine nearby opponent changes with the flag set, above 10 m/s and off nitrous,
+  sent none. The standard computer opponent therefore receives no shift event from gear telemetry. [PC capture]
 - Each frame, before the effects (`UpdateEngineAnimation`), `shifting` is advanced:
 
   ```
@@ -407,7 +406,7 @@ between emitters. [decomp for the vectors; inferred for the blend]
 - A link from the sputters (sound) to any visual. The sputters have no render-side reader; the rewrite's lift-off
   backfire (section 8.3) is its own design, not the original's.
 - The platform blend state of particles (section 4).
-- AI racers (usage 2, with the gear-change flame) and police flame on nitrous within 200 m [ours] (`ai/car_flames.rs`).
+- AI racers and police flame on nitrous within 200 m [ours] (`ai/car_flames.rs`).
 - The name of the emitter-data int at `+0xe0` (section 5). Needed to say whether the original's fire trails.
 - The draw path that places particles (`FUN_00508c30` does not). Needed to say whether a live particle is drawn
   relative to its emitter. Not found in the decompile so far.

@@ -141,6 +141,9 @@ impl TrafficWorld {
     pub(super) fn step_car_flames(&mut self, dt: f32) {
         for (key, flames) in &mut self.car_flames.cars {
             match self.cars.iter().find(|car| car.render_key() == *key) {
+                Some(car) if car.is_racer() && car.human_pedals().is_none() => {
+                    flames.step_opponent(dt, &car.flame_state());
+                }
                 Some(car) => flames.step(dt, &car.flame_state()),
                 None => flames.age(dt),
             }
@@ -184,8 +187,7 @@ impl TrafficWorld {
     }
 }
 
-/// The upgrades a computer opponent races with, the highest its car has: its engine is an upgraded one, so it also flames
-/// when it changes gear (`docs/specs/exhaust-flames.md` section 2).
+/// An opponent's matched engine can support blow-off. The shift event itself is separate (exhaust-flames §2).
 fn matched_equipment(db: &Database, car_type: &str) -> PerformancePackage {
     PerformanceCatalog::read(db, car_type).map_or_else(|_| PerformancePackage::default(), |catalog| catalog.maximum())
 }
@@ -231,7 +233,7 @@ mod tests {
 
     #[test]
     #[ignore = "needs the installed game (NFSMW_GAME_DIR)"]
-    fn installed_opponents_race_with_an_engine_that_flames_at_a_gear_change() {
+    fn installed_opponents_have_an_upgraded_engine_for_enhanced_flames() {
         let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
         let data = nfsmw_data::car::physics::PhysicsData::load(&dir).unwrap();
         for name in ["gti", "punto", "mustanggt"] {
