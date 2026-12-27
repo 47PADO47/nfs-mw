@@ -63,6 +63,7 @@ pub(super) type Sample = (Target, CarSpot, super::car_events::CarMotion);
 #[derive(Debug, Default)]
 pub(super) struct OpeningCrash {
     support: super::car_memory::Support,
+    scenery_cursor: u32,
     actors: Vec<Actor>,
     clock: FixedClock,
 }
@@ -246,6 +247,9 @@ impl WorldScene {
             let fraction = (1.0 - lag / dt).clamp(0.0, 1.0);
             let mut running = Vec::new();
             // The world's own physics tick is frozen during a scene, so the street furniture moves here.
+            if opening {
+                props.prepare_scenery(&self.physics, &mut crash.scenery_cursor);
+            }
             props.begin_native(delta);
             for &(at, start, input) in &frame {
                 let actor = &mut crash.actors[at];
