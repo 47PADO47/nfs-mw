@@ -74,6 +74,7 @@ impl Renderer {
         self.effects.use_format(&self.device, scene_format);
         // It starts to rain in the middle of a drive.
         self.rain.use_format(&self.device, scene_format);
+        self.post.warm_distortion(&self.device, &[self.output.format(), scene_format]);
         if let Output::Window { .. } = &self.output {
             self.builder.build_rest();
         }

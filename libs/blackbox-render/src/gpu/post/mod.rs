@@ -120,6 +120,7 @@ pub(super) struct PassIo<'a> {
 }
 
 pub(super) trait PostPass {
+    fn warm_distortion(&mut self, _device: &wgpu::Device, _format: wgpu::TextureFormat) {}
     /// The lens regions to draw, or `None` for no view (nothing to draw).
     fn set_distortion(&mut self, _view: Option<&wgpu::TextureView>, _regions: &[blackbox_gfx::DistortionRegion]) {}
     fn name(&self) -> &'static str;
@@ -204,8 +205,7 @@ impl Scratch {
 }
 
 pub(super) struct PostChain {
-    /// The post effects and the other passes, in order. The output copy is not one of them. The final
-    /// display pass (see `display.rs`), when there is one, is the last of them.
+    /// Ordered passes, ending with display mapping when present. The output copy is separate.
     passes: Vec<Box<dyn PostPass>>,
     /// The copy to the output, run after `passes` only when the last pass cannot write the output itself.
     resolve: resolve::Resolve,
@@ -226,9 +226,9 @@ pub(super) struct PostChain {
     effect_count: usize,
     /// Keep a disabled bloom pass warm across live toggles.
     dormant_bloom: Option<Box<dyn PostPass>>,
+    dormant_distortion: Option<Box<dyn PostPass>>,
     settings: crate::PostSettings,
-    /// Fuse the tone mapping into the pass before it (see [`fusion`]). Always on outside the tests, which turn
-    /// it off to compare against the separate passes.
+    /// Tests disable fusion to compare the separate draws.
     fuse: bool,
     profile: Option<treatment::Profile>,
     /// What the colour cube pass last drew with (`colour_cube::GradeKey`); none while it grades nothing.
@@ -258,6 +258,7 @@ impl PostChain {
             steps: Vec::new(),
             effect_count: 0,
             dormant_bloom: None,
+            dormant_distortion: None,
             settings: crate::PostSettings::default(),
             fuse: true,
             profile: None,
