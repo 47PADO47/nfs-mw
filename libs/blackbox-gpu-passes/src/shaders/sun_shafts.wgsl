@@ -23,7 +23,7 @@ struct ShadowData {
 // strength, with the scene distance it went to (g). The last pass turns them into light to add and the share of the scene
 // to take away.
 @group(2) @binding(0) var image: texture_2d<f32>;
-// The smoothed air of the frame before.
+// Smoothed air of the frame before. Alpha carries the wide shade estimate, independent of the local ray.
 @group(2) @binding(1) var before: texture_2d<f32>;
 
 // Furthest air that shows shafts, in metres.
@@ -139,41 +139,43 @@ fn half_size()->vec2<f32> { return vec2<f32>((textureDimensions(depth)+vec2(1u))
 
 fn same_surface(a:f32,b:f32)->f32 { return exp(-abs(a-b)/(0.3+0.06*min(a,b))); }
 
-// The share of shaded air in the wide surroundings, 0 to 1. Shafts show where the sun breaks through shade; open air is
-// lit all over, and the sky and the fog already hold that light. The samples hold each step offset equally often.
+// Contrast comes from the shade around the ray. A single fixed set of taps repeats the
+// outlines of branches and buildings inside the beams. Rotate the disk between pixels of
+// the march pattern so the tent below combines sixteen different sets of directions.
 fn surrounding_shade(at:vec2<i32>,last:vec2<i32>)->f32 {
     let spread=f32(last.y)/5.0;
+    let block=at%vec2(4);
+    let rotation=ORDER[block.y*4+block.x]*(6.2831853/16.0);
     var sum=vec2(0.0001);
-    for(var i=0;i<32;i++) {
-        let angle=f32(i)*2.39996;
-        let place=vec2(cos(angle),sin(angle))*sqrt((f32(i)+0.5)/32.0)*spread;
-        let offset=vec2<i32>(place/4.0)*4+vec2(i%4,(i/4)%4);
-        sum+=textureLoad(image,clamp(at+offset,vec2(0),last),0).rb;
+    for(var i=0;i<16;i++) {
+        let angle=f32(i)*2.39996+rotation;
+        let place=vec2(cos(angle),sin(angle))*sqrt((f32(i)+0.5)/16.0)*spread;
+        sum+=textureLoad(image,clamp(at+vec2<i32>(round(place)),vec2(0),last),0).rb;
     }
     return sum.y/(sum.x+sum.y);
 }
 
 // The air of the frame before in direction `ray`, and how far it can be trusted. Shafts hang from the sun, so they keep
 // their direction while the camera moves; only its rotation counts.
-fn air_before(ray:vec3<f32>,distance:f32)->vec3<f32> {
+fn air_before(ray:vec3<f32>,distance:f32)->vec4<f32> {
     let clip=params.previous*vec4(ray,0.0);
-    if params.tuning.w<=0.0 || clip.w<=0.0 { return vec3(0.0); }
+    if params.tuning.w<=0.0 || clip.w<=0.0 { return vec4(0.0); }
     let uv=clip.xy/clip.w*vec2(0.5,-0.5)+0.5;
-    if any(uv<vec2(0.0)) || any(uv>vec2(1.0)) { return vec3(0.0); }
+    if any(uv<vec2(0.0)) || any(uv>vec2(1.0)) { return vec4(0.0); }
     let last=vec2<i32>(textureDimensions(before))-1;
     let place=uv*half_size()-0.5;
     let base=vec2<i32>(floor(place));
     let f=fract(place);
-    var sum=vec2(0.0);
+    var sum=vec3(0.0);
     var weight=0.0;
     for(var y=0;y<2;y++) { for(var x=0;x<2;x++) {
         let there=textureLoad(before,clamp(base+vec2(x,y),vec2(0),last),0);
         // Looser than the box: grass and leaves change their distance all the time.
         let same=exp(-abs(there.g-distance)/(2.0+0.3*min(there.g,distance)));
         let w=select(1.0-f.x,f.x,x==1)*select(1.0-f.y,f.y,y==1)*same;
-        sum+=there.rb*w; weight+=w;
+        sum+=there.rba*w; weight+=w;
     }}
-    return vec3(sum/max(weight,0.0001),weight);
+    return vec4(sum/max(weight,0.0001),weight);
 }
 
 // A box that holds every step offset of the 4x4 block equally often, wherever it lies: the offsets cancel out.
@@ -190,8 +192,20 @@ fn air_before(ray:vec3<f32>,distance:f32)->vec3<f32> {
     }}
     let mean=sum/weight;
     let old=air_before(scene_ray(pixel.xy/half_size()).xyz,here.g);
-    let air=mix(mean,old.xy,params.tuning.w*old.z);
-    return vec4(air.x,here.g,air.y,1.0);
+    let air=mix(vec3(mean,surrounding_shade(at,last)),old.xyz,params.tuning.w*old.w);
+    return vec4(air.x,here.g,air.y,air.z);
+}
+
+// Two four-wide boxes give a tent with equal weight for each rotation. Filter only
+// the wide shade estimate. The local light and shade keep their depth edges.
+fn filtered_shade(at:vec2<i32>)->f32 {
+    let last=vec2<i32>(textureDimensions(image))-1;
+    var shade=0.0;
+    for(var y=-3;y<=3;y++) { for(var x=-3;x<=3;x++) {
+        let w=f32((4-abs(x))*(4-abs(y)));
+        shade+=textureLoad(image,clamp(at+vec2(x,y),vec2(0),last),0).a*w;
+    }}
+    return shade/256.0;
 }
 
 @fragment fn fs_light(@builtin(position) pixel:vec4<f32>)->@location(0) vec4<f32> {
@@ -200,7 +214,7 @@ fn air_before(ray:vec3<f32>,distance:f32)->vec3<f32> {
     // The sky and the fog over a far surface hold the light of a fully lit ray already.
     let held=smoothstep(60.0,300.0,air.g)*air.r/max(air.r+air.b,0.0001);
     let added=GAIN*(1.0+0.5*params.tuning.z)*air.r*(1.0-held)
-        *pow(surrounding_shade(at,vec2<i32>(textureDimensions(image))-1),2.0);
+        *pow(filtered_shade(at),2.0);
     return vec4(added,air.g,SHADE*air.b,1.0);
 }
 

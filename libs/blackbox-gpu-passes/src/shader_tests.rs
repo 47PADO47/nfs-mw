@@ -60,7 +60,10 @@ fn the_passes_find_their_entry_points() {
     assert_entries("haze", &["vs_main", "fs_main", "fs_main_srgb"]);
     assert_entries("marker rings", &["vs_main", "fs_main", "fs_main_srgb"]);
     assert_entries("light fog", &["vs_main", "fs_fog", "fs_composite", "fs_composite_srgb"]);
-    assert_entries("sun shafts", &["vs_main", "fs_march", "fs_smooth", "fs_composite", "fs_composite_srgb"]);
+    assert_entries(
+        "sun shafts",
+        &["vs_main", "fs_march", "fs_smooth", "fs_light", "fs_composite", "fs_composite_srgb"],
+    );
     assert_entries("fsr1", &["vs_main", "fs_easu", "fs_rcas"]);
 }
 
