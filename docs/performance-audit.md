@@ -412,8 +412,8 @@ scene treatment, vignette and the screen mask together, including frames that st
   traffic update following model customization. Median install times fell from 9.9–10.8 to 6.6–7.1 ms.
   The slowest dry frame containing an upload fell from 22.1 to 17.4 ms. The 23.0 ms frame spent 13.8 ms in the HUD.
 
-At a 30 FPS cap, the first two traffic cars appeared at 10.97�11.04 and 21.17�21.31 simulation seconds
-in three baseline races, and at 10.97�11.00 and 21.17�21.20 in two new runs. The later counts and driving
+At a 30 FPS cap, the first two traffic cars appeared at 10.97–11.04 and 21.17–21.31 simulation seconds
+in three baseline races, and at 10.97–11.00 and 21.17–21.20 in two new runs. The later counts and driving
 lines varied even between baseline runs. These checks do not establish identical spawns for a whole race.
 
 Matched 4K stills in dry daylight, wet night, Palmont and a car close-up showed no visible regression. The
@@ -456,6 +456,27 @@ two early lamp exits +0.001 and −0.004, earlier pool rejection −0.014, earli
 hardware face rejection −0.034. The unchanged control measured +0.029 with standard error 0.081. None was kept.
 After accounting for nested timers only about 0.03 ms lay outside the top-level GPU scopes. No duplicate draws
 were established in ambient occlusion, shadow tracing or the reflection faces.
+
+## Round fifteen — police, HUD and map transitions (2026-12-27)
+
+Same settings as round fourteen. See [the scene timings, ten-minute drive and rejected trials](benchmarks/2026-12-27-frame-times.md).
+The repeatable gains were in individual frames and in the amount read during a pursuit.
+
+| Work | Before | After |
+| --- | ---: | ---: |
+| Shared scenery read for the two roadblock models, direct check | 1218 ms | 68 ms |
+| Process reads during 40 seconds of heat 5 | 7.45–7.82 GB | 0.62–1.06 GB |
+| Mean preparation of the four largest police car uploads | 13.48 ms | 11.13 ms |
+| Peak Custom HUD work in the dry race | 12.80–14.17 ms | 5.94–6.19 ms |
+| Peak mesh and texture presentation for the joined map | 113.93–122.21 ms | 6.46–6.88 ms |
+| Mean time applying settings on pause | 14.12 ms | 0.02 ms |
+
+The separate roadblock loader change skips unrelated pixels in both passes. Forcing a roadblock in the first
+second of the chase gave it physical barriers sooner. Both layouts matched once the props were ready, well
+before the measured 35-second heat 5 support delay. Opaque ray meshes skip shadow classification
+and triangle partitioning. The Custom HUD paints grit on its loader. The map prepares its active picture on
+a worker. Pausing updates sun glare without rebuilding the post passes. Intermittent multi-second stalls were
+observed during the investigation. The final paired runs did not reproduce them on either build.
 
 ## How to measure
 

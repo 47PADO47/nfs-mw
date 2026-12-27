@@ -1,9 +1,11 @@
-//! The Custom look's own textures, painted in code the first time they are drawn: a soft light, a disc, a dry brush
+//! The Custom look's own textures, painted in code: a soft light, a disc, a dry brush
 //! stroke and grit. Nothing here is read from a file or from the game, so the look has its worn, street-painted edge
 //! without shipping a picture.
 //!
 //! Every texture is white with its shape in the alpha channel, so a component tints it like a solid colour. The host
 //! asks [`image`] for a key it does not know (`UiAssets::image`), as it does for the input prompts' atlas.
+
+use std::sync::OnceLock;
 
 use glam::Vec2;
 
@@ -48,13 +50,20 @@ pub const WAVE_WIDTH: f32 = 0.06;
 /// The share of [`LINE`]'s height that reads as the stroke's width: its edges are half clear there.
 pub const LINE_BODY: f32 = 0.75;
 
+/// The first race banner can arrive well into a drive. Paint its deterministic noise on the HUD loader while
+/// the UI packs are being read. A switch to Custom later can still make the same picture on demand.
+pub(crate) fn grit_image() -> &'static Image {
+    static PICTURE: OnceLock<Image> = OnceLock::new();
+    PICTURE.get_or_init(|| paint(512, 512, grit))
+}
+
 /// The texture `key` names, one of the icons (`notify/icon/`) among them, or `None` for a key that is not one of the
 /// look's.
 pub fn image(key: u32) -> Option<Image> {
     match key {
         GLOW => Some(paint(128, 128, |u, v| glow(radius(u, v)))),
         BRUSH => Some(paint(1024, 96, brush)),
-        GRIT => Some(paint(512, 512, grit)),
+        GRIT => Some(grit_image().clone()),
         DISC => Some(paint(128, 128, |u, v| edge(1.0 - radius(u, v), 0.03))),
         RING => Some(paint(256, 256, |u, v| ring(radius(u, v), RING_WIDTH))),
         WAVE => Some(paint(512, 512, |u, v| ring(radius(u, v), WAVE_WIDTH))),
@@ -187,6 +196,16 @@ mod tests {
         let x = (u * image.width as f32) as u32;
         let y = (v * image.height as f32) as u32;
         image.rgba[((y * image.width + x) * 4 + 3) as usize]
+    }
+
+    #[test]
+    fn prepainted_grit_matches_the_original_pixels_and_survives_upload_edits() {
+        let expected = paint(512, 512, grit);
+        let mut upload = image(GRIT).unwrap();
+        assert_eq!((upload.width, upload.height, upload.blend), (512, 512, 1));
+        assert_eq!(upload.rgba, expected.rgba);
+        upload.rgba.fill(0);
+        assert_eq!(image(GRIT).unwrap().rgba, expected.rgba);
     }
 
     #[test]

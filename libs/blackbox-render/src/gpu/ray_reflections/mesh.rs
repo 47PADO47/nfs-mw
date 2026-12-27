@@ -8,6 +8,8 @@ pub(super) struct Draft {
     pub vertices: Vec<Vertex>,
     /// Three corners and the hit flags, in draw order.
     pub triangles: Vec<[u32; 4]>,
+    /// At least one included triangle uses alpha testing.
+    pub has_cutouts: bool,
     pub textures: Vec<usize>,
 }
 pub(super) struct Mesh {
@@ -23,14 +25,7 @@ pub(super) struct Mesh {
 }
 impl Draft {
     pub fn new(desc: &MeshDesc<'_>, layers: &[Option<u32>]) -> Option<Self> {
-        let vertices: Vec<_> = desc
-            .vertices
-            .iter()
-            .map(|v| {
-                let [blue, green, red, alpha] = v.color_bgra;
-                Vertex::new(v.position, v.normal, [red, green, blue, alpha], v.uv)
-            })
-            .collect();
+        let mut has_cutouts = false;
         let mut triangles = Vec::with_capacity(desc.indices.len() / 3);
         // The layers of the draws that gave triangles: the low half of every triangle's flags, collected per draw.
         let mut textures = std::collections::BTreeSet::new();
@@ -62,13 +57,14 @@ impl Draft {
             let start = draw.first_index as usize;
             let end = start.checked_add(draw.index_count as usize)?;
             if end - start >= 3 {
+                has_cutouts |= draw.blend == BlendMode::AlphaTest;
                 textures.insert(*layer as usize);
             }
             for triangle in desc.indices.get(start..end)?.as_chunks::<3>().0 {
                 let mut ids = [0; 3];
                 for (id, index) in ids.iter_mut().zip(triangle) {
                     let value = i64::from(*index) + i64::from(draw.base_vertex);
-                    if value < 0 || value >= vertices.len() as i64 {
+                    if value < 0 || value >= desc.vertices.len() as i64 {
                         return None;
                     }
                     *id = value as u32;
@@ -79,7 +75,15 @@ impl Draft {
         if triangles.is_empty() {
             return None;
         }
-        Some(Self { vertices, triangles, textures: textures.into_iter().collect() })
+        let vertices: Vec<_> = desc
+            .vertices
+            .iter()
+            .map(|v| {
+                let [blue, green, red, alpha] = v.color_bgra;
+                Vertex::new(v.position, v.normal, [red, green, blue, alpha], v.uv)
+            })
+            .collect();
+        Some(Self { vertices, triangles, has_cutouts, textures: textures.into_iter().collect() })
     }
     /// Moves alpha-tested triangles (flag bit 24) ahead of opaque ones, keeping each group's order.
     /// Runs once after per-draw passes that walk `triangles` in draw order. Opaque-blend triangles
@@ -88,11 +92,16 @@ impl Draft {
     /// at triangle `cutouts + primitive_index`; the reflection shader reads `cutouts` from the
     /// instance's winding word.
     pub fn finish(self) -> Mesh {
-        let Self { vertices, triangles, textures } = self;
-        let (mut ordered, opaque): (Vec<[u32; 4]>, Vec<[u32; 4]>) =
-            triangles.iter().partition(|t| t[3] & (1 << 24) != 0);
-        let cutouts = ordered.len() as u32;
-        ordered.extend(opaque);
+        let Self { vertices, triangles, has_cutouts, textures } = self;
+        let (ordered, cutouts) = if has_cutouts {
+            let (mut ordered, opaque): (Vec<[u32; 4]>, Vec<[u32; 4]>) =
+                triangles.into_iter().partition(|t| t[3] & (1 << 24) != 0);
+            let cutouts = ordered.len() as u32;
+            ordered.extend(opaque);
+            (ordered, cutouts)
+        } else {
+            (triangles, 0)
+        };
         let mut low = glam::Vec3::splat(f32::INFINITY);
         let mut high = glam::Vec3::splat(f32::NEG_INFINITY);
         for v in &vertices {

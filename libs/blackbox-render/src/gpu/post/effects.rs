@@ -102,6 +102,9 @@ impl PostChain {
         self.set_picture(device, settings.picture);
         self.settings.film = settings.film;
         self.settings.picture = settings.picture;
+        // The scene draws sun glare before the post chain and reads its strength each frame. Pausing changes
+        // that strength, but no effect pass. Still report the change so the renderer checks its HDR targets.
+        self.settings.sun_glare = settings.sun_glare;
         if self.settings == settings {
             return true;
         }

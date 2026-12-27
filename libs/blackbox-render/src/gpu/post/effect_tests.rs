@@ -144,6 +144,28 @@ fn post_effects_vulkan() {
     check(wgpu::Backends::VULKAN);
 }
 
+#[test]
+#[ignore = "needs a Vulkan GPU"]
+fn changing_glare_keeps_the_effect_passes_but_reports_the_hdr_change() {
+    let _gpu = crate::gpu::test_support::serial();
+    let gpu = Gpu::new(wgpu::Backends::VULKAN);
+    let menu = PostSettings { vignette: 0.4, ..Default::default() };
+    let world = PostSettings { sun_glare: 0.3, ..menu };
+    let mut chain = gpu.chain_with(menu);
+    assert_eq!(chain.names(), ["vignette"]);
+    // Stand in for a live effect. Rebuilding the list would replace it with a fresh vignette.
+    chain.passes[0] = Box::new(Marker);
+    for settings in [world, menu, world] {
+        assert!(chain.set_effects(&gpu.device, settings));
+        assert_eq!(chain.effect_settings(), settings);
+        assert_eq!(chain.effect_settings().needs_hdr(), settings.sun_glare > 0.0);
+        assert_eq!(chain.names(), ["marker"]);
+        assert!(!chain.set_effects(&gpu.device, settings));
+    }
+    assert!(chain.set_effects(&gpu.device, PostSettings::default()));
+    assert!(chain.names().is_empty());
+}
+
 #[cfg(target_os = "windows")]
 #[test]
 #[ignore = "needs a Direct3D 12 GPU"]
