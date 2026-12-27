@@ -25,6 +25,7 @@ fn interface(table: &toml::Table) -> Option<usize> {
 }
 
 fn set_interface(table: &mut toml::Table, index: usize) {
+    nfsmw_config::settings::look::mark(table);
     table.insert("ui_style".into(), toml::Value::String(STYLES[index].0.into()));
 }
 
@@ -184,6 +185,15 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn choosing_the_interface_first_keeps_the_standard_graphics_settings() {
+        let mut table = toml::Table::new();
+        set_interface(&mut table, 1);
+        assert!(nfsmw_config::settings::look::has_look(&table));
+        assert_eq!(table["graphics_look"].as_integer(), Some(1));
+        assert_eq!(interface(&table), Some(1));
+    }
 
     #[test]
     fn interface_defaults_to_original_and_preserves_a_mod_theme_and_legacy_settings() {
