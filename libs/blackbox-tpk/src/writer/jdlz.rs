@@ -77,6 +77,10 @@ fn best_match(input: &[u8], pos: usize, head: &[u32], prev: &[u32]) -> Option<(u
         let better = len >= MIN_MATCH && best.is_none_or(|(l, _)| len > l);
         if better {
             best = Some((len, dist));
+            // Later candidates are farther away and cannot have a larger length limit.
+            if len == cap {
+                break;
+            }
         }
         cand = prev[c];
         chain += 1;

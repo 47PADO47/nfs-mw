@@ -18,6 +18,7 @@ mod streamed;
 mod tests;
 
 pub use error::{WriteError, WriteResult};
+pub use jdlz::compress as compress_record;
 pub use source::{DEFAULT_RENDERING_ORDER, MAX_DIMENSION, MAX_STORED_NAME, TextureSource, default_compression_type};
 
 use std::collections::HashMap;
