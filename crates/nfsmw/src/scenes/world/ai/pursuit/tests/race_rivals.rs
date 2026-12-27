@@ -90,3 +90,32 @@ fn finishing_releases_the_unit_in_place() {
     assert!(!world.cars[3].emergency_lights());
     assert_eq!(world.cars[3].physics_position(), at);
 }
+
+#[test]
+fn scripted_bail_dismisses_rival_units_with_or_without_a_player_chase() {
+    for player_chased in [false, true] {
+        let mut world = field(4.0);
+        if player_chased {
+            world.start_pursuit(1, vec![wave()], player());
+        }
+        world.cars[3].queue_sight_task();
+        world.update_sight(0.25, &|_, _| None);
+        assert!(world.cars[3].rival_unit);
+        let at = world.cars[3].physics_position();
+        world.bail_pursuit();
+        world.suppress_new_cops(true);
+        assert!(!world.is_pursuing());
+        assert_eq!(world.radio_feed().is_some(), player_chased);
+        assert!(world.rival.target().is_none());
+        assert!(world.rival.has_opponents());
+        assert!(!world.cars[3].rival_unit);
+        assert!(world.cars[3].is_fleeing());
+        assert_eq!(world.cars[3].physics_position(), at);
+        assert!(!world.cars[3].emergency_lights());
+        assert!(!world.cars[3].is_pursuing_on_map());
+        for _ in 0..360 {
+            world.update_sight(1.0 / 60.0, &|_, _| None);
+        }
+        assert!(!world.opponent_busted(1));
+    }
+}

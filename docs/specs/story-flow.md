@@ -236,7 +236,7 @@ changes police availability, the basic race's initial and prerace handlers use t
 | `trigger_911` | Emit the no-argument `E911Call`. In the PC version the event has no effect. **[exe]** |
 
 The remake handles the patrol trigger and the bail trigger's suppression of new police using the authored planes.
-This gate leaves active police and pursuits in place. See
+Suppression alone leaves existing units in place. The separate bailout ends player and opponent pursuits. See
 [provenance](../provenance/story-flow.md#prologue-sprint-police) for the source and coverage.
 
 Tags: **[verified]** (Lua, 2026-11-18): each handler copy below names its race in its owner field (`0x857FE432`), read

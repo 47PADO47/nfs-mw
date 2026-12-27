@@ -82,6 +82,21 @@ impl TrafficWorld {
         self.cars.retain(|c| !c.rival_unit);
     }
 
+    /// The script dismisses the entire pursuit list, even if the player was never seen.
+    pub(super) fn bail_rival_pursuit(&mut self) {
+        if self.rival.chase.take().is_none() {
+            return;
+        }
+        let cruise = self.search_cruise();
+        for car in self.cars.iter_mut().filter(|car| car.rival_unit) {
+            car.rival_unit = false;
+            if car.is_live_police() && !car.start_flee(cruise, &self.network, &self.index) {
+                // With no traffic lane to flee along, never redirect the car to the player.
+                car.resume_patrol(cruise, &self.network, &self.index);
+            }
+        }
+    }
+
     fn release_rival_units(&mut self) {
         self.rival.chase = None;
         self.limit_rival_units(0);

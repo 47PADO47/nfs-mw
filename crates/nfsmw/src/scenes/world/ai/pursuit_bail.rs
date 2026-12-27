@@ -14,9 +14,13 @@ impl TrafficWorld {
     /// A race script calls the chase off (`EBailPursuit`): the radio says so, and the cops switch their lights off and
     /// drive away instead of leaving the road at once.
     pub fn bail_pursuit(&mut self) {
-        if !self.is_pursuing() {
-            return;
+        if self.is_pursuing() {
+            self.bail_player_pursuit();
         }
+        self.bail_rival_pursuit();
+    }
+
+    fn bail_player_pursuit(&mut self) {
         self.note_speech(WorldEvent::ForcedBailout);
         self.speech_watch.bailed = self.pursuit_feed().map(Box::new);
         let cruise = self.search_cruise();

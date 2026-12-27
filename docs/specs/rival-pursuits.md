@@ -28,3 +28,12 @@ racer emergency-call simulation. It releases the rival pursuit after lost
 contact grace, without a simulated search wave. The reinforcement timing and
 selection are approximate. Normal race removal replaces a stopped rival
 left on the road. No network or split-screen change.
+
+### Race script calls off the chase
+
+A scripted bailout applies to every pursuit, including one whose only
+target is an opponent. Retire that target and send its assigned vehicles
+away in place. A subsequent ban on new pursuits prevents reacquisition.
+Keep prior bust results and the active race roster. The player's radio and
+pursuit accounting still belong to the player's own chase. Ordinary lost
+contact and a rival crossing the finish retain their own release rules.
