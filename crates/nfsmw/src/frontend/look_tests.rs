@@ -64,8 +64,9 @@ fn record(handle: u32, frontend_key: u32, vehicle_key: u32) -> CarRecord {
 }
 
 #[test]
-fn the_default_car_is_the_red_e46_gtr_and_the_career_start_car_is_its_preset() {
-    assert_eq!(CarLook::default_car(), CarLook::named("BMWM3GTRE46", None));
+fn the_default_ride_keeps_the_career_start_livery() {
+    assert_eq!(CarLook::default_car(), CarLook::career_start());
+    assert_eq!(CarLook::default_drive(), "BMWM3GTRE46:M3GTRCAREERSTART");
     assert_eq!(CarLook::career_start(), CarLook::named("BMWM3GTRE46", Some("M3GTRCAREERSTART")));
 }
 
@@ -138,7 +139,7 @@ fn a_stock_record_resolves_through_the_hash_of_its_car_type() {
     let look = CarLook { car: String::new(), preset: None, record: Some(stock(vlt_hash("bmwm3gtr"))), my_car: None };
     assert_eq!(look.resolve(&dir), ("BMWM3GTR".to_owned(), None));
     let unknown = CarLook { car: String::new(), preset: None, record: Some(stock(1)), my_car: None };
-    assert_eq!(unknown.resolve(&dir), (DEFAULT_CAR.to_owned(), None), "an unknown car gives the default");
+    assert_eq!(unknown.resolve(&dir), CarLook::career_start().resolve(&dir), "an unknown car gives the default");
 }
 
 #[test]

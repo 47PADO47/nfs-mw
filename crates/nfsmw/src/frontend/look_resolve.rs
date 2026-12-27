@@ -5,7 +5,7 @@ use blackbox_hash::bstring_hash;
 use game_install::GameDir;
 use nfsmw_data::car::{CarTables, list, pick_folder};
 
-use super::{CarLook, DEFAULT_CAR};
+use super::CarLook;
 
 /// The `CARS/` folder and preset of `look`. A look with no record keeps its own names.
 pub(super) fn resolve(look: &CarLook, dir: &GameDir) -> (String, Option<String>) {
@@ -13,7 +13,7 @@ pub(super) fn resolve(look: &CarLook, dir: &GameDir) -> (String, Option<String>)
     let folders = list(dir);
     let by_name = || match pick_folder(&folders, &look.car) {
         Some(folder) if !look.car.is_empty() => (folder.to_owned(), None),
-        _ => (DEFAULT_CAR.to_owned(), None),
+        _ => CarLook::default_car().resolve(dir),
     };
     let Ok(tables) = CarTables::load(dir) else { return by_name() };
     // A garage copy can have a numeric handle while its customization still names the rival preset.

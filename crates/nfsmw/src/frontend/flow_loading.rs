@@ -87,7 +87,7 @@ impl Frontend {
         self.screens.clear();
         log::info!("starting free roam");
         let dir = self.dir.clone();
-        let car = self.quick_car.take().unwrap_or_else(|| DEFAULT_CAR.to_owned());
+        let car = self.quick_car.take().unwrap_or_else(crate::frontend::look::CarLook::default_drive);
         let handoff = serde_json::json!({"to": "world", "car": car, "race": self.quick_race,
             "career": self.career.is_active(), "drive_to_safe_house": self.drive_to_safe_house,
             "safe_house_start": self.safe_house_start.pending});

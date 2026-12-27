@@ -25,7 +25,7 @@ pub(super) const FIRST_PROLOGUE_RACE: &str = "16.1.0";
 
 /// The car a race forces on the player, as the world names a car (`folder:preset`): the race's preset ride,
 /// `RaceStory.player_car_type` (`M3GTRCAREERSTART` on all six prologue races), on the folder of the car type the preset is
-/// made for (`folder_of`). A preset only resolves under its own car type (`menu-backdrop.md`): on free roam's `BMWM3GTR`
+/// made for (`folder_of`). A preset only resolves under its own car type (`menu-backdrop.md`): on the street `BMWM3GTR`
 /// its parts name solids that folder does not have, and the car is built with nothing to draw. `None` when the race forces
 /// no car or is not in the data.
 pub(super) fn forced_car(

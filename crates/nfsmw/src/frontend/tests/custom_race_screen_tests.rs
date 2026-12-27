@@ -137,28 +137,29 @@ fn an_open_track_goes_on_to_the_options_and_the_options_step_and_reset() {
 }
 
 #[test]
-fn the_car_select_starts_with_the_career_start_car_asks_for_the_transmission_and_starts_the_race() {
+fn the_car_select_starts_in_stock_and_asks_for_the_transmission() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    state::with(|s| s.car.name = None);
+    state::with(|s| s.pick_mut(0).name = None);
     let Some(mut h) = open_in(Mode::Sprint, screen::CAR_SELECT, Args { custom: true, ..Args::default() }) else {
         return;
     };
     state::with(|s| s.set_event(Some("race_bin_10/10_2_1_sprint".into())));
     let pool = pool::cars().expect("the cars were read");
-    let shown = state::with(|s| s.car.name.clone());
-    assert_eq!(shown.as_deref(), Some(car_list::DEFAULT_PRESET), "the Preset list opens on the M3 GTR");
-    // Down changes the list, Right the car; the chosen car is remembered for the race.
-    h.press(pad::DOWN);
+    let shown = state::with(|s| s.pick(0).name.clone());
+    assert_eq!(shown.as_deref(), Some(pool.cars[0].name.as_str()));
+    assert_eq!(state::with(|s| s.pick(0).list), List::Stock.index());
+    // Right changes the car. The chosen car is remembered for the race.
     h.press(pad::RIGHT);
-    let remembered = state::with(|s| s.car.name.clone()).expect("a car");
+    let remembered = state::with(|s| s.pick(0).name.clone()).expect("a car");
     assert!(car_list::find(&pool, &car_select_progress(), &remembered).is_some(), "{remembered}");
-    // A locked car is refused; the M3 GTR of the Preset list is open.
-    state::with(|s| s.car.name = Some(car_list::DEFAULT_PRESET.into()));
+    // A missing mod selection gets the playable preset.
+    state::with(|s| s.pick_mut(0).name = Some("missing-test-vehicle".into()));
     drop(h);
     let Some(mut h) = open_in(Mode::Sprint, screen::CAR_SELECT, Args { custom: true, ..Args::default() }) else {
         return;
     };
     state::with(|s| s.set_event(Some("race_bin_10/10_2_1_sprint".into())));
+    assert_eq!(state::with(|s| s.pick(0).name.clone()).as_deref(), Some(car_list::DEFAULT_PRESET));
     h.press(pad::ACCEPT);
     h.wait(3.0);
     // The question is a dialog over the car select; the screens open it themselves.
@@ -196,7 +197,10 @@ fn the_series_has_the_event_the_sl65_is_unlocked_by() {
 #[test]
 fn a_drag_race_starts_at_once_with_the_transmission_setting() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    state::with(|s| s.car.name = Some(car_list::DEFAULT_PRESET.into()));
+    state::with(|s| {
+        s.choose_mode(Mode::Drag);
+        s.pick_mut(0).name = Some(car_list::DEFAULT_PRESET.into());
+    });
     let Some(mut h) = open_in(Mode::Drag, screen::CAR_SELECT, Args { custom: true, ..Args::default() }) else { return };
     state::with(|s| s.set_event(Some("race_bin_02/2_1_2_drag".into())));
     h.press(pad::ACCEPT);

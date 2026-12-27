@@ -21,7 +21,6 @@ use super::script::UiScript;
 use crate::app::Host;
 use crate::career::{CareerHandle, ProfileDir};
 use crate::input::Control;
-use crate::scenes::world::DEFAULT_CAR;
 use crate::settings::{Partial, UiStyle};
 use nfsmw_career::rapsheet::EndGame;
 
@@ -413,7 +412,7 @@ impl Frontend {
         if self.stage != Stage::Menus || !self.menu_in_window {
             return;
         }
-        let wanted = self.look_override.clone().or_else(|| self.screens.look());
+        let wanted = self.look_override.clone().or_else(|| self.screen_look());
         let changed = wanted.as_ref().is_some_and(|look| *look != self.look);
         if let Some(look) = wanted.filter(|look| *look != self.look) {
             log::info!("menu backdrop: {look:?}");
@@ -440,7 +439,8 @@ impl Frontend {
     /// The backdrop of a frame, with the main menu's camera making room for the list the Custom `style` has beside the car.
     pub(super) fn frame_backdrop(&mut self, host: &mut Host, style: UiStyle) {
         self.sync_backdrop(host);
-        self.camera.make_room(self.look.room_for_list(style, self.screens.top_is_vertical()));
+        let layout = if self.screens.pose() == Some("mainmenu") { &Look::Main } else { &self.look };
+        self.camera.make_room(layout.room_for_list(style, self.screens.top_is_vertical()));
         let own_board = style == UiStyle::Custom && self.look.stage() == super::stage::Stage::SafeHouse;
         self.camera.face_board(own_board, self.screens.faces_board());
     }

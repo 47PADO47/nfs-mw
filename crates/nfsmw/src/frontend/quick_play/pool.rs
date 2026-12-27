@@ -14,7 +14,7 @@ use nfsmw_career::carlot::stats::CarStats;
 use nfsmw_data::car::physics::performance::preset;
 use nfsmw_data::car::physics::ratings::{RatingBook, RatingEndpoints};
 use nfsmw_data::car::physics::{PerformancePackage, PhysicsData};
-use nfsmw_data::career_cars::{self, CarClass, CatalogueCar};
+use nfsmw_data::career_cars::{CarClass, CatalogueCar};
 
 use crate::frontend::quick_race::Track;
 
@@ -108,14 +108,16 @@ impl CarPool {
     /// Reads the catalogue of the install and keeps the cars Quick Play can drive: a car for sale with a price, of one of the
     /// three car classes, whose folder is under `CARS/`.
     pub fn load(dir: &GameDir) -> anyhow::Result<CarPool> {
-        let catalogue = career_cars::load(dir)?;
+        let catalogue = crate::career::stock_catalogue(dir)?;
         let folders = nfsmw_data::car::list(dir);
         let physics = PhysicsData::load(dir).ok();
         let cars = cars_of(&catalogue, &folders, |folder| {
             let physics = physics.as_ref()?;
             crate::career::car_stats(dir, physics, &folder.to_ascii_lowercase())
         });
-        let cars = drivable(cars, physics.is_some());
+        let mut cars = drivable(cars, physics.is_some());
+        // Both stock selectors use the lot's unlock sort, including its order for equal ranks.
+        nfsmw_career::carlot::order::lot_sort(&mut cars, |a, b| a.rank > b.rank);
         let rides = nfsmw_data::car::CarTables::load(dir).map(|tables| tables.presets.clone()).unwrap_or_default();
         let mut presets = presets_of(&catalogue, &folders, &rides, |folder| {
             let physics = physics.as_ref()?;

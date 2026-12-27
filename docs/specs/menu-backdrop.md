@@ -163,9 +163,7 @@ This corrects [formats/frontend.md](../formats/frontend.md), which lists `Platfo
   table keyed by hash `0x8D5BEB72`. So the placement is set from the car's own wheels.
 - **Platform:** `FUN_007B9EA0` ends with `FUN_007B40E0()`, which loads the stage (section 1). The car stands on the
   stage's platform.
-- **Rewrite:** `MenuScene` shows the career-start preset `M3GTRCAREERSTART` (car type `BMWM3GTRE46`), found in `PresetRides`; the preset must be loaded under its own car type, or its parts do not resolve. The original shows the frontend's current car. A rewrite
-  equivalent needs that car selection to exist in the rewrite (none yet), and the wheel placement from the car
-  model, which `nfsmw-data`'s `CarModel::corners` already provides.
+- **Rewrite:** `MenuScene` shows the career-start preset `M3GTRCAREERSTART` (car type `BMWM3GTRE46`), found in `PresetRides`; the preset must be loaded under its own car type, or its parts do not resolve. See [backdrop looks](menu-backdrop-looks.md) for screen-specific choices.
 - **Not checked:** the frontend's `+0xE0` is set on career and quick-race selection (not traced here). The picture
   is not compared with the original.
 
@@ -199,11 +197,7 @@ This corrects [formats/frontend.md](../formats/frontend.md), which lists `Platfo
   `controls_options_show_every_response_row_with_visible_values` (`invert_camera_y`), is in the input-settings code
   from another contributor's work, not in this change. Not investigated further.
 
-## 11. Menu car: what the rewrite can show today [code check]
+## 11. Menu car
 
-- The rewrite has no car-selection state (career, quick race or the car lot). Its only player car is
-  `DEFAULT_CAR = "BMWM3GTR"` (`crates/nfsmw/src/scenes/world/mod.rs`), the car free roam starts with. The menu already shows
-  that same car, so within the rewrite's current state the menu's car is its current car.
-- Matching the original's menu car (the frontend's current car, `+0xE0`, section 7) needs a selection feature the rewrite
-  does not have yet. Once that exists, `MenuScene::init` should load the selected car instead of `MENU_CAR`. That is a
-  product decision (which screens set the selection), not a reversing step.
+See [backdrop looks](menu-backdrop-looks.md) for car selection and [My Cars](garage-game-ui.md#my-cars)
+for the empty Add New Car tile. Standalone Free Roam uses the same career-start preset as the fresh main menu.

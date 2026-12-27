@@ -114,6 +114,10 @@ impl Cars {
 impl MenuScene {
     /// Asks for the car (and the room) of the current look; `advance` brings it up.
     pub(super) fn begin_build(&mut self) {
+        if self.look == Look::EmptyCars && self.room.is_some() {
+            self.build = Build::Idle;
+            return;
+        }
         self.build = Build::Reading;
         self.begin_read(self.look.clone());
     }
@@ -143,7 +147,6 @@ impl MenuScene {
     /// Takes what the worker read: the room is uploaded now, the car on the next update. A worker that found no car
     /// leaves the flat backdrop.
     fn staged(&mut self, renderer: &mut dyn RenderBackend, staged: Staged) {
-        let Some((model, options)) = staged.car else { return };
         if self.room.is_none() {
             let fx = staged.room.as_ref().zip(self.dir.clone());
             self.fx = fx.and_then(|(data, dir)| RoomFx::new(dir, data.placements().to_vec()));
@@ -151,7 +154,9 @@ impl MenuScene {
             let board = self.room.as_ref().and_then(Room::board).zip(self.dir.clone());
             self.board = board.map(|(stock, dir)| Blackboard::new(dir, stock));
         }
-        self.build = Build::Car(Box::new(model), options);
+        if let Some((model, options)) = staged.car {
+            self.build = Build::Car(Box::new(model), options);
+        }
     }
 
     /// Uploads `model` as a car of this stage, with its orbit camera's rest pose.

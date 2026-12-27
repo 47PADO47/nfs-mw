@@ -12,11 +12,20 @@ pub(super) struct Request {
     pub slot: Option<String>,
     pub read_slot: bool,
     pub commit: bool,
-    pub initial: bool,
+    /// A display-only replacement. Never use it to update the missing slot.
+    pub unavailable: Option<String>,
 }
 
 impl Request {
+    pub fn options(&self) -> LoadOptions {
+        let preset = self.unavailable.as_ref().map(|_| nfsmw_career::settings::STARTER_PRESET_NAME.to_owned());
+        LoadOptions { lod: 'A', all_parts: false, preset }
+    }
+
     pub fn matches(&self, next: &Self) -> bool {
+        if self.unavailable.is_some() != next.unavailable.is_some() {
+            return false;
+        }
         if self.read_slot || next.read_slot {
             return self.read_slot == next.read_slot
                 && self.slot == next.slot
@@ -32,10 +41,6 @@ pub(super) struct Prepared {
     pub model: CarModel,
 }
 
-pub(super) fn options() -> LoadOptions {
-    LoadOptions { lod: 'A', all_parts: false, preset: None }
-}
-
 pub(super) fn prepare(
     dir: &GameDir,
     inventory: &customization::Inventory,
@@ -48,6 +53,7 @@ pub(super) fn prepare(
     if entry.parts.is_none() {
         entry.parts = Some(inventory.catalog(dir, &entry.folder)?.into());
     }
+    let options = request.options();
     let selection = match request.read_slot {
         true => {
             my_cars::load(dir, &state, request.slot.as_deref().context("Missing custom slot")?, &request.selection.car)?
@@ -55,7 +61,7 @@ pub(super) fn prepare(
         false => request.selection,
     };
     validate(&state, physics, &selection)?;
-    let mut model = nfsmw_data::car::load_customized(dir, &selection.car, &options(), &selection.parts)?;
+    let mut model = nfsmw_data::car::load_customized(dir, &selection.car, &options, &selection.parts)?;
     if let Some(color) = selection.color {
         model.set_body_color(color)?;
     }

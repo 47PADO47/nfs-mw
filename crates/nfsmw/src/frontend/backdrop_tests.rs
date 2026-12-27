@@ -45,7 +45,7 @@ fn every_look_builds_draws_and_frees_what_it_uploaded() {
     let Some(dir) = install() else { return };
     for look in [
         Look::Main,
-        Look::Car(CarLook::default_car()),
+        Look::Car(CarLook::named("BMWM3GTRE46", None)),
         Look::Car(CarLook::career_start()),
         Look::SafeHouse(CarLook::default_car()),
         Look::SafeHouse(CarLook::named("TT", None)),
@@ -459,4 +459,25 @@ fn floor_receiver_rejects_nonplanar_replacement_geometry_and_crib_helpers_are_hi
     assert!(!room.shadow_casters().is_empty());
     room.destroy(&mut renderer);
     assert!(renderer.mesh_labels.is_empty());
+}
+
+#[test]
+fn empty_selector_hides_the_car_and_restores_the_same_ride_on_return() {
+    let Some(dir) = install() else { return };
+    let mut renderer = backend();
+    let rig = CameraRig::default();
+    let mut menu = menu_on(&dir, Look::Main, &rig, &mut renderer);
+    let ride = Look::Car(CarLook::named("IS300", None));
+    assert!(menu.retarget_menu(ride.clone()));
+    assert!(menu.retarget_menu(Look::EmptyCars));
+    menu.settle(&mut renderer);
+    menu.update(&mut renderer, &ActionState::default(), 1.0);
+    assert!(menu.ready());
+    let (_, parts) = menu.frame(16.0 / 9.0);
+    assert!(!parts.is_empty());
+    assert!(parts.iter().all(|part| part.key.parts().0 & 0x3fff_ffff == (u32::MAX - 2) & 0x3fff_ffff));
+    assert!(menu.retarget_menu(ride));
+    menu.settle(&mut renderer);
+    assert!(!menu.car_hidden());
+    menu.close(&mut renderer);
 }

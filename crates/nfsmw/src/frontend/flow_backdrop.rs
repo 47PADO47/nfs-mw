@@ -31,6 +31,23 @@ impl Frontend {
         self.parked_career_clock = Some(clock);
     }
 
+    /// Returning to Main moves the camera but retains the current career ride. Loading a profile
+    /// alone doesn't put that ride in the room. A different alias or current car invalidates it.
+    pub(super) fn screen_look(&self) -> Option<Look> {
+        let wanted = self.screens.look();
+        if wanted == Some(Look::Main)
+            && let Look::Car(car) = &self.look
+            && let Some(record) = &car.record
+            && self.screens.pose() == Some("mainmenu")
+            && self.career.with_loaded(|career| {
+                record.alias.as_ref() == Some(&career.alias) && record.handle == career.settings.car_handle
+            }) == Some(true)
+        {
+            return Some(self.look.clone());
+        }
+        wanted
+    }
+
     /// Runs the car select's loading LEDs while the menu backdrop is still building its car (R2).
     pub(in crate::frontend) fn sync_car_loading(&mut self, host: &Host) {
         let loading = self.stage == Stage::Menus && self.menu_in_window && !host.scene.ready();

@@ -55,7 +55,7 @@ impl Look {
             Look::Customization(_) => Stage::Customization,
             Look::Backroom(_) => Stage::Backroom,
             Look::CarLot(_) | Look::LotShowcase(_) => Stage::CarLot,
-            Look::Main | Look::Car(_) | Look::Showcase(_) => Stage::Crib,
+            Look::Main | Look::EmptyCars | Look::Car(_) | Look::Showcase(_) => Stage::Crib,
         }
     }
 
@@ -65,7 +65,7 @@ impl Look {
     pub fn camera_intro(&self) -> Option<&'static str> {
         match self {
             Look::Main => Some("main_fe"),
-            Look::Car(_) | Look::Showcase(_) => Some("career_manager"),
+            Look::EmptyCars | Look::Car(_) | Look::Showcase(_) => Some("career_manager"),
             Look::SafeHouse(_) => Some("career_safehouse"),
             Look::Customization(_) => Some("customization_shop"),
             Look::Backroom(_) => Some("backroom"),

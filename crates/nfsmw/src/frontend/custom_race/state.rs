@@ -25,7 +25,8 @@ pub struct State {
     /// The picked track of each mode, by the race's collection name.
     events: [Option<String>; 6],
     settings: [Settings; 6],
-    pub car: CarPick,
+    cars: [CarPick; 6],
+    alias: Option<String>,
     /// The two-player flow's part (`split.rs`): the flag, the devices, the gearboxes and the second car.
     pub split: Split,
 }
@@ -46,7 +47,8 @@ impl State {
                 time: None,
                 weather: None,
             }; 6],
-            car: CarPick { list: 0, name: None },
+            cars: [const { CarPick { list: 0, name: None } }; 6],
+            alias: None,
             split: Split::new(),
         }
     }
@@ -66,18 +68,27 @@ impl State {
         self.settings[mode.index()] = Settings::defaults_for(mode);
     }
 
+    fn select_profile(&mut self, alias: Option<String>) {
+        if self.alias == alias {
+            return;
+        }
+        self.alias = alias;
+        self.cars.fill(CarPick::default());
+        self.split.cars.fill(CarPick::default());
+    }
+
     /// The car pick of a player: the custom race's one, or in split screen the one of player `player` (0 or 1).
     pub fn pick(&self, player: usize) -> &CarPick {
         match self.split.on {
             true => &self.split.cars[player.min(1)],
-            false => &self.car,
+            false => &self.cars[self.mode.index()],
         }
     }
 
     pub fn pick_mut(&mut self, player: usize) -> &mut CarPick {
         match self.split.on {
             true => &mut self.split.cars[player.min(1)],
-            false => &mut self.car,
+            false => &mut self.cars[self.mode.index()],
         }
     }
 
@@ -117,6 +128,28 @@ pub fn with<R>(act: impl FnOnce(&mut State) -> R) -> R {
     STATE.with(change)
 }
 
+/// Both selectors consult the same race-mode choice. My Cars only accepts stock keys from it.
+pub fn remembered_car(pool: &crate::frontend::quick_play::pool::CarPool, player: usize) -> Option<String> {
+    use super::car_list;
+    use crate::career::CareerHandle;
+    let mode = mode();
+    let profile = CareerHandle::shared().with_loaded(|career| {
+        let saved = career.quick_race_handle(mode.race_type()).map(|handle| {
+            career
+                .stable
+                .car_by_handle(handle)
+                .map_or_else(|| car_list::DEFAULT_PRESET.to_owned(), |record| car_list::imported_key(pool, record))
+        });
+        (career.alias.clone(), saved)
+    });
+    let (alias, imported) = profile.unzip();
+    let remembered = with(|s| {
+        s.select_profile(alias);
+        s.pick(player).name.clone()
+    });
+    remembered.or_else(|| imported.flatten().filter(|_| player == 0))
+}
+
 /// The current mode.
 pub fn mode() -> Mode {
     with(|state| state.mode)
@@ -139,6 +172,19 @@ mod tests {
         state.choose_mode(Mode::Circuit);
         assert_eq!(state.settings().laps, 2);
         assert_eq!(state.event(), Some("a"));
+    }
+
+    #[test]
+    fn remembered_cars_belong_to_one_mode_and_profile() {
+        let mut state = State::new();
+        state.select_profile(Some("one".into()));
+        state.pick_mut(0).name = Some("tt".into());
+        state.choose_mode(Mode::Sprint);
+        assert!(state.pick(0).name.is_none());
+        state.choose_mode(Mode::Circuit);
+        assert_eq!(state.pick(0).name.as_deref(), Some("tt"));
+        state.select_profile(Some("two".into()));
+        assert!(state.pick(0).name.is_none());
     }
 
     #[test]

@@ -11,8 +11,7 @@ use crate::career::{Career, CareerHandle};
 #[path = "look_resolve.rs"]
 mod resolve;
 
-/// The car type folder of the car the default look and the career start show: the BMW M3 E46 with the GTR body kit and
-/// the big rear wing, in its stock red paint. [verified: `nfsmw view-car BMWM3GTRE46`]
+/// The career-start preset belongs to the E46, not the street GTR.
 pub const DEFAULT_CAR: &str = "BMWM3GTRE46";
 
 /// A car the backdrop shows: the car type folder under `CARS/` and the preset it is built with, if any.
@@ -56,6 +55,8 @@ pub enum Look {
     /// The career-start GTR in the stage room: the main menu, the options, the Quick Race menus, the alias manager.
     #[default]
     Main,
+    /// An empty car list keeps the crib and its camera, without a selected vehicle.
+    EmptyCars,
     /// A car in the stage room: the career menu (the profile's car) and the Quick Play brief (the car it picked).
     Car(CarLook),
     /// The career car in the safe house interior: the safe house menu and the screens it opens.
@@ -154,9 +155,13 @@ impl CarLook {
         }
     }
 
-    /// The car a profile with no usable current car, or no profile, shows: the red BMW M3 E46 GTR.
+    /// The complete ride used when no player selection is available.
     pub fn default_car() -> CarLook {
-        CarLook::named(DEFAULT_CAR, None)
+        Self::career_start()
+    }
+
+    pub(super) fn default_drive() -> String {
+        format!("{DEFAULT_CAR}:{STARTER_PRESET_NAME}")
     }
 
     /// The car a new career starts with: the `M3GTRCAREERSTART` preset of the E46 GTR, white with a wing.

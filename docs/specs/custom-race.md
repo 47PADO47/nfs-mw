@@ -43,6 +43,11 @@ tutorial is the request's; the exe's own table was not traced.
 the original keeps them in `cFrontendDatabase` (`RaceMode`, `TheQuickRaceSettings[i]`). They live for the session; nothing is
 saved to the config file (the old `quick_race` config key and its four rows are gone with the old Quick Race screens).
 
+**[exe]** On first entry per race type, use the [profile's selected car](../formats/career-save.md)
+at file offset `0xF466` plus four times the original race type. A zeroed host profile has no choice yet.
+Match an owned car or custom car by its actual stable handle, including duplicate vehicles. Keep separate
+choices per mode during the session and forget them on alias changes. This reader leaves the profile bytes intact.
+
 ## 3. The track list (`Track_Select.fng`)
 
 - **Title** the mode's `<mode> track select`; the kind line is the mode's name and icon; the counter is `n/total` (the package's
@@ -178,9 +183,13 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
   section 7) and the slots this build's own editor saved; **Bonus** the rivals'
   cars `BL2` to `BL15` and `BONUS_C6R`, `BONUS_SL65`, `BONUS_GT2`, `CASTROLGT`; **Preset** the career-start M3 GTR
   (`M3GTRCAREERSTART`). Up and down change the list with wrap-around, in that order; the original's own scroll skips Preset
-  **[decomp]**, ours includes it **[ours]**. An empty list shows the package's "No cars in list." panel (messages `0xD9420CD5` and
+  **[decomp]**, ours includes it **[ours]**. An empty list hides the car and cancels its pending preview **[exe]**. It shows the package's "No cars in list." panel (messages `0xD9420CD5` and
   `0x7C4583DC`, sentence `0x58BBED2A`; My Cars says to add cars from My Cars in the main menu, `0x0DA87B01`) **[decomp]**.
-- **First car:** the Preset list's M3 GTR, `1/1` **[verified]**; afterwards the car chosen last.
+- **First car [exe]:** a fresh selection or the special default ride opens Stock. A screenshot of the Preset
+  list at `1/1` establishes that list's contents only. Stock uses the [stable order and unlock sort](career-car-lot.md#12-the-order-of-the-lots-list).
+  Select the remembered entry when present, otherwise the head of the list.
+  **[observed]** With no alias the stock PC selector opens on the Lexus IS 300 at 1/32. **[ours]** A remembered selection
+  whose vehicle disappeared falls back to the career-start preset. See [ride selection](../provenance/menu-ride-selection.md).
 - **List header:** the label and picture of the list (Stock `0xD9D6B954`/`0x3A541F7F`, Bonus `0xD8A058F7`/`0xBE5AD8A2`, Preset
   `0x0D8500C3`/`0x03704F3D`) **[decomp]**; the counter, the manufacturer logo (`0x3E01AD1D`) and the model-name picture
   (`0xB05DD708`) as the Quick Play brief ([quick-play.md](quick-play.md) section 4); the three bars as the car lot's.

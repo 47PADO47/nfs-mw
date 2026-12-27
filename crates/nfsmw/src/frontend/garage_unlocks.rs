@@ -30,6 +30,18 @@ pub(super) fn gate_cars(dir: &GameDir, model: &mut Model) {
         &pool,
         &progress,
     );
+    // Keep player mods after Stock, and non-selectable cars available to existing saves.
+    let order = |car: &crate::garage::Car| {
+        let stock = entries.iter().position(|entry| entry.car.folder.eq_ignore_ascii_case(&car.folder));
+        stock.or_else(|| {
+            use nfsmw_data::car::mods;
+            (mods::is_mod_car(&car.folder) && mods::is_player_car(&car.folder)).then_some(entries.len())
+        })
+    };
+    if !entries.is_empty() {
+        model.cars.sort_by_key(|car| order(car).unwrap_or(usize::MAX));
+        model.add_car_count = Some(model.cars.iter().take_while(|car| order(car).is_some()).count());
+    }
     for car in &mut model.cars {
         if entries.iter().any(|entry| entry.car.folder.eq_ignore_ascii_case(&car.folder) && entry.locked) {
             car.unavailable = Some("Unlock this car by progressing through the Blacklist".into());

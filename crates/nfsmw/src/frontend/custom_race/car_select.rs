@@ -126,17 +126,19 @@ impl CarSelect {
         }
     }
 
-    /// Takes the cars once they were read (in the background when the front end started), and shows the car chosen last (the
-    /// career-start M3 GTR the first time, in the Preset list **[verified]**).
+    /// A fresh selector starts in Stock. Only a lost selection needs the replacement ride.
     fn take_pool(&mut self, cx: &mut Cx) {
         if self.pool.is_some() {
             return;
         }
         let Some(pool) = pool::cars() else { return };
         let progress = progress();
-        let remembered = state::with(|s| s.pick(self.player).name.clone());
-        let found = remembered.as_deref().and_then(|name| car_list::find(&pool, &progress, name));
-        let (list, at) = found.unwrap_or((List::Preset, 0));
+        let pick = state::remembered_car(&pool, self.player);
+        let (list, at) = match pick {
+            None if !pool.cars.is_empty() => (List::Stock, 0),
+            Some(name) => car_list::find(&pool, &progress, &name).unwrap_or((List::Preset, 0)),
+            None => (List::Preset, 0),
+        };
         self.pool = Some(pool);
         self.open_list(cx, list, at);
     }
@@ -375,7 +377,7 @@ impl ScreenLogic for CarSelect {
     }
 
     fn look(&self) -> Option<Look> {
-        Some(Look::Car(self.entry()?.look.clone()))
+        Some(self.entry().map_or(Look::EmptyCars, |entry| Look::Car(entry.look.clone())))
     }
 
     fn nearby_looks(&self) -> Vec<Look> {
