@@ -141,9 +141,11 @@ vertical velocity is about 23 to 24 m/s per second for both vehicles.
 In the air the original's noses tip down at a steady 25 degrees a second,
 from 8 to 12 degrees up at the launch to 8 to 12 degrees down at the
 landing, over both crests (14.5 s and 17.9 s).
-[Ours] Let the front and the rear axle fly on their own where the road
-falls away faster than that. Each leaves with the climb of the road under
-the car, the rear with the climb the front had at the same place, and
-falls with the mean effective acceleration of this opening sequence. The
-front is a wheelbase ahead and has fallen longer, which gives the steady
-turn. A wheel hangs 10 cm down at most. Clear the arc at a cut, detachment or landing.
+[Ours] Let the front axle fly where the road falls away faster than that.
+It leaves with the climb of the road under the car and falls with the mean
+effective acceleration of this opening sequence. Once it is 5 cm clear, the
+body turns nose down at that acceleration divided by the speed (the rear
+follows the same arc a wheelbase later), which is 25 degrees a second here.
+The road holds the rear up but never throws it: a touch does not stop the
+turn. When the front lands, the rear falls to the road. A wheel hangs 10 cm
+down at most. Clear the arc at a cut, detachment or landing.

@@ -1,7 +1,7 @@
 //! The opening's two racers over a crest **[ours]** (docs/specs/nis-handoffs.md, "Opening crest"). The clip gives a car its
-//! place on the map and `road_pose.rs` stands it on the road there. Where the road falls away faster than a car can, each
-//! axle flies on its own until it meets the road again. The front leaves a wheelbase before the rear and has fallen longer,
-//! so the nose goes up over the crest and tips down steadily in the air.
+//! place on the map and `road_pose.rs` stands it on the road there. Where the road falls away faster than a car can, the
+//! front axle flies until it meets the road again. The front leaves a wheelbase before the rear, so the nose goes up over
+//! the crest and then tips down at a steady rate until the front lands.
 use super::cars::{CarSpot, Target};
 use super::sprung::keep_tyres;
 use glam::{Quat, Vec3};
@@ -17,6 +17,8 @@ const FASTEST: f32 = 120.0;
 /// How far a wheel hangs down in the air, and how high an axle counts as off the road, in metres.
 const DROOP: f32 = 0.1;
 const CLEAR: f32 = 0.05;
+/// The slowest a car turns for in the air (m/s): the rear follows the front's arc a wheelbase later.
+const SLOWEST: f32 = 15.0;
 
 #[derive(Debug)]
 struct Flight {
@@ -24,11 +26,11 @@ struct Flight {
     at: Vec3,
     /// The road's rise per metre along the car.
     slope: f32,
-    /// How fast the front axle climbed as it left the road: the rear leaves from the same place.
-    lip: f32,
     /// The height of the front and the rear axle, and how fast one in the air climbs.
     height: [f32; 2],
     air: [Option<f32>; 2],
+    /// The rise of the body from the rear to the front axle while the front is clear of the road.
+    tip: Option<f32>,
     clear: bool,
 }
 
@@ -55,7 +57,7 @@ impl Flights {
         let road = axles.map(|x| spot.position.z + forward.z * x);
         let along = forward.truncate();
         let slope = forward.z / along.length().max(0.1);
-        let fresh = Flight { target, at: spot.position, slope, lip: 0.0, height: road, air: [None; 2], clear: false };
+        let fresh = Flight { target, at: spot.position, slope, height: road, air: [None; 2], tip: None, clear: false };
         let known = self.0.iter_mut().find(|flight| flight.target == target);
         let Some(flight) = known else { return self.0.push(fresh) };
         let moved = (spot.position - flight.at).truncate();
@@ -65,18 +67,32 @@ impl Flights {
             return;
         }
         if dt > 0.0 {
+            let base = axles[0] - axles[1];
+            let before = flight.height;
+            let fly = |axle: usize, speed: f32| {
+                let height = before[axle] + dt * (speed - 0.5 * FALL * dt);
+                (height > road[axle] && height - road[axle] < DECK).then_some((height, speed - FALL * dt))
+            };
             let climb = (run / dt * flight.slope).min(run.abs() / dt * STEEPEST);
-            let start = [climb, if flight.air[0].is_some() { flight.lip } else { climb }];
-            if flight.air[0].is_none() {
-                flight.lip = climb;
-            }
-            for axle in 0..2 {
-                let speed = flight.air[axle].unwrap_or(start[axle]);
-                let height = flight.height[axle] + dt * (speed - 0.5 * FALL * dt);
-                let flies = height > road[axle] && height - road[axle] < DECK;
-                flight.air[axle] = flies.then_some(speed - FALL * dt);
-                flight.height[axle] = if flies { height } else { road[axle] };
-            }
+            let front = fly(0, flight.air[0].unwrap_or(climb));
+            flight.height[0] = front.map_or(road[0], |f| f.0);
+            flight.air[0] = front.map(|f| f.1);
+            flight.tip = match (front, flight.tip) {
+                (None, _) => None,
+                (Some((height, _)), None) if height - road[0] <= CLEAR => None,
+                (Some(_), tip) => {
+                    Some(tip.unwrap_or((before[0] - before[1]) / base) - FALL / (run / dt).max(SLOWEST) * dt)
+                }
+            };
+            // The road only ever holds the rear up: a touch does not throw it and does not stop the turn.
+            let rear = match flight.tip {
+                Some(tip) => Some(flight.height[0] - base * tip)
+                    .filter(|&height| height > road[1])
+                    .map(|height| (height, (height - before[1]) / dt)),
+                None => flight.air[1].and_then(|speed| fly(1, speed)),
+            };
+            flight.height[1] = rear.map_or(road[1], |r| r.0);
+            flight.air[1] = rear.map(|r| r.1);
             (flight.at, flight.slope) = (spot.position, slope);
             flight.clear = (0..2).all(|axle| flight.height[axle] - road[axle] > CLEAR);
         }
@@ -102,8 +118,11 @@ mod tests {
 
     /// The poses of a drive at [`SPEED`] over a road that climbs by `slope` for 25 m and is level from there on.
     fn drive(hz: u32, slope: f32) -> Vec<(f32, f32)> {
+        drive_over(hz, |x| x.min(25.0) * slope)
+    }
+
+    fn drive_over(hz: u32, road: impl Fn(f32) -> f32) -> Vec<(f32, f32)> {
         let mut flights = Flights::default();
-        let road = |x: f32| x.min(25.0) * slope;
         let dt = 1.0 / hz as f32;
         (0..hz * 2)
             .map(|step| {
@@ -126,11 +145,24 @@ mod tests {
             assert!((peak - 25.0 * 0.14 - 1.04).abs() < 0.2, "{hz}: {peak}");
             let pitch = |time: f32| drawn[(time * hz as f32) as usize].1;
             let rate = (pitch(0.8) - pitch(0.6)) / 0.2;
-            // At 30 a second the rear leaves one or two whole frames later.
-            assert!((-32.0..if hz == 30 { -15.0 } else { -20.0 }).contains(&rate), "{hz}: {rate} degrees a second");
-            assert!(pitch(0.8) < 2.0, "the nose is on its way down");
+            assert!((-32.0..-20.0).contains(&rate), "{hz}: {rate} degrees a second");
+            assert!(pitch(0.8) < 2.0, "{hz}: the nose is on its way down, {}", pitch(0.8));
             let last = drawn.last().unwrap();
             assert!((last.0 - 3.5).abs() < 1e-3 && last.1.abs() < 1e-2, "{hz}: it stands on the road again");
+        }
+    }
+
+    /// A round top the car only just leaves: the rear touches the road while the front is in the air. It must not be thrown up
+    /// again each time, which stood a car on its nose (-25 degrees; the original's Mustang tips to -3).
+    #[test]
+    fn a_rear_that_touches_a_round_crest_is_not_thrown_up() {
+        for hz in [30, 60, 116] {
+            let drawn = drive_over(hz, |x| {
+                let over = (x - 25.0).clamp(0.0, 26.0);
+                x.min(25.0) * 0.14 + 0.14 * over - over * over / 230.0
+            });
+            let lowest = drawn.iter().map(|p| p.1).fold(0.0, f32::min);
+            assert!((-6.0..-2.0).contains(&lowest), "{hz}: the nose tips to {lowest}");
         }
     }
 
