@@ -137,6 +137,27 @@ fn an_open_track_goes_on_to_the_options_and_the_options_step_and_reset() {
 }
 
 #[test]
+fn the_custom_race_header_hides_all_name_copies_when_changing_cars_and_lists() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut h) = open_in(Mode::Circuit, screen::CAR_SELECT, Args { custom: true, ..Args::default() }) else {
+        return;
+    };
+    for button in [None, Some(pad::RIGHT), Some(pad::DOWN), Some(pad::UP)] {
+        if let Some(button) = button {
+            h.press(button);
+            h.wait(0.5);
+        }
+        let tree = h.screens.trees().pop().unwrap();
+        let names: Vec<_> = tree.nodes.iter().filter(|n| n.name_hash == 0xD6D3_2016).collect();
+        assert!(names.len() >= 2, "the PC package has a second name for the debug caption");
+        for name in names {
+            assert!(!name.visible, "name {:x} after {button:?}", name.guid);
+            assert_eq!(name.text.as_deref(), Some(""));
+        }
+    }
+}
+
+#[test]
 fn the_car_select_starts_in_stock_and_asks_for_the_transmission() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     state::with(|s| s.pick_mut(0).name = None);
