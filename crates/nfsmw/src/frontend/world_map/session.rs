@@ -85,6 +85,8 @@ pub struct WorldMap {
     pub free_pick: bool,
     /// Do not immediately reattach after Back, or lose a chosen icon in a stack.
     pub(super) hold_focus: bool,
+    /// Physical pointer before a keyboard jump moved the map cursor onto a blip.
+    pointer: Option<[f32; 2]>,
     pub editing: Option<usize>,
     pub hidden: Vec<&'static str>,
 }
@@ -106,6 +108,7 @@ impl WorldMap {
             legend_open: true,
             free_pick: false,
             hold_focus: false,
+            pointer: None,
             editing: None,
             hidden: Vec::new(),
         }
@@ -148,11 +151,17 @@ impl WorldMap {
                 on_map = true;
             }
             None => {
-                self.cursor = input.cursor;
+                let moved = self.pointer != input.cursor || input.click || input.secondary;
+                let zoom = input.zoom_lines != 0.0 || input.zoom_all;
+                if !self.hold_focus || moved || zoom || self.filter != previous.2 {
+                    self.cursor = input.cursor;
+                    self.hold_focus = false;
+                }
                 self.move_or_scroll(input, on_map, blips);
             }
         }
-        if previous != (self.cursor, self.camera, self.filter) || input.click {
+        self.pointer = input.cursor;
+        if previous != (self.cursor, self.camera, self.filter) || input.click || input.secondary {
             self.hold_focus = false;
         }
         if input.jump != 0 {

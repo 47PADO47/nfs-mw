@@ -26,6 +26,19 @@ fn press_accept() -> MapInput {
 }
 
 #[test]
+fn keyboard_selection_survives_a_stationary_mouse_until_it_moves() {
+    let mut map = WorldMap::new();
+    let icons = blips();
+    let mouse = hover([0.5; 2]);
+    map.frame(&mouse, &icons);
+    map.frame(&MapInput { jump: 1, ..mouse }, &icons);
+    map.frame(&mouse, &icons);
+    assert_eq!(map.frame(&MapInput { accept: true, ..mouse }, &icons), Outcome::AskGps(0));
+    map.frame(&hover([0.8; 2]), &icons);
+    assert_eq!(map.attached, Some(2));
+}
+
+#[test]
 fn the_map_opens_on_locations_zoomed_out() {
     let map = WorldMap::new();
     assert_eq!(map.filter, Filter::Locations);
