@@ -4632,6 +4632,7 @@ dependencies = [
  "open",
  "png",
  "raw-window-handle",
+ "rayon",
  "save-store",
  "serde",
  "serde_json",

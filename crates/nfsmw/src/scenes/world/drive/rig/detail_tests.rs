@@ -7,6 +7,24 @@ use crate::{
 use blackbox_scenery::LodView;
 
 #[test]
+#[ignore = "requires installed traffic and police cars"]
+fn installed_traffic_rigs_have_their_exact_lamps_when_upload_returns() {
+    let dir = game_install::GameDir::open(std::env::var("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let mut backend = NullBackend::new(crate::settings::test_caps::native());
+    let options = nfsmw_data::car::LoadOptions { lod: 'A', all_parts: false, preset: None };
+    for name in ["TRAFTAXI", "TRAF4DSEDA", "COPMIDSIZE", "COPGTO"] {
+        let model = nfsmw_data::car::load_driving(&dir, name, &options).unwrap();
+        let expected = CarLights::for_model(&model);
+        if name.starts_with("TRAF") {
+            assert!(model.indicators.is_some(), "{name} must exercise indicator fitting");
+        }
+        let rig = CarRig::upload_traffic(&mut backend, keys::next_car(), model, CarShading::Glossy, Vec3::Z);
+        assert_eq!(rig.lights(), &expected, "{name}");
+        rig.release(&mut backend);
+    }
+}
+
+#[test]
 #[ignore = "requires an installed game"]
 fn installed_car_detail_switches_cached_meshes_without_uploads_or_actor_mutation() {
     let dir = game_install::GameDir::open(std::env::var("NFSMW_GAME_DIR").unwrap()).unwrap();
