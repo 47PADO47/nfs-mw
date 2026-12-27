@@ -57,6 +57,10 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
 - **One rival:** the reputation overview, the rival's races, milestones and bounty, and the way into the next boss race are
   lists with the rival beside them: the picture, the car and what the rival still asks for (`menu/rival_sheet.rs`). A race
   shows its map, a milestone its goal and the time or the figure to beat.
+- **A rival's page** (`SafeHouseRivalBio.fng`, `menu/rival_bio.rs`): the game's own picture of the rival (`RIVAL_nn_BG`)
+  over the whole window, their tag (`RIVAL_nn_GRAF`) sprayed on it, and at its dark side the rank as the title and, at the
+  foot, the name, the alias, the car, the strength and the bio in a column of at most 390 units. Opened from a menu it is
+  there at once. Section 2.2 has the introduction of a new rival.
 - **A race on the road:** Interact at a race's marker opens the race on a narrow sheet at the right, over the game, which stays
   in view (`menu/event.rs`; [../career-engage-event.md](../career-engage-event.md)). It has the kind and what a win pays, the
   name, the whole route, the laps, the length and the police, and the player's best; a race never driven says so instead
@@ -88,7 +92,7 @@ Remastered; only the drawing changes. The rename keeps one predicate, not two co
   the frame of the press and listens a frame or two later (`frontend/screens/quick.rs`). A button held over from the page
   before is dead until it is let go while the others work, so one press never goes two pages on. The last press made while
   no page listens is kept for 0.4 s and carried out once, but never answers a question (a dialog). Pages that tell
-  something at their own pace (a photo, a message, the marker cards, the loading screen) keep the package's time, and so
+  something at their own pace (a photo, a message, the marker cards, the loading screen, a new rival) keep the package's time, and so
   does the ticket of an arrest, which ends in a choice that costs money. The other results answer like any page.
   Original and Remastered keep every wait.
 - **Scale:** menus have their own scale (1.0) and take `[custom_hud] text_size`, `high_contrast` and `palette`, not
@@ -160,6 +164,29 @@ What an escape paid (`PostRace_MilestoneRewards.fng`) is told in beats, as the o
 **The sounds of a page that is run ahead.** The packages play their sounds from scripts. Custom runs a page's scripts ahead
 to where the page listens (section 1), so the ticks of the statistics' rows all came in one frame and were heard as one.
 A sound that a script repeats now keeps its distance from the first one; a page that closes takes its remaining ticks with it.
+
+### 2.2 A new rival [ours]
+
+The bio of the Blacklist sequence introduces the rival. The package plays its introduction and its sounds unseen, at its
+own pace, and the look shows its own at the same times (`ui/theme/rival_intro.rs`; the clock is read off the title's
+scripts, `career_screens/blacklist_introduction.rs`).
+
+| Seconds | The original | Sound | The Custom look |
+|---|---|---|---|
+| 0.38 | the picture fades in | | the picture, dark |
+| 0.80 | "next rival" slams | 159 | "next rival" hits |
+| 1.08 | "blacklist" and the rank slam | 90 | the rank hits, a stroke is drawn under it |
+| 3.42 | "next rival" goes | 156 | it is whipped away |
+| 3.58 | "blacklist" goes | | it follows |
+| 4.15 | splashes of paint | 158 | the rival is lit |
+| 4.42 | the rank comes back at the top | 159 | the title hits |
+| 4.58 | the name slams, then the alias | | the name sweeps in, then the alias |
+| 4.78 | the tag | | the tag is sprayed |
+| 7.92 | all of it leaves | 156 | the name makes room |
+| 8.33 | the page of facts | 130 | the facts and the bio come in under the name |
+
+A press before the facts are there brings them at once, with that page's one sound and none of those still to come; the
+next press goes on. Leaving takes 0.12 s, in which the page goes dark. Without motion the parts fade in at the same times.
 
 ## 3. Screens
 

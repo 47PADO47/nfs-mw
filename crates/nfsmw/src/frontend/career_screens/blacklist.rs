@@ -149,6 +149,7 @@ pub(super) fn rival_info(bin: u8, status: RivalStatus, bounty: u32) -> RivalInfo
         strength: game_text(&rival_key(bin, "STRENGTH")),
         bounty: grouped(i64::from(bounty)),
         status,
+        ..RivalInfo::default()
     }
 }
 

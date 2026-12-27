@@ -57,6 +57,22 @@ const UNDER_WORDS: f32 = 0.6;
 const GLINT_SECS: f32 = 0.42;
 const GLINT: f32 = 30.0;
 
+/// How the page's title comes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Come {
+    /// Since when it does, seconds.
+    pub open: f32,
+    /// Its size now, 1 at rest.
+    pub size: f32,
+}
+
+impl Come {
+    /// It slides in as the page opens.
+    pub fn plain(open: f32) -> Self {
+        Self { open, size: 1.0 }
+    }
+}
+
 impl Parts<'_, '_> {
     /// The shade behind a list whose rows end at `right` and have values or not (`wide`), in a menu of `style`.
     pub(super) fn backdrop(&mut self, style: MenuStyle, right: f32, wide: bool) {
@@ -103,12 +119,16 @@ impl Parts<'_, '_> {
 
     /// The page's title at `y`, with its brush stroke. Nothing for an empty title.
     pub(super) fn heading(&mut self, title: &str, y: f32) {
+        self.heading_as(title, y, Come::plain(self.pace().open));
+    }
+
+    /// The same, coming as `come` says.
+    pub(super) fn heading_as(&mut self, title: &str, y: f32, Come { open, size: grown }: Come) {
         if title.is_empty() {
             return;
         }
         let frame = self.frame();
         let (s, sizing) = (frame.scale(), frame.sizing());
-        let open = self.pace().open;
         let drawn = frame.drawn();
         let label = Label::stencil(title.to_uppercase(), size::MENU_TITLE * drawn);
         let label = label.fitted(frame.safe().w * TITLE_ROOM, sizing);
@@ -124,6 +144,10 @@ impl Parts<'_, '_> {
         let ends = [accent, deep(accent), deep(accent), accent];
         self.shape(Shape::new().part_of(art::BRUSH, stroke, [0.0, 0.0, along, 1.0], ends));
         let shown = ease_out(open - 0.03, 0.14);
+        if grown != 1.0 {
+            let label = Label::stencil(title.to_uppercase(), label.size() * grown);
+            return self.text(label.opacity(shown), (left + width / 2.0, y), Align::Centre);
+        }
         self.text(label.opacity(shown), (left - 26.0 * s * (1.0 - shown), y), Align::Left);
     }
 

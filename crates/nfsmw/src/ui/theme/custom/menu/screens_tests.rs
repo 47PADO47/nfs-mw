@@ -113,6 +113,7 @@ fn rival(rank: u8, status: RivalStatus) -> MenuEntry {
         strength: "Infractions".into(),
         bounty: format!("{rank},000"),
         status,
+        ..RivalInfo::default()
     };
     MenuEntry {
         label: format!("Rival {rank}"),
@@ -199,24 +200,4 @@ fn the_fifteen_rows_clear_the_footer_and_a_point_finds_its_row() {
     assert_eq!(at(rows.right() + 2.0, 3), None, "right of the rows");
     let below = Vec2::new(rows.left() + 50.0, rows.row_y(14) + 40.0);
     assert_eq!(blacklist_row_at(below, &list, ASPECT, 1.0), None, "below the last rival");
-}
-
-#[test]
-fn the_bio_page_shows_the_rival_its_facts_and_the_wrapped_bio() {
-    let bio = "He is a rich guy from the coast and he thinks garage custom is an excuse for being broke. ".repeat(3);
-    let page = MenuList {
-        title: "Blacklist 10".into(),
-        message: bio,
-        entries: vec![rival(10, RivalStatus::InProgress)],
-        style: MenuStyle::Rival,
-        ..blacklist(0, ASPECT)
-    };
-    let nodes = built(ElementId::Blacklist, page);
-    let drawn = texts(&nodes);
-    for text in ["BLACKLIST 10", "RIVAL 10", "ALIAS", "CAR", "STRENGTH", "Baron", "Porsche", "Infractions"] {
-        assert!(drawn.contains(&text), "{text:?}");
-    }
-    let wrapped = drawn.iter().filter(|line| line.contains("garage") || line.starts_with("He is")).count();
-    assert!(wrapped >= 2, "the bio is wrapped into lines: {drawn:?}");
-    assert_eq!(pictures(&nodes, 1010), 1);
 }

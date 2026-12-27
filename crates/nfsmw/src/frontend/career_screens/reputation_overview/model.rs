@@ -3,8 +3,23 @@
 use nfsmw_career::blacklist::Counters;
 use nfsmw_career::settings::{FIRST_RIVAL_STAGE, Flags};
 
-use super::super::blacklist::{RivalRow, start_bin};
+use super::super::blacklist::{RivalRow, carry, start_bin};
 use crate::frontend::ids::screen;
+use crate::frontend::logic::{Args, Command};
+
+/// The command that opens the overview at `bin`.
+pub fn command(bin: u8, from: Args) -> Command {
+    let args = Args { overview_sheet: from.overview_sheet, ..carry(from, bin, false) };
+    Command::Switch(package(args.pause).to_string(), args)
+}
+
+/// The overview's file, at the safe house or in the pause menu.
+pub(in crate::frontend) fn package(in_game: bool) -> &'static str {
+    match in_game {
+        true => screen::IN_GAME_REPUTATION_OVERVIEW,
+        false => screen::SAFE_HOUSE_REPUTATION_OVERVIEW,
+    }
+}
 
 /// Lowest rival the overview steps to: the one the career is at (the earlier ones are the beaten rivals above it).
 pub fn lowest(current: u8) -> u8 {
