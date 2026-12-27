@@ -200,8 +200,19 @@ impl TireEffects {
         velocity: Vec3,
         dt: f32,
     ) {
+        self.scene_smoke(slot, contacts, velocity, dt, false);
+    }
+
+    pub(in crate::scenes::world) fn scene_smoke(
+        &mut self,
+        slot: usize,
+        contacts: [Option<Contact>; 4],
+        velocity: Vec3,
+        dt: f32,
+        haze: bool,
+    ) {
         if self.can_emit_smoke() && dt.is_finite() && dt > 0.0 && velocity.is_finite() {
-            self.smoke.emit_car(slot, contacts, velocity, dt);
+            self.smoke.emit_car(slot, contacts, velocity, dt, haze);
         }
     }
 

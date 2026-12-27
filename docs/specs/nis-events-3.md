@@ -219,3 +219,17 @@ In the recorded opening, the released patrol body has nonzero rotation rates on 
 three axes immediately before and after the ownership change [measured]. Carry the
 shortest world-space rotation between consecutive supported poses into the free
 body [ours]. A channel cut contributes no spin. The junction keeps its yaw-only rule.
+
+### Opening vehicle damage and debris
+
+The comparison shows a dented patrol car in the intersection and a damaged
+cruiser entering the later pile-up. The scene's explicit vehicle damage cues are
+repairs. They do not describe the initial dents or order the doors to fall off.
+Use the normal vehicle sequencer described in [world sequencers](world-sequencers.md)
+and [police appearance](cop-visible-damage.md) for cars spawned by the opening.
+Submit eligible prop contacts while on the animation as well as contacts during
+free motion. After each scene physics step, process queued damage and any timed
+part releases once, using the scene camera for the distance test. Keep damage
+through ordinary animation handoffs. A repair resets the car's visible parts,
+pending damage and sequencer. Do not advance the parked race cars, pursuit
+statistics or unrelated traffic [host integration].

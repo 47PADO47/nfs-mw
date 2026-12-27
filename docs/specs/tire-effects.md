@@ -92,3 +92,13 @@ matching unlock before the channels are released. Later straight runs have no su
 twin trails in the PC capture. Treat a return from physics to animation as a fresh
 brake state for this scene [inferred]. A redundant attach leaves a live cue alone.
 Keep the lock for the release itself. New skid and burnout cues still apply.
+
+### Opening haze
+
+In the supplied opening comparison the sliding cars leave dark tread marks with
+a short, translucent haze. The persistent twin white trails obscure those marks
+in the host, especially in the intersection and before the pile-up. Keep the
+same slip, contact points and mark strength. Use a short-lived, low-opacity puff
+for the opening only. Keep the emission cadence so rapidly moving tyres still
+leave a continuous trail. High quality emits twice as many puffs, so halve the
+opacity per puff there. The opacity and lifetime are host presentation choices.

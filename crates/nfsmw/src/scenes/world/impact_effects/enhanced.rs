@@ -123,6 +123,11 @@ pub(in crate::scenes::world) struct WallFx {
 }
 
 impl WallFx {
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn live_sparks(&self) -> usize {
+        self.particles.iter().filter(|p| p.kind == KindFx::Hot && p.age < p.life).count()
+    }
+
     pub(super) fn status(&self) -> String {
         if self.emitted == 0 {
             return String::new();
@@ -282,6 +287,17 @@ impl WallFx {
                 });
             }
         }
+    }
+
+    /// The opening holds on the flying fragments after the cars separate.
+    pub(in crate::scenes::world) fn finish_opening_step(&mut self, world: &blackbox_collision::CollisionWorld) {
+        // begin aged the old grains. Only this tick's births are at the end with zero age.
+        for p in self.particles.iter_mut().rev().take_while(|p| p.age == 0.0) {
+            if p.kind == KindFx::Hot {
+                p.life += 0.45 * p.seed.powi(4);
+            }
+        }
+        self.bounce(world);
     }
 
     pub(in crate::scenes::world) fn bounce(&mut self, world: &blackbox_collision::CollisionWorld) {

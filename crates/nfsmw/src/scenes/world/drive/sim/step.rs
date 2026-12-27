@@ -233,6 +233,23 @@ impl CarSim {
         }));
         self.append_ground_damage(&mut impact.damage);
         self.queue_ground_effects();
+        self.queue_body_effects(&impact);
+        match self.ride.as_deref_mut() {
+            Some(ride) => ride.advance(start.delta),
+            None => self.advance_wheel_visuals(start.delta),
+        }
+        let body = self.vehicle.body();
+        self.memo.record(&input, &impact, self.before_velocity, body.linear_velocity, body.mass());
+        self.queue_non_player_sounds(&impact);
+        self.advance_lamps(input.brake, start.delta);
+        self.apply_air_control(start.air);
+        impact
+    }
+}
+
+impl CarSim {
+    /// Damage and visible effects share the contact even when animation drives the car.
+    pub(super) fn queue_body_effects(&mut self, impact: &Impact) {
         for &raw in &impact.effects {
             self.queue_effect(raw);
         }
@@ -244,15 +261,5 @@ impl CarSim {
                 events.hit(hit);
             }
         }
-        match self.ride.as_deref_mut() {
-            Some(ride) => ride.advance(start.delta),
-            None => self.advance_wheel_visuals(start.delta),
-        }
-        let body = self.vehicle.body();
-        self.memo.record(&input, &impact, self.before_velocity, body.linear_velocity, body.mass());
-        self.queue_non_player_sounds(&impact);
-        self.advance_lamps(input.brake, start.delta);
-        self.apply_air_control(start.air);
-        impact
     }
 }

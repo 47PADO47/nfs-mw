@@ -141,3 +141,12 @@ A PC body trace shows angular motion on all three axes through the patrol car's 
 The host estimates that motion from successive road-supported poses. No collision outcome
 or vehicle trajectory is prescribed. The installed regression compares animation and
 ownership inputs across four render rates. It does not assert identical road residency.
+
+## Opening damage
+
+The supplied comparison shows damaged bodywork entering the pile-up and detached
+parts during it. A PC event trace shows three damage resets on one traffic
+channel and no command prescribing damage to a cruiser. The host already queues
+car pair hits. Its normal damage update is suspended while a scene runs.
+The opening reuses the existing vehicle event and fragment code for spawned
+cars. The time of an individual panel release remains dependent on contacts.

@@ -92,7 +92,8 @@ impl WorldScene {
         let ((_, _, driven), pose) = geometry?;
         let slide = Slide { driven, locked, burnout: motion.burnout, velocity, yaw_rate, steer: pose.wheels[0].steer };
         let contacts = slide.contacts(spot, treads);
-        self.players.lead_mut()?.effects.actor_smoke(slot, contacts, velocity, dt);
+        let haze = self.nis.playing_name().is_some_and(|name| name.eq_ignore_ascii_case("IntroNisDD"));
+        self.players.lead_mut()?.effects.scene_smoke(slot, contacts, velocity, dt, haze);
         let on_road = contacts.map(|contact| {
             let c = contact?;
             let (at, forward) = (Vec3::from(space::to_physics(c.point)), Vec3::from(space::to_physics(c.forward)));

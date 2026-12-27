@@ -54,3 +54,15 @@ uses the original emitter's velocity, lifetime and stop events. Preserve the gla
 cool tint, replace animated sparks too and keep dust and debris. An impact rate change
 affects newly started bursts. Zero length gives point glints. Zero brightness leaves the
 separately adjustable illumination alone. Values range from zero to 200 percent.
+
+### Opening collisions
+
+The opening runs contact physics while the normal world update is suspended.
+Carry the selected impact and scrape tuning into each scene tick. Sweep enhanced
+particles against the resident collision world after advancing them so a grain can
+rebound or split instead of going through the road. The comparison shows a wide
+fan persisting as the cars separate. Let the heaviest hot grains glow for up
+to another 0.45 seconds in the opening, proportional to the same mass estimate
+that determines their radius [host choice]. Use the same material filters,
+camera distance, pair merging and particle limits as in gameplay. Broken vehicle
+parts and glass effects use the separate vehicle sequencer.
