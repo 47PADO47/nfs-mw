@@ -104,7 +104,7 @@ impl Effect for WetEffect {
             }
             self.cursor = 0;
         }
-        super::super::multichannel::reflections(&mut wet[..input.len()]);
+        super::super::multichannel::reflections(&mut wet[..input.len()], matches!(self.row, Some(5 | 6)));
         for (frame, send) in input.iter_mut().zip(wet) {
             *frame += send;
         }

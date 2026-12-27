@@ -51,7 +51,7 @@ impl Backend for Device {
             let mut warned = false;
             while !control.done.load(Ordering::Acquire) {
                 let mode = control.mode();
-                let result = player.play(&control, mode);
+                let result = player.output(&control, mode);
                 TestTone::connect(0);
                 if let Err(e) = result {
                     if !warned {
@@ -102,6 +102,43 @@ impl Player {
         self.mixer.render(&mut self.renderer, &mut scratch[..count * 2], 2);
     }
 
+    fn output(&mut self, control: &Control, mode: AudioOutput) -> Result<()> {
+        if mode == AudioOutput::Spatial {
+            match self.spatial(control) {
+                Ok(()) => return Ok(()),
+                Err(e) => log::info!("spatial output unavailable, using speakers: {e:#}"),
+            }
+        }
+        self.play(control, mode)
+    }
+
+    fn spatial(&mut self, control: &Control) -> Result<()> {
+        let mut output = super::spatial_output::Spatial::open()?;
+        self.change_rate(48000);
+        let mut test = TestTone::connect(output.speakers());
+        let mut check = Instant::now();
+        log::info!("audio Windows spatial sound, {} static channels", output.speakers());
+        while control.running(AudioOutput::Spatial) {
+            if check.elapsed() >= Duration::from_millis(500) {
+                if !output.still_default()? {
+                    break;
+                }
+                check = Instant::now();
+            }
+            output.update(self.mixer.wanted(), |pcm, count, height| {
+                let positions = self.mixer.spatial(&mut self.renderer, pcm, count, height);
+                test.mix(
+                    pcm,
+                    super::multichannel::objects::WIDTH,
+                    self.rate,
+                    f32::from_bits(control.master.load(Ordering::Relaxed)),
+                );
+                positions
+            })?;
+        }
+        Ok(())
+    }
+
     fn play(&mut self, control: &Control, mode: AudioOutput) -> Result<()> {
         let mut stream = Stream::open()?;
         let format = stream.format();
@@ -136,6 +173,9 @@ impl Player {
             ensure!(frames <= capacity, "speaker buffer changed");
             let pcm = &mut data[..frames * channels];
             self.mixer.render(&mut self.renderer, pcm, channels);
+            if mode == AudioOutput::Automatic && channels >= 6 && !stream.confirmed {
+                super::speakers::protect_centre(pcm, channels);
+            }
             test.mix(pcm, channels, self.rate, f32::from_bits(control.master.load(Ordering::Relaxed)));
             if channels != format.channels {
                 // Kira's original output on wide devices: front pair, then silence.

@@ -2,7 +2,7 @@
 //! launch, hotplug or option restore. A new endpoint clears pending tones.
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const LABELS: [&str; 8] = [
+const LABELS: [&str; 12] = [
     "speaker-front-left",
     "speaker-front-right",
     "speaker-centre",
@@ -11,6 +11,10 @@ const LABELS: [&str; 8] = [
     "speaker-back-right",
     "speaker-side-left",
     "speaker-side-right",
+    "speaker-top-front-left",
+    "speaker-top-front-right",
+    "speaker-top-back-left",
+    "speaker-top-back-right",
 ];
 static CHANNELS: AtomicUsize = AtomicUsize::new(0);
 static SELECTED: AtomicUsize = AtomicUsize::new(0);
@@ -91,12 +95,36 @@ impl TestTone {
     }
 }
 
+/// A receiver can offer a multichannel mix format without declaring its
+/// physical speakers. In Automatic keep half the centre power in the front
+/// pair. Explicit Surround and the channel test stay discrete.
+#[cfg(any(windows, test))]
+pub(super) fn protect_centre(pcm: &mut [f32], channels: usize) {
+    for frame in pcm.chunks_exact_mut(channels) {
+        let centre = frame[2];
+        frame[2] *= std::f32::consts::FRAC_1_SQRT_2;
+        frame[0] = (frame[0] + centre * 0.5).clamp(-1., 1.);
+        frame[1] = (frame[1] + centre * 0.5).clamp(-1., 1.);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
+    fn unconfirmed_centre_survives_front_only_playback_at_constant_total_power() {
+        for channels in [6, 8] {
+            let mut pcm = [0.; 8];
+            pcm[2] = 0.5;
+            protect_centre(&mut pcm, channels);
+            assert_eq!(pcm[..2], [0.25, 0.25]);
+            assert!((pcm.iter().map(|x| x * x).sum::<f32>() - 0.25).abs() < 1e-6);
+        }
+    }
+
+    #[test]
     fn speaker_test_is_opt_in_and_only_drives_the_displayed_channel() {
-        for channels in [2, 6, 8] {
+        for channels in [2, 6, 8, 12] {
             let mut tone = TestTone::connect(channels);
             let mut frames = vec![0.; channels * 25000];
             tone.mix(&mut frames, channels, 48000, 1.);

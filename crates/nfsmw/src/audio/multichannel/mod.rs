@@ -4,6 +4,7 @@
 //! parent consumes that envelope and the group's wide samples together. Nothing
 //! from the child is also submitted to the stereo sum. Master works the same way.
 pub(super) mod moment;
+pub(super) mod objects;
 mod pan;
 pub(super) mod scene;
 #[cfg(test)]
@@ -22,12 +23,15 @@ use super::OutputManager;
 
 pub(super) const BLOCK: usize = 128;
 type Bed = [f32; 8];
-type Block = [Bed; BLOCK];
+use objects::{DYNAMIC, LIMIT, Objects, WIDTH};
+type Block = [[f32; WIDTH]; BLOCK];
 
 pub(super) struct Bus {
     pub(super) channels: usize,
     pub(super) group: Block,
     main: Block,
+    objects: Objects,
+    spatial: bool,
 }
 
 thread_local! {
@@ -56,13 +60,45 @@ pub(super) struct Mixer {
 #[cfg(any(windows, test))]
 impl Default for Mixer {
     fn default() -> Self {
-        Self { bus: Some(Box::new(Bus { channels: 0, group: [[0.; 8]; BLOCK], main: [[0.; 8]; BLOCK] })) }
+        Self {
+            bus: Some(Box::new(Bus {
+                channels: 0,
+                group: [[0.; WIDTH]; BLOCK],
+                main: [[0.; WIDTH]; BLOCK],
+                objects: Objects::default(),
+                spatial: false,
+            })),
+        }
     }
 }
 
 #[cfg(any(windows, test))]
 impl Mixer {
     pub fn render(&mut self, renderer: &mut Renderer, out: &mut [f32], channels: usize) {
+        self.mix(renderer, out, channels, channels);
+    }
+
+    pub fn wanted(&self) -> usize {
+        self.bus.as_ref().unwrap().objects.wanted()
+    }
+
+    pub fn spatial(
+        &mut self,
+        renderer: &mut Renderer,
+        out: &mut [f32],
+        count: usize,
+        height: bool,
+    ) -> [[f32; 3]; LIMIT] {
+        let bus = self.bus.as_mut().unwrap();
+        bus.spatial = true;
+        bus.objects.begin(count, height);
+        self.mix(renderer, out, 8, WIDTH);
+        let bus = self.bus.as_mut().unwrap();
+        bus.spatial = false;
+        bus.objects.positions
+    }
+
+    fn mix(&mut self, renderer: &mut Renderer, out: &mut [f32], channels: usize, stride: usize) {
         renderer.on_start_processing();
         if channels <= 2 {
             renderer.process(out, channels as u16);
@@ -71,17 +107,16 @@ impl Mixer {
         let mut gain = [0.; BLOCK * 2];
         self.bus.as_mut().unwrap().channels = channels;
         BUS.set(self.bus.take());
-        for dst in out.chunks_mut(BLOCK * channels) {
-            let count = dst.len() / channels;
+        for dst in out.chunks_mut(BLOCK * stride) {
+            let count = dst.len() / stride;
             renderer.process(&mut gain[..count * 2], 2);
             active(|bus| {
-                for ((frame, row), master) in
-                    dst.chunks_exact_mut(channels).zip(&mut bus.main).zip(gain.chunks_exact(2))
+                for ((frame, row), master) in dst.chunks_exact_mut(stride).zip(&mut bus.main).zip(gain.chunks_exact(2))
                 {
                     for (sample, value) in frame.iter_mut().zip(row.iter()) {
                         *sample = (*value * master[0]).clamp(-1., 1.);
                     }
-                    *row = [0.; 8];
+                    *row = [0.; WIDTH];
                 }
             });
         }
@@ -116,10 +151,11 @@ impl Effect for Tap {
                         group[2] += (frame.left + frame.right) * std::f32::consts::FRAC_1_SQRT_2;
                     }
                     Self::Return => {
-                        for (dst, src) in main.iter_mut().zip(group.iter()) {
+                        let end = if bus.spatial { WIDTH } else { bus.channels };
+                        for (dst, src) in main[..end].iter_mut().zip(group.iter()) {
                             *dst += *src * frame.left;
                         }
-                        *group = [0.; 8];
+                        *group = [0.; WIDTH];
                         *frame = Frame::ZERO;
                         continue;
                     }
@@ -150,11 +186,26 @@ pub(super) fn group(
     Ok(child)
 }
 
-pub(super) fn reflections(input: &mut [Frame]) {
+pub(super) fn reflections(input: &mut [Frame], covered: bool) {
     active(|bus| {
         for (frame, bed) in input.iter_mut().zip(&mut bus.main) {
-            pan::diffuse(bed, bus.channels, *frame);
+            pan::diffuse(bed, bus.channels, *frame, covered && bus.spatial && bus.objects.height);
             *frame = Frame::ZERO;
         }
     });
+}
+
+/// If the provider revokes an object between GetBuffer and SetPosition,
+/// return this update's mono samples to the bed without advancing time again.
+#[cfg(any(windows, test))]
+pub(super) fn fold_object(samples: &mut [f32], slot: usize, [x, _, z]: [f32; 3]) {
+    let fraction = x.atan2(-z) / std::f32::consts::TAU;
+    let angle = (fraction * 65536.) as i32 as u16;
+    let gains = pan::weights(8, angle, Placement::Point);
+    for frame in samples.chunks_exact_mut(WIDTH) {
+        let mono = std::mem::take(&mut frame[DYNAMIC + slot]);
+        for (dst, gain) in frame.iter_mut().zip(gains) {
+            *dst = (*dst + mono * gain).clamp(-1., 1.);
+        }
+    }
 }

@@ -1,4 +1,4 @@
-use super::{Bed, active};
+use super::{Bed, active, objects};
 use kira::Frame;
 use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
 
@@ -7,7 +7,7 @@ pub enum Placement {
     #[default]
     Point,
     Player,
-    Rain,
+    Rain(bool),
     Rotor(f32),
     Siren,
     Vehicle,
@@ -46,7 +46,15 @@ pub(super) fn weights(channels: usize, azimuth: u16, place: Placement) -> Bed {
 
 /// Preserve L/R decorrelation and equal energy per side, leaving bass management
 /// to the endpoint. 7.1 shares the surround component between rear and side.
-pub(super) fn diffuse(bed: &mut Bed, channels: usize, frame: Frame) {
+pub(super) fn diffuse(bed: &mut [f32], channels: usize, frame: Frame, height: bool) {
+    let mut frame = frame;
+    if height {
+        for (i, sample) in [frame.left, frame.right].into_iter().enumerate() {
+            bed[objects::HEIGHT + i] += sample * 0.35;
+            bed[objects::HEIGHT + i + 2] += sample * 0.35;
+        }
+        frame *= (1.0_f32 - 2. * 0.35 * 0.35).sqrt();
+    }
     for (i, sample) in [frame.left, frame.right].into_iter().enumerate() {
         bed[i] += sample * FRAC_1_SQRT_2;
         if channels == 6 {
@@ -60,6 +68,7 @@ pub(super) fn diffuse(bed: &mut Bed, channels: usize, frame: Frame) {
 
 #[derive(Default)]
 pub(in crate::audio) struct Panner {
+    id: u64,
     current: Bed,
     target: Bed,
     left: usize,
@@ -84,6 +93,14 @@ impl Panner {
 
     pub fn route(&mut self, frames: &mut [Frame], offset: usize, place: Placement, azimuth: u16, mono: bool) {
         active(|bus| {
+            let lane = if bus.spatial {
+                if self.id == 0 {
+                    self.id = objects::identity();
+                }
+                bus.objects.lane(self.id, place, azimuth, frames)
+            } else {
+                None
+            };
             let target = weights(bus.channels, azimuth, place);
             if self.target != target {
                 if self.target == [0.; 8] {
@@ -94,15 +111,19 @@ impl Panner {
             }
             for (frame, bed) in frames.iter_mut().zip(&mut bus.group[offset..]) {
                 let input = std::mem::replace(frame, Frame::ZERO);
-                if place == Placement::Rain {
+                if let Placement::Rain(open) = place {
                     let level = if mono { FRAC_1_SQRT_2 } else { 1. };
-                    diffuse(bed, bus.channels, input * level);
+                    diffuse(bed, bus.channels, input * level, open && bus.spatial && bus.objects.height);
                     continue;
                 }
                 let gains = self.next();
                 let mid = (input.left + input.right) * if mono { 0.5 } else { FRAC_1_SQRT_2 };
-                for (gain, sample) in gains.into_iter().zip(bed.iter_mut()) {
-                    *sample += gain * mid;
+                if let Some(channel) = lane {
+                    bed[channel] += mid;
+                } else {
+                    for (gain, sample) in gains.into_iter().zip(bed.iter_mut()) {
+                        *sample += gain * mid;
+                    }
                 }
                 if !mono {
                     // An orthogonal side vector preserves anti-phase detail and

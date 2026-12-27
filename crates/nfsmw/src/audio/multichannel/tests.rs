@@ -11,7 +11,12 @@ fn render<'a>(out: &'a mut Output, mixer: &mut Mixer, frames: usize, channels: u
     let OutputManager::Replay(manager) = &mut out.manager else { unreachable!() };
     let backend = manager.backend_mut();
     backend.samples.resize(frames * channels, 0.);
-    mixer.render(backend.renderer.as_mut().unwrap(), &mut backend.samples, channels);
+    let renderer = backend.renderer.as_mut().unwrap();
+    if channels == WIDTH {
+        mixer.spatial(renderer, &mut backend.samples, mixer.wanted(), true);
+    } else {
+        mixer.render(renderer, &mut backend.samples, channels);
+    }
     &backend.samples
 }
 
@@ -29,8 +34,8 @@ fn params(azimuth: u16, place: Placement) -> Params {
     Params { gain: 1., dry: 1., wet: 0., pan: crate::audio::shaped::pan(azimuth), mono: true, azimuth, place }
 }
 
-fn power(samples: &[f32], channels: usize) -> [f64; 8] {
-    let mut power = [0.; 8];
+fn power(samples: &[f32], channels: usize) -> [f64; WIDTH] {
+    let mut power = [0.; WIDTH];
     for (i, s) in samples.iter().enumerate() {
         assert!(s.is_finite() && s.abs() < 1.);
         power[i % channels] += f64::from(*s).powi(2);
@@ -139,14 +144,14 @@ fn speech_world_and_music_follow_their_own_faders_once() {
 
 #[test]
 fn moving_chase_in_memory() {
-    for channels in [2, 6, 8] {
+    for channels in [2, 6, 8, WIDTH] {
         let mut output = graph(48000);
         let mut mixer = Mixer::default();
         let mut voices = Vec::new();
         for i in 0..64 {
             let place = match i {
                 0 => Placement::Rotor(1.),
-                1 => Placement::Rain,
+                1 => Placement::Rain(true),
                 2 => Placement::Player,
                 3..=10 => Placement::Siren,
                 _ => Placement::Vehicle,
@@ -159,9 +164,9 @@ fn moving_chase_in_memory() {
             voices.push(handle);
         }
         let mut peak = 0f32;
-        let mut previous = [0.; 8];
+        let mut previous = [0.; WIDTH];
         let mut delta = 0f32;
-        let mut totals = [0.; 8];
+        let mut totals = [0.; WIDTH];
         let mut times = Vec::new();
         for block in 0..300u32 {
             for (i, handle) in voices.iter().enumerate() {
@@ -221,7 +226,7 @@ fn installed_surround_chase_and_tunnel() {
     use glam::Vec3;
     let path = std::env::var_os("NFSMW_GAME_DIR").unwrap();
     let dir = game_install::GameDir::open(path).unwrap();
-    for channels in [2, 6, 8] {
+    for channels in [2, 6, 8, WIDTH] {
         let mut audio =
             Audio::with_output(dir.clone(), Volumes { master: 0.35, ..Default::default() }, Some(graph(48000)));
         let mut mixer = Mixer::default();
@@ -241,7 +246,7 @@ fn installed_surround_chase_and_tunnel() {
         if channels > 2 {
             assert!(wet[4] > 0. && wet[5] > 0.);
         }
-        let mut totals = [0.; 8];
+        let mut totals = [0.; WIDTH];
         let mut peak = 0f32;
         let mut times = Vec::new();
         let dt = 1. / 60.;
@@ -340,7 +345,7 @@ fn passing_car_moves_from_rear_to_side_to_front_and_releases() {
                 params: params(32768, Placement::Vehicle),
             })
             .unwrap();
-        let mut previous = [0.; 8];
+        let mut previous = [0.; WIDTH];
         let mut delta = 0f32;
         let mut total = 0.;
         for tick in 0..106 {
@@ -359,7 +364,7 @@ fn passing_car_moves_from_rear_to_side_to_front_and_releases() {
                 0 => assert!(p[4] > 1. && p[5] > 1.),
                 50 => assert!(p[channels - 1] > 2.5),
                 100 => assert!(p[2] > 3.),
-                105 => assert_eq!(p, [0.; 8]),
+                105 => assert_eq!(p, [0.; WIDTH]),
                 _ => {}
             }
             for (i, s) in samples.iter().enumerate() {
@@ -369,5 +374,55 @@ fn passing_car_moves_from_rear_to_side_to_front_and_releases() {
         }
         println!("pass {channels}ch total {total:.4}, max step {delta:.5}");
         assert!(delta < 0.01);
+    }
+}
+
+#[test]
+fn overhead_movement_and_slot_loss_keep_every_sample() {
+    let mut output = graph(48000);
+    let mut mixer = Mixer::default();
+    let voice = output
+        .world
+        .play(ShapedData {
+            data: tone(400., 0.125),
+            wet: output.wet.sender(Group::World),
+            params: params(16384, Placement::Rotor(1.)),
+        })
+        .unwrap();
+    let OutputManager::Replay(manager) = &mut output.manager else { unreachable!() };
+    let renderer = manager.backend_mut().renderer.as_mut().unwrap();
+    let mut data = vec![0.; 480 * WIDTH];
+    for (tick, available) in [0, 1, 1, 0, 1].into_iter().enumerate() {
+        if tick == 2 {
+            voice.spatial.set(|p| p.place = Placement::Rotor(0.6));
+        }
+        let positions = mixer.spatial(renderer, &mut data, available, true);
+        let levels = power(&data, WIDTH);
+        println!(
+            "rotor update {tick}, slots {available}, position {:?}, bed {:.5}, object {:.5}",
+            positions[0], levels[7], levels[DYNAMIC]
+        );
+        assert!((levels.iter().sum::<f64>() - 3.75).abs() < 0.001);
+        assert!(levels[if available == 0 { 7 } else { DYNAMIC }] > 3.74);
+        if tick == 1 {
+            assert_eq!(positions[0][1], 1.);
+        }
+        if tick == 2 {
+            assert!((positions[0][0] - 0.8).abs() < 1e-6);
+            fold_object(&mut data, 0, positions[0]);
+            let folded = power(&data, WIDTH);
+            assert!(folded[7] > 3.74 && folded[DYNAMIC] == 0.);
+        }
+    }
+}
+
+#[test]
+fn rain_and_tunnel_height_preserve_energy() {
+    for height in [true, false] {
+        let mut frame = [0.; WIDTH];
+        pan::diffuse(&mut frame, 8, Frame::new(0.5, -0.25), height);
+        assert!((frame.iter().map(|x| x * x).sum::<f32>() - 0.3125).abs() < 1e-6);
+        assert_eq!(frame[objects::HEIGHT] != 0., height);
+        assert!(frame[DYNAMIC..].iter().all(|v| *v == 0.));
     }
 }

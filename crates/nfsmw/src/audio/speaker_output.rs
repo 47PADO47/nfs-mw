@@ -22,18 +22,18 @@ fn supported(channels: u16, mask: u32, kind: EndpointFormFactor, physical: Optio
     matches!((channels, mask), (6, 0x3f | 0x60f) | (8, 0x63f)) && physical.is_none_or(|p| p & mask == mask)
 }
 
-fn configured(device: &IMMDevice, channels: u16, mask: u32) -> Result<bool> {
+fn configured(device: &IMMDevice, channels: u16, mask: u32) -> Result<(bool, bool)> {
     // SAFETY: read-only endpoint properties, with the device alive in this apartment.
     unsafe {
         let props = device.OpenPropertyStore(STGM_READ)?;
         let kind = EndpointFormFactor(u32::try_from(&props.GetValue(&PKEY_AudioEndpoint_FormFactor)?)? as i32);
         let speakers = props.GetValue(&PKEY_AudioEndpoint_PhysicalSpeakers)?;
         let physical = (!speakers.is_empty()).then(|| u32::try_from(&speakers)).transpose()?;
-        Ok(supported(channels, mask, kind, physical))
+        Ok((supported(channels, mask, kind, physical), physical.is_some()))
     }
 }
 
-fn default_device(devices: &IMMDeviceEnumerator) -> Result<(IMMDevice, Vec<u16>)> {
+pub(super) fn default_device(devices: &IMMDeviceEnumerator) -> Result<(IMMDevice, Vec<u16>)> {
     // SAFETY: the enumerator is live in this apartment. Copy and free the returned task allocation.
     unsafe {
         let device = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
@@ -44,7 +44,7 @@ fn default_device(devices: &IMMDeviceEnumerator) -> Result<(IMMDevice, Vec<u16>)
     }
 }
 
-struct Apartment;
+pub(super) struct Apartment;
 impl Drop for Apartment {
     fn drop(&mut self) {
         // SAFETY: paired with the successful initialization on this worker.
@@ -60,6 +60,7 @@ pub(super) struct Stream {
     format: Format,
     frames: u32,
     pub surround: bool,
+    pub confirmed: bool,
     _apartment: Apartment,
 }
 
@@ -91,10 +92,10 @@ impl Stream {
                 && format.wBitsPerSample == 32
                 && format.nBlockAlign == format.nChannels * 4
         });
-        let surround = native.is_some_and(|m| {
-            matches!(m.Format.nChannels, 6 | 8)
-                && configured(&device, m.Format.nChannels, m.dwChannelMask).unwrap_or(false)
-        });
+        let (surround, confirmed) = native
+            .filter(|m| matches!(m.Format.nChannels, 6 | 8))
+            .and_then(|m| configured(&device, m.Format.nChannels, m.dwChannelMask).ok())
+            .unwrap_or_default();
         // For an unfamiliar format ask the shared engine for conversion. Never
         // reject headphones, a missing speaker property or an unusual rate.
         let stereo = WAVEFORMATEX {
@@ -117,7 +118,7 @@ impl Stream {
             (client.GetService()?, client.GetBufferSize()?)
         };
         let format = Format { channels: wave.nChannels.into(), rate };
-        Ok(Self { render, client, devices, id, format, frames, surround, _apartment: apartment })
+        Ok(Self { render, client, devices, id, format, frames, surround, confirmed, _apartment: apartment })
     }
 
     pub fn format(&self) -> Format {
@@ -193,7 +194,10 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(25));
         assert!(stream.still_default()?);
         assert!(stream.space()?.0 < frames);
-        println!("silent shared output {:?}, {frames} frames", stream.format);
+        println!(
+            "silent shared output {:?}, {frames} frames, surround={}, confirmed={}",
+            stream.format, stream.surround, stream.confirmed
+        );
         Ok(())
     }
 }

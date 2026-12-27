@@ -68,11 +68,9 @@ impl TransmissionPlayback {
             }
         }
         let words = params(sound.engine.car_id, frame, levels.expect("present transmission levels"));
-        if self.module.as_mut().expect("loaded transmission module").update(
-            &mut EffectSampler(audio, Group::World),
-            dt,
-            &words,
-        ) {
+        let module = self.module.as_mut().expect("loaded transmission module");
+        module.place(crate::audio::multichannel::Placement::Player);
+        if module.update(&mut EffectSampler(audio, Group::World), dt, &words) {
             return true;
         }
         self.module = None;

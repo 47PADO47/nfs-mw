@@ -67,6 +67,8 @@ mod scene_sound;
 mod silent;
 mod siren;
 #[cfg(windows)]
+mod spatial_output;
+#[cfg(windows)]
 mod speaker_output;
 mod speech;
 mod stream_levels;
