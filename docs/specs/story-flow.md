@@ -393,3 +393,10 @@ What the rewrite decides where the spec above is silent.
    ([nis-events-2.md](nis-events-2.md) B.2). The package's script for that message runs the black panel's alpha from 0 to
    255 over 300 ticks (0.25 s at 1200 ticks a second) **[verified]** (`nfsmw dump-screen BLACK_FADE_OUT.fng`). The rewrite
    draws that fade, and a scene that ends black leaves the screen black until the next race or movie takes it.
+
+### Input on the time card
+
+While the time card owns the screen, ordinary Start and Escape requests
+neither open another pause menu nor skip the card [exe]. The story timer
+continues. Keep a black backing even if a mandatory controller dialog
+conceals the HUD [ours]. See [time card and pause input](../provenance/story-flow.md#time-card-and-pause-input).

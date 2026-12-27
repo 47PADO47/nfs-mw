@@ -244,7 +244,11 @@ fn the_grid_is_covered_until_the_first_story_cue_takes_over() {
         let mut rest = steps;
         intro_frame(&mut FakeWorld::default(), &mut current, &mut rest, &env(0, None, false), 0.0);
         let started = Stage::Intro { steps: rest, current };
-        assert!(!started.staging() && !started.waiting_for_picture());
+        assert!(!started.staging());
+        assert_eq!(
+            started.waiting_for_picture(),
+            matches!(started, Stage::Intro { current: Playing::Message { .. }, .. })
+        );
     }
     let next =
         Stage::Outro { steps: VecDeque::from([OutroStep::Movie("next".into())]), current: Playing::Idle, won: true };

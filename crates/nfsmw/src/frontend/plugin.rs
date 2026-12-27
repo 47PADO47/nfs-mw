@@ -316,7 +316,8 @@ fn update(
                     || (!console_had_it
                         && (actions.just_pressed(Action::Cancel)
                             || actions.just_pressed(Action::MenuStart)
-                            || scripted_start)));
+                            || scripted_start)
+                        && manual_pause_allowed(host.scene.as_ref())));
             if pause {
                 capture.0 = false;
                 fe.pause(host, &mut env);
@@ -416,3 +417,12 @@ fn update(
     }
     fe.changed = changed;
 }
+
+/// The time card is already an in-game screen. Only forced dialogs may interrupt it.
+fn manual_pause_allowed(scene: &dyn crate::viewer::Scene) -> bool {
+    !scene.race_staging() && !scene.hud_state().is_some_and(|state| state.message_card)
+}
+
+#[cfg(test)]
+#[path = "plugin_pause_tests.rs"]
+mod pause_tests;

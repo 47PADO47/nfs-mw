@@ -80,7 +80,8 @@ impl Stage {
     /// The story must cover the old camera until the next cue takes over.
     pub(in crate::scenes::world) fn waiting_for_picture(&self) -> bool {
         match self {
-            Self::Intro { current: Playing::Idle, .. } => true,
+            Self::Intro { current: Playing::Idle | Playing::Message { .. }, .. }
+            | Self::Outro { current: Playing::Message { .. }, .. } => true,
             Self::Outro { current: Playing::Idle, steps, .. } => !steps.is_empty(),
             _ => false,
         }
