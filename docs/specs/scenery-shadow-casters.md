@@ -1,7 +1,7 @@
 # Scenery sun-caster categories
 
 The colour and shadow feeds have independent eligibility. Background panorama
-models (`PAN_`, case insensitive), sky art and authored shadow overlays are not
+models (`PAN_`, `PANORAMA` and `STADIUMLOD`, case insensitive), sky art and authored shadow overlays are not
 physical sun occluders. Keep their normal colour/reflection placement intact.
 Ordinary terrain, buildings, trees and props remain eligible; texture alpha and
 renderer material rules decide which triangles contribute.
@@ -13,6 +13,8 @@ full detail, and only the drawn one may shade the ground.
 This is a remake content policy, not a recovered original-game flag decoder.
 Installed panorama geometry can span and overlap playable roads; treating every
 opaque range as an occluder creates broad false shadows after off-PVS streaming.
+The city skylines (`Panorama_City`, `Panorama_TC_*`) reach over 500 m high; through the
+[sun shafts](../sun-shafts.md) their false shadows show as hard bright and dark bands in an empty sky.
 Do not infer the category from world position or size. Classification belongs in
 the game scene, not in the generic rendering library.
 
