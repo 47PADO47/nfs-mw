@@ -70,7 +70,7 @@ struct Block {
     splash: Vec4,
     air: Vec4,
     haze: Vec4,
-    speed: [Vec4; RAIN_GROUPS],
+    streak: [Vec4; RAIN_GROUPS],
     layers: [Vec4; LAYERS.len()],
     origin: [Vec4; RAIN_GROUPS * LAYERS.len()],
     lights: [GpuLight; LIGHTS],
@@ -99,11 +99,9 @@ fn counts(amount: f32) -> [u32; LAYERS.len()] {
     LAYERS.each_ref().map(|layer| (layer.drops as f32 * amount.clamp(0.0, 1.0).powf(layer.fill)) as u32)
 }
 
-/// How even distant rain is, 0 to 1. By day and up to town speeds single patches would stand out before dark walls.
-fn evenness(night: f32, speed: f32) -> f32 {
-    let day = ((0.95 - night) / 0.35).clamp(0.0, 1.0);
-    let slow = ((48.0 - speed) / 22.0).clamp(0.0, 1.0);
-    day * slow
+/// How even distant rain is, 0 to 1. By day single patches would stand out before dark walls.
+fn evenness(night: f32) -> f32 {
+    ((0.95 - night) / 0.35).clamp(0.0, 1.0)
 }
 
 fn block(rain: &Rainfall, view: &RainView, lights: &[LocalLight], roofs: &[FogShelter]) -> Block {
@@ -121,10 +119,10 @@ fn block(rain: &Rainfall, view: &RainView, lights: &[LocalLight], roofs: &[FogSh
     out.weather = Vec4::new(rain.amount, rain.night, rain.seconds.rem_euclid(CLOCK) as f32, rain.amount);
     out.splash = part(-camera / SPLASH_SIDE).truncate().extend(0.0).extend(0.0);
     let air = part((camera - rain.gusts) / GUST_PERIOD) * GUST_PERIOD as f32;
-    out.air = air.truncate().extend(rain.camera_velocity.length()).extend(0.0);
-    out.haze = rain.haze.extend(evenness(rain.night, rain.camera_velocity.length()));
-    for (speed, velocity) in out.speed.iter_mut().zip(rain.velocities) {
-        *speed = (velocity - rain.camera_velocity).extend(-velocity.z);
+    out.air = air.truncate().extend(rain.speed).extend(0.0);
+    out.haze = rain.haze.extend(evenness(rain.night));
+    for (streak, drawn) in out.streak.iter_mut().zip(rain.streaks) {
+        *streak = drawn.extend(0.0);
     }
     let mut first = 0;
     for (index, (layer, count)) in LAYERS.iter().zip(counts(rain.amount)).enumerate() {
@@ -134,6 +132,7 @@ fn block(rain: &Rainfall, view: &RainView, lights: &[LocalLight], roofs: &[FogSh
             out.origin[index * RAIN_GROUPS + group] = part((*moved - camera) / layer.size.as_dvec3()).extend(0.0);
         }
     }
+    out.splash.w = counts(rain.amount)[LAYERS.len() - 1] as f32;
     let mut near: Vec<_> = lights
         .iter()
         .map(|light| (light, Vec3::from(light.position) - view.camera))
@@ -376,8 +375,7 @@ mod tests {
     use super::evenness;
 
     #[test]
-    fn distant_rain_is_even_by_day_in_town_and_as_before_at_night_and_at_speed() {
-        assert_eq!([evenness(0.0, 0.0), evenness(0.5, 17.0)], [1.0; 2]);
-        assert_eq!([evenness(1.0, 0.0), evenness(0.0, 48.0)], [0.0; 2]);
+    fn distant_rain_is_even_by_day_and_not_at_night() {
+        assert_eq!([0.0, 0.5, 1.0].map(evenness), [1.0, 1.0, 0.0]);
     }
 }

@@ -224,6 +224,9 @@ impl WorldScene {
         let rain_dt = self.settled_weather_seconds(weather_dt, camera_dt);
         let spray = self.traffic.as_ref().map_or(0.0, |traffic| traffic.lens_spray(lens.position, lens.forward));
         self.rain.set_lens(renderer.aspect_ratio(), if options.enhanced_wet_surfaces { spray } else { 0.0 });
+        self.rain.set_car(self.players.lead().map_or(glam::Vec3::ZERO, |drive| {
+            drive.render_pose().transform().transform_vector3(glam::Vec3::X).normalize_or_zero() * drive.speed()
+        }));
         self.rain.update_view(rain_dt, lens.position, lens.forward, exposed);
         self.step_lightning(lens.forward, rain_dt);
         self.wet_road.sheltered = !exposed;
