@@ -84,4 +84,4 @@ Its end is a blip on both maps; the Custom HUD draws the route line, which the o
 ## Not done
 
 - Buildings and parks are not on the drawn part.
-- Palmont has no blips of its own (no races, shops or safe houses there).
+- Palmont has [race and duel markers](palmont-progress.md), but no shops or safe houses.
