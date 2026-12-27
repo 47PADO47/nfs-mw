@@ -237,6 +237,7 @@ impl Police {
         player: &PlayerView,
         sensed: Sensed,
         clear: &dyn Fn(Vec3, Vec3) -> bool,
+        heli_section: &dyn Fn([f32; 2]) -> Option<u32>,
     ) {
         if self.heli.is_none() && pursuing && self.heli_plan.queued.is_some() {
             self.try_join(player);
@@ -262,8 +263,9 @@ impl Police {
         let line = |to: Vec3| clear(from, to + Vec3::Y);
         let body = to_body(player);
         let flat = Flat(body.position.y - 2.0);
+        let terrain = super::helpers::FlightTerrain { floor: &self.heli_floor, heli_section };
         let heights: &dyn Heights = match self.heli_settings.heli_sheet && self.heli_floor.is_known() {
-            true => &self.heli_floor,
+            true => &terrain,
             false => &flat,
         };
         let target = Target { hidden: sensed.hidden_from_heli, in_tunnel: sensed.in_tunnel };
@@ -339,6 +341,7 @@ impl Police {
                 body.forward.z.atan2(body.forward.x),
             ),
         };
+        self.heli_floor.clear_probes();
         self.heli = Some(Helicopter::spawn(position, heading, tuning));
         self.heli_plan.level = level;
         self.heli_plan.previous = None;

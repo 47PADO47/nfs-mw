@@ -46,14 +46,14 @@ impl super::super::TrafficWorld {
     /// Gives the helicopter the track's height sheet (read once when the track opens).
     /// `joined` is the floor over another game's city.
     pub fn set_heli_sheet(&mut self, sheet: Option<HeliSheet>, joined: Option<Arc<HeightField>>) {
-        self.police.set_heli_sheet(HeliFloor { sheet, joined });
+        self.police.set_heli_sheet(HeliFloor::new(sheet, joined));
     }
 
     /// [`Self::update_police_with`] with the formation's drive test made from `clear`, lifted 1 m (the tests' callers).
     #[cfg(test)]
     pub fn update_police(&mut self, dt: f32, player: &PlayerView, clear: &dyn Fn(Vec3, Vec3) -> bool) {
         for step in super::fixture_steps(dt) {
-            self.update_police_with(step, player, clear, &|from, to| clear(from + Vec3::Y, to + Vec3::Y));
+            self.update_police_with(step, player, clear, &|from, to| clear(from + Vec3::Y, to + Vec3::Y), &|_| None);
         }
     }
 
@@ -65,6 +65,7 @@ impl super::super::TrafficWorld {
         player: &PlayerView,
         clear: &dyn Fn(Vec3, Vec3) -> bool,
         drivable: &dyn Fn(Vec3, Vec3) -> bool,
+        heli_section: &dyn Fn([f32; 2]) -> Option<u32>,
     ) {
         self.apply_mod_requests();
         self.note_speech_view(player);
@@ -108,7 +109,7 @@ impl super::super::TrafficWorld {
         self.police.note_cops_damaged(self.cops_damaged());
         // Busted first: a busted frame does not tick the escape. `is_busted` stays set until the next chase.
         let busted = !self.shared_bust_held && self.police.tick_busted(dt, pursuing, bust);
-        let evaded = self.police.update_in_world(dt, pursuing, player, sensed, clear);
+        let evaded = self.police.update_in_world(dt, pursuing, player, sensed, clear, heli_section);
         self.publish_to_mods();
         if busted {
             log::info!("the player is busted: the pursuit ends");

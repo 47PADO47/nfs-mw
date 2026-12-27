@@ -32,7 +32,7 @@ pub fn read(dir: &GameDir, stream_file: &str) -> io::Result<HeliSheet> {
     let len = file.metadata()?.len();
     let mut file = BufReader::with_capacity(BUFFER, file);
     let mut at = 0u64;
-    let mut triangles = Vec::new();
+    let mut sections = Vec::new();
     let mut skipped = 0usize;
     while at + HEADER <= len {
         let mut header = [0u8; 8];
@@ -57,7 +57,7 @@ pub fn read(dir: &GameDir, stream_file: &str) -> io::Result<HeliSheet> {
         let mut payload = vec![0u8; size as usize];
         file.read_exact(&mut payload)?;
         match HeliSheet::parse_section(&payload) {
-            Some((_, sheet)) => triangles.extend(sheet),
+            Some(part) => sections.push(part),
             None => skipped += 1,
         }
         at += HEADER + size;
@@ -65,7 +65,7 @@ pub fn read(dir: &GameDir, stream_file: &str) -> io::Result<HeliSheet> {
     if skipped > 0 {
         log::warn!("helicopter sheet: {skipped} section sheets did not parse");
     }
-    Ok(HeliSheet::new(triangles))
+    Ok(HeliSheet::from_sections(sections))
 }
 
 #[cfg(test)]
@@ -102,6 +102,9 @@ mod tests {
         let dir = GameDir::open(&root).unwrap();
         let fresh = read(&dir, "TRACKS/STREAML2RA.BUN").unwrap();
         assert_eq!(fresh.len(), 1);
+        let mut last = None;
+        assert!(fresh.probe(Default::default(), &mut last, || Some(6)).is_none());
+        assert!(fresh.probe(Default::default(), &mut last, || Some(7)).is_some());
         assert_eq!(cached(&dir, "TRACKS/STREAML2RA.BUN").unwrap(), fresh);
         assert_eq!(cached(&dir, "TRACKS/STREAML2RA.BUN").unwrap(), fresh, "a memo hit is the same sheet");
         std::fs::remove_dir_all(root).unwrap();

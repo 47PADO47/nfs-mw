@@ -202,7 +202,7 @@ impl WorldScene {
         ai::speeding_pursuit(self, renderer);
         ai::scripted_cops(self, renderer);
         // The helicopter's sight asks the world whether the line to the player is clear.
-        let (collision, _) = self.residency.world_parts();
+        let collision = self.residency.collision();
         let mut roadblock_view = None;
         if let (Some(drive), Some(traffic)) = (self.players.get_mut(primary), self.traffic.as_mut()) {
             let view = drive.player_view();
@@ -219,7 +219,7 @@ impl WorldScene {
             if self.extra.testing.lock_heat {
                 traffic.set_extra_heat(Some(self.extra.testing.heat));
             }
-            traffic.update_police_with(dt, &view, &clear, &drivable);
+            traffic.update_police_with(dt, &view, &clear, &drivable, &|at| self.residency.heli_section(at));
             // The pursuit camera reads the bust after the police's tick, on the same clock.
             drive.update_pursuit(dt, pursuit_feed(traffic, view.position));
         }
