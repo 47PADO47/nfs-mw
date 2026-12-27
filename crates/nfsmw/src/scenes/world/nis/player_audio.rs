@@ -4,11 +4,14 @@ use super::NisPlayer;
 use crate::audio::nis::NisAudioRequest;
 
 impl NisPlayer {
-    /// The audio request of the playing scene: its name, while it plays. `None` when no scene plays, or when it
-    /// still waits for the city.
+    /// The opening radio cue plays independently. Start its stereo take with the animation,
+    /// after the ready counter, so it cannot run ahead under the black screen.
     pub fn audio_request(&self) -> Option<&NisAudioRequest> {
-        let playing = self.play.as_ref().filter(|playing| !playing.city.is_waiting());
-        playing.map(|playing| &playing.audio).or(self.countdown_audio.as_ref())
+        let Some(playing) = self.play.as_ref() else { return self.countdown_audio.as_ref() };
+        if playing.city.is_waiting() || (playing.settle > 0.0 && playing.name.eq_ignore_ascii_case("IntroNisDD")) {
+            return None;
+        }
+        Some(&playing.audio)
     }
 
     /// Restarts and unavailable intros use the installed countdown-only take.

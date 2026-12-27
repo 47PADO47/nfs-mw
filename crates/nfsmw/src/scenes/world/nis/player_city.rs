@@ -39,7 +39,7 @@ impl CityWait {
     }
 
     /// Whether the scene is held for this frame of `dt` seconds. The frame that ends the wait is held too: its time passed
-    /// before the voice was asked for, and the voice and the settle run from the same moment.
+    /// before the ready counter began. The opening requests its take when this counter expires.
     pub(super) fn hold(&mut self, dt: f32) -> bool {
         if self.over {
             return false;

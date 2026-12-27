@@ -297,6 +297,13 @@ The installed tests cover the remaining selectors separately.
   **[unconfirmed – needs Ghidra]**: find `NISActivity::Play` (the `READY_TO_PLAY` to `PLAYING` change) in `speed.exe`.
 - The activity counts 31 ticks in the ready state before it plays, and it does not play while paused. [decomp: `OnTask`]
 
+**[measured, opening only]** The radio line and the stereo take have distinct starts. In six PC
+recordings the interval between them exceeds the host's by 507–527 ms throughout the line. The stereo
+take keeps its offset across the end of the line. The apparent jump in a mono comparison comes from
+the louder signal changing. For the opening, keep the radio event on its own clock and request the
+prefetched take when the existing ready counter expires. Do not pause or seek at the end of the line.
+The absolute output latency and the start rule for other scenes remain unconfirmed.
+
 ### 7.6 The clock and the end
 
 - While the stream plays, each frame the update reads the stream's current time and calls the activity's time callback.

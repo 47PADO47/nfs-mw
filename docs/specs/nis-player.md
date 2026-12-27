@@ -213,7 +213,8 @@ round its camera must be there before it starts and before each cut:
   and at its end the place of the player's car ([visible-sections.md](visible-sections.md), "The zone ahead").
 - A scene whose first sections are late all the same waits for them, in black, for 4 s at most. Its voice, its clock and
   its events wait with it, so they stay in step. The settle comes after the wait, whole: the frame that
-  ends the wait is part of it, so the voice and the settle run from the same moment.
+  ends the wait is part of it. Most voices start with the settle. The opening stereo take starts at its end
+  (see [the audio start](nis-events.md#75-when-the-audio-starts)).
 
 **Cuts.** A camera key that starts another shot is a cut: the renderer drops what it keeps of the frames before
 (temporal history, the exposure it eases) as it does when a scene starts. Joined keys are one shot. **[ours]**
