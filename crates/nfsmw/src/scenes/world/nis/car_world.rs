@@ -220,12 +220,13 @@ impl WorldScene {
         }
         self.follow_camera_car(&spots);
         let mut listener_velocity = Vec3::ZERO;
+        let mut marks = Vec::new();
         for (slot, ((target, spot), travel)) in spots.into_iter().zip(travels).enumerate() {
             let movement = self.nis.car_memory().and_then(|m| m.velocity(target, spot, dt));
             let velocity = movement.map_or(Vec3::ZERO, |(v, _)| v);
             self.set_nis_car(target, Some(spot), dt, travel, spot.rotation.inverse() * velocity);
             if let Some(movement) = movement {
-                self.nis_tyre_smoke(slot, target, spot, travel, dt, movement);
+                marks.extend(self.nis_tyre_smoke(slot, target, spot, travel, dt, movement));
             }
             let motion = self.nis.car_motion(target).map(|(m, _)| m).unwrap_or_default();
             match target {
@@ -252,6 +253,7 @@ impl WorldScene {
                 }
             }
         }
+        self.nis_tyre_marks(marks, dt);
         // The race simulation is frozen during a scene. Its world emitters still run on scene time.
         if dt > 0.0 {
             self.step_scene_objects(dt);

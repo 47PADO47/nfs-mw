@@ -88,6 +88,8 @@ by 1 minus 0.016 times the absolute forward speed in m/s. Blend toward
 the authored angle with a unit weight, then clamp to the vehicle limit.
 Compute sideways slip at each wheel in its rolling frame, including yaw,
 and combine it with longitudinal slip for the existing tyre smoke curve.
+The same slip leaves tyre marks on the road, with the curve of the normal
+tyres [PC pictures: dark marks behind both cars from 8.6 s of the opening].
 Only the two front wheels change. The installed cues use weights 10 or 20.
 
 A world geometry cue switches a named scenery group. Enable the normal
