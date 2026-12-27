@@ -7,6 +7,8 @@ use blackbox_vehicle::ControlConfig;
 use blackbox_vehicle::steering::SteeringDevice;
 use blackbox_vehicle::vehicle::SimpleChassisConfig;
 
+use super::{BodyGeometryFrame, Impact, PropWorld};
+
 /// The player's own controls, chassis and tire choice, kept while the cut owns the car.
 pub(super) type Saved = (ControlConfig, Option<SimpleChassisConfig>, bool);
 
@@ -59,6 +61,20 @@ impl super::CarSim {
         self.vehicle.place_moving(position, orientation, velocity.dot(orientation * glam::Vec3::Z));
         self.vehicle.body_mut().linear_velocity = velocity;
         self.previous_contact_pose = (position, orientation);
+    }
+
+    /// The street furniture a car on its clip drives into, after [`Self::place_scene_body`]: a post or a mailbox flies off
+    /// with the car's speed. The car itself keeps to its clip: the next step places it again.
+    pub(in crate::scenes::world) fn strike_scene_props(&mut self, props: &mut PropWorld) {
+        let geometry = self.geometry.clone();
+        let previous = self.previous_contact_pose;
+        let frame = geometry.as_ref().map(|g| BodyGeometryFrame { geometry: &g.body, previous });
+        let mut impact = Impact::default();
+        let player = self.collision_role.player;
+        props.collide_vehicle_admitted(&mut self.vehicle, frame, &mut impact, self.sound_identity, player, || true);
+        for &raw in &impact.effects {
+            self.queue_effect(raw);
+        }
     }
 
     pub fn cinematic_control(&mut self, active: bool) {

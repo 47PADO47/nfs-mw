@@ -195,7 +195,8 @@ impl WorldScene {
             }
             frame.push((at, slot, start, input));
         }
-        let active = frame.iter().any(|&(at, ..)| crash.actors[at].released);
+        // In the opening the cars on their clips knock the street furniture over too, so every tick counts.
+        let active = opening || frame.iter().any(|&(at, ..)| crash.actors[at].released);
         if !active {
             self.impact_fx.step(self.physics.database(), [], camera, dt);
         }
@@ -221,6 +222,9 @@ impl WorldScene {
                     let rot = start.rotation.slerp(actor.last.rotation, fraction);
                     sim.place_scene_body(physical(pos), orientation(rot), actor.velocity);
                     sim.body_mut().angular_velocity.y = actor.yaw_rate;
+                    if opening {
+                        sim.strike_scene_props(props);
+                    }
                 }
             }
             for (n, &(at, ..)) in frame.iter().enumerate() {

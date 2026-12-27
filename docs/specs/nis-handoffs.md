@@ -149,3 +149,10 @@ follows the same arc a wheelbase later), which is 25 degrees a second here.
 The road holds the rear up but never throws it: a touch does not stop the
 turn. When the front lands, the rear falls to the road. A wheel hangs 10 cm
 down at most. Clear the arc at a cut, detachment or landing.
+
+## Street furniture in the opening
+
+[PC pictures] The cars on their clips knock over the mailboxes and lights
+they drive into (10.1 to 10.5 s): they are full bodies there.
+[Ours] In each physics tick the placed bodies meet the street furniture
+with their own speed. The furniture flies off, the car keeps to its clip.
