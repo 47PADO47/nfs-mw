@@ -164,6 +164,8 @@ pub fn run(dir: &GameDir, scene: &str, kind: NisKind, track: u32, seating: &Seat
     let sequence = ready.sequence.clone();
     let mut player = NisPlayer::default();
     player.start_prepared(ready)?;
+    // There is no city here to wait for.
+    player.note_city(true);
     let (frames, outcome) = play_out(&mut player, seconds);
     report.frames_played = frames;
     report.outcome = outcome.map_or_else(|| "never ended".to_owned(), |outcome| format!("{outcome:?}"));
