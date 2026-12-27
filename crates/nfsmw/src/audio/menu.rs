@@ -53,14 +53,13 @@ pub(crate) fn preview_common_level(level: f32) {
     COMMON_PREVIEW.set(Some(level));
 }
 
-fn class_gain(id: i32, group: Group) -> i32 {
+fn class_gain(id: i32, group: Group, effects_db: i32) -> i32 {
     if group != Group::Sfx {
         return 32767;
     }
     // The FEHUD channel adds its preset and quantized master control to the -10 dB base.
     let preset = if id < 23 { -422 } else { -533 };
-    let full_level = blackbox_mixmap::db_from_q15(blackbox_mixmap::UNITY);
-    let gain = blackbox_mixmap::q15_from_db(-1000 + preset + full_level);
+    let gain = blackbox_mixmap::q15_from_db(-1000 + preset + effects_db);
     if id >= 23 {
         return gain;
     }
@@ -246,7 +245,7 @@ impl MenuPlayer {
         if rap_sheet {
             self.active.retain(|running| !running.rap_sheet);
         }
-        let gain = class_gain(id, group);
+        let gain = class_gain(id, group, audio.options().effects_db());
         let words = [index, gain, 4096, 0];
         let group_name = match group {
             Group::Sfx => "Sfx",

@@ -172,10 +172,12 @@ impl Audio {
         // Thunder is a moment like any other: it waits for a higher-priority moment, and may replace a lower one.
         let key = moment_key(selected == 1);
         let Some((rank, _)) = self.request_moment(Owner::Thunder, key, None, &view) else { return };
+        let options = self.options();
         let recordings = &self.thunder.recordings[selected];
         let (Some(recording), Some(mixer)) = (recordings.get(variant), &mut self.thunder.mixer) else {
             return;
         };
+        options.publish(mixer);
         mixer.set_camera(view.camera_state);
         for (i, value) in view.distances(view.car_position).into_iter().enumerate() {
             mixer.set_input(InputKey::controller(0, 0, 2, i as u8), value);

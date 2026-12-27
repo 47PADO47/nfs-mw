@@ -50,3 +50,15 @@ in the installed mixer map. This measures event timing and routing, not a compar
 The visual pulse (2026-12-26): message producer (0x469EC0) and the common object's inputs read in the PC executable,
 events 3, 4 and 30 and their envelopes read from the installed mixer map. The game's own mix, recorded in a chase that
 began by itself, stayed near -20 dB during the shot, with the rush at -13 to -15 dB before it and about -10 dB afterwards.
+
+## PC option transfer, 2026-12-27
+
+Same PC 1.3 image as above. Checked defaults (0056D5E0), the option writers
+(0050F160 through 0050F570), controller publication (004B59F0), control evaluation
+(004F4270), gain conversion (004E4120) and stream quantization (004F6FB5 and
+004BAD20). Replayed the option and control arithmetic offline over all pairs of
+integer percentages with synthetic settings. Checked the first five controls in
+the standard, drag and both two-player maps. Calculated the isolated slot values
+using installed bases and presets, with unrelated inputs neutral. This measures
+settings transfer independently of source material, the playback device and
+gameplay events. No executable code, tables or assets are included.

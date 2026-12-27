@@ -65,6 +65,7 @@ impl MenuPlayer {
                 Some(mixer) => mixer,
                 None => self.detector_mix.insert(detector_mixer(audio)?),
             };
+            audio.options().publish(mixer);
             Click::load(audio, self.seed, volume(mixer, range)?)
         })();
         audio.trace.record(crate::audio::trace::Record {

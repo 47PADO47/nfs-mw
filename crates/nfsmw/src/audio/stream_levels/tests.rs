@@ -5,6 +5,8 @@ use blackbox_attrib::vlt_hash;
 use ea_audio::Pcm;
 use game_install::GameDir;
 
+mod options;
+
 const DT: f32 = 1.0 / 60.0;
 
 fn installed() -> Audio {

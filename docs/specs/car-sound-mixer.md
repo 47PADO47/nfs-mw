@@ -60,7 +60,7 @@ Values are Q15 unless stated; an input never set reads 0. `(c, i)` = controller 
 | road noise `(8,0)` | 32767 for a frame when a side's loop changes |
 | spark chatter `(6,0)`, `(6,2)` | blip volume, 32767 while the sputter module's output object reports a volume (`audio/aems`) |
 | bottom-out `(13,1..3)` | landing flag, bottom-out flag, landing intensity times 256 (not produced) |
-| main `(0,0..5)` | the volume sliders as `(1 - level) * 32767`: 0 at full volume; the game's own volume groups do the scaling, so all 0 |
+| main `(0,0..5)` | the six [volume option inputs](stream-levels.md), including the master curve (1 at full, 32767 at zero) |
 
 (0,1), (0,2) of the physics controller are the speed ranges the map's curves are drawn on.
 

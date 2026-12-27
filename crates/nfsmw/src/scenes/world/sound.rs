@@ -135,6 +135,7 @@ impl WorldScene {
             speedbreaker: self.sound_speedbreaker_active,
             speedbreaker_mix: None,
             stream_mix: None,
+            options: Default::default(),
             environment: self
                 .audio_environment
                 .as_ref()

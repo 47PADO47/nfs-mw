@@ -37,18 +37,19 @@ formula below.
 q15(d):    if d == 0: return 0x7FFF
            s = d / -602   (C division, towards zero; for d < 0 a positive shift count)
            r = -(d % 602) (C remainder, 0 to 601)
-           v = round(16384 * 10^((601 - r) / 2000)) >> s
+           g = 16384 if r == 601 else trunc(32768 * 10^((-1 - r) / 2000))
+           v = g >> s
            return 0 if v < 50 else v
 
 dB(q):     if q == 0: return -10000
            n = 0 if q & 0x4000, else the least n in 1..=16 with (0x4000 >> n) & q != 0, none: return -10000
            m = q - (0x4000 >> n)
            m = (n > 4) ? (m << (n - 5)) | ((1 << (n - 5)) - 1) : m >> (5 - n)       # 9-bit mantissa, 0 to 511
-           d = -602 * (n + 1) + floor(602 * log2(1 + m / 512))
+           d = -602 * (n + 1) + trunc(602 + 2000 * log10((512 + m) / 1024))
            return -10000 if d < -10000 else d
 ```
 
-(602 steps per halving of the amplitude: 6.02 dB. `dB(0x7FFF)` is -1, `q15(-1)` is 32690: the pair is only
+(602 steps per halving of the amplitude: 6.02 dB. `dB(0x7FFF)` is -1, `q15(-1)` is 32692: the pair is only
 accurate to about 0.01 dB.)
 
 `cosq(i)` for consumed indices0..=512 is

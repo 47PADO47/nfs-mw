@@ -1,7 +1,7 @@
 //! The authored levels of the streams (songs, pursuit music, speech, cut-scene audio), read from the dynamic mixer
 //! every frame. Spec: `docs/specs/stream-levels.md`.
 //!
-//! The settings' sliders stay on the mixer's groups; these levels sit between a stream and its group.
+//! Controller inputs include both the category and master settings before stream quantization.
 use super::trace::Record;
 use super::{Audio, volume};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
@@ -14,7 +14,7 @@ const NIS: ObjectRef = ObjectRef { state: 0, instance: 0, object: 5 };
 const MOMENT: ObjectRef = ObjectRef { state: 0, instance: 0, object: 6 };
 const MUSIC: ObjectRef = ObjectRef { state: 1, instance: 0, object: 1 };
 
-/// The static around a radio line. The original adds the speech slider here; ours sits on the track.
+/// The static around a radio line shares the speech control.
 const RADIO_STATIC_SLOT: usize = 13;
 const MENU_SONG_SLOT: usize = 0;
 const GAME_SONG_SLOT: usize = 1;
@@ -214,6 +214,14 @@ pub(super) struct Slot {
 }
 
 impl Slot {
+    pub(super) fn unavailable(&self) -> bool {
+        self.failed
+    }
+
+    pub(super) fn active(&self) -> bool {
+        self.levels.is_some()
+    }
+
     pub(super) fn world_gain(&self) -> f32 {
         self.levels.unwrap_or(Levels::FULL).world_gain
     }
@@ -286,11 +294,13 @@ impl Audio {
             pursuit_breaker,
             visual_pulse,
             music: self.music_sounding(),
-            view,
+            view: self.mix_view(view),
         };
         let Some(levels) = self.evaluate_stream_levels(&signals, dt) else { return };
         let previous = self.stream_levels.levels.replace(levels);
-        if previous.unwrap_or(Levels::FULL).world_gain != levels.world_gain {
+        if previous.is_none() {
+            self.apply_volumes();
+        } else if previous.unwrap_or(Levels::FULL).world_gain != levels.world_gain {
             self.set_world_levels();
         }
         if let Some(speech) = self.speech.loaded_mut() {
@@ -318,13 +328,14 @@ impl Audio {
                 Err(error) => {
                     let error = format!("{error:#}");
                     self.stream_levels.failed = true;
+                    self.apply_volumes();
                     self.trace.record(Record {
                         event: "module_unavailable",
                         class: "STREAM_LEVELS",
                         detail: &error,
                         ..Default::default()
                     });
-                    log::warn!("stream levels unavailable, the streams play at full level: {error}");
+                    log::warn!("stream levels unavailable, using fallback levels: {error}");
                 }
             }
         }

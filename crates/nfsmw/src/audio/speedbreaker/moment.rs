@@ -148,7 +148,7 @@ impl Audio {
         };
         if let (Some(recording), Some((rank, _))) = (&moment.recordings[slot], admitted) {
             let gain = self.breaker_moment_gain(recording);
-            match self.play(Group::World, recording.sound.clone().volume(volume::decibels(gain))) {
+            match self.play_mapped(Group::World, recording.sound.clone().volume(volume::decibels(gain))) {
                 Ok(voice) => {
                     moment.voice = Some(voice);
                     self.moment_started(Owner::Breaker, key, rank, None);

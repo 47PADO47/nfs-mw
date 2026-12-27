@@ -13,9 +13,9 @@ pub const SILENCE_DB: i32 = -10_000;
 const STEP: i32 = 602;
 
 struct Tables {
-    /// `round(16384 * 10^(j / 2000))` for `j` in 0..=601.
+    /// One octave ending just below unity, with an exact half-scale endpoint.
     gain: [i32; 602],
-    /// `floor(602 * log2(1 + m / 512))` for the 9-bit mantissa `m`.
+    /// Hundredths of a dB above the octave boundary for a 9-bit mantissa.
     mantissa_db: [i32; 512],
     /// `floor(32767 * cos(i * pi / 1022))` for `i` in 0..=513, clamped at zero.
     cosine: [i32; 514],
@@ -25,11 +25,12 @@ fn tables() -> &'static Tables {
     static TABLES: OnceLock<Tables> = OnceLock::new();
     TABLES.get_or_init(|| {
         let mut t = Tables { gain: [0; 602], mantissa_db: [0; 512], cosine: [0; 514] };
-        for (j, g) in t.gain.iter_mut().enumerate() {
-            *g = (16384.0 * 10f64.powf(j as f64 / 2000.0)).round() as i32;
+        t.gain[0] = 16384;
+        for (j, g) in t.gain.iter_mut().enumerate().skip(1) {
+            *g = (32768.0 * 10f64.powf((j as f64 - f64::from(STEP)) / 2000.0)) as i32;
         }
         for (m, d) in t.mantissa_db.iter_mut().enumerate() {
-            *d = (f64::from(STEP) * (1.0 + m as f64 / 512.0).log2() + 1e-9).floor() as i32;
+            *d = (f64::from(STEP) + 2000.0 * ((512.0 + m as f64) / 1024.0).log10()) as i32;
         }
         for (i, c) in t.cosine.iter_mut().enumerate() {
             *c = (32767.0 * (i as f64 * std::f64::consts::PI / 1022.0).cos() + 1e-9).floor().max(0.0) as i32;
@@ -134,6 +135,12 @@ pub fn pitch_ratio(cents: i32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn octave_boundaries_and_option_presets() {
+        assert_eq!([-1, -601, -602, -1423, -1534].map(q15_from_db), [32692, 16384, 16365, 6359, 5596]);
+        assert_eq!([1, 16384, UNITY].map(db_from_q15), [-8429, -602, -1]);
+    }
+
     #[test]
     fn cosine_endpoint_preserves_full_complementary_gain() {
         assert_eq!(tables().cosine[511], 0);

@@ -68,13 +68,14 @@ where
     let mut parents = Vec::new();
     let mut sfx = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     let ambience = sfx.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?;
-    let world = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
+    let mut world = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     let MusicTracks { music, songs, pursuit_music, music_filter } = music_tracks(&mut manager)?;
-    let engine = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
+    let mut engine = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     let hud = manager.add_sub_track(TrackBuilder::new())?;
     let radio = multichannel::group(&mut manager, &mut parents, Tap::Centre)?;
     let movie = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     Ok(Output {
+        plain: PlainTracks::new(&mut sfx, &mut world, &mut engine)?,
         manager,
         parents,
         sfx,
@@ -90,6 +91,21 @@ where
         wet,
         ambience,
     })
+}
+
+/// Mod and preview samples without an authored mixer output still need
+/// live controls. Nest them under the same pause and presentation gates.
+pub(super) struct PlainTracks {
+    pub sfx: TrackHandle,
+    pub world: TrackHandle,
+    pub engine: TrackHandle,
+}
+
+impl PlainTracks {
+    pub fn new(sfx: &mut TrackHandle, world: &mut TrackHandle, engine: &mut TrackHandle) -> Result<Self, String> {
+        let child = |track: &mut TrackHandle| track.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string());
+        Ok(Self { sfx: child(sfx)?, world: child(world)?, engine: child(engine)? })
+    }
 }
 
 /// The music group and the two tracks inside it.

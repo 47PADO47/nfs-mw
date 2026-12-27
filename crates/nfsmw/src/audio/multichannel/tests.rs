@@ -44,6 +44,35 @@ fn power(samples: &[f32], channels: usize) -> [f64; WIDTH] {
 }
 
 #[test]
+#[ignore = "requires the stock PC mixer map, no audio device"]
+fn installed_option_gain_reaches_every_layout_once() {
+    use crate::audio::{Audio, Volumes};
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    for channels in [2, 6, 8, WIDTH] {
+        let mut audio = Audio::with_output(dir.clone(), Volumes::default(), Some(graph(48000)));
+        let mut mixer = Mixer::default();
+        audio.output.as_mut().unwrap().songs.play(tone(440., 0.1)).unwrap();
+        for (menu, master, music, expected) in [
+            (true, 1., 0.8, 0.18),
+            (false, 1., 0.8, 0.34),
+            (false, 0.5, 1., 0.07),
+            (true, 0.5, 0.5, 0.01),
+            (true, 1., 0., 0.),
+            (true, 0., 1., 0.),
+            (false, 1., 1., 0.50),
+        ] {
+            audio.set_volumes(Volumes { master, music, ..Default::default() });
+            audio.update_stream_levels(menu, Default::default(), 1. / 60.);
+            let output = audio.output.as_mut().unwrap();
+            render(output, &mut mixer, 4800, channels);
+            let p = power(render(output, &mut mixer, 4800, channels), channels);
+            let gain = (p.iter().sum::<f64>() / 48.).sqrt();
+            assert!((gain - expected).abs() < 0.0001, "{channels}ch: {gain} vs {expected}");
+        }
+    }
+}
+
+#[test]
 fn every_bearing_has_unit_energy_in_native_channel_order() {
     for channels in [6, 8] {
         let mut last = pan::weights(channels, u16::MAX, Placement::Point);

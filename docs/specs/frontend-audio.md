@@ -142,10 +142,11 @@ and -5.33 dB to a shared -10 dB channel. It connects the channel to the
 sound-effects setting and the FMV state.
 The common player consumes an audio slider preview value on its next cue
 and multiplies the gain in Q15. It also checks audio availability, the
-FEHUD output block and a retail debug-only flag. The remake uses the
-authored base, its SFX and master buses, and a one-shot preview multiplier.
-The stock master-volume curve and controller outputs outside this path
-need further work.
+FEHUD output block and a retail debug-only flag. The remake adds the
+effects control from [the option transfer](stream-levels.md) to the base and
+preset before converting to Q15 and applying the one-shot preview multiplier.
+At defaults the two slots give 6359 and 5596. Device availability checks
+outside this path still need comparison.
 
 ### Photo and movie sound states
 

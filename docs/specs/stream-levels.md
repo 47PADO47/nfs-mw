@@ -57,8 +57,34 @@ enforces after its line.
 ## 4. This rewrite
 
 `crates/nfsmw/src/audio/stream_levels.rs` evaluates both states once a frame. The songs and the pursuit music each have a
-track inside the music group, so the music option and the low-pass of the Speedbreaker are unaffected. The options stay on the groups: the mixer's own option inputs are left at full. The jukebox preview uses
-the level of the menus. Without a readable map every stream plays at full level.
+track inside the music group. The jukebox preview uses the menu output. The Speedbreaker filter stays on the group.
+
+### Volume options **[exe] [install]**
+
+Keep the saved percentages. With single-precision fractions M (master) and C (category), compute
+K = curve(1, trunc(M × 32767)) × float32(1 / 32767). Retain extra precision in the products.
+State 0 controller 0 receives trunc((1 − C × M × K) × 32767) at inputs 0–5 in the order menu music,
+game music, speech, effects, engine, engine. Full gives 1, zero gives 32767. Music uses shape 4,
+the others shape 8. The first five controls have a −100 dB swing. The same inputs scale events,
+including the radio duck. Evaluate them in every active map before adding presets, limiting and
+quantizing. Apply the result once, before output layout selection. Keep the master override for
+movies (§6) and the custom HUD independent of these controls. For mod effects and engine samples
+without an authored channel, apply the corresponding shape 8 gain relative to full on a separate
+track. Without a readable map, keep the world and engine controls on their output groups and
+use the linear music fallback.
+
+| Master / category | Music control (dB) | Other control (dB) | Menu / game / pursuit (%) | Dispatch (/127) | Common / FE (Q15) |
+|---|---:|---:|---|---:|---|
+| Defaults | −3.20 | −0.01 | 18 / 34 / 61 | 79 | 6359 / 5596 |
+| 100 / 100 | −0.01 | −0.01 | 27 / 50 / 88 | 79 | 6359 / 5596 |
+| 100 / 50 | −10.71 | −6.02 | 7 / 14 / 25 | 39 | 3183 / 2801 |
+| 50 / 100 | −16.50 | −9.06 | 4 / 7 / 13 | 27 | 2243 / 1973 |
+| 50 / 50 | −28.37 | −15.07 | 1 / 1 / 3 | 13 | 1122 / 988 |
+| Either zero | −84.29 | −84.29 | 0 / 0 / 0 | 0 | 0 / 0 |
+
+These are isolated outputs at rest. The last row falls below the Q15 cutoff. Engine and effects
+retain their individual dynamic bases, distance and event terms. A control value alone does
+not measure the loudness of a running car.
 
 ## 5. Shared vehicle and speech levels
 
