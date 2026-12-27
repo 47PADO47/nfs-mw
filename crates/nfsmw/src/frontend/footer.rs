@@ -68,7 +68,7 @@ pub enum Footer {
     CarSelect,
     /// Back only, on the custom race's car select: the car shown is locked.
     CarSelectLocked,
-    /// The lot where a career buys its first car, for a look that lists the hints itself: there is no way back from it, so
+    /// The lot where a career buys its first car: there is no way back from it, so
     /// Accept and Showcase, and nothing on a car that is not `offered`.
     FirstCar {
         offered: bool,

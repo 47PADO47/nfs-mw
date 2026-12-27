@@ -111,3 +111,15 @@ One original controller pause capture, two settled 3840 × 2160 frames: the A an
 1359 and 1363. The live package dump shows group positions 36 and 37 relative to the same parent,
 caption origins both 0, scale 0.8. The original controller bar has no Map caption. The replacement
 row had applied an extra per-string translation based on the bounds of the glyphs.
+
+## Car lot input copies, 27 December 2026
+
+Same PC build as above. The first lot posts 0x3A12D2F5 instead of 0x5415E304 (0x7C2780).
+The CC0 dbalatoni13/nfsmw reference, UIQRCarSelect notification handler, refuses Back during
+the first purchase. The stock PC keyboard capture has Accept and Showcase. The live object dump
+places the keyboard flag on the four children of Showcase group 0x18A4384F, leaving the group
+itself unflagged. Hiding only the key picture leaves its caption, background and stripe.
+The keyboard caption of Accept has GUID 0x106571, separate from the pad's 0xE2B7E.
+A second PC run with injected controller input shows A Buy Car and RB Showcase on the Lexus IS 300
+and the Golf GTI, with no Back. On the locked Audi A3 3.2 quattro the controller still shows Buy Car,
+the keyboard still shows both captions. This observation concerns drawing, not acceptance of an input.

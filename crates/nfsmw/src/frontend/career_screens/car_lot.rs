@@ -304,6 +304,7 @@ impl CarLotLogic {
             Tab::Owned => ACCEPT_LABEL,
         };
         set_label(cx, ACCEPT, accept);
+        set_label(cx, 0x0010_6571, accept);
     }
 
     /// Moves the shown car one step through the tab's list (`forward` is the next car).
@@ -400,10 +401,7 @@ impl ScreenLogic for CarLotLogic {
 
     fn start(&mut self, cx: &mut Cx) {
         self.listed = cx.screen_list_look(ListScreen::Cars);
-        cx.rt.post_to_package(cx.package, super::car_lot_look::LOT_MODE);
-        if self.first_car {
-            super::car_lot_first::position_footer(cx);
-        }
+        super::car_lot_first::open_package(cx, self.first_car);
         // The lot opens on its first row (`career-car-lot.md` section 1.2: the original opens on 1/32, a car it lets the player
         // buy, since the buyable cars come first); back from the Showcase it stands where it was left.
         match super::car_lot_look::take_return() {
@@ -440,10 +438,10 @@ impl ScreenLogic for CarLotLogic {
     }
 
     /// The hints at the foot of the screen, which a click presses: Back, Accept and Showcase; a greyed car offers Back
-    /// alone. The first car's lot has no way back, which a look with its own hints does not offer.
+    /// alone. The first purchase offers no way back on either device.
     fn footer(&self) -> Footer {
         let offered = self.rows().get(self.cursor).is_some_and(|row| !row.locked);
-        super::car_lot_first::footer(self.listed && self.first_car, offered)
+        super::car_lot_first::footer(self.first_car, offered)
     }
 
     /// The car under the cursor stands in the lot's room.

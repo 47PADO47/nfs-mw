@@ -57,6 +57,14 @@ no keyboard button for the marker). Every other screen keeps the host's hint row
 | `SMS_MailBoxes.fng` | Read `0x9502D148` / `0x23AFB3F6` accept; Done `0x523250E9` / `0x1C7FCF8B` back; Delete `0xC1C190EB` / `0xD18B818D` button 5 |
 | `Car_Select.fng` | Back `0xC0A32823` / `0x02DDF58C`; Accept `0x73DCB662` / `0x7379349B`; Showcase `0x18A4384F` / `0x4B890CDB` button 3; unused Sell `0xD6463100` / `0xD42F677B`, Load Cars `0x5F34A28C` |
 
+**[exe, package]** The controller and keyboard versions of a button are alternative subtrees. Hide
+the inactive button from its identified root, including its backing images, even when only its children
+carry the device flag. Recompute the visible actions from the screen state on each device change.
+An unrelated start-hidden panel is not a keyboard button. The first purchase refuses Back on both devices.
+**[host]** Name the purchase Buy Car on both devices, using the lot's caption. Stock PC keyboard uses Accept.
+Hide unusable purchase and Showcase prompts on locked cars on both devices. The PC first lot leaves
+Buy Car on the controller and both captions on the keyboard ([observations](../provenance/fe-package-footer.md#first-car-lot-layout)).
+
 The first-car lot uses the package's authored `POS2` footer layout. Back moves below the screen and Accept moves
 into the left slot. Showcase keeps its position. See
 [provenance](../provenance/fe-package-footer.md#first-car-lot-layout).

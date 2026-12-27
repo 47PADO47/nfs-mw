@@ -69,18 +69,21 @@ fn the_installed_page_shows_the_rows_and_one_set_of_prompts() {
     for (place, backs) in [(Place::BetweenRaces, 0), (Place::StartPoint, 1)] {
         let mut h = Harness::installed();
         h.open(IN_GAME_RIVAL_CHALLENGE, Box::new(RivalRaces::new(15, place)));
-        let shown = h.presented(InputDevice::Xbox);
-        let drawn = || shown.draw_order.iter().map(|&i| &shown.nodes[i]).filter(|n| n.visible && n.world_colour[3] > 0);
-        let texts: Vec<_> = drawn().filter_map(|n| n.text.as_deref()).collect();
-        let shown_times = |text: &str| texts.iter().filter(|t| **t == text).count();
-        for name in &tracks {
-            assert_eq!(shown_times(name), 2, "{name} and its shadow, {place:?}: {texts:?}");
+        for device in [InputDevice::Xbox, InputDevice::Keyboard, InputDevice::Xbox] {
+            let shown = h.presented(device);
+            let drawn =
+                || shown.draw_order.iter().map(|&i| &shown.nodes[i]).filter(|n| n.visible && n.world_colour[3] > 0);
+            let texts: Vec<_> = drawn().filter_map(|n| n.text.as_deref()).collect();
+            let shown_times = |text: &str| texts.iter().filter(|t| **t == text).count();
+            for name in &tracks {
+                assert_eq!(shown_times(name), 2, "{name} and its shadow, {place:?}: {texts:?}");
+            }
+            assert_eq!(shown_times("TRACK_NAME_HERE"), 0, "{place:?}: {texts:?}");
+            let go_on = usize::from(place == Place::BetweenRaces);
+            assert_eq!(shown_times(&HintLabel::Continue.text()), go_on, "{place:?}: {texts:?}");
+            let count = drawn().filter(|n| n.text.as_deref() == Some(&back)).count();
+            assert_eq!(count, backs, "{place:?}");
         }
-        assert_eq!(shown_times("TRACK_NAME_HERE"), 0, "{place:?}: {texts:?}");
-        let go_on = usize::from(place == Place::BetweenRaces);
-        assert_eq!(shown_times(&HintLabel::Continue.text()), go_on, "{place:?}: {texts:?}");
-        let count = drawn().filter(|n| n.text.as_deref() == Some(&back)).count();
-        assert_eq!(count, backs, "{place:?}");
     }
     CareerHandle::shared().clear();
 }
