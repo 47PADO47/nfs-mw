@@ -66,15 +66,7 @@ const LABEL_CASH: u32 = 0x073B_79E0;
 
 /// The page opened at `bin` (the screens it opened come back here).
 pub fn open(cx: &mut Cx, bin: u8, from: Args) {
-    let args = Args { overview_sheet: from.overview_sheet, ..super::blacklist::carry(from, bin, false) };
-    cx.send(Command::Switch(package(args.pause).to_string(), args));
-}
-
-pub(in crate::frontend) fn package(in_game: bool) -> &'static str {
-    match in_game {
-        true => screen::IN_GAME_REPUTATION_OVERVIEW,
-        false => screen::SAFE_HOUSE_REPUTATION_OVERVIEW,
-    }
+    cx.send(command(bin, from));
 }
 
 /// The object named `name` and everything inside it.

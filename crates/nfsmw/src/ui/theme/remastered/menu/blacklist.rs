@@ -170,6 +170,7 @@ mod tests {
             strength: "Infractions".into(),
             bounty: format!("{rank},000"),
             status,
+            ..RivalInfo::default()
         };
         MenuEntry {
             label: format!("Rival {rank}"),

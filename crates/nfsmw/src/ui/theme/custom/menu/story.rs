@@ -14,7 +14,7 @@ use crate::ui::theme::custom::tokens::{fade, keys};
 use crate::ui::theme::{MenuIcon, MenuList};
 
 /// The shape the game shows its full pictures in: the packages lay them out 900 by 480.
-const COVER_ASPECT: f32 = 900.0 / 480.0;
+pub(super) const COVER_ASPECT: f32 = 900.0 / 480.0;
 /// How much a story's picture grows while the page is up, and how long that takes.
 const GROWTH: f32 = 0.04;
 const GROWTH_SECS: f32 = 10.0;
@@ -139,7 +139,7 @@ impl Parts<'_, '_> {
     }
 
     /// `picture` over `rect` as it is.
-    fn plain(&mut self, picture: MenuIcon, rect: Rect, alpha: f32) {
+    pub(super) fn plain(&mut self, picture: MenuIcon, rect: Rect, alpha: f32) {
         let mut image = Image::raw(picture.texture).with_uv(picture.uv).with_tint(fade([255; 4], alpha));
         image.layout(self.cx(), rect);
         self.add(image);

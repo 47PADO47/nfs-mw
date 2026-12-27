@@ -38,6 +38,7 @@ pub mod modded;
 pub mod original;
 mod part_card;
 pub mod remastered;
+pub mod rival_intro;
 mod tabs;
 mod tally;
 #[cfg(test)]

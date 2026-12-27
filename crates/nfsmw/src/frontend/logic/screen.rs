@@ -64,6 +64,12 @@ pub trait ScreenLogic: Send + Sync {
         false
     }
 
+    /// Whether the page moves in its own time now, under a look that draws it itself: its package is not run ahead then,
+    /// and every press goes to [`Self::hurry`] first.
+    fn keeps_time(&self) -> bool {
+        false
+    }
+
     /// The device whose Start or accept key went down this frame (the split-screen Press Start screens seat a player with it).
     fn start_pressed(&mut self, _cx: &mut Cx, _device: crate::input::PlayerDevice) {}
 

@@ -11,7 +11,7 @@
 use super::{Env, Screens};
 use crate::audio::menu::CueNote;
 use crate::frontend::ids::screen::DIALOG;
-use crate::frontend::logic::Command;
+use crate::frontend::logic::{Command, ScreenLogic};
 use crate::ui::theme::{MenuList, MenuStyle, MenuValue};
 use blackbox_feng::PackageId;
 use blackbox_feng::runtime::pad::{DOWN, LEFT, RIGHT, UP};
@@ -163,7 +163,9 @@ impl Screens {
             self.quick.page(pad);
         }
         self.give_control();
-        let ready = self.listens() || (self.top_accepts_input() && self.quick.gives_up());
+        // A page in its own time takes a press to hurry it, whether its package listens or not.
+        let hurried = self.stack.last().is_some_and(|top| top.logic.keeps_time());
+        let ready = self.listens() || (self.top_accepts_input() && (hurried || self.quick.gives_up()));
         let raw = self.stack.last().is_some_and(|top| top.logic.takes_raw_input());
         let asks = self.top() == Some(DIALOG) || raw || (!ready && self.ends_in_a_choice());
         let got = self.quick.pad(dt, pad, ready, asks);
@@ -209,9 +211,10 @@ impl Screens {
     }
 
     /// The page on top while it does not listen, when it is one of those a player goes through: the pages that tell
-    /// something at their own pace (a photo, a message, the loading screen) keep it, and so does a ticket.
+    /// something at their own pace (a photo, a message, the loading screen, a new rival) keep it, and so does a ticket.
     fn in_between(&self) -> Option<PackageId> {
-        let top = self.stack.last().filter(|top| top.logic.vertical() && !top.logic.takes_raw_input())?;
+        let listed = |logic: &dyn ScreenLogic| logic.vertical() && !logic.takes_raw_input() && !logic.keeps_time();
+        let top = self.stack.last().filter(|top| listed(top.logic.as_ref()))?;
         if self.listens() {
             return None;
         }

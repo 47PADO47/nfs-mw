@@ -118,6 +118,11 @@ pub struct RivalInfo {
     /// The bounty the rival's gate needs, as written for the screen.
     pub bounty: String,
     pub status: RivalStatus,
+    /// The texture keys of the picture of the rival for a whole window and of the rival's tag, 0 when there is none.
+    pub scene: u32,
+    pub tag: u32,
+    /// How long ago the introduction of the rival started, seconds, on the page that gives one (`rival_intro`).
+    pub introduced: Option<f32>,
 }
 
 /// The picture of an entry: a texture key, and the part of it to show.

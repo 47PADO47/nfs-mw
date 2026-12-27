@@ -126,6 +126,9 @@ pub enum Command {
         /// Preview a safe-house screen with an in-memory career, without reading or writing a profile.
         #[arg(long, hide = true, conflicts_with_all = ["pause", "options"])]
         safehouse: bool,
+        /// Open the screen as the Blacklist sequence does: a rival's bio with the introduction.
+        #[arg(long, hide = true, requires = "safehouse")]
+        sequence: bool,
         /// Preview the SMS inbox with an in-memory career holding these delivered messages, oldest first: `--sms 15,17,123`.
         #[arg(long, hide = true, value_name = "IDS", value_delimiter = ',', conflicts_with_all = ["pause", "options"])]
         sms: Vec<u32>,

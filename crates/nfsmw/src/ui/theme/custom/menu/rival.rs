@@ -1,11 +1,11 @@
-//! A rival's picture and facts in the Custom look: the wanted card at the right of the Blacklist, and the bio page
-//! (`MenuStyle::Rival`) that shows one rival in full. Both read a `MenuValue::Rival`: a tall dark sheet under a strip of
-//! barrier tape, the picture large, and the rank huge over its corner.
+//! A rival's picture and facts in the Custom look: the wanted card at the right of the Blacklist, a tall dark sheet under a
+//! strip of barrier tape, the picture large, and the rank huge over its corner. The page that shows one rival in full is
+//! `rival_bio.rs`.
 
 use blackbox_ui::{Component, Image, Rect};
 
-use super::blacklist::{BlacklistFrame, picture_tint, rival_at, status_look, status_text};
-use super::dialog::{tape, wrap};
+use super::blacklist::{picture_tint, status_look, status_text};
+use super::dialog::tape;
 use super::{Align, Parts};
 use crate::hud::game_word;
 use crate::i18n::t;
@@ -13,7 +13,7 @@ use crate::ui::theme::custom::parts::edges;
 use crate::ui::theme::custom::shape::{Shape, clear, ease_out};
 use crate::ui::theme::custom::text::{Label, size};
 use crate::ui::theme::custom::tokens::{fade, keys};
-use crate::ui::theme::{MenuList, RivalInfo, RivalStatus};
+use crate::ui::theme::{RivalInfo, RivalStatus};
 
 /// The language label of the Blacklist's bounty: `BL_BOUNTY`.
 const LABEL_BOUNTY: u32 = 0x582C_4C0D;
@@ -29,12 +29,6 @@ const VALUE_SIZE: f32 = 17.0;
 /// The distance from a fact's heading to its value, and between two facts, at text size 1.
 const FACT_DROP: f32 = 16.0;
 const FACT_PITCH: f32 = 40.0;
-/// The bio page: the picture's side, the gap to the text column, the bio's line distance, at scale 1.
-const BIO_PICTURE: f32 = 250.0;
-const BIO_GAP: f32 = 30.0;
-const BIO_PITCH: f32 = 18.0;
-/// The bio's text size: the dialog message's, which `wrap` measures at.
-const BIO_SIZE: f32 = 13.0;
 /// How long a rival's sheet takes to settle after the selection reached it.
 const SETTLE_SECS: f32 = 0.22;
 
@@ -100,66 +94,5 @@ impl Parts<'_, '_> {
         let heading = Label::heading(heading.to_uppercase(), size::HEADING).colour(keys::TEXT_SECONDARY);
         self.text(heading, at, Align::Left);
         self.text(value, (at.0, at.1 + drop), Align::Left);
-    }
-
-    /// The bio page: the title, the rival's picture on the left, and at its right the name, the alias, the car and the
-    /// strength, then the bio wrapped to the room left, down to the footer.
-    pub(super) fn rival_bio(&mut self, list: &MenuList) {
-        let frame = self.frame();
-        let rows = BlacklistFrame::of(&frame);
-        self.backdrop(list.style, frame.safe().max_x(), true);
-        self.heading(&list.title, rows.title_y());
-        if let Some((entry, info)) = rival_at(list, 0) {
-            let s = frame.scale();
-            let side = BIO_PICTURE * s;
-            let come = ease_out(self.pace().open - 0.03, SETTLE_SECS);
-            let top = rows.top() + 10.0 * s;
-            let picture = Rect::new(rows.left() + side / 2.0 - 20.0 * s * (1.0 - come), top + side / 2.0, side, side);
-            self.rival_picture(info, picture, come);
-            let (ink, accent) = (self.colour(keys::INK, 1.0), self.colour(keys::ACCENT, 1.0));
-            self.shape(tape(Rect::new(picture.x, picture.max_y() + 5.0 * s, side, CARD_TAPE * s), accent, ink));
-            self.rank(info.rank, (picture.min_x() + 10.0 * s, picture.max_y() - 34.0 * s), come);
-            let x = picture.max_x() + BIO_GAP * s;
-            let room = (frame.safe().max_x() - x).max(0.0);
-            self.rival_text(&entry.label, info, &list.message, (x, room), (top, rows.bottom()));
-        }
-        self.footer(&list.hints);
-    }
-
-    /// The bio page's text column at `x`, `room` wide, from `top`: the name and the facts, then the bio, stopping at
-    /// `bottom`.
-    fn rival_text(
-        &mut self,
-        name: &str,
-        info: &RivalInfo,
-        bio: &str,
-        (x, room): (f32, f32),
-        (top, bottom): (f32, f32),
-    ) {
-        let sizing = self.frame().sizing();
-        let mut y = top + sizing.units(NAME_SIZE) / 2.0;
-        self.text(Label::display(name.to_uppercase(), NAME_SIZE + 6.0).fitted(room, sizing), (x, y), Align::Left);
-        let facts = [
-            (t!("race-rival-alias"), &info.alias),
-            (t!("race-rival-car"), &info.car),
-            (t!("race-rival-strength"), &info.strength),
-        ];
-        y += sizing.units(NAME_SIZE);
-        for (heading, value) in facts {
-            if value.is_empty() {
-                continue;
-            }
-            let value = Label::label(value.clone(), VALUE_SIZE).fitted(room, sizing).colour(keys::TEXT);
-            self.fact(&heading, value, (x, y));
-            y += sizing.units(FACT_PITCH);
-        }
-        let pitch = sizing.units(BIO_PITCH);
-        for line in wrap(bio, room, sizing) {
-            if y > bottom {
-                return;
-            }
-            self.text(Label::label(line, BIO_SIZE).colour(keys::TEXT).opacity(0.84), (x, y), Align::Left);
-            y += pitch;
-        }
     }
 }

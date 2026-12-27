@@ -57,6 +57,7 @@ pub mod report;
 #[cfg(test)]
 mod report_tests;
 mod rival;
+mod rival_bio;
 mod rival_sheet;
 #[cfg(test)]
 mod screens_tests;
