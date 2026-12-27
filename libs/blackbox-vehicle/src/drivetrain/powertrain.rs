@@ -160,19 +160,13 @@ impl Powertrain {
     /// on the road does not get a full one ([`Powertrain::refill_nitrous`]).
     pub fn reset(&mut self) {
         self.reset_drag();
-        self.shift_potential = ShiftPotential::None;
-        self.omega = self.engine.idle_rad();
+        self.stage_at_rest();
         self.omega_trans = 0.0;
-        self.rpm_display = self.engine.idle;
-        self.clutch.reset();
-        self.gear = GEAR_FIRST.min(self.trans.top_gear());
-        self.shift_timer = 0.0;
         self.sport_timer = 0.0;
         self.throttle = 0.0;
         self.set_launch_context(false, 0.0);
         self.induction = Induction::default();
         self.nos = Nos { capacity: self.nos.capacity, ..Nos::new(&self.nos_spec) };
-        self.drive_torque = 0.0;
         self.wheel_written = [false; 4];
         self.repair_engine();
     }
@@ -321,6 +315,18 @@ impl Powertrain {
             return false;
         }
         self.shift(gear)
+    }
+
+    /// Synchronize a standing start without resetting the event, nitrous or engine condition.
+    pub(crate) fn stage_at_rest(&mut self) {
+        self.gear = GEAR_FIRST.min(self.trans.top_gear());
+        self.shift_timer = 0.0;
+        self.shift_potential = ShiftPotential::None;
+        self.clutch.reset();
+        self.omega = self.engine.idle_rad();
+        self.omega_trans = self.omega;
+        self.rpm_display = self.engine.idle;
+        self.drive_torque = 0.0;
     }
 
     /// Teleport or respawn at road speed `v` (m/s, negative = backwards): picks a gear and a matching rpm.

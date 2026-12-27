@@ -59,9 +59,34 @@ mod tests {
     }
 
     #[test]
+    fn entering_the_grid_stops_the_driveline_once_without_replacing_the_body() {
+        let mut car = car();
+        let position = Vec3::new(4.0, 7.0, -3.0);
+        car.place_moving(position, Quat::IDENTITY, 30.0);
+        car.body.angular_velocity = Vec3::X;
+        car.powertrain.clutch.disengage();
+        car.set_staging(true);
+        assert_eq!(car.position(), position);
+        assert_eq!(car.linear_velocity(), Vec3::ZERO);
+        assert_eq!(car.angular_velocity(), Vec3::X);
+        assert!(car.tires.iter().all(|t| t.av == 0.0 && t.road_speed == 0.0));
+        assert!(car.powertrain.clutch.is_engaged());
+        assert_eq!(car.powertrain.rpm_display(), car.spec.engine.idle);
+        assert_eq!(car.powertrain.gear(), crate::drivetrain::GEAR_FIRST);
+
+        car.tires[0].av = 20.0;
+        car.powertrain.clutch.disengage();
+        car.set_staging(true);
+        car.set_staging(false);
+        assert_eq!(car.tires[0].av, 20.0);
+        assert!(!car.powertrain.clutch.is_engaged());
+    }
+
+    #[test]
     fn staging_preserves_integrated_height_and_local_vertical_roll_pitch_motion() {
         let mut car = car();
         car.place(Vec3::new(7.0, 4.0, -9.0), Quat::from_rotation_z(0.2) * Quat::from_rotation_y(0.6));
+        car.set_staging(true);
         car.body.linear_velocity = Vec3::new(3.0, -2.0, 5.0);
         car.body.angular_velocity = Vec3::new(0.4, 0.8, -0.3);
         car.body.apply_force(Vec3::new(1000.0, -2000.0, 500.0));
@@ -72,7 +97,6 @@ mod tests {
         let rotation = normal.rotation();
         let velocity = rotation.transpose() * normal.linear_velocity;
         let angular = rotation.transpose() * normal.angular_velocity;
-        car.set_staging(true);
         car.body.begin_frame(1.0 / 144.0);
         car.hold_staged_body(previous);
         assert_eq!(car.position(), Vec3::new(previous.x, normal.position.y, previous.z));
