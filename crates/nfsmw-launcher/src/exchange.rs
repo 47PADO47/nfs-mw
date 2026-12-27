@@ -95,7 +95,7 @@ pub fn import(config: &Path, ray_tracing: bool, incoming: &Incoming) -> Result<U
     Ok(Undo { before, ray_tracing })
 }
 
-/// Put the file from before an import back.
+/// Restore the shared settings, keeping any changes to local folders and mods since the import.
 pub fn undo(config: &Path, undo: &Undo) -> Result<()> {
     let before = match &undo.before {
         Some(path) => {
@@ -104,7 +104,7 @@ pub fn undo(config: &Path, undo: &Undo) -> Result<()> {
         }
         None => Table::new(),
     };
-    config::edit(config, |table| *table = before)
+    config::edit(config, |table| *table = shared::take_over(table, &before))
 }
 
 /// Copy the file to a new one beside it, byte for byte. `None` when there is no file.
@@ -159,8 +159,13 @@ mod tests {
         assert_eq!(std::fs::read(way_back.before.as_ref().unwrap()).unwrap(), before);
         let second = import(&theirs, false, &incoming).unwrap();
         assert_ne!(second.before, way_back.before, "an older copy is never written over");
+        config::set(&theirs, "game_dir", Some("new location".into())).unwrap();
+        config::set(&theirs, "mods_disabled", Some(Value::Array(vec!["b".into()]))).unwrap();
         undo(&theirs, &way_back).unwrap();
-        assert_eq!(config::read(&theirs).unwrap()["master_volume"].as_integer(), Some(100));
+        let restored = config::read(&theirs).unwrap();
+        assert_eq!(restored["master_volume"].as_integer(), Some(100));
+        assert_eq!(restored["game_dir"].as_str(), Some("new location"));
+        assert_eq!(restored["mods_disabled"][0].as_str(), Some("b"));
         std::fs::remove_dir_all(folder).unwrap();
     }
 
