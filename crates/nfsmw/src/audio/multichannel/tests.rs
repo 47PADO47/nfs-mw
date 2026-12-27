@@ -1,0 +1,214 @@
+use super::*;
+use crate::audio::{Group, Output, output, replay::ReplayBackend, shaped::ShapedData, spatial::Params};
+use kira::{AudioManager, AudioManagerSettings, Tween, sound::static_sound::StaticSoundData};
+use std::time::Instant;
+
+fn graph(rate: u32) -> Output {
+    output::tracks::<ReplayBackend>(rate, |manager| OutputManager::Replay(Box::new(manager))).unwrap()
+}
+
+fn render<'a>(out: &'a mut Output, mixer: &mut Mixer, frames: usize, channels: usize) -> &'a [f32] {
+    let OutputManager::Replay(manager) = &mut out.manager else { unreachable!() };
+    let backend = manager.backend_mut();
+    backend.samples.resize(frames * channels, 0.);
+    mixer.render(backend.renderer.as_mut().unwrap(), &mut backend.samples, channels);
+    &backend.samples
+}
+
+fn tone(hz: f32, volume: f32) -> StaticSoundData {
+    let frames = (0..4800)
+        .map(|i| {
+            let phase = i as f32 * std::f32::consts::TAU * hz / 48000.;
+            Frame::from_mono(volume * phase.sin())
+        })
+        .collect();
+    StaticSoundData { sample_rate: 48000, frames, settings: Default::default(), slice: None }.loop_region(..)
+}
+
+fn params(azimuth: u16, place: Placement) -> Params {
+    Params { gain: 1., dry: 1., wet: 0., pan: crate::audio::shaped::pan(azimuth), mono: true, azimuth, place }
+}
+
+fn power(samples: &[f32], channels: usize) -> [f64; 8] {
+    let mut power = [0.; 8];
+    for (i, s) in samples.iter().enumerate() {
+        assert!(s.is_finite() && s.abs() < 1.);
+        power[i % channels] += f64::from(*s).powi(2);
+    }
+    power
+}
+
+#[test]
+fn every_bearing_has_unit_energy_in_native_channel_order() {
+    for channels in [6, 8] {
+        let mut last = pan::weights(channels, u16::MAX, Placement::Point);
+        for azimuth in 0..=u16::MAX {
+            let g = pan::weights(channels, azimuth, Placement::Point);
+            assert!((g.iter().map(|x| x * x).sum::<f32>() - 1.).abs() < 1e-6);
+            assert_eq!(g[3], 0.);
+            assert!(g[channels..].iter().all(|v| *v == 0.));
+            assert!(g.iter().zip(last).all(|(a, b)| (a - b).abs() < 0.0004));
+            last = g;
+        }
+        let rear = pan::weights(channels, 32768, Placement::Point);
+        assert!(rear[4] > 0.707 && rear[5] > 0.707);
+        assert_eq!(pan::weights(channels, 0, Placement::Point)[2], 1.);
+        assert!(pan::weights(channels, 16384, Placement::Point)[channels - 1] > 0.92);
+    }
+}
+
+#[test]
+fn stereo_is_bit_identical_to_unwrapped_kira() {
+    for rate in [44100, 48000, 96000] {
+        let mut reference =
+            AudioManager::<ReplayBackend>::new(AudioManagerSettings { backend_settings: rate, ..Default::default() })
+                .unwrap();
+        let mut original = reference.add_sub_track(TrackBuilder::new()).unwrap();
+        let mut output = graph(rate);
+        let mut mixer = Mixer::default();
+        for angle in [0, 16384, 32768, 53189] {
+            let params = params(angle, Placement::Vehicle);
+            let data = tone(230., 0.06);
+            let [l, r, _] = params.gains();
+            let mut plain = data.clone();
+            plain.frames = data.frames.iter().map(|f| Frame::new(f.left * l, f.right * r)).collect();
+            // The pan takes place after resampling. Use the same plain static
+            // signal below at native rate and exercise resampling on music.
+            plain.sample_rate = rate;
+            let mut data = data;
+            data.sample_rate = rate;
+            original.play(plain).unwrap();
+            output.world.play(ShapedData { data, wet: output.wet.sender(Group::World), params }).unwrap();
+        }
+        let song = tone(370., 0.07);
+        reference
+            .add_sub_track(TrackBuilder::new().persist_until_sounds_finish(true))
+            .unwrap()
+            .play(song.clone())
+            .unwrap();
+        output.songs.play(song).unwrap();
+        for (i, n) in [17, 128, 480, 777, 1024, 201, 15, 777].into_iter().enumerate() {
+            if i == 2 {
+                for track in [&mut original, &mut output.world] {
+                    track.set_volume(kira::Decibels(-6.), Tween::default());
+                }
+            }
+            if i == 4 {
+                for track in [&mut original, &mut output.world] {
+                    track.pause(Tween::default());
+                }
+            }
+            let expected = reference.backend_mut().render(n);
+            let got = render(&mut output, &mut mixer, n, 2);
+            assert_eq!(
+                got.iter().zip(expected).position(|(a, b)| a.to_bits() != b.to_bits()),
+                None,
+                "rate={rate}, block={i}"
+            );
+        }
+    }
+}
+
+#[test]
+fn speech_world_and_music_follow_their_own_faders_once() {
+    for channels in [6, 8] {
+        let mut mixer = Mixer::default();
+        let mut output = graph(48000);
+        output
+            .world
+            .play(ShapedData {
+                data: tone(310., 0.1),
+                wet: output.wet.sender(Group::World),
+                params: params(32768, Placement::Point),
+            })
+            .unwrap();
+        output.radio.play(tone(320., 0.05)).unwrap();
+        output.music.play(tone(330., 0.05)).unwrap();
+        let p = power(render(&mut output, &mut mixer, 4800, channels), channels);
+        assert!((p[0] - 6.).abs() < 0.01 && (p[1] - 6.).abs() < 0.01, "{p:?}");
+        assert!((p[2] - 12.).abs() < 0.01 && (p[4] - 12.).abs() < 0.01 && (p[5] - 12.).abs() < 0.01, "{p:?}");
+        assert_eq!(p[3] + p[6] + p[7], 0.);
+        output.world.pause(Tween::default());
+        output.manager.volume(kira::Decibels(-6.0206), Tween::default());
+        render(&mut output, &mut mixer, 4800, channels);
+        let p = power(render(&mut output, &mut mixer, 4800, channels), channels);
+        assert_eq!(p[4] + p[5], 0.);
+        assert!((p[2] - 3.).abs() < 0.01);
+    }
+}
+
+#[test]
+fn moving_chase_in_memory() {
+    for channels in [2, 6, 8] {
+        let mut output = graph(48000);
+        let mut mixer = Mixer::default();
+        let mut voices = Vec::new();
+        for i in 0..64 {
+            let place = match i {
+                0 => Placement::Rotor(1.),
+                1 => Placement::Rain,
+                2 => Placement::Player,
+                3..=10 => Placement::Siren,
+                _ => Placement::Vehicle,
+            };
+            let data = tone(170. + i as f32 * 10., 0.004);
+            let handle = output
+                .world
+                .play(ShapedData { data, wet: output.wet.sender(Group::World), params: params(i * 1000, place) })
+                .unwrap();
+            voices.push(handle);
+        }
+        let mut peak = 0f32;
+        let mut previous = [0.; 8];
+        let mut delta = 0f32;
+        let mut totals = [0.; 8];
+        let mut times = Vec::new();
+        for block in 0..300u32 {
+            for (i, handle) in voices.iter().enumerate() {
+                let angle = ((i as u32 * 1000) + block * 220) as u16;
+                handle.spatial.set(|p| {
+                    p.azimuth = angle;
+                    p.pan = crate::audio::shaped::pan(angle);
+                });
+            }
+            let start = Instant::now();
+            let samples = render(&mut output, &mut mixer, 480, channels);
+            times.push(start.elapsed().as_micros());
+            for (j, s) in samples.iter().enumerate() {
+                peak = peak.max(s.abs());
+                delta = delta.max((s - previous[j % channels]).abs());
+                previous[j % channels] = *s;
+            }
+            for (t, p) in totals.iter_mut().zip(power(samples, channels)) {
+                *t += p;
+            }
+        }
+        times.sort_unstable();
+        let late = times.iter().filter(|v| **v >= 10000).count();
+        let energy = totals.iter().sum::<f64>();
+        println!(
+            "chase {channels}ch energy {energy:.3} {totals:.3?} peak {peak:.5} delta {delta:.5} us p50 {} p99 {} max {} late {late}/300",
+            times[150], times[297], times[299]
+        );
+        assert!(energy > 60. && energy < 90.);
+    }
+}
+
+#[test]
+fn scene_preserves_discrete_centre_lfe_and_surrounds_across_a_device_change() {
+    let mut output = graph(48000);
+    let pcm = ea_audio::Pcm {
+        channels: 6,
+        sample_rate: 48000,
+        samples: [100, 200, 300, 400, 500, 600].repeat(4800),
+        loop_range: None,
+    };
+    output.sfx.play(scene::Clip::new(&pcm)).unwrap();
+    let mut mixer = Mixer::default();
+    for (channels, wanted) in [(6, vec![100, 300, 200, 600, 400, 500]), (8, vec![100, 300, 200, 600, 0, 0, 400, 500])] {
+        let data = render(&mut output, &mut mixer, 256, channels);
+        assert_eq!(data[data.len() - channels..].iter().map(|s| (s * 32768.) as i32).collect::<Vec<_>>(), wanted);
+    }
+    let folded = crate::audio::pcm::stream(&pcm).frames[0];
+    assert_eq!(&render(&mut output, &mut mixer, 256, 2)[..2], &[folded.left, folded.right]);
+}

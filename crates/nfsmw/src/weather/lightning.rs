@@ -74,6 +74,7 @@ impl Strike {
 /// Thunder that is due: whether it is a near one, and its loudness.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Thunder {
+    pub cloud: Vec3,
     pub close: bool,
     pub gain: f32,
 }
@@ -112,7 +113,11 @@ impl Lightning {
             if !strike.heard && strike.age * SOUND >= strike.distance {
                 strike.heard = true;
                 let gain = (1.0 - strike.distance / 9000.0).clamp(0.3, 1.0);
-                thunder = Some(Thunder { close: strike.distance < CLOSE, gain });
+                thunder = Some(Thunder {
+                    cloud: strike.direction * strike.distance + Vec3::Z * BASE,
+                    close: strike.distance < CLOSE,
+                    gain,
+                });
             }
             !strike.heard || strike.age < SHOWN
         });

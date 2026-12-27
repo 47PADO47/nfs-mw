@@ -83,8 +83,9 @@ impl Effect for WetEffect {
             mono.fill(0.0);
             return;
         };
-        for (index, frame) in input.iter_mut().enumerate() {
-            *frame += self.output[self.cursor];
+        let mut wet = [Frame::ZERO; CAPACITY];
+        for (index, frame) in wet[..input.len()].iter_mut().enumerate() {
+            *frame = self.output[self.cursor];
             self.pending[self.cursor] = mono[index];
             mono[index] = 0.0;
             self.cursor += 1;
@@ -102,6 +103,10 @@ impl Effect for WetEffect {
                 self.output[i] = Frame { left: left[i], right: right[i] };
             }
             self.cursor = 0;
+        }
+        super::super::multichannel::reflections(&mut wet[..input.len()]);
+        for (frame, send) in input.iter_mut().zip(wet) {
+            *frame += send;
         }
     }
 }

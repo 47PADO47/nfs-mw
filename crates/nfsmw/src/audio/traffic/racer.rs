@@ -268,6 +268,7 @@ impl Voice {
             });
         }
         let Some(module) = &mut self.module else { return };
+        module.place(crate::audio::multichannel::Placement::Vehicle);
         if !module.update(&mut DelayedSampler(audio, Group::Engine, delay), dt, &words) {
             self.module = None;
         }

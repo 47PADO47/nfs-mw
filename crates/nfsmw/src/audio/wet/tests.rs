@@ -38,7 +38,7 @@ fn stream(chunks: &[usize], pan: f32, dry: f32) -> Vec<f32> {
         settings: Default::default(),
         slice: None,
     };
-    let params = Params { gain: 1.0, dry, wet: 1.0, pan, mono: true };
+    let params = Params { gain: 1.0, dry, wet: 1.0, pan, azimuth: 0, place: Default::default(), mono: true };
     manager.main_track().play(ShapedData { data, wet: bus.sender(Group::Sfx), params }).unwrap();
     let mut samples = Vec::new();
     for &chunk in chunks {
@@ -77,7 +77,8 @@ fn installed_wet_bus_runs_every_environment_patch_at_both_output_rates() {
                 settings: Default::default(),
                 slice: None,
             };
-            let params = Params { gain: 1.0, dry: 0.0, wet: 1.0, pan: 1.0, mono: true };
+            let params =
+                Params { gain: 1.0, dry: 0.0, wet: 1.0, pan: 1.0, azimuth: 0, place: Default::default(), mono: true };
             audio.play_shaped(Group::Engine, data, params).unwrap();
             let mut energy = 0.0;
             for _ in 0..20 {

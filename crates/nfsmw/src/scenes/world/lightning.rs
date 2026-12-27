@@ -34,7 +34,7 @@ impl Storm {
         let thunder = self.lightning.step(rain, forward, dt).filter(|_| enabled);
         if let Some(thunder) = thunder {
             let number = self.clap.number.wrapping_add(1);
-            self.clap = Thunderclap { number, close: thunder.close, gain: thunder.gain };
+            self.clap = Thunderclap { number, cloud: thunder.cloud, close: thunder.close, gain: thunder.gain };
         }
     }
 

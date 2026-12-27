@@ -47,6 +47,7 @@ mod menu_ambience;
 mod mixer;
 mod moment_recordings;
 mod moment_stream;
+mod multichannel;
 pub mod nis;
 pub mod oneshot;
 mod pause;
@@ -99,6 +100,7 @@ pub use volume::{Group, Volumes};
 
 struct Output {
     manager: OutputManager,
+    parents: Vec<TrackHandle>,
     sfx: TrackHandle,
     world: TrackHandle,
     music: TrackHandle,

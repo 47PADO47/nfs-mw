@@ -33,6 +33,9 @@ impl RainPlayback {
         }
         let inside = matches!(view.camera_state, 1 | 2);
         let volume = levels[usize::from(inside)];
+        if let Some(module) = &mut self.slot.module {
+            module.place(crate::audio::multichannel::Placement::Rain);
+        }
         self.slot.update(audio, dt, &params(inside, volume, self.fade.is_some()));
     }
 }

@@ -41,6 +41,9 @@ pub(super) struct Sender {
 }
 
 impl Sender {
+    pub fn directional(&self) -> bool {
+        matches!(self.group, 1 | 4)
+    }
     pub fn mono(&self, offset: usize, input: &[f32]) {
         let gain = f32::from_bits(self.shared.groups[self.group].load(Ordering::Relaxed));
         let Ok(mut buffer) = self.shared.mono.lock() else { return };

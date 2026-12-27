@@ -6,7 +6,7 @@ use kira::track::TrackBuilder;
 use kira::{AudioManager, AudioManagerSettings};
 
 pub(super) struct ReplayBackend {
-    renderer: Option<Renderer>,
+    pub(super) renderer: Option<Renderer>,
     pub samples: Vec<f32>,
 }
 
@@ -53,6 +53,7 @@ impl Audio {
             Volumes::default(),
             Some(Output {
                 manager,
+                parents: Vec::new(),
                 sfx,
                 world,
                 music,

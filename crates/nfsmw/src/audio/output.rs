@@ -3,6 +3,7 @@ use kira::backend::Backend;
 use kira::track::{MainTrackBuilder, TrackBuilder, TrackHandle};
 use kira::{AudioManager, AudioManagerSettings, DefaultBackend, Tween};
 
+use super::multichannel::{self, Tap};
 use super::silent::SilentBackend;
 use super::{Output, filter, wet};
 
@@ -42,33 +43,36 @@ impl OutputManager {
 }
 
 /// The tracks every output has, in the order the mixer graph expects them.
-fn tracks<B: Backend>(
+pub(super) fn tracks<B: Backend>(
     settings: B::Settings,
     wrap: impl FnOnce(AudioManager<B>) -> OutputManager,
 ) -> Result<Output, String>
 where
-    B::Error: std::fmt::Display,
+    B::Error: std::fmt::Debug,
     B::Settings: Default,
 {
     let mut main = MainTrackBuilder::new();
     let wet = main.add_effect(wet::Bus::builder());
+    main.add_effect(Tap::Master);
     let manager = AudioManager::<B>::new(AudioManagerSettings {
         main_track_builder: main,
         backend_settings: settings,
         ..Default::default()
     })
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| format!("{e:?}"))?;
     let mut manager = wrap(manager);
-    let mut sfx = manager.add_sub_track(TrackBuilder::new())?;
+    let mut parents = Vec::new();
+    let mut sfx = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     let ambience = sfx.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?;
-    let world = manager.add_sub_track(TrackBuilder::new())?;
+    let world = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     let MusicTracks { music, songs, pursuit_music, music_filter } = music_tracks(&mut manager)?;
-    let engine = manager.add_sub_track(TrackBuilder::new())?;
+    let engine = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     let hud = manager.add_sub_track(TrackBuilder::new())?;
-    let radio = manager.add_sub_track(TrackBuilder::new())?;
+    let radio = multichannel::group(&mut manager, &mut parents, Tap::Centre)?;
     let movie = manager.add_sub_track(TrackBuilder::new())?;
     Ok(Output {
         manager,
+        parents,
         sfx,
         world,
         music,
