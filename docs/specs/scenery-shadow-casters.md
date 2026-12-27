@@ -6,6 +6,12 @@ physical sun occluders. Keep their normal colour/reflection placement intact.
 Ordinary terrain, buildings, trees and props remain eligible; texture alpha and
 renderer material rules decide which triangles contribute.
 
+A backdrop section (number 90 to 99 within its letter) casts only while it is drawn, whatever its models are called.
+It is a stand-in for a distant part of the map with its own coarse ground, and in the zones that do not draw it that
+ground lies above the real roads. Extra sections loaded for shadows alone are never backdrops. Every other section
+holds real scenery: a far section (`n + 40`) is always drawn together with its near one, so all of them keep casting
+outside the camera view.
+
 Scenery the selected world detail leaves out of the colour view casts nothing
 either: some places hold two versions of the same objects, one for low and one for
 full detail, and only the drawn one may shade the ground.

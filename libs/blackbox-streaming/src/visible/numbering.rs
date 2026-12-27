@@ -55,6 +55,12 @@ impl Numbering {
         (self.lod_offset..self.lod_offset * 2).contains(&Self::subsection(section))
     }
 
+    /// A backdrop: a low-detail stand-in for a distant part of the map, shown only in the zones that look at it
+    /// (90 to 99 within the letter).
+    pub fn is_backdrop(section: i16) -> bool {
+        Self::subsection(section) >= 90
+    }
+
     /// The far counterpart of a drivable section.
     pub fn far_of(&self, drivable: i16) -> i16 {
         drivable + self.lod_offset
@@ -86,6 +92,8 @@ mod tests {
         assert!(n.is_drivable(101) && !n.is_drivable(141) && !n.is_drivable(100) && !n.is_drivable(2101));
         assert!(n.is_far(141) && !n.is_far(190) && !n.is_far(101));
         assert_eq!(n.far_of(101), 141);
+        assert!(Numbering::is_backdrop(199) && Numbering::is_backdrop(JOINED + 190));
+        assert!(!Numbering::is_backdrop(189) && !Numbering::is_backdrop(141) && !Numbering::is_backdrop(200));
         assert_eq!(Numbering::name(JOINED + 141), "+A41");
         assert!(n.is_drivable(JOINED + 101) && n.is_far(JOINED + 141) && Numbering::is_library(JOINED + 2400));
         assert!(Numbering::is_regular(2099) && !Numbering::is_regular(2101));

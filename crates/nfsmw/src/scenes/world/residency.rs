@@ -443,18 +443,13 @@ impl Residency {
         }
     }
 
-    /// Placed instances to draw: the shared sets' and those of the resident tiles the zone draws
-    /// (plus the previous zone's while the current one loads).
-    /// All resident geometry can cast, even when its tile is outside the camera zone.
+    /// All resident geometry can cast, even when its tile is outside the camera zone, except a hidden backdrop
+    /// (`can_shade`).
     pub fn shadow_placed(&self) -> impl Iterator<Item = &Placed> {
-        let tiles = self
-            .tiles
-            .values()
-            .filter_map(|state| match state {
-                TileState::Resident { placed, .. } => Some(placed.iter()),
-                _ => None,
-            })
-            .flatten();
+        let tiles = self.tiles.iter().filter(|(i, _)| self.can_shade(**i)).flat_map(|(_, state)| match state {
+            TileState::Resident { placed, .. } => placed.as_slice(),
+            TileState::Requested => &[],
+        });
         self.shared_placed.iter().chain(tiles).filter(|p| self.group_shown(p))
     }
 
@@ -484,11 +479,15 @@ impl Residency {
         )
     }
 
+    /// Whether tile `i` is drawn: the zone lists it, or the previous one did while the current one loads. A resident map
+    /// pack is drawn whatever the zone: no zone's list names it.
+    fn is_drawn(&self, i: usize) -> bool {
+        self.drawn.contains(&i) || self.previous.contains(&i) || self.is_mod(i)
+    }
+
+    /// Placed instances to draw: the shared sets' and those of the drawn resident tiles.
     pub fn placed(&self) -> impl Iterator<Item = &Placed> {
-        // A resident map pack is drawn whatever the zone: no zone's list names it.
-        let base = self.mod_base;
-        let drawn = move |i: &usize| self.drawn.contains(i) || self.previous.contains(i) || *i >= base;
-        let tiles = self.tiles.iter().filter(move |(i, _)| drawn(i)).flat_map(|(_, s)| match s {
+        let tiles = self.tiles.iter().filter(|(i, _)| self.is_drawn(**i)).flat_map(|(_, s)| match s {
             TileState::Resident { placed, .. } => placed.as_slice(),
             TileState::Requested => &[],
         });
