@@ -341,3 +341,33 @@ fn actor_strips_follow_identity_without_joining_other_cars_or_the_players_tyres(
     effects.actor_marks([(20, at(3.5))].into_iter());
     assert_eq!(effects.marks.len(), 0);
 }
+
+#[test]
+fn opening_haze_keeps_the_same_tyre_marks_and_clears_before_the_grid_smoke() {
+    use crate::settings::SmokeQuality;
+    for quality in [SmokeQuality::Standard, SmokeQuality::High] {
+        let trail = |haze| {
+            let mut effects = TireEffects::default();
+            effects.set_quality(quality);
+            for i in 0..15 {
+                let hot = [Some(contact(i as f32 * 0.4)), None, None, None];
+                effects.age(FIXED_STEP);
+                effects.scene_smoke(0, hot, Vec3::X * 24.0, FIXED_STEP, haze);
+                effects.actor_marks(std::iter::once((1, hot)));
+            }
+            effects
+        };
+        let (mut thin, mut normal) = (trail(true), trail(false));
+        let (marks, haze) = vertices(&mut thin);
+        let (other, smoke) = vertices(&mut normal);
+        assert!(!marks.is_empty());
+        assert_eq!(marks.len(), other.len());
+        assert!(marks.iter().zip(other).all(|(a, b)| a.color == b.color));
+        let alpha = |v: &[EffectVertex]| v.iter().map(|p| u32::from(p.color[3])).sum::<u32>();
+        assert!(alpha(&haze) > 0 && alpha(&haze) * 4 < alpha(&smoke));
+        thin.age(0.51);
+        normal.age(0.51);
+        assert_eq!(thin.smoke.len(), 0);
+        assert!(normal.smoke.len() > 0);
+    }
+}

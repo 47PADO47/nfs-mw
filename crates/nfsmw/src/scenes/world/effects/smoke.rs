@@ -147,18 +147,22 @@ impl Smoke {
     }
 
     /// The scene's ordered car channels and countdown rivals share the bounded live pool.
-    pub fn emit_car(&mut self, slot: usize, contacts: [Option<Contact>; 4], velocity: Vec3, dt: f32) {
+    pub fn emit_car(&mut self, slot: usize, contacts: [Option<Contact>; 4], velocity: Vec3, dt: f32, haze: bool) {
         if self.cast.len() <= slot {
             self.cast.resize(slot + 1, [0.0; 4]);
         }
         std::mem::swap(&mut self.emission, &mut self.cast[slot]);
         for (i, contact) in contacts.into_iter().enumerate() {
-            self.emit(i, contact, velocity, dt);
+            self.emit_wheel(i, contact, velocity, dt, haze);
         }
         std::mem::swap(&mut self.emission, &mut self.cast[slot]);
     }
 
     pub fn emit(&mut self, wheel: usize, contact: Option<Contact>, velocity: Vec3, dt: f32) {
+        self.emit_wheel(wheel, contact, velocity, dt, false);
+    }
+
+    fn emit_wheel(&mut self, wheel: usize, contact: Option<Contact>, velocity: Vec3, dt: f32, haze: bool) {
         let Some(c) = contact.filter(|c| c.smoke > 0.0) else {
             self.emission[wheel] = 0.0;
             return;
@@ -181,13 +185,20 @@ impl Smoke {
             if self.particles.len() == self.limit() {
                 self.particles.pop_front();
             }
+            let life = 1.4 + vary.abs() * 0.6;
+            // Keep the marks visible through a brief haze. Detailed quality emits twice as often.
+            let (life, opacity) = match (haze, detailed) {
+                (true, _) => (life * 0.25, 0.09 * density * (35.0 / rate)),
+                (false, true) => (life, 0.55 * density),
+                (false, false) => (life, 0.36 * density),
+            };
             self.particles.push_back(Particle {
                 position: c.point + c.normal * 0.12,
                 velocity,
                 size: if detailed { 0.22 + vary.abs() * 0.12 } else { 0.30 + vary.abs() * 0.14 },
                 age: 0.0,
-                life: 1.4 + vary.abs() * 0.6,
-                opacity: if detailed { 0.55 * density } else { 0.36 * density },
+                life,
+                opacity,
                 seed: n * 2.399_963,
                 level,
                 rise: 0.55 + vary.abs() * 0.35,
