@@ -194,11 +194,11 @@ impl Unsaved {
         Ok(self.of(path).map_or(written, change))
     }
 
-    fn save(&mut self, path: &Path) -> Result<()> {
-        if let Some(progress) = self.of(path) {
-            progress.write(path)?;
-            self.0 = None;
-        }
+    fn save_with(&mut self, path: &Path, commit: impl FnOnce(Option<(&str, &[u8])>) -> Result<()>) -> Result<()> {
+        let Some(progress) = self.of(path) else { return commit(None) };
+        let text = toml::to_string(progress)?;
+        commit(Some((FILE, text.as_bytes())))?;
+        self.0 = None;
         Ok(())
     }
 }
@@ -209,9 +209,9 @@ fn unsaved() -> MutexGuard<'static, Unsaved> {
     UNSAVED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The career whose mod data is in `folder` is saved: what it earned is written too.
-pub fn career_saved(folder: &Path) {
-    report(unsaved().save(&folder.join(FILE)).map(Some));
+/// Keep the pending earnings until the profile and all its extensions have committed together.
+pub(crate) fn save_with(folder: &Path, commit: impl FnOnce(Option<(&str, &[u8])>) -> Result<()>) -> Result<()> {
+    unsaved().save_with(&folder.join(FILE), commit)
 }
 
 /// Another career is loaded, or the same one from its file: what was earned and not saved is gone, as its cash is.
@@ -230,6 +230,8 @@ fn report<R>(result: Result<Option<R>>) -> Option<R> {
 fn path() -> Result<Option<PathBuf>> {
     let Some(alias) = CareerHandle::shared().with_loaded(|career| career.alias.clone()) else { return Ok(None) };
     let profiles = ProfileDir::default_dir().context("there is no folder for profiles")?;
+    // A previous rollback or journal cleanup may have failed. Recover before an independent menu or mail write.
+    profiles.recover_extensions(&alias)?;
     Ok(Some(profiles.mod_data_dir(&alias)?.join(FILE)))
 }
 
@@ -251,6 +253,52 @@ mod tests {
         let _ = fs::remove_dir_all(&dir.0);
         let file = dir.0.join("mods").join(FILE);
         (dir, file)
+    }
+
+    #[test]
+    fn a_read_only_progress_file_blocks_cash_and_preserves_the_win_for_retry() {
+        use nfsmw_career::save::{ProfileSave, layout::PROFILE_LEN};
+
+        let (scratch, _) = file("retry");
+        let profiles = ProfileDir::new(&scratch.0);
+        let alias = "PLAYER";
+        let folder = profiles.mod_data_dir(alias).unwrap();
+        let path = folder.join(FILE);
+        let garage = folder.join("garage.toml");
+        let mut profile = ProfileSave::from_profile_buffer(&vec![0; PROFILE_LEN]).unwrap();
+        let old = profile.to_bytes();
+        let mut settings = profile.settings().unwrap();
+        settings.cash = 500;
+        profile.set_settings(&settings).unwrap();
+        let paid = profile.to_bytes();
+        profiles.write_with_extension(alias, &old, "garage.toml", b"old").unwrap();
+        Progress::default().write(&path).unwrap();
+        let mut pending = Unsaved::default();
+        let win = |p: &mut Progress| p.finish("street", true, None, true);
+        assert!(pending.earn(&path, true, win).unwrap());
+        let permissions = fs::metadata(&path).unwrap().permissions();
+        let mut locked = permissions.clone();
+        locked.set_readonly(true);
+        fs::set_permissions(&path, locked).unwrap();
+        let save = |pending: &mut Unsaved, extra: Option<(&str, &[u8])>| {
+            pending.save_with(&path, |data| profiles.write_bundle(alias, &paid, extra, data))
+        };
+        let purchase = Some(("garage.toml", b"new".as_slice()));
+        for extra in [None, purchase] {
+            assert!(save(&mut pending, extra).is_err());
+            assert_eq!(profiles.read(alias).unwrap(), old);
+            assert_eq!(Progress::read(&path).unwrap().wins, 0);
+            assert_eq!(fs::read(&garage).unwrap(), b"old");
+            assert!(!win(&mut pending.current(&path).unwrap()), "a retry cannot earn another first win");
+        }
+        fs::set_permissions(&path, permissions).unwrap();
+        save(&mut pending, purchase).unwrap();
+        assert!(pending.0.is_none());
+        assert_eq!(profiles.read(alias).unwrap(), paid);
+        assert_eq!(fs::read(&garage).unwrap(), b"new");
+        let mut reloaded = Progress::read(&path).unwrap();
+        assert_eq!(reloaded.wins, 1);
+        assert!(!win(&mut reloaded), "the first win has already paid after reload");
     }
 
     #[test]
@@ -301,9 +349,14 @@ mod tests {
         let written = Progress::read(&file).unwrap();
         assert!(!written.has_won_duel("someone") && written.has_message("hello"), "a message is written at once");
 
-        unsaved.save(&file.with_file_name("another career.toml")).unwrap();
+        unsaved
+            .save_with(&file.with_file_name("another career.toml"), |pending| {
+                assert!(pending.is_none());
+                Ok(())
+            })
+            .unwrap();
         assert!(!Progress::read(&file).unwrap().has_won_duel("someone"));
-        unsaved.save(&file).unwrap();
+        unsaved.save_with(&file, |data| Ok(fs::write(&file, data.unwrap().1)?)).unwrap();
         let written = Progress::read(&file).unwrap();
         assert!(written.has_won_duel("someone") && written.has_message("hello"));
 
@@ -321,7 +374,7 @@ mod tests {
         assert_eq!(saved.wins, 1);
         assert_eq!(saved.races["menu"].wins, 1);
         assert!(!saved.races.contains_key("street"));
-        pending.save(&file).unwrap();
+        pending.save_with(&file, |data| Ok(fs::write(&file, data.unwrap().1)?)).unwrap();
         let both = Progress::read(&file).unwrap();
         assert_eq!(both.wins, 2);
         assert!(both.races["street"].paid && !both.races["menu"].paid);
