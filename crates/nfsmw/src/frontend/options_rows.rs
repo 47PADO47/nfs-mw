@@ -13,6 +13,11 @@ use blackbox_gfx::Capabilities;
 const LABEL_REARVIEW: u32 = 0x85A6_CE05;
 /// The original's Camera row title.
 const LABEL_CAMERA: u32 = 0xF6CC_DC5F;
+/// The original's map row titles (`OPT_GAMEPLAY_EXPLORING_MINIMAP`, `OPT_GAMEPLAY_RACING_MINIMAP`).
+const LABEL_FREE_ROAM_MAP: u32 = 0xC626_9082;
+const LABEL_RACE_MAP: u32 = 0x9FA5_EC9E;
+/// The original's Units row title (`OPT_GAMEPLAY_UNITS`).
+const LABEL_UNITS: u32 = 0x01E1_9173;
 /// The original's Game Moment Camera row title.
 const LABEL_GAME_MOMENT_CAMERA: u32 = 0xF26A_5CBF;
 
@@ -55,7 +60,7 @@ pub fn rows(category: Category, caps: &Capabilities, style: UiStyle) -> Vec<Row>
             .into_iter()
             .flat_map(|setting| {
                 let units = (setting == HudSetting::MapOrientation)
-                    .then(|| row(Setting::SpeedUnits, Title::Key("options-speed-units")));
+                    .then(|| row(Setting::SpeedUnits, Title::Label(LABEL_UNITS)));
                 [Some(row(Setting::CustomHud(setting), setting.remastered_title())), units].into_iter().flatten()
             })
             .collect(),
@@ -93,7 +98,7 @@ fn player(style: UiStyle) -> Vec<Row> {
         rows.extend([
             hud(HudSetting::CameraShake),
             hud(HudSetting::FovIntensity),
-            row(Setting::SpeedUnits, Title::Key("options-speed-units")),
+            row(Setting::SpeedUnits, Title::Label(LABEL_UNITS)),
         ]);
     }
     rows.push(player_row(PlayerRow::Gauges));
@@ -112,8 +117,8 @@ fn player(style: UiStyle) -> Vec<Row> {
 
 fn map_rows() -> [Row; 2] {
     [
-        row(Setting::ContextMinimap(MinimapContext::FreeRoam), Title::Key("options-free-roam-map-mode")),
-        row(Setting::ContextMinimap(MinimapContext::Race), Title::Key("options-race-map-mode")),
+        row(Setting::ContextMinimap(MinimapContext::FreeRoam), Title::Label(LABEL_FREE_ROAM_MAP)),
+        row(Setting::ContextMinimap(MinimapContext::Race), Title::Label(LABEL_RACE_MAP)),
     ]
 }
 
@@ -133,7 +138,7 @@ fn custom_hud() -> Vec<Row> {
         hud(MapOpacity),
         hud(Guidance),
         hud(RaceInfo),
-        row(Setting::Player(PlayerRow::RaceInformation), Title::Key("options-race-readout")),
+        player_row(PlayerRow::RaceInformation),
         player_row(PlayerRow::Leaderboard),
         hud(PursuitInfo),
         hud(FreeRoamExtras),
@@ -162,7 +167,7 @@ fn gameplay(style: UiStyle) -> Vec<Row> {
             row(Setting::UiStyle, Title::Key("options-remastered-style")),
             row(Setting::CustomHudSkin, Title::Key("options-remastered-skin")),
             row(Setting::UiTheme, Title::Key("options-hud-theme")),
-            row(Setting::SpeedUnits, Title::Key("options-speed-units")),
+            row(Setting::SpeedUnits, Title::Label(LABEL_UNITS)),
         ],
     };
     rows.push(row(Setting::RiderGear, Title::Key("options-rider-gear")));

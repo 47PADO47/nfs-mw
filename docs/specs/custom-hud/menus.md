@@ -234,7 +234,7 @@ When leaving the page, the category list follows the new style.
 | Page | Original | Custom |
 |---|---|---|
 | Gameplay | HUD placement and Gauge pack | Placement is part of split-screen setup only |
-| Player | Camera, Camera shake, Wider view at speed, Speed units, Gauges, race switches and both maps | Same camera, unit and gauge controls. Position and time, Leaderboard and both maps move to HUD |
+| Player | Camera, Camera shake, Wider view at speed, Units, Gauges, race switches and both maps | Same camera, unit and gauge controls. Position and time, Leaderboard and both maps move to HUD |
 | Control Options | Controller vibration | Controller vibration |
 | Audio | Standard audio controls | Also Alert sounds and Alert volume |
 | HUD | No category | The groups below |
@@ -245,7 +245,7 @@ format stay the same in all three styles. [HUD settings](../../hud-settings.md) 
 | Custom HUD group | Rows in display order |
 |---|---|
 | First rows | HUD detail, HUD size, HUD opacity, Text size, Accent colour |
-| Map | Map position, Free roam map, Race map, Map zoom, Road visibility |
+| Map | Map position, Free Roam Map Mode, Race Map Mode, Map zoom, Road visibility |
 | Driving | Race panels, Position and time, Leaderboard, Pursuit details, Free roam details, Markers on the road, Car readings, Driving alerts |
 | Accessibility | Colour blind mode, High contrast, Reduce motion |
 

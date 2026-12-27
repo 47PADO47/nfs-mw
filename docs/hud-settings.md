@@ -11,7 +11,7 @@ Choose **Gameplay → Interface style** to change the menus and driving display 
 **Show HUD** hides the whole driving display. **Player → Gauges** controls the instruments alone.
 
 - **Original** has no separate HUD page. Gameplay offers HUD placement and Gauge pack. Player has
-  Free roam map and Race map alongside the race readout and leaderboard.
+  Free Roam Map Mode and Race Map Mode alongside Race Information and leaderboard.
 - **Custom** adds **HUD** after Player. Set the size, colours and detail here. The Map group includes
   separate free roam and race settings. Driving groups the race panels, police information, markers and alerts.
   Accessibility changes colour vision, contrast and motion. Alert sounds and their volume are in Audio.
@@ -70,12 +70,12 @@ are not read; they stay in the file. The one exception is `preset = "advanced"`,
 A number outside its range is clamped. A value of the wrong kind (a string for a number, an unknown name) is reported
 in the log and only that key is ignored; the others still apply. A config file without the table changes nothing.
 
-Free roam and races each have a map choice. North up keeps the map fixed, Turn with car rotates it
+Free roam and races each have a map choice. Static keeps the map fixed, Rotate turns it
 and Off hides it in that situation. Both fall back to `minimap` if unset. Custom's Map position selects
 the bottom-left dial or top-centre overlay. Off here hides both maps. The expand shortcut uses the larger overlay.
 The global map orientation shortcut changes both contexts for the session.
 
-Speed units use `speed_units`. Accent colour uses `ui_theme`. Amber stores `bevy` and Gold stores `remastered`.
+Units uses `speed_units`. Accent colour uses `ui_theme`. Amber stores `bevy` and Gold stores `remastered`.
 Colour blind mode uses `palette` for routes, warnings and gauges.
 
 ## Presets

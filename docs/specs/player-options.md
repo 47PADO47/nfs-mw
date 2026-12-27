@@ -17,7 +17,7 @@ screen saves changed settings and returns to the category strip with Player
 still selected, using the normal package animations and input handling.
 
 The remake also offers camera shake, widening at speed and speed units after Camera. Original puts
-Free roam map and Race map at the end of Player. Custom moves those map settings, the race readout and
+Free Roam Map Mode and Race Map Mode at the end of Player. Custom moves those map settings, Race Information and
 the leaderboard to its [HUD page](custom-hud/menus.md#4-the-hud-options-page). Both styles keep Camera
 on Player, including in the pause menu. Remastered retains the additional Camera row on Gameplay.
 

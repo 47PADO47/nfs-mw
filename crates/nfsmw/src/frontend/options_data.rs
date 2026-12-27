@@ -43,7 +43,7 @@ impl Setting {
             Setting::AudioOutput => message(s.audio_output.message()),
             Setting::SpeakerTest => message(crate::audio::speakers::name()),
             Setting::MovieSurround => message(if s.movie_surround { "options-movie-automatic" } else { "options-off" }),
-            Setting::SpeedUnits => Data::Text(s.speed_units.label()),
+            Setting::SpeedUnits => Data::Label(s.speed_units.game_label()),
             Setting::Rider(setting) => setting.data(s),
             Setting::UiTheme if s.ui_style == UiStyle::Custom => message(match s.ui_theme {
                 UiTheme::Bevy => "options-accent-amber",
