@@ -130,17 +130,21 @@ impl CarRig {
             let _trace = blackbox_trace::scope("Car upload: lights");
             CarLights::for_model(&model)
         };
-        // Fitting the lamps reads only the finished model. Keep the renderer on this thread
-        // and join the fitting task in this same install, without delaying the model loader.
+        // A burst of ray meshes can occupy the renderer's entire worker pool. Give the lamps
+        // their own thread and join before this install returns, keeping the renderer on the caller.
         let ((parts, meshes, materials), lights) = match background_actor {
-            true if model.driving_lods.traffic || model.indicators.is_some() => {
-                let mut lights = None;
-                let parts = rayon::in_place_scope(|scope| {
-                    scope.spawn(|_| lights = Some(fit()));
-                    upload()
-                });
-                (parts, lights.expect("the scope joined the lamp fitting task"))
-            }
+            true if model.driving_lods.traffic || model.indicators.is_some() => std::thread::scope(|scope| {
+                let worker = {
+                    let _trace = blackbox_trace::scope("Car upload: start lamp worker");
+                    std::thread::Builder::new().name("car-lamps".into()).spawn_scoped(scope, fit)
+                };
+                let parts = upload();
+                let lights = match worker {
+                    Ok(task) => task.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                    Err(_) => fit(),
+                };
+                (parts, lights)
+            }),
             _ => (upload(), fit()),
         };
         let hinges = nfsmw_data::car::mods::hinged::of(&model.name);

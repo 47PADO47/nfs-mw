@@ -424,6 +424,19 @@ separate draws to within one channel step, including transitions to an active ma
 One Palmont frame spent 59.4 ms in queue submission, with nearby GPU frames under 8 ms. Its cause is unknown.
 The other run peaked at 17.8 ms. No repeat of the 49.9 ms preparation stall from round thirteen.
 
+### Follow-up on lamp fitting and the Palmont stall
+
+The table above used the shared renderer pool for lamp fitting. Up to 13 ray mesh jobs overlapped there, and
+a single one took up to 3.8 ms. Finishing command encoders also uses that pool. The final version starts one
+scoped thread for the lamps and fits them on the caller if thread creation fails. Four installed cars completed
+with all 16 pool workers held. In one more dry race the median cost to start the thread was 0.034 ms on the
+caller and 0.267 ms until the worker began fitting. All 51 installs still ran on the first available update.
+Median install time was 6.95 ms, average FPS 129.7, 1% low 63.2 and worst frame 19.4 ms.
+
+Three further alternating Palmont runs peaked at 19.8, 17.1 and 16.4 ms before this round and 18.8, 16.2
+and 18.2 ms with the final version. None of the 55,928 queue submissions exceeded 15 ms. The longest took
+6.46 ms before and 2.38 ms after. The 65.4 ms frame remains unexplained.
+
 ### Work measured and left alone
 
 The colour pass took about 3.9 ms on wet nights against 1.8 dry. Switching off one effect at a time between
