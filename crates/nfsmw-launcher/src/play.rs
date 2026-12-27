@@ -9,6 +9,7 @@ use anyhow::{Context, Result, ensure};
 
 use crate::choices::Own;
 use crate::config;
+use crate::front;
 use crate::paths::Paths;
 
 /// A game that ends with an error this soon did not start.
@@ -33,6 +34,8 @@ pub struct Running {
     since: Instant,
     output: PathBuf,
     log: PathBuf,
+    /// The launcher waits for the game's window before it minimises.
+    pub launcher_open: bool,
 }
 
 /// How a run ended badly.
@@ -77,7 +80,8 @@ pub fn start(paths: &Paths, own: &Own, hidden: bool) -> Result<Running> {
     }
     command.stdin(Stdio::null()).stdout(file.try_clone()?).stderr(file);
     let child = without_terminal(&mut command).spawn().with_context(|| format!("starting {}", name(&paths.game)))?;
-    Ok(Running { child, since: Instant::now(), output, log: paths.logs.join("nfsmw.log") })
+    front::offer(child.id());
+    Ok(Running { child, since: Instant::now(), output, log: paths.logs.join("nfsmw.log"), launcher_open: true })
 }
 
 fn name(path: &Path) -> String {

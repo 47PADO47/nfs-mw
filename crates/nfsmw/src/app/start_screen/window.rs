@@ -18,9 +18,9 @@ use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetT
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     EnumThreadWindows, GWLP_USERDATA, GetClientRect, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, IDC_ARROW,
-    LoadCursorW, LoadIconW, MSG, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassW, SW_HIDE, SW_SHOW,
-    SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CLOSE,
-    WM_DESTROY, WM_DISPLAYCHANGE, WM_ERASEBKGND, WM_NCCREATE, WM_PAINT, WM_TIMER, WNDCLASSW, WS_CAPTION,
+    IsWindowVisible, LoadCursorW, LoadIconW, MSG, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassW, SW_HIDE,
+    SW_SHOW, SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_APP,
+    WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_ERASEBKGND, WM_NCCREATE, WM_PAINT, WM_TIMER, WNDCLASSW, WS_CAPTION,
     WS_EX_APPWINDOW, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
 };
 use windows::core::{HSTRING, PCWSTR, w};
@@ -61,13 +61,33 @@ pub(super) fn position() -> Option<[i32; 2]> {
     at.filter(|_| is_open())
 }
 
+/// Closes the window. When it is in front, the calling thread's window, the game's, comes in front first: else Windows may
+/// choose another program's.
 pub(super) fn close() {
     let window = HWND(WINDOW.load(Ordering::Acquire) as *mut _);
     if window.0.is_null() {
         return;
     }
+    // SAFETY: plain window calls; a window that has just gone makes them fail without harm.
+    unsafe {
+        if GetForegroundWindow() == window {
+            let _ = EnumThreadWindows(GetCurrentThreadId(), Some(bring_forward), LPARAM(0));
+        }
+    }
     // SAFETY: posting to a window that has just gone fails without harm.
     let _ = unsafe { PostMessageW(Some(window), LEAVE, WPARAM(0), LPARAM(0)) };
+}
+
+/// Puts the first window that shows in front.
+unsafe extern "system" fn bring_forward(window: HWND, _: LPARAM) -> windows::core::BOOL {
+    // SAFETY: the enumeration hands out windows that exist.
+    unsafe {
+        if !IsWindowVisible(window).as_bool() {
+            return true.into();
+        }
+        let _ = SetForegroundWindow(window);
+    }
+    false.into()
 }
 
 /// Hides every window of the calling thread.
