@@ -9,11 +9,8 @@ impl Residency {
     /// previous zone while the current one loads, and the map packs). The cull data of a tile is built here on the
     /// first call after it became resident.
     pub(in crate::scenes::world) fn cull_tiles(&self) -> impl Iterator<Item = CullTile<'_>> {
-        // A resident map pack is drawn whatever the zone: no zone's list names it.
-        let base = self.mod_base;
-        let drawn = move |i: &usize| self.drawn.contains(i) || self.previous.contains(i) || *i >= base;
         let shared = std::iter::once((self.shared_placed.as_slice(), &self.shared));
-        let tiles = self.tiles.iter().filter(move |(i, _)| drawn(i)).filter_map(|(_, state)| match state {
+        let tiles = self.tiles.iter().filter(|(i, _)| self.is_drawn(**i)).filter_map(|(_, state)| match state {
             TileState::Resident { resources, placed, .. } => Some((placed.as_slice(), &**resources)),
             TileState::Requested => None,
         });
