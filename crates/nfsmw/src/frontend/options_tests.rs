@@ -1,6 +1,6 @@
 use super::*;
 use crate::frontend::logic::Category;
-use crate::settings::Transmission;
+use crate::settings::{Percent, Transmission};
 
 #[test]
 fn traffic_range_cycles_in_advanced_video_and_persists_without_adding_player_rows() {

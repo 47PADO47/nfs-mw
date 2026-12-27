@@ -389,7 +389,7 @@ screens are under 2 ms; a scene change in a screenshot run is the only front-end
 
 ## Sound
 
-`audio/` in the binary owns the output device (`kira` 0.12, cpal) and three mixer groups, effects, music and engine,
+The binary's `audio/` owns [speaker output](specs/speaker-output.md) and Kira's mixer groups,
 under a master volume; the volumes are settings (`master_volume`, `music_volume`, `sfx_volume`, `engine_volume`,
 `speech_volume`, 0 to 100) and `--no-sound` turns the device off. Without a device the game runs silent. Decoding
 is `ea-audio`, engine synthesis is `blackbox-ginsu`, and the mix controller is `blackbox-carsound`; `nfsmw-data`'s

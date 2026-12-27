@@ -1,8 +1,7 @@
 //! Sound output: `kira` plays what the decoders (`ea-audio`) and the synthesiser (`blackbox-ginsu`) produce.
 //!
-//! [`Audio`] owns the output device, four mixer groups (effects, music, engine, HUD) under a master volume and a
-//! cache of the sounds read from the install's banks. Without a usable device it still exists and every
-//! call fails with a message, so the game runs silent instead of stopping.
+//! [`Audio`] owns the output, group controls and bank cache. The Windows worker
+//! keeps the mixer running during device loss. See docs/specs/speaker-output.md.
 
 mod aems;
 #[cfg(test)]
@@ -245,10 +244,13 @@ impl Audio {
         self.prop_sounds.insert(profile, sound.clone());
         Some(sound)
     }
-    /// Open the default output device. When there is none, or it fails, the returned value is silent and says
-    /// why in the log.
+    #[cfg(test)]
     pub fn new(dir: GameDir, volumes: Volumes) -> Self {
-        let output = match Output::open(silent::wanted()) {
+        Self::configured(dir, volumes, Default::default())
+    }
+
+    fn configured(dir: GameDir, volumes: Volumes, mode: crate::settings::AudioOutput) -> Self {
+        let output = match Output::open(silent::wanted(), mode) {
             Ok(output) => Some(output),
             Err(e) => {
                 log::warn!("no sound: {e}");

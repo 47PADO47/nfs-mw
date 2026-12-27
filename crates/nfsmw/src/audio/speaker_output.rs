@@ -61,6 +61,7 @@ pub(super) struct Stream {
     frames: u32,
     pub surround: bool,
     pub confirmed: bool,
+    pub rear_pair: bool,
     _apartment: Apartment,
 }
 
@@ -92,6 +93,7 @@ impl Stream {
                 && format.wBitsPerSample == 32
                 && format.nBlockAlign == format.nChannels * 4
         });
+        let rear_pair = native.is_some_and(|m| m.Format.nChannels == 6 && m.dwChannelMask == 0x3f);
         let (surround, confirmed) = native
             .filter(|m| matches!(m.Format.nChannels, 6 | 8))
             .and_then(|m| configured(&device, m.Format.nChannels, m.dwChannelMask).ok())
@@ -118,7 +120,7 @@ impl Stream {
             (client.GetService()?, client.GetBufferSize()?)
         };
         let format = Format { channels: wave.nChannels.into(), rate };
-        Ok(Self { render, client, devices, id, format, frames, surround, confirmed, _apartment: apartment })
+        Ok(Self { render, client, devices, id, format, frames, surround, confirmed, rear_pair, _apartment: apartment })
     }
 
     pub fn format(&self) -> Format {

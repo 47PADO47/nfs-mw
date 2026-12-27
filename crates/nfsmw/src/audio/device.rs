@@ -37,11 +37,11 @@ impl Device {
 }
 
 impl Backend for Device {
-    type Settings = ();
+    type Settings = AudioOutput;
     type Error = std::io::Error;
 
-    fn setup(_: (), _: usize) -> Result<(Self, u32), Self::Error> {
-        Ok((Self(Arc::default()), 48000))
+    fn setup(mode: AudioOutput, _: usize) -> Result<(Self, u32), Self::Error> {
+        Ok((Self(Arc::new(Control { mode: AtomicU8::new(mode as u8), ..Default::default() })), 48000))
     }
 
     fn start(&mut self, renderer: Renderer) -> Result<(), Self::Error> {
@@ -52,7 +52,7 @@ impl Backend for Device {
             while !control.done.load(Ordering::Acquire) {
                 let mode = control.mode();
                 let result = player.output(&control, mode);
-                TestTone::connect(0);
+                TestTone::connect(0, false);
                 if let Err(e) = result {
                     if !warned {
                         log::warn!("audio output unavailable, retrying: {e:#}");
@@ -103,8 +103,8 @@ impl Player {
     }
 
     fn output(&mut self, control: &Control, mode: AudioOutput) -> Result<()> {
-        if mode == AudioOutput::Spatial {
-            match self.spatial(control) {
+        if matches!(mode, AudioOutput::Automatic | AudioOutput::Spatial) {
+            match self.spatial(control, mode) {
                 Ok(()) => return Ok(()),
                 Err(e) => log::info!("spatial output unavailable, using speakers: {e:#}"),
             }
@@ -112,13 +112,13 @@ impl Player {
         self.play(control, mode)
     }
 
-    fn spatial(&mut self, control: &Control) -> Result<()> {
+    fn spatial(&mut self, control: &Control, mode: AudioOutput) -> Result<()> {
         let mut output = super::spatial_output::Spatial::open()?;
         self.change_rate(48000);
-        let mut test = TestTone::connect(output.speakers());
+        let mut test = TestTone::connect(output.speakers(), false);
         let mut check = Instant::now();
         log::info!("audio Windows spatial sound, {} static channels", output.speakers());
-        while control.running(AudioOutput::Spatial) {
+        while control.running(mode) {
             if check.elapsed() >= Duration::from_millis(500) {
                 if !output.still_default()? {
                     break;
@@ -148,7 +148,7 @@ impl Player {
             _ if stream.surround => format.channels,
             _ => 2,
         };
-        let mut test = TestTone::connect(channels);
+        let mut test = TestTone::connect(channels, stream.rear_pair);
         let capacity = stream.space()?.1 as usize;
         ensure!(capacity > 0 && capacity <= self.rate as usize, "invalid speaker buffer");
         let mut data = vec![0.; capacity * format.channels];

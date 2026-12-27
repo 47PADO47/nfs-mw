@@ -111,12 +111,17 @@ pub(super) fn music_tracks(manager: &mut OutputManager) -> Result<MusicTracks, S
 
 impl Output {
     /// The default sound device, or with `silent` the silent output that opens no device.
-    pub(super) fn open(silent: bool) -> Result<Self, String> {
+    pub(super) fn open(silent: bool, mode: crate::settings::AudioOutput) -> Result<Self, String> {
         if silent {
             log::info!("audio: silent output (no sound device is opened)");
             return tracks::<SilentBackend>((), |manager| OutputManager::Silent(Box::new(manager)));
         }
-        tracks::<DefaultBackend>(Default::default(), |manager| OutputManager::Device(Box::new(manager)))
+        #[cfg(not(windows))]
+        let mode = {
+            let _ = mode;
+            Default::default()
+        };
+        tracks::<DefaultBackend>(mode, |manager| OutputManager::Device(Box::new(manager)))
     }
 }
 
@@ -126,7 +131,7 @@ mod tests {
 
     #[test]
     fn the_silent_choice_builds_the_silent_manager() {
-        let output = Output::open(true).unwrap();
+        let output = Output::open(true, Default::default()).unwrap();
         assert_eq!(output.manager.kind(), "silent");
     }
 }

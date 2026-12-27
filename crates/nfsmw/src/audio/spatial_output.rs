@@ -198,7 +198,7 @@ impl Spatial {
                 if dst.is_null() {
                     continue;
                 }
-                for (i, frame) in samples.chunks_exact(WIDTH).enumerate() {
+                for (i, frame) in samples.as_chunks::<WIDTH>().0.iter().enumerate() {
                     dst.add(i).write_unaligned(frame[channel]);
                 }
             }

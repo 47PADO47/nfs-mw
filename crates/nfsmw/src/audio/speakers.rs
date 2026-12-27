@@ -1,6 +1,6 @@
 //! The menu selects one named channel at a time. Never start a test on
 //! launch, hotplug or option restore. A new endpoint clears pending tones.
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 const LABELS: [&str; 12] = [
     "speaker-front-left",
@@ -16,6 +16,7 @@ const LABELS: [&str; 12] = [
     "speaker-top-back-left",
     "speaker-top-back-right",
 ];
+static REAR: AtomicBool = AtomicBool::new(false);
 static CHANNELS: AtomicUsize = AtomicUsize::new(0);
 static SELECTED: AtomicUsize = AtomicUsize::new(0);
 static REQUEST: AtomicUsize = AtomicUsize::new(0);
@@ -34,7 +35,7 @@ pub fn name() -> &'static str {
     if at == 0 || at > count {
         return "speaker-select";
     }
-    if count == 6 && at >= 5 {
+    if count == 6 && at >= 5 && !REAR.load(Ordering::Acquire) {
         return LABELS[at + 1];
     }
     LABELS[at - 1]
@@ -63,9 +64,10 @@ pub(super) struct TestTone {
 
 #[cfg(any(windows, test))]
 impl TestTone {
-    pub fn connect(channels: usize) -> Self {
+    pub fn connect(channels: usize, rear: bool) -> Self {
         REQUEST.store(0, Ordering::Release);
         SELECTED.store(0, Ordering::Relaxed);
+        REAR.store(rear, Ordering::Release);
         CHANNELS.store(channels, Ordering::Release);
         Self::default()
     }
@@ -125,7 +127,7 @@ mod tests {
     #[test]
     fn speaker_test_is_opt_in_and_only_drives_the_displayed_channel() {
         for channels in [2, 6, 8, 12] {
-            let mut tone = TestTone::connect(channels);
+            let mut tone = TestTone::connect(channels, false);
             let mut frames = vec![0.; channels * 25000];
             tone.mix(&mut frames, channels, 48000, 1.);
             assert!(frames.iter().all(|v| *v == 0.));
@@ -140,6 +142,9 @@ mod tests {
                 );
             }
         }
-        TestTone::connect(0);
+        TestTone::connect(6, true);
+        step(false);
+        assert_eq!(name(), "speaker-back-right");
+        TestTone::connect(0, false);
     }
 }

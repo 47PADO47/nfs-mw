@@ -13,8 +13,8 @@ use crate::app::pacing::MaxFps;
 use crate::devtools::ShowMetrics;
 use crate::i18n::Args;
 use crate::settings::{
-    CameraMode, HudLayout, MinimapMode, Partial, Percent, Settings, SmokeQuality, SpeedUnits, UiStyle, UiTheme,
-    UpscaleMode, WindowMode,
+    CameraMode, HudLayout, MinimapMode, Partial, Settings, SmokeQuality, SpeedUnits, UiStyle, UiTheme, UpscaleMode,
+    WindowMode,
 };
 
 /// A setting a row edits.
