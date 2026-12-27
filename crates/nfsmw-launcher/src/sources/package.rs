@@ -184,5 +184,5 @@ impl Install {
 
 pub fn install(request: &Install, progress: &Progress) -> Result<PathBuf> {
     ensure!(!request.snapshot.commit.is_empty(), "Example only");
-    request.run(&net::Github::new(), progress)
+    request.run(&*net::source(), progress)
 }

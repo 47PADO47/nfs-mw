@@ -3,7 +3,12 @@
 use super::Repo;
 use crate::job::Progress;
 use anyhow::{Context, Result, bail, ensure};
-use std::{io::Read, time::Duration};
+use std::{
+    fs::File,
+    io::{Cursor, Read},
+    path::PathBuf,
+    time::Duration,
+};
 use ureq::{
     Agent,
     tls::{TlsConfig, TlsProvider},
@@ -29,6 +34,33 @@ impl Github {
             .user_agent("nfsmw-launcher")
             .build();
         Self(Agent::new_with_config(config))
+    }
+}
+
+/// Try out a list before publishing it: with this variable set, every repository is read from that local folder.
+const LOCAL: &str = "NFSMW_MOD_SOURCE_FOLDER";
+
+pub(super) fn source() -> Box<dyn Fetch> {
+    match std::env::var_os(LOCAL).filter(|dir| !dir.is_empty()) {
+        Some(dir) => Box::new(Folder(dir.into())),
+        None => Box::new(Github::new()),
+    }
+}
+
+/// A folder with the files of a repository. Releases are not supported, only packages named by a path.
+pub(super) struct Folder(pub PathBuf);
+
+impl Fetch for Folder {
+    fn open(&self, url: &str, _release: bool) -> Result<Box<dyn Read>> {
+        if url.starts_with("https://api.github.com/") {
+            return Ok(Box::new(Cursor::new(format!(r#"[{{"sha":"{}"}}]"#, "0".repeat(40)))));
+        }
+        let path = url
+            .strip_prefix("https://raw.githubusercontent.com/")
+            .and_then(|rest| rest.splitn(4, '/').nth(3))
+            .context("The local list has no releases")?;
+        ensure!(super::relative(path), "Invalid file name in the local list");
+        Ok(Box::new(File::open(self.0.join(path)).with_context(|| format!("Missing in the local list: {path}"))?))
     }
 }
 

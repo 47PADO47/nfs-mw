@@ -36,6 +36,13 @@ Put mods.json and previews/ at the repository root. Attach the ZIPs from package
 release with that tag. For small tests omit `--release` and include packages/ at the repository
 root alongside the index. Use a new version for each changed mod.
 
+## Try a list before publishing it
+
+Start the launcher with the environment variable `NFSMW_MOD_SOURCE_FOLDER` set to a folder that holds
+`mods.json`, the previews and the packages. Every repository link is then read from that folder instead
+of GitHub, with the same size, hash and content checks. Use `package` paths, as release assets are not
+available locally.
+
 ## Index format 1
 
 The root JSON object has integer `format` equal to 1 and an array `mods` with at most 500 entries.

@@ -1,4 +1,5 @@
 //! All source tests run offline. The transport serves local data, including the error cases.
+use super::net::Fetch as _;
 use super::*;
 use crate::library::tests::{Place, write_mod};
 use serde_json::json;
@@ -152,21 +153,9 @@ fn local_repository_round_trip() {
 }
 
 fn run_example(folder: &Path) {
-    struct Local<'a>(&'a Path);
-    impl net::Fetch for Local<'_> {
-        fn open(&self, url: &str, _release: bool) -> Result<Box<dyn Read>> {
-            if url.starts_with("https://api.github.com/") {
-                let data = json!([{"sha":"a".repeat(40)}]).to_string();
-                return Ok(Box::new(Cursor::new(data.into_bytes())));
-            }
-            let prefix = snapshot().raw("");
-            let path = url.strip_prefix(&prefix).context("not pinned")?;
-            ensure!(relative(path), "unsafe request");
-            Ok(Box::new(std::fs::File::open(self.0.join(path))?))
-        }
-    }
     let place = Place::new("publisher");
-    let source = Local(folder);
+    let source = net::Folder(folder.to_owned());
+    assert!(source.open(&snapshot().raw("../mods.json"), false).is_err());
     let listing = fetch(repo(), &source, &Progress::default()).unwrap();
     let n = listing.mods.len();
     assert!(n > 0);

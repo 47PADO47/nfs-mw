@@ -194,13 +194,13 @@ fn fetch(repo: Repo, source: &dyn net::Fetch, progress: &Progress) -> Result<Lis
 }
 
 pub fn refresh(repo: Repo, progress: &Progress) -> Result<Listing> {
-    fetch(repo, &net::Github::new(), progress)
+    fetch(repo, &*net::source(), progress)
 }
 
 pub fn picture(snapshot: &Snapshot, entry: &Entry, progress: &Progress) -> Result<eframe::egui::ColorImage> {
     ensure!(!snapshot.commit.is_empty(), "Example only");
     let url = snapshot.raw(entry.preview.as_deref().context("No preview")?);
-    let bytes = net::bytes(&net::Github::new(), &url, MAX_PICTURE, progress)?;
+    let bytes = net::bytes(&*net::source(), &url, MAX_PICTURE, progress)?;
     let temp = tempfile::NamedTempFile::new()?;
     std::fs::write(temp.path(), bytes)?;
     let p = nfsmw_config::modding::catalog::preview(temp.path()).context("Preview could not be decoded")?;
