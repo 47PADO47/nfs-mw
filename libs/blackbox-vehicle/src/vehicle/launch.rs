@@ -35,6 +35,15 @@ impl Vehicle {
     }
 
     pub fn set_staging(&mut self, staging: bool) {
+        // Enter the grid at rest once. Subsequent holds must let the driver build revs.
+        if staging && !self.staging() && self.launch.configured() {
+            self.body.linear_velocity = glam::Vec3::ZERO;
+            for tire in &mut self.tires {
+                tire.av = 0.0;
+                tire.road_speed = 0.0;
+            }
+            self.powertrain.stage_at_rest();
+        }
         self.launch.set_staging(staging);
     }
 

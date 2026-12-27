@@ -51,7 +51,14 @@ impl LaunchState {
     }
 
     pub fn set_staging(&mut self, staging: bool) {
+        if staging && !self.staging {
+            self.reset();
+        }
         self.staging = staging;
+    }
+
+    pub(crate) fn configured(&self) -> bool {
+        self.config.is_some()
     }
 
     pub fn staging(&self) -> bool {
