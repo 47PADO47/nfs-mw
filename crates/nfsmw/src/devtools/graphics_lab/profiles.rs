@@ -128,7 +128,7 @@ fn shadows(from: &RenderExperiments, to: &mut RenderExperiments) {
     copy!(from => to; shadow_caster_min_radius, soft_shadows, sun_angle);
     copy!(from => to; contact_shadows, contact_length, screen_space_shadows);
     copy!(from => to; ray_sun_shadows, ray_shadow_atlas_budget, ray_soft_shadows, ray_shadow_samples);
-    copy!(from => to; ray_shadow_resolution, ray_shadow_temporal, ray_shadow_adaptive, ray_shadow_cycle);
+    copy!(from => to; ray_shadow_resolution, ray_shadow_temporal, ray_shadow_adaptive);
     copy!(from => to; ray_shadow_filter, ray_shadow_range, ray_shadow_length, ray_shadow_bias);
 }
 

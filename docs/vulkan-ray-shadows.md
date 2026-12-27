@@ -39,7 +39,6 @@ Advanced controls:
 
 - Soft RT sunlight: optional finite-sun integration. Sun radius is shared with PCSS.
 - Full detail at shadow edges (`ray_shadow_adaptive`): on by default, soft filtered mode only. See below.
-- Vary rays every frame (`ray_shadow_cycle`): on by default, only acts with a temporal upscaler. See below.
 - RT mask resolution: 50% or 100%, default 50%. Hard shadows stay full resolution. Unused while full detail at
   shadow edges is on.
 - Sun rays per pixel: 2, 4, 8 or 16, default 4. Hard mode always uses one ray.
@@ -108,12 +107,12 @@ the nearest.
 
 `edge_rays_match_full_resolution_rays` holds the result to less than one of eight rays of a full-resolution trace.
 
-## Rays that vary over four frames
+## The ray pattern stays the same
 
-The rays of a pixel are one lattice, evenly spread in angle and area over the sun disc. With a temporal upscaler
-running, four frames share a lattice of four times the rays and each traces its own quarter; the filter kernel turns
-along. The upscaler averages the frames, as it does for its own jitter. Without one the pattern stays fixed, so
-nothing flickers. Two-frame stabilization at two rays shares a lattice over two frames in the same way.
+The rays of a pixel are one lattice, evenly spread in angle and area over the sun disc, and it does not change from
+frame to frame. An option that let four frames share a larger lattice for the temporal upscaler to average is gone:
+DLSS kept the differences and the shadow edges flickered. Two-frame stabilization at two rays shares a lattice over
+two frames, which it blends itself.
 
 ## Receiver normals at outlines
 
@@ -129,7 +128,7 @@ normals and receiver planes guide the full-resolution gather. Unmatched small
 surfaces retain cascades rather than borrowing an unrelated foreground shadow.
 100% remains the reference option. Disabling smoothing keeps full-resolution rays.
 Reduced resolution can lose fine edges; it is a quality/cost choice, not a free gain.
-Outside the four-frame cycle, ray directions use a fine world-space seed and the
+Ray directions use a fine world-space seed and the
 spatial kernel follows world position, avoiding a screen-locked rotation.
 
 Cascades blend visibility values through their overlap instead of dithering map

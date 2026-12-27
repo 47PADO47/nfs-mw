@@ -143,7 +143,6 @@ ray_road_screen_reuse = 1.0
 ray_shadow_adaptive = true
 ray_shadow_atlas_budget = true
 ray_shadow_bias = 0.006
-ray_shadow_cycle = true
 ray_shadow_filter = 0.75
 ray_shadow_length = 320.0
 ray_shadow_range = 210.0

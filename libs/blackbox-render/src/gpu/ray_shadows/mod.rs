@@ -37,8 +37,6 @@ struct SunView<'a> {
     rays: &'a [wgpu::BindGroup; 2],
     cache: Option<&'a wgpu::PipelineCache>,
     motion: Option<&'a super::temporal::EffectMotion>,
-    /// Whether the frame goes to a temporal upscaler, which averages a sample pattern that changes per frame.
-    upscaled: bool,
     /// Sun rays per pixel while DLSS Ray Reconstruction draws the frame: the rays then keep their noise.
     reconstructed: Option<u32>,
 }
@@ -236,7 +234,7 @@ impl RayShadows {
         view: SunView<'_>,
         surfaces: &Targets,
     ) {
-        let SunView { options, view_proj, rays, cache, motion, upscaled, reconstructed } = view;
+        let SunView { options, view_proj, rays, cache, motion, reconstructed } = view;
         let Projection::PerspectiveInfiniteReverse { near, fov_y, .. } = frame.projection else { return };
         let size = self.size;
         let filtered = options.ray_soft_shadows
@@ -249,14 +247,13 @@ impl RayShadows {
             true => (size.0.div_ceil(2), size.1.div_ceil(2)),
             false => size,
         };
-        // Frames that share one sample set, each tracing its own part of it. A temporal upscaler averages four. Two
-        // rays alone leave visible noise, so with history on two frames share a four-ray pattern; history rejects
-        // large differences, motion, cuts and sun changes. Every other mode keeps one fixed pattern.
-        let cycle = filtered && options.ray_shadow_cycle && upscaled;
-        let frames = match (cycle, temporal && options.ray_shadow_samples == 2) {
-            (true, _) => 4,
-            (false, true) => 2,
-            (false, false) => 1,
+        // Frames that share one sample set, each tracing its own part of it. Two rays alone leave visible noise, so with
+        // history on two frames share a four-ray pattern; history rejects large differences, motion, cuts and sun
+        // changes. Every other mode keeps one fixed pattern, also with a temporal upscaler: that does not average
+        // changing shadows, they flicker.
+        let frames = match temporal && options.ray_shadow_samples == 2 {
+            true => 2,
+            false => 1,
         };
         self.turn = (self.turn + 1) % TURNS;
         let params = Params {
@@ -285,7 +282,7 @@ impl RayShadows {
                 false => [
                     frames as f32,
                     (self.turn % frames) as f32,
-                    u8::from(cycle) as f32,
+                    0.0,
                     options.ray_shadow_samples.min(SMALL_SURFACE_RAYS) as f32,
                 ],
             },
@@ -442,7 +439,6 @@ impl Renderer {
                 rays: &rays,
                 cache: self.pipeline_cache.as_ref(),
                 motion: self.effect_motion.as_ref(),
-                upscaled: self.jittered(),
                 reconstructed: self.reconstructing(frame).then_some(self.graphics.ray_reconstruction.rays),
             };
             pass.visibility(&self.device, &self.queue, encoder, frame, view, &surfaces.targets);

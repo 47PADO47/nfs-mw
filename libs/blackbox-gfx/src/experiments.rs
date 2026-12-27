@@ -147,8 +147,6 @@ pub struct RenderExperiments {
     pub ray_shadow_temporal: bool,
     /// Trace at full resolution, with the full ray count on shadow edges only.
     pub ray_shadow_adaptive: bool,
-    /// Trace another part of the sample pattern each frame, for a temporal upscaler to average.
-    pub ray_shadow_cycle: bool,
     /// Trace the light surfaces send to each other in place of an even ambient light (Vulkan ray tracing).
     pub bounce_light: bool,
     /// How much of the traced light replaces the even one, 0 to 1.
@@ -304,7 +302,6 @@ impl Default for RenderExperiments {
             ray_shadow_resolution: 50,
             ray_shadow_temporal: false,
             ray_shadow_adaptive: true,
-            ray_shadow_cycle: true,
             bounce_light: false,
             bounce_light_strength: 1.0,
             bounce_light_sun: 3.0,

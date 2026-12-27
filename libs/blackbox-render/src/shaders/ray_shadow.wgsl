@@ -1,7 +1,6 @@
 enable wgpu_ray_query, wgpu_binding_array;
-// Central or finite-disc sun visibility. Samples are world-anchored; the opt-in frame cycle varies them.
-// `cycle`: frames that share one sample set, this frame's turn, screen-space sample noise (1) or white noise per pixel
-// and frame (2), rays of a small surface or the frame number of the white noise.
+// Central or finite-disc sun visibility. Samples are world-anchored; two-frame history takes them in turns.
+// `cycle`: frames that share one sample set, this frame's turn, white noise per pixel and frame (2), rays of a small surface or the frame number of the white noise.
 // `colour`: RGBA8. `normal`: octahedral. `surface`: 1 + normal map layer (0: none), shadow mode in the top four bits.
 struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, surface: u32 };
 @group(0) @binding(1) var rt_scene: acceleration_structure;
@@ -71,7 +70,6 @@ fn sun_random(p:vec2<u32>,i:u32)->f32 {
     h=(h^(h>>16u))*2246822519u;h=h^(h>>13u);
     return f32(h&16777215u)/16777216.0;
 }
-fn gradient_noise(p:vec2<f32>)->f32 { return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
 fn nonzero_sign(v:vec2<f32>)->vec2<f32> { return select(vec2(-1.0),vec2(1.0),v>=vec2(0.0)); }
 fn encode_normal(n:vec3<f32>)->vec2<f32> {
     let v=n/(abs(n.x)+abs(n.y)+abs(n.z));
@@ -139,7 +137,7 @@ fn sun_rays(r:Receiver,cell:vec2<f32>,count:u32,flags:u32)->vec4<f32> {
         -params.sun.x*params.sun.y/denominator,-params.sun.x));
     let bitangent=cross(params.sun.xyz,tangent);
     // One lattice of `strata` directions, evenly spread in angle and area and shifted per receiver. The frames of a
-    // cycle trace it in turns, so whatever averages them (history, the upscaler) sees all of it.
+    // cycle trace it in turns, so the history that averages them sees all of it.
     let frames=u32(params.cycle.x);
     let turn=u32(params.cycle.y);
     let strata=count*frames;
@@ -149,7 +147,7 @@ fn sun_rays(r:Receiver,cell:vec2<f32>,count:u32,flags:u32)->vec4<f32> {
     if params.cycle.z>1.5 {
         let frame=u32(params.cycle.w)*2u;
         shift=vec2(sun_random(vec2<u32>(cell),frame),sun_random(vec2<u32>(cell),frame+1u));
-    } else if params.cycle.z>0.5 { shift=vec2(gradient_noise(cell),gradient_noise(cell+vec2(47.0,17.0))); }
+    }
     var visible=0.0; var separation=0.0; var hits=0.0;
     for(var i=0u;i<count;i++) {
         // Neighbouring steps of the golden ratio spread best, so a frame takes a run of radii at even angles.

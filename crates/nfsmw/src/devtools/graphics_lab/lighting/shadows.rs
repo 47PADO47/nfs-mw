@@ -150,8 +150,6 @@ fn soft_rays(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments
         let help = "50% traces a quarter of the pixels.";
         kit::pick_named(ui, "RT resolution", value, &[50, 100], d.ray_shadow_resolution, name, help);
     });
-    let help = "Four frames share one larger pattern that DLSS or FSR 3 averages.";
-    kit::toggle(ui, "Vary rays every frame", &mut o.ray_shadow_cycle, d.ray_shadow_cycle, help);
     let help = "Hides the grain. 0 also turns off the averaging of two frames.";
     kit::slider(ui, "RT smoothing", &mut o.ray_shadow_filter, 0.0..=2.0, d.ray_shadow_filter, Fmt::NUMBER, help);
     kit::toggle(ui, "Average two frames", &mut o.ray_shadow_temporal, d.ray_shadow_temporal, "Calmer edges.");
