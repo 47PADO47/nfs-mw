@@ -60,6 +60,21 @@ fn a_change_in_a_career_goes_to_its_file_only_when_something_changed() {
 }
 
 #[test]
+fn a_transient_write_failure_is_retried_on_leaving_the_career() {
+    let scratch = Scratch::new("retry");
+    let mut settings = general();
+    let mut layer = CareerLayer::open_with(scratch.0.clone(), career(), Partial::default(), &mut settings);
+    settings.camera_mode = CameraMode::Hood;
+    std::fs::write(&scratch.0, "invalid = [").unwrap();
+    layer.follow(&settings, true);
+    std::fs::write(&scratch.0, "").unwrap();
+    layer.follow(&settings, true);
+    assert_eq!(std::fs::metadata(&scratch.0).unwrap().len(), 0, "an idle frame must not retry disk I/O");
+    layer.close(&mut settings);
+    assert_eq!(file::read(&scratch.0).camera_mode, Some(CameraMode::Hood));
+}
+
+#[test]
 fn a_run_that_keeps_nothing_writes_nothing() {
     let scratch = Scratch::new("no-save");
     let mut settings = general();

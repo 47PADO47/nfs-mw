@@ -130,8 +130,9 @@ pub struct CareerLayer {
     /// The player's own values, put back when the career is left.
     general: Partial,
     general_minimap: MinimapMode,
-    /// What the career's file holds.
+    /// Last values observed, so a failed write is not retried on every frame.
     saved: Partial,
+    retry_on_close: bool,
     /// The keys this run sets another way; the career neither changes nor stores them.
     pinned: Partial,
 }
@@ -147,7 +148,7 @@ impl CareerLayer {
         let (general, general_minimap) = (settings.career_values(), settings.minimap);
         settings.take_career_values(&values.unless_set_in(&pinned));
         let saved = settings.career_values().unless_set_in(&pinned);
-        CareerLayer { path, general, general_minimap, saved, pinned }
+        CareerLayer { path, general, general_minimap, saved, pinned, retry_on_close: false }
     }
 
     /// Writes what the player changed since the last call to the career's file. `save` is false in a run that keeps
@@ -158,16 +159,24 @@ impl CareerLayer {
             return;
         }
         self.saved = now;
+        self.retry_on_close = false;
         if !save {
             return;
         }
         if let Err(e) = write_file(&self.path, &now) {
+            self.retry_on_close = true;
             log::warn!("the career's settings could not be saved: {e:#}");
         }
     }
 
     /// Leaves the career: the player's own values are back.
     pub fn close(self, settings: &mut Settings) {
+        if self.retry_on_close
+            && self.path.is_file()
+            && let Err(e) = write_file(&self.path, &self.saved)
+        {
+            log::warn!("the career's settings still could not be saved: {e:#}");
+        }
         settings.take_career_values(&self.general);
         settings.minimap = self.general_minimap;
         ACTIVE.store(false, Ordering::Relaxed);
