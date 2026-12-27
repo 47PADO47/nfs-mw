@@ -56,12 +56,16 @@ sets how much of it falls.
 - **New**, the default (`weather/downpour.rs`, `rainfall.wgsl`):
   - Every drop has a fixed place in the world. The camera only picks which part of the rain it sees, so neither turning nor
     driving moves a drop. A unit test covers this.
-  - Drops fall at 7.5 to 11 m/s by size, somewhat faster in a storm, and drift with the wind. A streak is the drop's speed less
-    the camera's speed, for the moment an eye holds it, so at 200 km/h the rain comes from almost straight ahead.
-  - Single drops fall up to about 50 m away. The few nearest are wide, faint and out of focus. Drops finer than a pixel are as
-    much fainter, and one that would be a speck because it comes straight at the camera is not drawn.
+  - Drops fall at 7.5 to 11 m/s by size, somewhat faster in a storm, and drift with the wind.
+  - A streak shows how its drop falls through the world: down, with one slant that all drops share. A storm's wind makes about
+    9 degrees of it. A fast car adds at most 10 more, eased in, so that streaks never fan out from the point it drives to.
+    The camera has no say in it, and streaks are as long at full speed as at rest. Speed shows in how the drops pass.
+    Perspective spreads plumb lines when the camera looks down; the picture keeps a third of that.
+  - Single drops fall up to about 50 m away. The few nearest are wide, faint and out of focus, and stay farther away at speed.
+    Drops finer than a pixel are as much fainter, and one that would be a speck because it comes straight at the camera is not
+    drawn. At speed the farther ones are somewhat clearer, as they would drown in the ground that rushes past.
   - Beyond that hang soft veils without single drops, also fixed in the world and somewhat thicker over the road.
-    By day, up to town speeds, they are broader, spread evenly, close to the colour of the haze and thin out towards the
+    By day they are broader, spread evenly, close to the colour of the haze and thin out towards the
     ground. Single patches would otherwise stand out as bright curtains before dark walls.
   - Drops shine in and against the light of street lamps and headlights, and hardly show elsewhere at night or against the
     sky by day.

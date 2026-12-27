@@ -9,12 +9,13 @@ pub const RAIN_GROUPS: usize = 8;
 pub struct Rainfall {
     /// How hard it rains, 0 to 1.
     pub amount: f32,
-    /// How fast each group moves over the ground, metres a second.
-    pub velocities: [Vec3; RAIN_GROUPS],
     /// How far each group has moved since the start, in metres.
     pub moved: [DVec3; RAIN_GROUPS],
-    /// How fast the camera moves, metres a second. It only makes the streaks longer and tilts them.
-    pub camera_velocity: Vec3,
+    /// The direction each group's streaks are drawn in, and what a second of them would be long. A drop smeared by the
+    /// speed of the camera would point at where the camera goes, and rain that does so looks tied to it.
+    pub streaks: [Vec3; RAIN_GROUPS],
+    /// How fast the player goes, metres a second. It only keeps drops farther from the camera.
+    pub speed: f32,
     /// How far the gusts have blown, in metres.
     pub gusts: DVec3,
     /// The time splashes go by, in seconds.

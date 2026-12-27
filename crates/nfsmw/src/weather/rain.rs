@@ -54,6 +54,8 @@ pub struct Rain {
     city: Option<f32>,
     exposed: bool,
     previous: Option<Vec3>,
+    /// The velocity of the player's car.
+    car: Vec3,
     forward: Vec3,
 }
 impl Default for Rain {
@@ -83,6 +85,7 @@ impl Rain {
             city: None,
             exposed: true,
             previous: None,
+            car: Vec3::ZERO,
             forward: Vec3::ZERO,
         }
     }
@@ -186,6 +189,10 @@ impl Rain {
         self.lens_water.set_aspect(aspect);
         self.spray = spray;
     }
+    /// The velocity of the player's car, metres a second.
+    pub fn set_car(&mut self, velocity: Vec3) {
+        self.car = velocity;
+    }
     /// The wind over the city, which the enhanced rain comes down with, metres a second.
     pub fn wind(&self) -> Vec3 {
         self.breeze.velocity()
@@ -215,7 +222,7 @@ impl Rain {
         self.breeze.step(dt, falling);
         let before = self.shower.camera_velocity();
         self.shower.update(dt, displacement, falling, self.breeze.velocity());
-        self.downpour.update(dt, displacement, falling, self.breeze.velocity());
+        self.downpour.update(dt, self.car, falling, self.breeze.velocity());
         self.shower.turn(dt, forward.angle_between(std::mem::replace(&mut self.forward, forward)));
         self.step_lens_water(dt, before, forward, displacement.length() > CUT);
         let zone = self.zones.as_ref().and_then(|zones| {

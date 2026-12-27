@@ -17,10 +17,10 @@ struct Rain {
     screen: vec4<f32>,     // width, height, pixels a metre is wide one metre away, distance of the near plane
     weather: vec4<f32>,    // amount, night, time, gusts
     light: vec4<f32>,      // colour of the air's light; number of lights
-    splash: vec4<f32>,     // origin of the splashes' grid; number of roofs
-    air: vec4<f32>,        // origin of the gusts' grid; speed of the camera
+    splash: vec4<f32>,     // origin of the splashes' grid; number of roofs; number of veils
+    air: vec4<f32>,        // origin of the gusts' grid; speed of the player
     haze: vec4<f32>,       // colour of the air at the horizon; how even the distant rain is
-    speed: array<vec4<f32>, 8>,   // of each group as the camera sees it; its fall
+    streak: array<vec4<f32>, 8>,  // of each group: its direction, as long as a second of it
     layers: array<vec4<f32>, 4>,  // sides of the box; first drop
     origin: array<vec4<f32>, 32>, // group after group for each layer
     lights: array<Light, 24>,
@@ -43,6 +43,10 @@ struct Streak {
 const SINGLE = 0.0;
 const PATCH = 1.0;
 const SPLASH = 2.0;
+// Share of the veils that is drawn where they are even.
+const EVEN_VEILS = 0.4;
+// How much of the perspective of parallel streaks is kept. All of it would make a star of them when the camera looks down.
+const FAN = 0.35;
 const GONE = vec4<f32>(0.0, 0.0, -1.0, 1.0);
 
 fn random(p: vec3<u32>) -> vec3<f32> {
@@ -151,22 +155,35 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     let away = length(offset);
     var shown = saturate(min(rim.x, min(rim.y, rim.z)) * 5.0);
     let own_look = random(vec3(own, layer, 91u));
-    let speed = rain.speed[group].xyz;
-    let pace = length(speed);
+    let fall = rain.streak[group].xyz;
+    let pace = length(fall);
     let storm = rain.weather.x;
     // Nearer than this a drop is out of focus. At speed the nearest would be bars across the picture.
-    let clear = array<f32, 4>(1.4, 5.0, 14.0, 26.0)[layer] * (1.0 + rain.air.z / array<f32, 4>(38.0, 160.0, 160.0, 400.0)[layer]);
+    let clear = array<f32, 4>(1.4, 5.0, 14.0, 26.0)[layer] * (1.0 + rain.air.z / array<f32, 4>(70.0, 160.0, 400.0, 400.0)[layer]);
     shown *= smoothstep(clear * 0.6, clear * 1.5, away);
     if shown <= 0.0 { return out; }
 
-    // Seconds the eye holds a drop. It holds a fast one no longer than a short way.
-    let open = min(mix(0.034, 0.046, storm) * (0.75 + 0.5 * own_look.x), (0.9 + 0.8 * own_look.x) / pace);
-    var trail = speed * open;
+    // Seconds the eye holds a drop.
+    let open = mix(0.034, 0.046, storm) * (0.75 + 0.5 * own_look.x);
+    var trail = fall * open;
     let even = rain.haze.w;
-    if layer == 3u { trail = speed / pace * (5.0 + 4.0 * own_look.x) * (1.0 + 0.9 * even); }
-    let a = rain.clip * vec4(offset - trail * 0.5, 1.0);
-    let b = rain.clip * vec4(offset + trail * 0.5, 1.0);
+    // The large even veils overlap many times over: fewer and denser ones look the same and cost less.
+    var dense = 1.0;
+    if layer == 3u {
+        let kept = mix(1.0, EVEN_VEILS, even);
+        shown *= saturate((kept - f32(own) / rain.splash.w) * 20.0 + 1.0 - 0.5 * even);
+        if shown <= 0.0 { return out; }
+        dense = 1.0 / kept;
+    }
+    if layer == 3u { trail = fall / pace * (5.0 + 4.0 * own_look.x) * (1.0 + 0.9 * even); }
+    var a = rain.clip * vec4(offset - trail * 0.5, 1.0);
+    var b = rain.clip * vec4(offset + trail * 0.5, 1.0);
     if min(a.w, b.w) < 0.35 { return out; }
+    let centre = rain.clip * vec4(offset, 1.0);
+    let step = rain.clip * vec4(trail, 0.0);
+    let half_step = 0.5 * (step.xy - centre.xy / centre.w * step.w * FAN) / centre.w;
+    a = vec4((centre.xy / centre.w - half_step) * a.w, a.zw);
+    b = vec4((centre.xy / centre.w + half_step) * b.w, b.zw);
     let long = distance(pixel(a), pixel(b));
     let scale = rain.screen.y / 2160.0;
     let w = 0.5 * (a.w + b.w);
@@ -179,7 +196,7 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
         let height = offset.z - rain.ahead.z;
         let low = 1.0 + 0.4 * exp(-max(height, 0.0) / 2.5);
         // Even rain thins out towards the ground, so that no lower edge shows.
-        let part = mix(gust(offset.xy) * low, wide_gust(offset.xy) * smoothstep(-6.0, 14.0, height) * 0.85, even);
+        let part = mix(gust(offset.xy) * low, wide_gust(offset.xy) * smoothstep(-6.0, 14.0, height) * 0.6, even) * dense;
         // Water is greyer than the air.
         let haze = mix(rain.haze.rgb, vec3(dot(rain.haze.rgb, vec3(1.0 / 3.0))), 0.8);
         let colour = mix(rain.light.rgb, haze * 1.25, even);
@@ -194,21 +211,20 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     let real = 2.0 * thick * rain.screen.z / w;
     let blur = select(0.0, 9.0 * scale * saturate(4.5 / w), layer == 0u);
     let drawn = max(real, max(1.15 * scale, 1.0)) + blur;
-    let fast = saturate(rain.air.z / 26.0);
-    if layer == 0u && own_look.z > 0.45 + 0.4 * fast { return out; }
+    if layer == 0u && own_look.z > 0.45 { return out; }
     // A streak that comes straight at the camera would be a speck, and rain has none.
     shown *= smoothstep(10.0, 34.0, long / drawn);
     // What is finer than a pixel is as much fainter.
     shown *= pow(real / drawn, mix(0.62, 0.48, storm));
     // Few drops catch the light well.
     shown *= mix(0.35, 1.0, own_look.y * own_look.y);
-    // A fast car meets more drops in the same moment.
-    shown *= 1.0 + 0.9 * fast * storm;
     if shown < 0.004 { return out; }
     out.colour = vec4(lit(offset), 0.0);
     line(vertex, a, b, drawn * 0.5 + 0.75, &out);
     out.kind = vec4(SINGLE, own_look.z, (drawn * 0.5 + 0.75) / (drawn * 0.5), 0.0);
-    out.colour.a = shown * mix(1.0, gust(offset.xy), 0.6) * array<f32, 3>(0.75, 0.85, 0.80)[layer];
+    // Before a ground that rushes past, the same streaks would hardly show.
+    let seen = 1.0 + array<f32, 3>(0.0, 0.7, 0.9)[layer] * smoothstep(5.0, 45.0, rain.air.z);
+    out.colour.a = shown * mix(1.0, gust(offset.xy), 0.6) * array<f32, 3>(0.40, 0.62, 0.68)[layer] * seen;
     return out;
 }
 
@@ -295,6 +311,9 @@ fn splash_cover(in: Streak) -> f32 {
 }
 
 fn drop_colour(in: Streak) -> vec4<f32> {
+    let behind = scene(in.at.xy);
+    // Most of a veil hangs behind the road and the walls.
+    if in.kind.x == PATCH && rain.screen.w * in.near <= behind { discard; }
     var cover = 0.0;
     if in.kind.x == SINGLE {
         let across = in.uv.x * in.kind.z;
@@ -306,7 +325,6 @@ fn drop_colour(in: Streak) -> vec4<f32> {
     }
     cover *= in.colour.a;
     if cover < 0.002 { discard; }
-    let behind = scene(in.at.xy);
     if in.kind.x != SPLASH {
         // Soft where it goes behind something.
         let here = 1.0 / in.near;
@@ -314,6 +332,7 @@ fn drop_colour(in: Streak) -> vec4<f32> {
         cover *= saturate((there - here) / select(0.25, 6.0 + 24.0 * in.kind.z, in.kind.x == PATCH));
         // By day the sky is as bright as the water before it.
         cover *= select(1.0, mix(0.35, 1.0, max(rain.weather.y, select(0.0, in.kind.z, in.kind.x == PATCH))), behind <= 0.0);
+        if cover < 0.002 { discard; }
     }
     return vec4(in.colour.rgb, min(cover, 0.95));
 }
