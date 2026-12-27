@@ -192,6 +192,15 @@ impl CarMotion {
         if self.attached { now - self.paused } else { self.detached_at - self.paused }
     }
 
+    /// The opening reuses channels after a crash. A lock from the old stretch
+    /// must not leave the rear wheels dragging on the new one.
+    pub fn apply_opening(&mut self, event: CarEvent, now: f32) {
+        if !self.attached && matches!(event, CarEvent::Reattach { .. }) {
+            self.brake_lock = (false, false);
+        }
+        self.apply(event, now);
+    }
+
     pub fn apply(&mut self, event: CarEvent, now: f32) {
         let time = self.pulse_time(now);
         match event {

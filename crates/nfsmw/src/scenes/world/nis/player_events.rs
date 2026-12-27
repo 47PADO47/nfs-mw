@@ -34,7 +34,10 @@ impl Playing {
             let NisEvent::Car { system, event } = *event else { return true };
             // Events for an empty channel have no effect.
             if let Some(slot) = super::super::car_events::slot_of(system).filter(|&slot| self.has_car(slot)) {
-                self.motion[slot].apply(event, now);
+                match self.name.eq_ignore_ascii_case("IntroNisDD") {
+                    true => self.motion[slot].apply_opening(event, now),
+                    false => self.motion[slot].apply(event, now),
+                }
             }
             false
         });
