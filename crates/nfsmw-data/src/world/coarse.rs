@@ -193,11 +193,11 @@ fn finer(rest: &LeftOut, textures: &[Texture], path: &Arc<Path>) -> Option<Finer
 }
 
 /// A section's bytes without its texture packs, and where the packs are in the file.
-type Unpacked = (Vec<u8>, Vec<std::ops::Range<u64>>);
+pub(super) type Unpacked = (Vec<u8>, Vec<std::ops::Range<u64>>);
 
 /// The section's bytes with each of its texture packs replaced by padding that keeps the alignment of what follows. `None` when the top
 /// level holds a compressed blob or a pack of compressed textures.
-fn without_packs<F: Read + Seek>(file: &mut F, section: &StreamingSection) -> Result<Option<Unpacked>> {
+pub(super) fn without_packs<F: Read + Seek>(file: &mut F, section: &StreamingSection) -> Result<Option<Unpacked>> {
     let (base, len) = (u64::from(section.file_offset), u64::from(section.size));
     let (mut bytes, mut packs) = (Vec::new(), Vec::new());
     let mut at = 0u64;
