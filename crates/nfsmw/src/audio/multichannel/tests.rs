@@ -212,3 +212,162 @@ fn scene_preserves_discrete_centre_lfe_and_surrounds_across_a_device_change() {
     let folded = crate::audio::pcm::stream(&pcm).frames[0];
     assert_eq!(&render(&mut output, &mut mixer, 256, 2)[..2], &[folded.left, folded.right]);
 }
+
+#[test]
+#[ignore = "installed chase banks and FXEDIT tunnel, rendered to memory"]
+fn installed_surround_chase_and_tunnel() {
+    use crate::audio::{Audio, AudioView, HeliFrame, SirenFrame, SirenSource, Volumes, traffic::*};
+    use blackbox_pursuit::siren::State;
+    use glam::Vec3;
+    let path = std::env::var_os("NFSMW_GAME_DIR").unwrap();
+    let dir = game_install::GameDir::open(path).unwrap();
+    for channels in [2, 6, 8] {
+        let mut audio =
+            Audio::with_output(dir.clone(), Volumes { master: 0.35, ..Default::default() }, Some(graph(48000)));
+        let mut mixer = Mixer::default();
+        audio.update_wet(Some(5));
+        render(audio.output.as_mut().unwrap(), &mut mixer, 800, channels);
+        assert!(audio.update_wet(Some(5)));
+        let mut params = params(0, Placement::Player);
+        params.dry = 0.;
+        params.wet = 0.7;
+        let mut sound = tone(360., 0.1);
+        sound.settings.loop_region = None;
+        audio.play_shaped(Group::Engine, sound, params).unwrap();
+        let data = render(audio.output.as_mut().unwrap(), &mut mixer, 24000, channels);
+        let wet = power(data, channels);
+        println!("tunnel {channels}ch {wet:.6?}");
+        assert!(wet[0] > 0. && wet[1] > 0.);
+        if channels > 2 {
+            assert!(wet[4] > 0. && wet[5] > 0.);
+        }
+        let mut totals = [0.; 8];
+        let mut peak = 0f32;
+        let mut times = Vec::new();
+        let dt = 1. / 60.;
+        let view = AudioView::default();
+        for tick in 0..360 {
+            let t = tick as f32 * dt;
+            let position = |i: u32| Vec3::new(t * 12. - 36. + i as f32 * 2., if i % 2 == 0 { 4. } else { -4. }, 0.);
+            let sources = (0..4)
+                .map(|id| SirenSource {
+                    id: id + 1,
+                    state: State::Wail,
+                    position: position(id),
+                    velocity: Vec3::X * 12.,
+                })
+                .collect();
+            audio.update_sirens(Some(SirenFrame { dt, sources }), view);
+            audio.update_heli(
+                Some(HeliFrame {
+                    dt,
+                    position: position(0) + Vec3::Z * 28.,
+                    forward: Vec3::X,
+                    velocity: Vec3::X * 12.,
+                }),
+                view,
+            );
+            let racers = ["carreragt", "cts", "gti", "supra"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, car)| RacerEmitter {
+                    id: 100 + i as u32,
+                    body: 100 + i as u64,
+                    car: car.into(),
+                    position: position(i as u32 + 2),
+                    forward: Vec3::X,
+                    velocity: Vec3::X * 30.,
+                    rpm_pct: 0.4 + t * 0.08,
+                    throttle: 1.,
+                    wheels_on_ground: 4,
+                })
+                .collect();
+            let emitters = (0..8)
+                .map(|i| TrafficEmitter {
+                    id: 200 + i,
+                    body: u64::from(200 + i),
+                    profile: TrafficProfile { horn: Some(11), engine: Some(2), whoosh: Some(9) },
+                    position: position(i),
+                    forward: Vec3::X,
+                    velocity: Vec3::X * 20.,
+                })
+                .collect();
+            audio.update_traffic(
+                vec![TrafficSound::Frame(TrafficFrame {
+                    dt,
+                    listener_position: Vec3::ZERO,
+                    listener_forward: Vec3::X,
+                    listener_velocity: Vec3::X * 18.,
+                    emitters,
+                    racers,
+                })],
+                view,
+            );
+            let start = Instant::now();
+            let samples = render(audio.output.as_mut().unwrap(), &mut mixer, 800, channels);
+            times.push(start.elapsed().as_micros());
+            for (dst, energy) in totals.iter_mut().zip(power(samples, channels)) {
+                *dst += energy;
+            }
+            peak = samples.iter().fold(peak, |m, v| m.max(v.abs()));
+        }
+        times.sort_unstable();
+        let late = times.iter().filter(|v| **v >= 16667).count();
+        println!(
+            "installed {channels}ch {totals:.4?} total {:.3} peak {peak:.4} us p50 {} p99 {} max {} late {late}/360",
+            totals.iter().sum::<f64>(),
+            times[180],
+            times[356],
+            times[359]
+        );
+        assert!(totals[0] > 0. && totals[1] > 0.);
+        if channels > 2 {
+            assert!(totals[4] + totals[5] > 0.);
+        }
+    }
+}
+
+#[test]
+fn passing_car_moves_from_rear_to_side_to_front_and_releases() {
+    for channels in [6, 8] {
+        let mut output = graph(48000);
+        let mut mixer = Mixer::default();
+        let mut voice = output
+            .world
+            .play(ShapedData {
+                data: tone(440., 0.125),
+                wet: output.wet.sender(Group::World),
+                params: params(32768, Placement::Vehicle),
+            })
+            .unwrap();
+        let mut previous = [0.; 8];
+        let mut delta = 0f32;
+        let mut total = 0.;
+        for tick in 0..106 {
+            let angle = (32768 - (tick.min(100) * 32768) / 100) as u16;
+            voice.spatial.set(|p| p.azimuth = angle);
+            if tick == 101 {
+                voice.voice.stop(Tween::default());
+            }
+            let samples = render(&mut output, &mut mixer, 480, channels);
+            let p = power(samples, channels);
+            total += p.iter().sum::<f64>();
+            if matches!(tick, 0 | 50 | 100 | 105) {
+                println!("pass {channels}ch tick {tick}: {p:.4?}");
+            }
+            match tick {
+                0 => assert!(p[4] > 1. && p[5] > 1.),
+                50 => assert!(p[channels - 1] > 2.5),
+                100 => assert!(p[2] > 3.),
+                105 => assert_eq!(p, [0.; 8]),
+                _ => {}
+            }
+            for (i, s) in samples.iter().enumerate() {
+                delta = delta.max((s - previous[i % channels]).abs());
+                previous[i % channels] = *s;
+            }
+        }
+        println!("pass {channels}ch total {total:.4}, max step {delta:.5}");
+        assert!(delta < 0.01);
+    }
+}
