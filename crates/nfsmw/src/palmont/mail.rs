@@ -2,6 +2,8 @@
 //! the profile and their text in the language table; this one has neither. It gets a number above the game's, and what the
 //! player did with it is in [`super::progress`].
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use nfsmw_career::phone::{InboxTab, ListEntry};
 
 use super::progress::Progress;
@@ -37,14 +39,37 @@ pub fn deliver(progress: &mut Progress) -> bool {
     first
 }
 
-/// Palmont's message for a tab of the inbox, and whether it is unread. It is on the tab of the messages without a voice.
-pub fn list(tab: InboxTab) -> (Vec<ListEntry>, bool) {
-    let mut all = Progress::load().map(|progress| entries(&progress)).unwrap_or_default();
-    let unread = all.iter().any(|entry| entry.unread);
-    if tab == InboxTab::Story {
-        all.clear();
+/// While the inbox is open the world is paused. Only opening or deleting the message changes its row.
+static CHANGES: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Default)]
+pub struct Inbox {
+    revision: Option<usize>,
+    rows: Vec<ListEntry>,
+}
+
+impl Inbox {
+    pub fn list(&mut self, tab: InboxTab) -> (Vec<ListEntry>, bool) {
+        self.list_with(tab, CHANGES.load(Ordering::Relaxed), Progress::load)
     }
-    (all, unread)
+
+    fn list_with(
+        &mut self,
+        tab: InboxTab,
+        revision: usize,
+        load: impl FnOnce() -> Option<Progress>,
+    ) -> (Vec<ListEntry>, bool) {
+        if self.revision != Some(revision) {
+            self.rows = load().map(|progress| entries(&progress)).unwrap_or_default();
+            self.revision = Some(revision);
+        }
+        let unread = self.rows.iter().any(|entry| entry.unread);
+        let rows = match tab {
+            InboxTab::Story => Vec::new(),
+            InboxTab::Tips => self.rows.clone(),
+        };
+        (rows, unread)
+    }
 }
 
 /// The messages of older builds that a career still stores are left out.
@@ -68,12 +93,24 @@ fn change(number: u32, change: impl Fn(&mut super::progress::Received)) -> bool 
         return false;
     }
     Progress::note(|progress| progress.message_mut(WELCOME).map(&change));
+    CHANGES.fetch_add(1, Ordering::Relaxed);
     true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_open_inbox_only_reloads_after_a_change() {
+        let mut inbox = Inbox::default();
+        let mut progress = Progress::default();
+        deliver(&mut progress);
+        assert_eq!(inbox.list_with(InboxTab::Story, 0, || Some(progress.clone())), (vec![], true));
+        assert_eq!(inbox.list_with(InboxTab::Tips, 0, || panic!("read again")).0, entries(&progress));
+        progress.message_mut(WELCOME).unwrap().deleted = true;
+        assert_eq!(inbox.list_with(InboxTab::Tips, 1, || Some(progress)), (vec![], false));
+    }
 
     #[test]
     fn the_message_arrives_once_and_can_be_read_and_deleted() {

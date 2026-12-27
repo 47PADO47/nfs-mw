@@ -183,6 +183,7 @@ pub(super) fn leave(cx: &mut Cx, args: Args) {
 
 /// The inbox list of one tab, six rows at a time.
 pub struct InboxLogic {
+    palmont: mail::Inbox,
     args: Args,
     tab: InboxTab,
     /// The highlighted entry and the first entry of the page.
@@ -205,6 +206,7 @@ pub struct InboxLogic {
 impl InboxLogic {
     fn new(args: Args) -> Self {
         Self {
+            palmont: mail::Inbox::default(),
             args,
             tab: InboxTab::Story,
             at: 0,
@@ -227,9 +229,9 @@ impl InboxLogic {
     }
 
     /// The career's inbox: the entries of the tab and whether each tab has an unread message.
-    fn read(&self) -> (Vec<ListEntry>, bool, bool) {
+    fn read(&mut self) -> (Vec<ListEntry>, bool, bool) {
         let tab = self.tab;
-        let (mut list, own_unread) = mail::list(tab);
+        let (mut list, own_unread) = self.palmont.list(tab);
         CareerHandle::shared()
             .with(|career| {
                 let sms = &career.settings.sms;
