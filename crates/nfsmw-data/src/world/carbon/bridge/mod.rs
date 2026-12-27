@@ -72,6 +72,14 @@ impl Bridge {
         let section = made("+CREST", number, crest::MIDDLE, crest::RADIUS);
         Self { section, solids, scenery, collision: None }
     }
+
+    /// The shore below Palmont's distant casinos as section `number`: only where those are drawn, as a street of the city
+    /// runs through it.
+    pub fn shore(number: i16) -> Self {
+        let (solids, scenery) = model::shore(number as u32);
+        let section = made("+SHORE", number, casino::MIDDLE, casino::RADIUS);
+        Self { section, solids, scenery, collision: None }
+    }
 }
 
 /// A section with no file behind it.

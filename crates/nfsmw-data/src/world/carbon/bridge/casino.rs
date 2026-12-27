@@ -26,8 +26,12 @@ const ROCK: &str = "PAN_EXCLIFF_01_D";
 const LIT: f32 = 44.0;
 const REPEAT: f32 = 120.0;
 
+/// The middle of it and how far it reaches from there.
+pub const MIDDLE: [f32; 2] = [-3900.0, 1900.0];
+pub const RADIUS: f32 = 1100.0;
+
 pub fn shore() -> Mesh {
-    let mut mesh = Mesh::new("CARBON_CASINO_SHORE".into(), [-3900.0, 1900.0, 30.0]);
+    let mut mesh = Mesh::new("CARBON_CASINO_SHORE".into(), [MIDDLE[0], MIDDLE[1], 30.0]);
     let columns: Vec<_> = (0..=(EDGE.len() - 1) * PARTS).map(column).collect();
     let mut along = 0.0;
     for (i, pair) in columns.windows(2).enumerate() {

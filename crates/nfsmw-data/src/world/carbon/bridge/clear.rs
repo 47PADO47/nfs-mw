@@ -53,11 +53,12 @@ fn scenery(data: &mut SectionData) {
             if !named(&GROUND) || named(&STANDING) {
                 let to_world = glam::Mat4::from_cols_array_2d(&instance.matrix_columns());
                 let bounds = [instance.bbox_min, instance.bbox_max];
-                let on_deck = match info.solid_keys.iter().find_map(|key| solids.get(key)) {
+                let at_hand = info.solid_keys.iter().find_map(|key| solids.get(key));
+                let on_deck = match at_hand {
                     Some(&at) => shape_in_the_way(&data.solids[at], &to_world),
                     None => stands_on_deck(&info.name, instance.position, bounds),
                 };
-                if on_deck || !info.name.starts_with(WIRES) && box_in_the_way(bounds) {
+                if on_deck || !info.name.starts_with(WIRES) && box_in_the_way(bounds, at_hand.is_some()) {
                     instance.exclude_flags |= HIDDEN;
                 }
                 continue;
@@ -72,9 +73,15 @@ fn scenery(data: &mut SectionData) {
 }
 
 /// Whether a box has a corner, the middle of a side or its centre in the way of a road that makes its own room. One that
-/// lies on a road has bridges and lamps over it: there the shape counts.
-fn box_in_the_way([low, high]: [[f32; 3]; 2]) -> bool {
-    ways_at([low, high]).iter().any(|way| way.kind != Kind::Laid && low[2] < way.top && high[2] > way.deck - UNDER)
+/// lies on a road has bridges and lamps over it: there the shape counts, and it does over a tunnel where it is at hand, as a
+/// row of trees on the hill has a box down to its foot.
+fn box_in_the_way([low, high]: [[f32; 3]; 2], shape_at_hand: bool) -> bool {
+    let counts = |way: &Way| match way.kind {
+        Kind::Laid => false,
+        Kind::Bored => !shape_at_hand,
+        Kind::Open | Kind::Beside => true,
+    };
+    ways_at([low, high]).iter().any(|way| counts(way) && low[2] < way.top && high[2] > way.deck - UNDER)
 }
 
 /// The same for a model of the shared sets on a deck that lies on a road, whose shape is not at hand. What is taller than a
@@ -93,7 +100,7 @@ fn ways_at([low, high]: [[f32; 3]; 2]) -> Vec<Way> {
     (0..9).filter_map(|n| way::at([across(0, n % 3), across(1, n / 3)])).collect()
 }
 
-/// Whether any of a model stands on a deck in the open, or hangs too low over it for a car.
+/// Whether any of a model stands on a deck, or hangs too low over it for a car. In a tunnel its whole height counts.
 fn shape_in_the_way(solid: &Solid, to_world: &glam::Mat4) -> bool {
     let place = |i: usize| solid.vertices.get(i).map(|v| to_world.transform_point3(v.position.into()));
     solid.groups.iter().any(|group| {
@@ -106,7 +113,8 @@ fn shape_in_the_way(solid: &Solid, to_world: &glam::Mat4) -> bool {
             way::near([low.x, low.y], [high.x, high.y])
                 && over([a, b, c], ((high - low).max_element().ceil() as usize).clamp(1, 24)).any(|p| {
                     way::at([p.x, p.y]).is_some_and(|way| {
-                        way.kind != Kind::Bored && way.is_clear() && (0.0..CAR_ROOM).contains(&(p.z - way.deck))
+                        let top = if way.kind == Kind::Bored { way.top } else { way.deck + CAR_ROOM };
+                        way.is_clear() && (way.deck..top).contains(&p.z)
                     })
                 })
         })
@@ -169,7 +177,8 @@ fn cuts(corners: [glam::Vec3; 3], road: bool) -> bool {
         // On the margin the ground may rise: that is the slope of the cutting. A road the deck lies on is just below it.
         way::at([p.x, p.y]).is_some_and(|way| {
             let under = if way.kind == Kind::Laid { 0.0 } else { 0.1 };
-            way.on_deck && (way.deck - under..way.top).contains(&p.z) && !stays(way, p, road)
+            let across = way.on_deck || way.kind == Kind::Bored;
+            across && (way.deck - under..way.top).contains(&p.z) && !stays(way, p, road)
         })
     })
 }

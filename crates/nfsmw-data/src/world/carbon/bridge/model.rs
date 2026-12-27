@@ -65,7 +65,7 @@ impl Face {
 /// The models and where they stand, as section `number`.
 pub fn build(number: u32) -> (Vec<Solid>, ScenerySection) {
     let spans = roads().into_iter().flat_map(|road| road.spans().map(|(index, stations)| span(road, index, &stations)));
-    let shores = [shore::sea(), shore::bed(), shore::bank(), feet::build(), gore::build(), casino::shore()];
+    let shores = [shore::sea(), shore::bed(), shore::bank(), feet::build(), gore::build()];
     let portals = roads().into_iter().flat_map(tunnel::portals);
     let cuttings = roads().into_iter().filter_map(cutting::walls);
     let closed = routes::CLOSED.iter().enumerate().map(|(index, ends)| {
@@ -90,6 +90,11 @@ pub fn hill(number: u32) -> (Vec<Solid>, ScenerySection) {
 /// The crest over the exit's tunnel, as section `number`.
 pub fn crest(number: u32) -> (Vec<Solid>, ScenerySection) {
     alone(number, crest::build())
+}
+
+/// The shore below the distant casinos, as section `number`.
+pub fn shore(number: u32) -> (Vec<Solid>, ScenerySection) {
+    alone(number, casino::shore())
 }
 
 fn alone(number: u32, mesh: Mesh) -> (Vec<Solid>, ScenerySection) {

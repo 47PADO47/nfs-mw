@@ -133,7 +133,7 @@ impl CarbonSections {
             }
         }
         data.solids.iter_mut().for_each(|s| backdrop::cut(s, part));
-        data.solids.iter_mut().for_each(backs::close);
+        data.solids.iter_mut().for_each(|s| backs::close(s, part));
         bridge::clear(&mut data);
         data.collision = self.collision(index)?;
         if section.is_spatial() {

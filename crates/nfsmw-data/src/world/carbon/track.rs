@@ -234,6 +234,7 @@ impl WorldIndex {
             Bridge::build(numbering.far_of(numbers.bridge))?,
             Bridge::hill(numbering.far_of(numbers.tunnel)),
             Bridge::crest(numbering.far_of(numbers.crest)),
+            Bridge::shore(numbering.far_of(numbers.shore)),
         ];
         if let Some(grid) = self.collision_grid.as_mut() {
             let pack = |made: &Bridge| Some((made.section.number, made.collision.clone()?));
