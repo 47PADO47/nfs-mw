@@ -129,11 +129,15 @@ fn batch12_scene_changes_clear_gameplay_focus_without_changing_settings() {
     let mut host = Host::new(Probe::boxed("menu", &log), &settings, None);
     host.renderer = Some(Box::new(backend));
     let gameplay = FocusFilter { radial_blur: 0.8, vignette: 0.6, radial_centre: [0.4, 0.6], ..Default::default() };
+    let blur = Some(blackbox_gfx::MotionBlur { exposure: 0.01, frame_time: 0.02, ..Default::default() });
     for _ in 0..3 {
         host.replace_scene_parking_old(Probe::boxed("world", &log)).unwrap();
         host.renderer.as_mut().unwrap().set_focus_filter(gameplay);
+        host.renderer.as_mut().unwrap().set_motion_blur(blur);
+        assert_eq!(resources.lock().unwrap().motion_blur, blur);
         assert_eq!(resources.lock().unwrap().focus_filter, gameplay);
         assert!(host.restore_parked_menu());
+        assert_eq!(resources.lock().unwrap().motion_blur, None);
         assert_eq!(
             resources.lock().unwrap().focus_filter,
             FocusFilter::default(),
@@ -141,7 +145,9 @@ fn batch12_scene_changes_clear_gameplay_focus_without_changing_settings() {
         );
     }
     host.renderer.as_mut().unwrap().set_focus_filter(gameplay);
+    host.renderer.as_mut().unwrap().set_motion_blur(blur);
     host.replace_scene(Probe::boxed("fresh menu", &log)).unwrap();
+    assert_eq!(resources.lock().unwrap().motion_blur, None);
     assert_eq!(resources.lock().unwrap().focus_filter, FocusFilter::default(), "fresh menu inherited gameplay effects");
     assert!(settings.motion_blur);
     assert_eq!(settings.motion_blur_strength, 1.7);
