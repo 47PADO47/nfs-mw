@@ -21,3 +21,14 @@ same clock while a visible window is deactivated. Resume on focus
 return without opening a menu or clearing a manual pause. Holding the
 offline world with the audio is a host choice. Hidden runs and worlds
 that must keep ticking under a menu are excluded.
+
+## Sound across covered frames
+
+A loading screen, the time card, an opaque story fade, a movie cut or an
+in-engine scene still waiting for its first picture can cover a running
+world. Keep the engine and world effects silent until the last cover
+clears. Do not treat a cover as a playing movie. The outgoing movie
+must stop on that same frame, and the incoming voice, card cue and
+menu sounds stay independent. A visible in-engine scene still uses its
+own engine and road-noise cues. Apply the hold before the next audio
+block, including when a pause ends under another cover [host rule].

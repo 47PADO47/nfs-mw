@@ -448,6 +448,9 @@ impl Scene for Pausable {
     fn take_clip(&mut self) -> Option<crate::viewer::Clip> {
         self.inner.take_clip()
     }
+    fn covers_world_audio(&self) -> bool {
+        self.concealed() || self.inner.covers_world_audio()
+    }
     fn clip_playing(&self) -> bool {
         self.inner.clip_playing()
     }
@@ -463,7 +466,6 @@ impl Scene for Pausable {
     fn siren_frame(&mut self, dt: f32) -> Option<crate::audio::SirenFrame> {
         self.paused_siren_frame(dt)
     }
-
     fn take_explosions(&mut self) -> Vec<glam::Vec3> {
         self.inner.take_explosions()
     }
@@ -484,11 +486,9 @@ impl Scene for Pausable {
     fn wants_ui(&self) -> bool {
         !self.concealed() && self.inner.wants_ui()
     }
-
     fn commands(&self) -> &'static [(&'static str, &'static str)] {
         self.inner.commands()
     }
-
     fn command(
         &mut self,
         renderer: &mut dyn RenderBackend,

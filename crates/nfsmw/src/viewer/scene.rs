@@ -115,7 +115,6 @@ pub trait Scene {
     fn begin_tuning(&mut self, renderer: &mut dyn RenderBackend) -> Result<()> {
         self.begin_garage(renderer)
     }
-
     /// Select the original garage platform and its authored camera shot.
     fn garage_view(&mut self, _renderer: &mut dyn RenderBackend, _stage: View, _camera: &'static str) -> Result<()> {
         Ok(())
@@ -192,8 +191,7 @@ pub trait Scene {
     fn ready(&self) -> bool {
         true
     }
-    /// Whether a race is asked for or waits for its grid: the car is being put on the start and the scenery around it is
-    /// streaming. The front end holds the loading screen over the world until it is over (`flow_loading.rs`).
+    /// Keep a queued race covered until the grid and the first intro cue are ready.
     fn race_staging(&self) -> bool {
         false
     }
@@ -433,8 +431,11 @@ pub trait Scene {
     fn take_clip(&mut self) -> Option<Clip> {
         None
     }
-    /// Whether a movie whose sound [`Scene::take_clip`] hands over is playing: false once it has run out, was skipped or
-    /// was stopped (the audio then stops its sound) and for a scene with no movie (the menu mutes no cue for it).
+    /// A loading or story cover must suppress driving sounds independently of movie playback.
+    fn covers_world_audio(&self) -> bool {
+        false
+    }
+    /// The movie's soundtrack ends with the movie, even when the picture cuts to black.
     fn clip_playing(&self) -> bool {
         false
     }
@@ -450,8 +451,7 @@ pub trait Scene {
     fn siren_frame(&mut self, _dt: f32) -> Option<crate::audio::SirenFrame> {
         None
     }
-    /// The NIS player's audio request: the scene whose stream plays now, if any (see `audio::nis`). Scenes without
-    /// NIS ignore it.
+    /// The in-engine scene's current stream request, if any.
     fn nis_audio(&self) -> Option<&crate::audio::nis::NisAudioRequest> {
         None
     }

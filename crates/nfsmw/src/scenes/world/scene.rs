@@ -114,6 +114,9 @@ impl Scene for WorldScene {
     fn take_clip(&mut self) -> Option<crate::viewer::Clip> {
         self.story_movie.take_clip()
     }
+    fn covers_world_audio(&self) -> bool {
+        self.story_audio_covered()
+    }
     fn clip_playing(&self) -> bool {
         self.story_movie.is_playing()
     }
@@ -344,18 +347,15 @@ impl Scene for WorldScene {
     fn pursuit_ended(&self) -> blackbox_pursuit::EndReason {
         self.traffic.as_ref().map_or(blackbox_pursuit::EndReason::None, |traffic| traffic.end_reason())
     }
-
     fn take_traffic_sounds(&mut self) -> Vec<crate::audio::traffic::TrafficSound> {
         self.traffic.as_mut().map(|t| t.take_sounds()).unwrap_or_default()
     }
-
     fn take_explosions(&mut self) -> Vec<glam::Vec3> {
         self.explosions.take_started()
     }
     fn take_world_effect_audio(&mut self) -> Vec<crate::audio::WorldEffectAudio> {
         [self.residency.world_parts().1.take_world_effect_audio(), self.take_moment_cam_sounds()].concat()
     }
-
     fn readout(&self, level: crate::devtools::ShowReadout) -> Option<String> {
         let drive = self.players.lead()?;
         let lines = drive.readout(level);

@@ -334,6 +334,7 @@ fn installed_bull_followup_covers_the_grid_through_the_time_card() {
     for _ in 0..20_000 {
         scene.update(&mut renderer, &ActionState::default(), STEP);
         if scene.race_staging() {
+            assert!(scene.covers_world_audio());
             queued += 1;
             assert_eq!(card, 0);
             std::thread::sleep(std::time::Duration::from_millis(1));
@@ -341,6 +342,7 @@ fn installed_bull_followup_covers_the_grid_through_the_time_card() {
         }
         let hud = scene.hud_state().expect("world HUD");
         if hud.message_card {
+            assert!(scene.covers_world_audio());
             assert!(!hud.visible);
             assert!(scene.fullscreen().is_some_and(|p| p.rgba == Some(vec![0, 0, 0, 255])));
             card += 1;
@@ -348,6 +350,7 @@ fn installed_bull_followup_covers_the_grid_through_the_time_card() {
         }
         assert!(scene.nis.is_playing() || scene.clip_playing(), "uncovered grid after {card} card frames");
         if scene.nis.is_loading() {
+            assert!(scene.covers_world_audio());
             assert!(scene.fullscreen().is_some());
         }
         break;

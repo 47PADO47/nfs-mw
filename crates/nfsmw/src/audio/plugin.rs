@@ -115,7 +115,7 @@ pub(super) fn drive_car(
         *music = MusicInput::default();
     }
     let photo = frontend.as_ref().and_then(|frontend| frontend.photo_audio_state());
-    audio.set_presentation_mix(photo, host.scene.clip_playing());
+    audio.set_scene_mix(photo, host.scene.clip_playing(), host.scene.covers_world_audio());
     let car = host.scene.car_sound();
     // Pausing keeps the game volume setting. EA Trax previews use the menu level.
     let paused = host.scene.paused();

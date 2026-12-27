@@ -276,3 +276,30 @@ fn repeated_pauses_hold_the_movie_and_scene_voice_without_restarting_either() {
     assert_eq!(trace.iter().filter(|l| l.contains("stream_start") && l.contains("movie")).count(), 1);
     assert_eq!(trace.iter().filter(|l| l.contains("gameplay_audio") && l.contains("pause")).count(), 5);
 }
+
+#[test]
+fn the_driving_mix_stays_silent_from_the_first_covered_block_through_nested_handoffs() {
+    for group in [Group::Engine, Group::World] {
+        let (mut audio, path, _dir) = rig("story-handoff");
+        let play = |audio: &mut Audio| audio.play(group, super::super::pcm::sound(&tone())).unwrap();
+        let _old = play(&mut audio);
+        let peak = |audio: &mut Audio| audio.render_replay(800).iter().copied().map(f32::abs).fold(0.0, f32::max);
+        assert!(peak(&mut audio) > 0.01);
+        for (photo, movie, covered) in
+            [(Some(true), false, false), (None, false, true), (None, true, false), (None, false, true)]
+        {
+            audio.set_scene_mix(photo, movie, covered);
+            assert!(peak(&mut audio) < 0.0001, "{group:?} leaked at the cut");
+        }
+        let _new = play(&mut audio);
+        for frame in 0..120 {
+            audio.set_race_paused((10..30).contains(&frame));
+            audio.set_scene_mix(None, false, true);
+            assert!(peak(&mut audio) < 0.0001, "{group:?} leaked on covered frame {frame}");
+        }
+        audio.set_scene_mix(None, false, false);
+        assert!(peak(&mut audio) > 0.01);
+        let log = trace_lines(&mut audio, &path);
+        assert_eq!(log.iter().filter(|l| l.contains("presentation_mix") && l.contains("resume")).count(), 1);
+    }
+}
