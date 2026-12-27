@@ -51,22 +51,28 @@ fn installed_option_gain_reaches_every_layout_once() {
     for channels in [2, 6, 8, WIDTH] {
         let mut audio = Audio::with_output(dir.clone(), Volumes::default(), Some(graph(48000)));
         let mut mixer = Mixer::default();
-        audio.output.as_mut().unwrap().songs.play(tone(440., 0.1)).unwrap();
-        for (menu, master, music, expected) in [
-            (true, 1., 0.8, 0.18),
-            (false, 1., 0.8, 0.34),
-            (false, 0.5, 1., 0.07),
-            (true, 0.5, 0.5, 0.01),
-            (true, 1., 0., 0.),
-            (true, 0., 1., 0.),
-            (false, 1., 1., 0.50),
+        let mut song = audio.output.as_mut().unwrap().songs.play(tone(440., 0.1)).unwrap();
+        for (source, master, music, expected) in [
+            ("menu", 1., 0.8, 0.18),
+            ("driving", 1., 0.8, 0.34),
+            ("driving", 0.5, 1., 0.07),
+            ("menu", 0.5, 0.5, 0.01),
+            ("menu", 1., 0., 0.),
+            ("menu", 0., 1., 0.),
+            ("driving", 1., 1., 0.50),
+            ("pursuit", 1., 0.8, 0.61),
         ] {
             audio.set_volumes(Volumes { master, music, ..Default::default() });
-            audio.update_stream_levels(menu, Default::default(), 1. / 60.);
+            audio.update_stream_levels(source == "menu", Default::default(), 1. / 60.);
             let output = audio.output.as_mut().unwrap();
+            if source == "pursuit" {
+                song.stop(Tween::default());
+                output.pursuit_music.play(tone(440., 0.1)).unwrap();
+            }
             render(output, &mut mixer, 4800, channels);
             let p = power(render(output, &mut mixer, 4800, channels), channels);
             let gain = (p.iter().sum::<f64>() / 48.).sqrt();
+            eprintln!("{channels}ch {source} {master}/{music} measured {:.5} dB", 20. * gain.log10());
             assert!((gain - expected).abs() < 0.0001, "{channels}ch: {gain} vs {expected}");
         }
     }
