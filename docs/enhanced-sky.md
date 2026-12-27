@@ -24,6 +24,9 @@ time still holds sunlight while wind continues in unpaused gameplay.
   control shadow softness. SDR sky highlights use a shoulder before adding the
   cloud-attenuated disk, retaining contrast against bright haze/clouds. HDR keeps
   above-white radiance. Optional [physical bloom and sun glare](bloom-flare.md) are separate native controls.
+- The clear day is hazy, as Rockport's is: the authored sky has about 1.5 times as much blue as red light at every hour, clean
+  Rayleigh air 5 to 7 times. A little over half of the day sky (`DAY_HAZE`) is therefore haze, which is also brighter (`HAZE_LIGHT`).
+  Both fade out as the sun gets low, so sunset and night keep their own colours, and the extra light fades out with the cloud cover.
 - A continuous weather coverage field changes cloud density, rather than fading
   separate cloud images. Wind advects periodic 3D gradient/cellular noise. Bounded
   height-dependent wind shear bends the field without stretching it during long

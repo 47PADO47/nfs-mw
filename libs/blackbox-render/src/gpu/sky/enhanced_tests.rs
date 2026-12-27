@@ -229,6 +229,35 @@ fn low_sun_warms_the_sunward_horizon_without_warming_the_noon_sky() {
 
 #[test]
 #[ignore = "needs a GPU"]
+fn a_clear_day_is_hazy_and_a_low_sun_leaves_the_air_clean() {
+    let _gpu = test_support::serial();
+    let Some(mut renderer) = test_support::headless((32, 32)) else { return };
+    let source = texture(&mut renderer, "unused authored source", 1, &[255; 4]);
+    let material = renderer
+        .create_sky_material(&SkyMaterialDesc { kind: SkyLayerKind::Base, diffuse: source, miscellaneous: source })
+        .unwrap();
+    let mesh = mesh(&mut renderer, material, [0.5; 2]);
+    renderer.set_sky_state(SkyState { enhanced: true, ..Default::default() });
+    let mut view = frame();
+    view.camera_position = Vec3::NEG_Z;
+    let linear = |value: u8| ((f32::from(value) / 255.0 + 0.055) / 1.055).powf(2.4);
+    // How much more blue than red light there is high in the sky, across from the sun.
+    let mut blue = |sun: Vec3| {
+        view.light_dir = -sun.normalize();
+        renderer.render(&view, &[Instance::new(mesh, Mat4::IDENTITY)]).unwrap();
+        let [red, _, blue, _] = renderer.read_output().unwrap().unwrap().pixel(4, 16).unwrap();
+        linear(blue) / linear(red)
+    };
+    let [noon, evening] = [Vec3::new(0.5, 0.0, 0.9), Vec3::new(0.99, 0.0, 0.10)].map(&mut blue);
+    assert!((1.6..3.0).contains(&noon), "noon {noon}");
+    assert!(evening > 4.0, "evening {evening}");
+    // The day passes without a step.
+    let day: Vec<_> = (0..=40).map(|i| blue(Vec3::new(1.0, 0.0, 0.10 + 0.01 * i as f32))).collect();
+    assert!(day.windows(2).all(|pair| (pair[0] - pair[1]).abs() < 0.6), "{day:?}");
+}
+
+#[test]
+#[ignore = "needs a GPU"]
 fn solar_disk_retains_sdr_contrast_and_survives_hdr_sdr_switching() {
     use crate::gpu::post::display::Mapping;
     let _gpu = test_support::serial();
