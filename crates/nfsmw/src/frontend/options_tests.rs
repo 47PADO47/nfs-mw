@@ -81,7 +81,7 @@ fn toggles_flip_and_cycle_and_record_the_change() {
 }
 #[test]
 fn every_category_has_rows() {
-    assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 9);
+    assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 9 + 2 * usize::from(cfg!(windows)));
     assert!(rows(Category::Video, &crate::settings::test_caps::native()).len() < 40);
     assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 25);
     assert_eq!(rows(Category::Player, &crate::settings::test_caps::native()).len(), 12);
@@ -268,4 +268,23 @@ fn batch18_music_rows_edit_only_the_selected_context() {
 fn batch18_gameplay_offers_a_profile_autosave_control() {
     let caps = crate::settings::test_caps::native();
     assert!(rows(Category::Gameplay, &caps).iter().any(|r| r.title == Title::Key("options-autosave")));
+}
+
+#[cfg(windows)]
+#[test]
+fn audio_output_modes_and_speaker_test_are_in_both_menus() {
+    use crate::settings::AudioOutput;
+    let caps = crate::settings::test_caps::native();
+    for style in [UiStyle::Original, UiStyle::Custom] {
+        let rows = category_rows::rows(Category::Audio, &caps, style);
+        for setting in [Setting::AudioOutput, Setting::SpeakerTest] {
+            assert_eq!(rows.iter().filter(|r| r.setting == setting).count(), 1);
+        }
+    }
+    let (mut s, mut changes) = (defaults(), Partial::default());
+    for mode in [AudioOutput::Stereo, AudioOutput::Surround, AudioOutput::Spatial, AudioOutput::Automatic] {
+        assert!(Setting::AudioOutput.advance(&mut s, &mut changes, true, &caps));
+        assert_eq!(changes.audio_output, Some(mode));
+        assert_eq!(Settings::from(changes).audio_output, mode);
+    }
 }

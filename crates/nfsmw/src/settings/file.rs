@@ -113,6 +113,10 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         game_music_volume: field(&table, origin, "game_music_volume", percent),
         sfx_volume: field(&table, origin, "sfx_volume", percent),
         engine_volume: field(&table, origin, "engine_volume", percent),
+        audio_output: table
+            .get("audio_output")
+            .and_then(Value::as_table)
+            .and_then(|output| field(output, origin, "mode", |v| text_of(v)?.parse())),
         speech_volume: field(&table, origin, "speech_volume", percent),
         hud: field(&table, origin, "hud", |v| v.as_bool().ok_or_else(|| "expected true or false".to_owned())),
         tire_smoke: field(&table, origin, "tire_smoke", boolean),

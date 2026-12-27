@@ -166,6 +166,11 @@ impl WidgetMenu {
             self.draw_visible(cx);
             return;
         }
+        if row.setting == options::Setting::SpeakerTest {
+            crate::audio::speakers::step(forward);
+            self.draw_visible(cx);
+            return;
+        }
         if row.setting == options::Setting::Autosave {
             options::autosave::change(cx);
             self.draw_visible(cx);

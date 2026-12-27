@@ -31,6 +31,10 @@ pub fn rows(category: Category, caps: &Capabilities, style: UiStyle) -> Vec<Row>
             row(Setting::SpeechVolume, Title::Key("options-police-dispatch-volume")),
             player_row(PlayerRow::InteractiveMusic),
             player_row(PlayerRow::EaTrax),
+            #[cfg(windows)]
+            row(Setting::AudioOutput, Title::Key("options-audio-output")),
+            #[cfg(windows)]
+            row(Setting::SpeakerTest, Title::Key("options-speaker-test")),
             row(Setting::MovieSurround, Title::Key("options-movie-surround")),
         ],
         Category::Video => super::video_rows::first(caps),

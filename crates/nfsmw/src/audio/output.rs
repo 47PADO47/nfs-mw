@@ -1,7 +1,11 @@
 //! The mixer's output: the sound device, the silent output of hidden runs ([`super::silent`]) or the test replay.
+#[cfg(windows)]
+use super::device::Device as DefaultBackend;
+#[cfg(not(windows))]
+use kira::DefaultBackend;
 use kira::backend::Backend;
 use kira::track::{MainTrackBuilder, TrackBuilder, TrackHandle};
-use kira::{AudioManager, AudioManagerSettings, DefaultBackend, Tween};
+use kira::{AudioManager, AudioManagerSettings, Tween};
 
 use super::multichannel::{self, Tap};
 use super::silent::SilentBackend;
@@ -69,7 +73,7 @@ where
     let engine = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     let hud = manager.add_sub_track(TrackBuilder::new())?;
     let radio = multichannel::group(&mut manager, &mut parents, Tap::Centre)?;
-    let movie = manager.add_sub_track(TrackBuilder::new())?;
+    let movie = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     Ok(Output {
         manager,
         parents,

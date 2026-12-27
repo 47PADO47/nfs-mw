@@ -44,6 +44,7 @@ impl From<Partial> for Settings {
             game_music_volume: p.game_music_volume.or(p.music_volume).unwrap_or(Percent(80)),
             sfx_volume: p.sfx_volume.unwrap_or(Percent(100)),
             engine_volume: p.engine_volume.unwrap_or(Percent(100)),
+            audio_output: p.audio_output.unwrap_or_default(),
             speech_volume: p.speech_volume.unwrap_or(Percent(100)),
             hud: p.hud.unwrap_or(true),
             tire_smoke: p.tire_smoke.unwrap_or(true),

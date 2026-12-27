@@ -151,6 +151,7 @@ pub fn partial_of(s: &Settings) -> Partial {
         game_music_volume: Some(s.game_music_volume),
         sfx_volume: Some(s.sfx_volume),
         engine_volume: Some(s.engine_volume),
+        audio_output: Some(s.audio_output),
         speech_volume: Some(s.speech_volume),
         hud: Some(s.hud),
         tire_smoke: Some(s.tire_smoke),

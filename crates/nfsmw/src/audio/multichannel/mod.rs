@@ -12,6 +12,7 @@ pub(super) use pan::{Panner, Placement};
 use std::cell::RefCell;
 
 use kira::Frame;
+#[cfg(any(windows, test))]
 use kira::backend::Renderer;
 use kira::effect::{Effect, EffectBuilder};
 use kira::info::Info;
@@ -23,9 +24,9 @@ pub(super) const BLOCK: usize = 128;
 type Bed = [f32; 8];
 type Block = [Bed; BLOCK];
 
-struct Bus {
-    channels: usize,
-    group: Block,
+pub(super) struct Bus {
+    pub(super) channels: usize,
+    pub(super) group: Block,
     main: Block,
 }
 
@@ -39,7 +40,7 @@ pub(super) fn enabled() -> bool {
     BUS.with_borrow(Option::is_some)
 }
 
-fn active(f: impl FnOnce(&mut Bus)) {
+pub(super) fn active(f: impl FnOnce(&mut Bus)) {
     BUS.with_borrow_mut(|bus| {
         if let Some(bus) = bus {
             f(bus);
@@ -47,16 +48,19 @@ fn active(f: impl FnOnce(&mut Bus)) {
     });
 }
 
+#[cfg(any(windows, test))]
 pub(super) struct Mixer {
     bus: Option<Box<Bus>>,
 }
 
+#[cfg(any(windows, test))]
 impl Default for Mixer {
     fn default() -> Self {
         Self { bus: Some(Box::new(Bus { channels: 0, group: [[0.; 8]; BLOCK], main: [[0.; 8]; BLOCK] })) }
     }
 }
 
+#[cfg(any(windows, test))]
 impl Mixer {
     pub fn render(&mut self, renderer: &mut Renderer, out: &mut [f32], channels: usize) {
         renderer.on_start_processing();

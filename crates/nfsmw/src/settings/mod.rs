@@ -5,6 +5,8 @@
 #[macro_use]
 mod names;
 
+mod audio_output;
+pub use audio_output::AudioOutput;
 pub mod appearance;
 pub use appearance::{Appearance, Quality as GraphicsQuality, VisualStyle};
 pub mod availability;
@@ -231,6 +233,7 @@ pub struct Settings {
     pub engine_volume: Percent,
     /// The police dispatch's radio lines.
     pub speech_volume: Percent,
+    pub audio_output: AudioOutput,
     /// The Speedbreaker tunables from `NFSMWSpeedFixerSettings.ini` next to the config file. Not a [`Partial`] layer.
     pub speedbreaker: SpeedbreakerTuning,
     /// Draw the in-game HUD while driving (the free camera never shows it).

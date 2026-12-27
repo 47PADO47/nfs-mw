@@ -28,6 +28,8 @@ pub enum Setting {
     MenuMusicVolume,
     GameMusicVolume,
     SpeechVolume,
+    AudioOutput,
+    SpeakerTest,
     MovieSurround,
     Vsync,
     MaxFps,
@@ -224,18 +226,7 @@ const WINDOW_MODES: [WindowMode; 3] = [WindowMode::Windowed, WindowMode::Borderl
 /// The most values any row cycles through; `advance` gives up after that many steps.
 const MAX_VALUES: usize = 16;
 
-fn percent_of(s: &Settings, setting: Setting) -> Option<Percent> {
-    Some(match setting {
-        Setting::MasterVolume => s.master_volume,
-        Setting::SfxVolume => s.sfx_volume,
-        Setting::EngineVolume => s.engine_volume,
-        Setting::MenuMusicVolume => s.menu_music_volume,
-        Setting::GameMusicVolume => s.game_music_volume,
-        Setting::SpeechVolume => s.speech_volume,
-        Setting::Graphics(GraphicsSetting::AoIntensity) => s.ao_intensity,
-        _ => return None,
-    })
-}
+use steps::percent_of;
 
 impl Setting {
     pub fn control(self, s: &Settings) -> Control {
@@ -377,6 +368,11 @@ impl Setting {
                 s.game_music_volume = nudge(s.game_music_volume, forward);
                 changed.game_music_volume = Some(s.game_music_volume);
             }
+            Setting::AudioOutput => {
+                s.audio_output.step(forward);
+                changed.audio_output = Some(s.audio_output);
+            }
+            Setting::SpeakerTest => return false,
             Setting::MovieSurround => toggle!(s, changed, movie_surround),
             Setting::SpeechVolume => {
                 s.speech_volume = nudge(s.speech_volume, forward);

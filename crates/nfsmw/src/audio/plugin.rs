@@ -40,6 +40,12 @@ impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         let volumes = app.world().get_resource::<Settings>().map(volumes_of).unwrap_or_default();
         let mut audio = Audio::new(self.dir.clone(), volumes);
+        #[cfg(windows)]
+        if let Some(settings) = app.world().get_resource::<Settings>()
+            && let Some(super::OutputManager::Device(manager)) = audio.output.as_mut().map(|o| &mut o.manager)
+        {
+            manager.backend_mut().configure(settings.audio_output, volumes.master);
+        }
         audio.set_air_support(super::chase::load_air_support());
         app.init_resource::<MusicInput>().insert_non_send(audio).add_systems(
             Update,
@@ -127,6 +133,9 @@ pub(super) fn drive_car(
         #[cfg(windows)]
         {
             audio.movie_surround = settings.movie_surround;
+            if let Some(super::OutputManager::Device(manager)) = audio.output.as_mut().map(|o| &mut o.manager) {
+                manager.backend_mut().configure(settings.audio_output, wanted.master);
+            }
         }
         if audio.volumes() != wanted {
             audio.set_volumes(wanted);

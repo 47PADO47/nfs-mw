@@ -26,6 +26,8 @@ pub fn about(setting: Setting) -> String {
         Setting::MenuMusicVolume => t!("options-about-menu-music"),
         Setting::GameMusicVolume => t!("options-about-game-music"),
         Setting::SpeechVolume => t!("options-about-police-dispatch"),
+        Setting::AudioOutput => t!("options-about-audio-output"),
+        Setting::SpeakerTest => t!("options-about-speaker-test"),
         Setting::MovieSurround => t!("options-about-movie-surround"),
         Setting::Custom(Row::Heat) => t!("options-about-race-police"),
         Setting::Custom(Row::Time) => t!("options-about-race-time"),
