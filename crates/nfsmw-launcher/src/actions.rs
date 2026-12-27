@@ -51,6 +51,7 @@ impl App {
             let title = match pick {
                 Pick::Game => "The folder of Need for Speed: Most Wanted (2005)",
                 Pick::Discs => "The images of your PC discs (pick all of them)",
+                Pick::Xbox => "Your Most Wanted (2005) Xbox 360 USA disc image",
                 Pick::CopyTo => "The folder to copy the game to",
                 Pick::Other(at) => KNOWN[at].name,
                 Pick::ModsFolder => "The folder with your mods",
@@ -66,6 +67,7 @@ impl App {
             let one = |path: Option<PathBuf>| path.into_iter().collect::<Vec<_>>();
             match pick {
                 Pick::Discs => dialog.add_filter("Disc images", &["iso"]).pick_files().unwrap_or_default(),
+                Pick::Xbox => one(dialog.add_filter("Xbox 360 disc image", &["iso"]).pick_file()),
                 Pick::ModArchive => one(dialog.add_filter("Zip archives", &["zip"]).pick_file()),
                 Pick::Export => one(dialog.add_filter("Settings", &["toml"]).set_file_name(exchange::NAME).save_file()),
                 Pick::Import => one(dialog.add_filter("Settings", &["toml"]).pick_file()),
@@ -98,7 +100,11 @@ impl App {
         }
         if let Some(result) = take(&mut self.adding) {
             if let Some(done) = self.say(result, "") {
-                self.message = Some((Mark::Good, done.told().to_owned()));
+                let mark = match done {
+                    Done::Cancelled => Mark::Off,
+                    _ => Mark::Good,
+                };
+                self.message = Some((mark, done.told().to_owned()));
                 if let Done::Added(id) = done {
                     self.mods.chosen = Some(id);
                     self.picture = None;
@@ -115,6 +121,7 @@ impl App {
         let path = paths[0].clone();
         match pick {
             Pick::Game => self.use_game(ctx, &path),
+            Pick::Xbox => self.check_xbox(ctx, path),
             Pick::Discs => {
                 paths.sort();
                 self.discs = paths;
@@ -301,11 +308,14 @@ impl App {
     /// Files dropped on the window: a mod, or the game's folder.
     pub fn take_dropped(&mut self, ctx: &Context) {
         let dropped = ctx.input(|input| input.raw.dropped_files.first().map(|file| file.path().to_path_buf()));
-        let Some(path) = dropped.filter(|_| self.dialog.is_none()) else { return };
+        let Some(path) = dropped.filter(|_| self.dialog.is_none() && self.xbox.installing.is_none()) else { return };
         if path.is_dir() && game_files::assess_picked(&path).is_ready() {
             return self.use_game(ctx, &path);
         }
         if path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("iso")) {
+            if self.page == crate::app::Page::Files && self.xbox.open {
+                return self.check_xbox(ctx, path);
+            }
             return self.picked(ctx, Pick::Discs, vec![path]);
         }
         self.page = crate::app::Page::Mods;

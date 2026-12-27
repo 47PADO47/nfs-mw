@@ -9,6 +9,11 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+blackbox-chunk.workspace = true
+blackbox-hash.workspace = true
+blackbox-tpk.workspace = true
+ea-compress.workspace = true
+rayon.workspace = true
 blackbox-modding = { workspace = true, features = ["host"] }
 disc-image.workspace = true
 eframe.workspace = true

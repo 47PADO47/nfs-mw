@@ -26,6 +26,7 @@ mod sources;
 mod ui;
 mod updates;
 mod versions;
+mod xbox;
 
 use std::process::Command;
 

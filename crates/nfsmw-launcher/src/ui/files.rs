@@ -17,6 +17,13 @@ impl App {
             ui.set_max_width(760.0);
             self.show_message(ui);
             self.game_choice(ui);
+            ui.add_space(8.);
+            widgets::section(ui, "Xbox 360 artwork");
+            widgets::quiet(ui, "Add sharper vinyls, world textures and skies from your own Xbox 360 USA disc image.");
+            if widgets::button(ui, Tone::Plain, "Manage Xbox artwork").clicked() {
+                self.xbox.open = true;
+                self.message = None;
+            }
             self.other_games(ui);
         });
     }
@@ -67,11 +74,7 @@ impl App {
                 self.pick(&ctx, Pick::Discs);
             }
         });
-        widgets::quiet(
-            ui,
-            "Disc images are .iso files made from your own PC discs. A console version does not work. This is new: \
-             it has not been tried with a real disc yet.",
-        );
+        widgets::quiet(ui, "Use .iso files made from your own PC discs here. Copying from PC discs is experimental.");
     }
 
     /// The games that add something when the player has them.

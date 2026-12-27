@@ -13,7 +13,7 @@
 //! version 5 (NFS: Most Wanted, PC). Other versions fail with
 //! [`Error::UnsupportedVersion`] until their layout is added.
 //!
-//! [`TextureSource::from_rgba`] builds a texture from RGBA8 pixels with a mip chain and a small DXT1/DXT5 encoder.
+//! [`TextureSource::from_rgba`] builds a texture from RGBA8 pixels with a mip chain and a small DXT1/DXT3/DXT5 encoder.
 //!
 //! [`write_tpk`] goes the other way: it builds a version 5 pack (the car `TEXTURES.BIN` form, or the plain form)
 //! from [`TextureSource`]s, and the result reads back to the same textures.
@@ -50,5 +50,5 @@ pub use scroll::{TextureScroll, read_texture_scrolls};
 pub use texture::{Texture, TexturePack};
 pub use writer::{
     DEFAULT_RENDERING_ORDER, MAX_DIMENSION, MAX_STORED_NAME, PackForm, TextureSource, WriteError, WriteOptions,
-    WriteResult, default_compression_type, write_tpk, write_tpk_with,
+    WriteResult, compress_record, default_compression_type, write_tpk, write_tpk_with,
 };

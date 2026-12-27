@@ -54,6 +54,19 @@ class Packaging(unittest.TestCase):
         self.assertEqual(other["release"], {"tag": "v1", "asset": target.name})
         self.assertEqual(other["sha256"], item["sha256"])
 
+    def test_personal_disc_import_cannot_be_packaged(self):
+        marker = self.mod / ".nfsmw-local-only"
+        marker.touch()
+        with self.assertRaisesRegex(ValueError, "Private file"):
+            build(self.mods, self.output)
+        marker.unlink()
+        for manifest in (MOD.replace("CC0", "LicenseRef-Local-Disc-Only"),
+                         MOD.replace("test.trees", "local.xbox360-world")):
+            self.manifest.write_text(manifest, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Local disc content"):
+                build(self.mods, self.output)
+        self.assertFalse(self.output.exists())
+
     def test_required_metadata_and_no_libraries(self):
         for key in ["authors", "license", "description", "category", "library"]:
             with self.subTest(field=key):

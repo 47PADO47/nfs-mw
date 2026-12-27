@@ -551,3 +551,8 @@ Independent implementation.
 City lighting design reference: ARCHIE, Sun Set (https://nfsmods.xyz/mod/6659).
 Independent fixture and sign treatment using the player's installed scenery.
 No mod code, configuration or assets are included.
+
+Xbox 360 2D texture layout references (BSD-3-Clause):
+Xenia, https://github.com/xenia-project/xenia
+ReXGlue SDK, https://github.com/rexglue/rexglue-sdk
+Independent implementation. No game code or assets are included.
