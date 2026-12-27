@@ -53,9 +53,14 @@ fn unit(v: vec3<f32>) -> vec3<f32> { return v / max(length(v), 1e-9); }
 fn vs_main(v: Input, placed: InstanceIn) -> Output {
     let model = instance_model(placed);
     let world = model * vec4(v.position, 1.0);
-    let tangent = (model * vec4(v.tangent.xyz, 0.0)).xyz;
+    // Collapsed UVs can leave NaNs in the authored basis. The PC shaders lose
+    // direct light and highlights here, but retain ambient, fog and reflection.
+    let exponent = vec4<u32>(0x7f800000u);
+    let finite = all((bitcast<vec4<u32>>(v.tangent) & exponent) != exponent);
+    let basis = select(vec4(0.0), v.tangent, finite);
+    let tangent = (model * vec4(basis.xyz, 0.0)).xyz;
     let normal = (model * vec4(v.normal, 0.0)).xyz;
-    let binormal = (model * vec4(cross(v.normal, v.tangent.xyz)*v.tangent.w, 0.0)).xyz;
+    let binormal = (model * vec4(cross(v.normal, basis.xyz)*basis.w, 0.0)).xyz;
     let eye = unit(globals.camera_pos.xyz-world.xyz);
     let to_light = -globals.light_dir.xyz;
     var out: Output;
@@ -66,8 +71,9 @@ fn vs_main(v: Input, placed: InstanceIn) -> Output {
     out.normal = normal;
     out.tangent = tangent; out.binormal = binormal;
     out.uv = v.uv+uv_offset.value.xy;
-    out.light = unit(vec3(dot(tangent,to_light),dot(binormal,to_light),dot(normal,to_light)));
-    out.eye = vec3(dot(tangent,eye),dot(binormal,eye),dot(normal,eye));
+    let projected_normal = select(vec3(0.0), normal, finite);
+    out.light = unit(vec3(dot(tangent,to_light),dot(binormal,to_light),dot(projected_normal,to_light)));
+    out.eye = vec3(dot(tangent,eye),dot(binormal,eye),dot(projected_normal,eye));
     let ambient = select(vec3(0.35), globals.surface_ambient.rgb*globals.fog_color.w, globals.surface_ambient.w>0.5);
     out.ambient = clamp(vec4(ambient*v.color_bgra.zyx,v.color_bgra.a),vec4(0.0),vec4(1.0));
     out.extinction = vec3(1.0);

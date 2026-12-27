@@ -135,6 +135,7 @@ fn fixture(case: usize) -> Fixture {
         }
         26 => f.clip_scale = 2.0,
         28 => f.color[3] = 128,
+        29 => f.tangent = [f32::NAN, f32::NAN, f32::NAN, 0.0],
         _ => {}
     }
     f

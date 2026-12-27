@@ -96,6 +96,8 @@ fn fixture(case: usize) -> Fixture {
             f.light = [0.2, 0.1, 0.974_679_4];
             f.power = 4.0;
         }
+        21 => f.tangent = [f32::NAN, f32::NAN, f32::NAN, 0.0],
+        22 => f.tangent = [0.0; 4],
         _ => {}
     }
     f
@@ -245,6 +247,8 @@ fn authored_normal_mapping_matches_independent_pc_shader_pixels() {
         ("blue specular colour", [42, 77, 189], [42, 77, 170]),
         ("full vertex alpha", [170, 109, 133], [131, 99, 130]),
         ("tilted highlight", [138, 101, 131], [102, 92, 128]),
+        ("nonfinite tangent", [3, 26, 86], [3, 26, 86]),
+        ("finite zero tangent", [170, 109, 133], [170, 109, 133]),
     ];
     for (index, (label, center, right)) in expected.into_iter().enumerate() {
         let image = capture(&mut renderer, &fixture(index), BlendMode::Opaque);

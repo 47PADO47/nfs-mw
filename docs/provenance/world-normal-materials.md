@@ -28,7 +28,13 @@
 - **Remaining:** original projected shadows, runtime sampler/culling and texture
   offset animation, nonuniform transforms, mod hooks and matched gameplay capture.
 
-Some installed normal-map geometry contains nonfinite authored tangents, including
-indexed vertices. Upload preserves their exact bits. Finite fixture agreement
-does not establish matching original rasterization for those degenerate inputs;
-that remains a separate validation gap. No replacement tangent is invented.
+### Nonfinite tangents (2026-12-27)
+
+Ran the PC normal and [modern reflective](world-reflect-materials.md) shader
+pairs on D3D9 with synthetic textures and controlled lighting. Compared NaN
+tangent xyz and zero handedness with finite control draws with direct and
+specular RGB disabled. Five samples per draw matched across six settings,
+including fog and projected reflection, with point and linear filtering.
+Repeated with vertex attributes from an installed wall and curb. Zeroing
+only the tangent instead gave the fully lit result on the flat fixture.
+The regression pixels use synthetic geometry and colours.

@@ -82,7 +82,16 @@ The game caps each authored ambient and diffuse RGB channel at 1 before supplyin
 constants, with no lower clamp. This applies before Lambert multiplication;
 clamping the resulting vertex COLOR alone is not equivalent for bright inputs.
 
-Some installed normal-map geometry contains nonfinite authored tangents, including
-indexed vertices. Upload preserves their exact bits. Finite fixture agreement
-does not establish matching original rasterization for those degenerate inputs;
-that remains a separate validation gap. No replacement tangent is invented.
+## Nonfinite tangents
+
+On installed triangles with NaN tangent xyz, both this family and
+[reflective surfaces](world-reflect-materials.md) retain textured ambient,
+extinction, scatter and any projected reflection. Direct diffuse and the
+highlight contribute zero [verified in isolated PC shader draws]. A finite
+zero tangent still permits direct light and is a different case.
+
+Keep the uploaded bytes. For a nonfinite tangent, supply zero tangent and
+binormal vectors and zero projected light and eye vectors before interpolation.
+Keep the geometric normal for enhanced lighting. All three vertices were
+affected together on the measured triangles. Mixed triangles and infinities
+use the same per-vertex safeguard [ours].
