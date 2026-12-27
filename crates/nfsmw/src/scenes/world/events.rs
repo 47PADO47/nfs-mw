@@ -116,6 +116,14 @@ impl VehicleEvents {
         })
     }
 
+    /// A reused scene actor starts with an intact model and no delayed part releases.
+    pub(in crate::scenes::world) fn reset_scene_damage(&mut self) {
+        match Self::new(Arc::clone(&self.spec)) {
+            Ok(fresh) => *self = fresh,
+            Err(error) => log::warn!("scene vehicle events could not restart: {error:#}"),
+        }
+    }
+
     /// Which tires are punctured, in the vehicle's wheel order.
     pub fn punctured(&self) -> [bool; 4] {
         std::array::from_fn(|wheel| self.damage.is_punctured(wheel))

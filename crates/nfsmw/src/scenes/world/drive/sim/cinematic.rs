@@ -72,9 +72,7 @@ impl super::CarSim {
         let mut impact = Impact::default();
         let player = self.collision_role.player;
         props.collide_vehicle_admitted(&mut self.vehicle, frame, &mut impact, self.sound_identity, player, || true);
-        for &raw in &impact.effects {
-            self.queue_effect(raw);
-        }
+        self.queue_body_effects(&impact);
     }
 
     pub fn cinematic_control(&mut self, active: bool) {

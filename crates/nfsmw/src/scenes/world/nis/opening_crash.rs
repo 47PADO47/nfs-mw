@@ -54,6 +54,7 @@ struct Actor {
     velocity: Vec3,
     spin: Vec3,
     released: bool,
+    repairs: u32,
     previous: Option<CarPose>,
 }
 
@@ -199,14 +200,20 @@ impl WorldScene {
                         velocity: Vec3::ZERO,
                         spin: Vec3::ZERO,
                         released: false,
+                        repairs: 0,
                         previous: None,
                     });
                     crash.actors.len() - 1
                 }
             };
             let actor = &mut crash.actors[at];
-            if actor.body.sim(traffic).is_none() {
-                continue;
+            let Some(sim) = actor.body.sim(traffic) else { continue };
+            if opening && matches!(target, Target::Spawned(_)) && motion.repairs != actor.repairs {
+                actor.repairs = motion.repairs;
+                sim.repair();
+                if let Some(events) = sim.events.as_mut() {
+                    events.reset_scene_damage();
+                }
             }
             let delta = physical(spot.position - actor.last.position);
             // A cut relocates the channel, not the car's incoming momentum.
@@ -294,12 +301,22 @@ impl WorldScene {
             }
             let mut contacts = props.take_impact_effects();
             for &(at, ..) in &frame {
+                // Both scripted and released vehicles can have pending hits and timed debris.
+                if opening && let SceneBody::Owned(index) = crash.actors[at].body {
+                    traffic.update_scene_car_events(index, props, &self.physics, camera);
+                }
                 if let Some(sim) = crash.actors[at].body.sim(traffic) {
                     sim.drain_impact_effects_into(&mut contacts);
                 }
             }
             self.impact_fx.set_enabled(self.vehicle_effects[0]);
+            if opening {
+                self.impact_fx.wall.tuning = self.tuning.spark_tuning;
+            }
             self.impact_fx.step(self.physics.database(), contacts, camera, delta);
+            if opening {
+                self.impact_fx.wall.finish_opening_step(collision);
+            }
         }
         if active {
             // The scene's own recording has these crashes. Kept, they would all sound when the player takes over.

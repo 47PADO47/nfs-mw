@@ -189,6 +189,11 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
     let mut rejoined = [false; 2];
     let mut previous = None;
     let mut peak_roll = [0.0_f32; 2];
+    let mut damage = OpeningDamage::default();
+    scene.set_vehicle_effects(true, false);
+    scene.scene_set_spark_style(crate::settings::SparkStyle::Enhanced);
+    scene.tuning.spark_tuning.impact = 200;
+    scene.tuning.spark_tuning.scrape = 200;
     let mut rolling = false;
     let mut moving_steps = 0;
     let input = ActionState::default();
@@ -200,7 +205,18 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
             super::ai::load_requested(&mut scene, &mut renderer, true, true);
         }
         let Some(now) = scene.nis.capture_now() else { continue };
-        if !now.name.eq_ignore_ascii_case("IntroNisDD") || now.scene_time < 36.8 {
+        if !now.name.eq_ignore_ascii_case("IntroNisDD") {
+            continue;
+        }
+        damage.observe(
+            &mut scene,
+            now.scene_time,
+            now.channels.iter().filter_map(|ch| {
+                let super::nis::Target::Spawned(index) = ch.target? else { return None };
+                Some((ch.slot, index))
+            }),
+        );
+        if now.scene_time < 36.8 {
             continue;
         }
         for ch in &now.channels {
@@ -252,8 +268,58 @@ fn installed_released_prologue_racers_rejoin_their_channels() {
         }
     }
     eprintln!("peak absolute roll of cop2 and cop6 in degrees {peak_roll:?}");
+    eprintln!("opening damage {damage:?}");
+    assert!(damage.intersection > 0, "the first intersection must leave damage on a police car");
+    assert!(damage.cruiser_before > 0, "the cruiser must carry damage into the turn");
+    assert!(damage.missing_hood, "the cruiser must lose its hood before the pile-up");
+    assert!(damage.sparks > 0 && damage.last_spark > 37.7, "the spark fan must outlast the first impact");
     assert!(rolling, "sampled the straight after reattachment");
     assert_eq!(released, [true; 2]);
     assert_eq!(rejoined, [true; 2]);
     assert!(moving_steps >= 10, "sampled only {moving_steps} moving steps");
+}
+
+#[derive(Debug, Default)]
+struct OpeningDamage {
+    sparks: usize,
+    last_spark: f32,
+    cruiser_before: usize,
+    missing_hood: bool,
+    intersection: usize,
+}
+
+impl OpeningDamage {
+    fn observe(&mut self, scene: &mut WorldScene, time: f32, cars: impl Iterator<Item = (usize, usize)>) {
+        let Some(traffic) = scene.traffic.as_mut() else { return };
+        if !(9.5..12.4).contains(&time) && !(36.6..38.8).contains(&time) {
+            return;
+        }
+        if (37.2..37.9).contains(&time) {
+            let count = scene.impact_fx.wall.live_sparks();
+            self.sparks = self.sparks.max(count);
+            if count > 0 {
+                self.last_spark = time;
+            }
+            assert_eq!(scene.impact_fx.wall.tuning.impact, 200);
+        }
+        for (slot, index) in cars {
+            let Some(sim) = traffic.nis_sim(index) else { continue };
+            let Some(events) = &sim.events else { continue };
+            assert!(events.pending_hits().is_empty(), "undelivered damage on slot {slot} at {time}");
+            if !sim.collision_role.cop {
+                continue;
+            }
+            let zones = events.source_levels().iter().filter(|&&level| level > 0).count();
+            if time < 12.4 {
+                self.intersection = self.intersection.max(zones);
+                continue;
+            }
+            // cop2 is the leading cruiser in the turn.
+            if slot == 9 && time < 37.0 {
+                self.cruiser_before = self.cruiser_before.max(zones);
+                self.missing_hood |=
+                    events.hidden_slots.iter().any(|&i| nfsmw_data::car::LAYOUT.slots[i].name == "DAMAGE_HOOD");
+            }
+        }
+    }
 }
