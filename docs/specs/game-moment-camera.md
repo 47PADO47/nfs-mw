@@ -91,6 +91,11 @@ of normal and the lag is divided by 0.6. Ease out through the follow camera's ex
 - **Sound.** Beside its recording the pursuit shot sends the visual pulse ([common events](common-audio-events.md)). It
   plays a rush of its own and quiets the driving sounds for about 2.8 s ([stream levels](stream-levels.md)). Jump and crash
   shots do not send it **[decomp, verified]**.
+- **The recording against the camera.** The pursuit recording opens with 1.4 s of silence and then hits. In four recorded
+  shots of the original that hit comes about 45 frames before the driving camera returns, 0.17 s later than when the
+  recording is started with the clock at once. Start it that much later **[verified]**.
+- **Long frames.** A recording plays on through a stalled frame. Give the clock of a running shot the whole time of such a
+  frame, not the capped step of the world, so that the shot does not outlast its sound **[ours]**.
 
 Only one optional shot owns the camera at a time, including the pursuit lead-in **[ours]**. Recheck the
 cop at the cut. If none qualifies, return without showing a stale view. A scripted takeover, arrest or photo

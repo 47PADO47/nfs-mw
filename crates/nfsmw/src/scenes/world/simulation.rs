@@ -144,7 +144,8 @@ impl WorldScene {
             self.race_tick_with_delta(tick_delta);
         }
         self.step_moment(sim_dt);
-        if loaded && self.step_moment_cams(real_dt) {
+        // A running shot keeps to its recording while the world waits for its surroundings.
+        if (loaded || self.moment_shots.cams.playing()) && self.step_moment_cams(real_dt) {
             self.common_sounds.push(crate::audio::CommonEvent::VisualPulse);
         }
         // A loading pause holds the last displayed phase instead of jumping ahead and rewinding.

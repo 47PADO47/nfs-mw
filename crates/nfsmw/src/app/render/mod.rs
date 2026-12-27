@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use bevy_app::AppExit;
 use bevy_ecs::prelude::*;
-use bevy_time::Time;
+use bevy_time::{Real, Time};
 use bevy_window::{PrimaryWindow, RawHandleWrapper, Window};
 use bevy_winit::DisplayHandleWrapper;
 use blackbox_gfx::RenderBackend;
@@ -129,6 +129,7 @@ pub fn update_scene(
     actions: Res<ActionState>,
     split: Res<crate::input::SplitInput>,
     time: Res<Time>,
+    real: Res<Time<Real>>,
     mut settings: ResMut<Settings>,
     garage: Res<crate::garage::Overlay>,
 ) {
@@ -162,7 +163,13 @@ pub fn update_scene(
     }
     host.scene.set_garage_open(garage.open || garage.menu);
     host.scene.set_second_input(&split.second);
-    host.scene.update(renderer.as_mut(), &actions, time.delta_secs().min(MAX_STEP));
+    let step = time.delta_secs().min(MAX_STEP);
+    // Only a frame that met the limit stalled: a scripted clock runs at its own pace.
+    crate::scenes::world::moment_cams_world::set_stall(match step < MAX_STEP {
+        true => 0.0,
+        false => (real.delta_secs() - step).max(0.0),
+    });
+    host.scene.update(renderer.as_mut(), &actions, step);
 }
 
 /// Draw the scene and the UI over it, or (screenshot runs) capture it once the UI has settled.

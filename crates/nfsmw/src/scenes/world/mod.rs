@@ -68,7 +68,7 @@ pub(crate) mod materials;
 mod mod_hooks;
 mod moment;
 mod moment_cams;
-mod moment_cams_world;
+pub mod moment_cams_world;
 mod moment_world;
 pub mod net;
 #[cfg(feature = "multiplayer")]

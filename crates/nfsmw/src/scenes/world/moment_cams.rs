@@ -45,6 +45,9 @@ const FLASH_AFTER: f32 = 0.25;
 
 /// The moment sounds (keys of the moment streams) a shot posts when it starts.
 const SOUND_PURSUIT: &str = "spot_cop_camera";
+/// The pursuit shot asks for its recording as the clock starts, and the original's stream is heard this much later (s):
+/// its impact comes three quarters of a second before the driving camera returns.
+const SOUND_PURSUIT_AFTER: f32 = 0.17;
 const SOUND_JUMP: &str = "jump_cam";
 const SOUND_CRASH: &str = "crash_cam";
 
@@ -113,6 +116,8 @@ pub struct MomentCams {
     roadblock: bool,
     cut: bool,
     sounds: Vec<&'static str>,
+    /// Seconds until the pursuit shot's recording starts.
+    sound_wait: Option<f32>,
     last: Option<String>,
 }
 
@@ -132,6 +137,7 @@ impl Default for MomentCams {
             roadblock: false,
             cut: false,
             sounds: Vec::new(),
+            sound_wait: None,
             last: None,
         }
     }
@@ -167,7 +173,7 @@ impl MomentCams {
             Start::Pursuit => {
                 self.cop_clock = rules::COP_CLOCK;
                 self.lead_in = 0.5;
-                self.sounds.push(SOUND_PURSUIT);
+                self.sound_wait = Some(SOUND_PURSUIT_AFTER);
                 self.note("pursuit start");
             }
             Start::Jump(secs) => {
@@ -194,6 +200,13 @@ impl MomentCams {
     pub fn update(&mut self, dt: f32, facts: &Facts<'_>) {
         if let Some(returned) = self.returned.as_mut() {
             *returned += dt;
+        }
+        if let Some(wait) = self.sound_wait.as_mut() {
+            *wait -= dt;
+            if *wait <= 0.0 {
+                self.sound_wait = None;
+                self.sounds.push(SOUND_PURSUIT);
+            }
         }
         if matches!(self.shot, Shot::Car(_)) {
             self.car_clock -= dt;

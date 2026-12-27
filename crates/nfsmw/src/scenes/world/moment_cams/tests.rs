@@ -45,8 +45,10 @@ fn the_pursuit_shot_slows_the_world_then_looks_at_the_cop_for_two_seconds() {
     let facts = facts(&cops);
     let mut cams = MomentCams::default();
     cams.start(Start::Pursuit, &facts);
+    run(&mut cams, 0.1, &facts);
+    assert!(cams.take_sounds().is_empty(), "the original's stream is heard a moment after the clock starts");
+    run(&mut cams, 0.2, &facts);
     assert_eq!(cams.take_sounds(), ["spot_cop_camera"]);
-    run(&mut cams, 0.3, &facts);
     assert!(!cams.playing(), "the lead-in stays on the gameplay camera");
     assert!((cams.sim_speed() - 0.25).abs() < 1e-3, "and slows the world to a quarter: {}", cams.sim_speed());
     let played = run(&mut cams, 3.0, &facts);
@@ -55,6 +57,20 @@ fn the_pursuit_shot_slows_the_world_then_looks_at_the_cop_for_two_seconds() {
     assert!(cams.sim_speed() < 0.7, "it returns in slow motion: {}", cams.sim_speed());
     run(&mut cams, 2.0, &facts);
     assert_eq!(cams.sim_speed(), 1.0, "and recovers within two seconds");
+}
+
+/// The recording plays on through a long frame, so the shot must end on time and not that much later.
+#[test]
+fn a_long_frame_does_not_hold_the_cop_shot() {
+    let cops = [Vec3::new(40.0, 5.0, 0.0)];
+    let facts = facts(&cops);
+    let mut cams = MomentCams::default();
+    cams.start(Start::Pursuit, &facts);
+    run(&mut cams, 1.0, &facts);
+    assert!(cams.hides_hud());
+    cams.update(0.8, &facts);
+    let left = run(&mut cams, 2.0, &facts);
+    assert!((left - 0.7).abs() < 0.05, "{left}");
 }
 
 #[test]
@@ -169,8 +185,8 @@ fn the_lead_in_owns_its_sound_and_a_lost_target_does_not_flash_the_hud() {
     cams.start(Start::Pursuit, &seen);
     cams.start(Start::Jump(3.0), &seen);
     cams.start(Start::Crash { roadblock: true }, &seen);
-    assert_eq!(cams.take_sounds(), [SOUND_PURSUIT]);
     assert_eq!(run(&mut cams, 1.0, &facts(&[])), 0.0);
+    assert_eq!(cams.take_sounds(), [SOUND_PURSUIT]);
     assert!(!cams.take_cut());
     assert!(!cams.wants_camera());
     cams.start(Start::Pursuit, &seen);

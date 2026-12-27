@@ -1,6 +1,8 @@
 //! The world's side of the game moment cameras: what starts a shot, what the shots ask of the world, and what the world
 //! does while one plays. The shots are `moment_cams.rs`; spec `docs/specs/game-moment-camera.md`.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use blackbox_collision::{CollisionWorld, RayOptions};
 use glam::Vec3;
 
@@ -9,6 +11,14 @@ use super::moment_cams::{Camera, Car, Facts, MomentCams, Scene, Start, jump, rul
 use super::{WorldScene, space};
 use crate::settings::game_moments::MomentKind;
 use crate::viewer::camera::Lens;
+
+/// Seconds the last frame took beyond the longest step the world advances by, as `f32` bits.
+static STALL: AtomicU32 = AtomicU32::new(0);
+
+/// Told every frame before the world's update. Sound went on through a long frame, so a running shot catches up with it.
+pub fn set_stall(secs: f32) {
+    STALL.store(secs.to_bits(), Ordering::Relaxed);
+}
 
 /// What the world keeps for the shots between steps.
 #[derive(Default)]
@@ -137,6 +147,11 @@ impl WorldScene {
         let open = |kind: MomentKind| !speedbreaker && self.moment_allowed(kind);
         let (open_pursuit, open_jumps, open_crashes) =
             (open(MomentKind::Pursuit), open(MomentKind::Jumps), open(MomentKind::Crashes));
+        // A shot runs beside its recording, which plays on through a long frame: only the running shot catches up.
+        let stall = match real_dt > 0.0 && (self.moment_shots.cams.playing() || self.moment_shots.cams.wants_camera()) {
+            true => f32::from_bits(STALL.load(Ordering::Relaxed)),
+            false => 0.0,
+        };
         let mut starts = Vec::new();
         let can_spot = pursued && open_pursuit && self.race_allows_pursuit_shot();
         if started || !can_spot {
@@ -194,7 +209,7 @@ impl WorldScene {
         for start in starts {
             pursuit |= cams.start(start, &facts) && start == Start::Pursuit;
         }
-        cams.update(real_dt, &facts);
+        cams.update(real_dt + stall, &facts);
         if cams.take_cut() {
             self.cut.arm();
         }
