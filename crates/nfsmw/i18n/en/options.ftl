@@ -76,11 +76,6 @@ options-trees-variant-original = Original
 # Video page.
 options-grading-variant = Color Grading
 options-grading-variant-original = Off
-options-speed-units = Speed units
-options-speed-units-metric = Metric (km/h)
-options-speed-units-imperial = Imperial (mph)
-options-minimap-fixed = North up
-options-minimap-rotating = Turn with car
 options-traffic-lights = Traffic Lights
 options-turn-signals = Indicators
 options-rider-gear = Rider Gear
@@ -143,8 +138,6 @@ options-mods-restart-to-load = { $id } (restart to load)
 # A mod that is on, but that the game left out. $reason says why.
 options-mods-left-out = { $id } ({ $reason })
 
-options-free-roam-map-mode = Free roam map
-options-race-map-mode = Race map
 
 options-game-music-volume = Game Music Volume
 
@@ -193,7 +186,6 @@ options-split-layout = Split-screen layout
 options-accent = Accent colour
 options-accent-amber = Amber
 options-accent-gold = Gold
-options-race-readout = Position and time
 options-section-map = Map
 options-section-driving = Driving
 options-section-accessibility = Accessibility

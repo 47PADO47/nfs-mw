@@ -2,6 +2,10 @@
 use super::*;
 use crate::settings::MinimapContext;
 
+/// The original's names of the two views (`OPT_GAMEPLAY_MINIMAP_STATIC`, `OPT_GAMEPLAY_MINIMAP_ROTATE`).
+pub(super) const LABEL_STATIC: u32 = 0xF755_95F2;
+pub(super) const LABEL_ROTATE: u32 = 0xF4B0_0E99;
+
 pub(super) fn next(mode: MinimapMode, forward: bool) -> MinimapMode {
     let modes = [MinimapMode::Fixed, MinimapMode::Rotating, MinimapMode::Off];
     let at = modes.iter().position(|candidate| *candidate == mode).unwrap_or(0);
@@ -12,8 +16,8 @@ pub(super) fn data(mode: MinimapMode, style: UiStyle) -> Data {
     match mode {
         MinimapMode::Fixed if style == UiStyle::Remastered => message("options-remastered-fixed"),
         MinimapMode::Rotating if style == UiStyle::Remastered => message("options-remastered-rotating"),
-        MinimapMode::Fixed => message("options-minimap-fixed"),
-        MinimapMode::Rotating => message("options-minimap-rotating"),
+        MinimapMode::Fixed => Data::Label(LABEL_STATIC),
+        MinimapMode::Rotating => Data::Label(LABEL_ROTATE),
         MinimapMode::Off => Data::Label(LABEL_OFF),
     }
 }

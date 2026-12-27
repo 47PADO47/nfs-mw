@@ -46,13 +46,12 @@ impl SpeedUnits {
             Self::Imperial => (kmh * MPH_PER_KMH, "mph"),
         }
     }
-    /// The units' name in the current language, as the options show it.
-    pub fn label(self) -> String {
-        let id = match self {
-            Self::Metric => "options-speed-units-metric",
-            Self::Imperial => "options-speed-units-imperial",
-        };
-        crate::i18n::text(id, &crate::i18n::Args::new())
+    /// The original's name of the units, as the options show it (`OPT_GAMEPLAY_UNITS_METRIC`, `_IMPERIAL`).
+    pub fn game_label(self) -> u32 {
+        match self {
+            Self::Metric => 0xAF70_E736,
+            Self::Imperial => 0xFBD7_4FC5,
+        }
     }
 }
 
@@ -80,11 +79,5 @@ mod tests {
         let (mph, name) = SpeedUnits::Imperial.of_kmh(225.0);
         assert_eq!(name, "mph");
         assert!((mph - 139.8).abs() < 0.05, "225 km/h is 139.8 mph: {mph}");
-    }
-
-    #[test]
-    fn labels_name_both_units() {
-        assert_eq!(SpeedUnits::Metric.label(), "Metric (km/h)");
-        assert_eq!(SpeedUnits::Imperial.label(), "Imperial (mph)");
     }
 }
