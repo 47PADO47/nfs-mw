@@ -380,7 +380,16 @@ impl ScreenLogic for ChallengeLogic {
         }
         let current = start_bin(current_bin().unwrap_or(FIRST_RIVAL_STAGE));
         let rows = career_rows();
-        let entries = rows.iter().map(|row| rival_entry(row.bin, status_of(row, current), row.bounty_needed)).collect();
+        let entries = rows
+            .iter()
+            .map(|row| {
+                let mut entry = rival_entry(row.bin, status_of(row, current), row.bounty_needed);
+                if let MenuValue::Rival(info) = &mut entry.value {
+                    info.portrait = assets.blacklist_portrait(info.portrait, row.bin == self.selected);
+                }
+                entry
+            })
+            .collect();
         let beaten = rows.iter().filter(|row| row.state == RivalState::Beaten).count();
         Some(MenuList {
             title: game_text("TITLE_BLACKLIST_INGAME"),
