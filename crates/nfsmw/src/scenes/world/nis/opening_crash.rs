@@ -206,6 +206,8 @@ impl WorldScene {
             let lag = remainder + (periods.len() - step - 1) as f32 * STEP;
             let fraction = (1.0 - lag / dt).clamp(0.0, 1.0);
             let mut running = Vec::new();
+            // The world's own physics tick is frozen during a scene, so the street furniture moves here.
+            props.begin_native(delta);
             for &(at, _, start, input) in &frame {
                 let actor = &mut crash.actors[at];
                 let Some(sim) = actor.body.sim(traffic) else { continue };
@@ -236,10 +238,12 @@ impl WorldScene {
                     }
                 }
             }
+            props.resolve_native_pairs();
             for (at, state) in &running {
                 let Some(sim) = crash.actors[*at].body.sim(traffic) else { continue };
                 sim.finish_body(state, &ground, Some((collision, props)));
             }
+            props.finish_native_world(&ground, delta);
             for (at, state) in running {
                 let Some(sim) = crash.actors[at].body.sim(traffic) else { continue };
                 sim.integration().run(&state, &ground, Some(collision));
@@ -253,6 +257,11 @@ impl WorldScene {
             }
             self.impact_fx.set_enabled(self.vehicle_effects[0]);
             self.impact_fx.step(self.physics.database(), contacts, camera, delta);
+        }
+        if active {
+            props.set_alpha(crash.clock.alpha());
+            // The scene's own recording has these crashes. Kept, they would all sound when the player takes over.
+            props.take_sound_contacts();
         }
         for (at, slot, ..) in frame {
             let actor = &mut crash.actors[at];

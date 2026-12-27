@@ -152,7 +152,10 @@ down at most. Clear the arc at a cut, detachment or landing.
 
 ## Street furniture in the opening
 
-[PC pictures] The cars on their clips knock over the mailboxes and lights
-they drive into (10.1 to 10.5 s): they are full bodies there.
+[PC pictures] The cars on their clips knock over what they drive into: the
+BMW goes through a bus stop at 9.4 s and its bin and sign fly past the
+camera until 11 s. They are full bodies there.
 [Ours] In each physics tick the placed bodies meet the street furniture
 with their own speed. The furniture flies off, the car keeps to its clip.
+The world's own tick is frozen during a scene, so the scene's tick moves the
+furniture. Its contact sounds are dropped: the scene's recording has them.
