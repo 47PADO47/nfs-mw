@@ -89,14 +89,19 @@ struct DragHud {
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<super::RadioHud>().add_systems(Update, super::radio::update.in_set(FrameSet::SceneUpdate));
-        // The HUD is built on a background thread once the UI assets are read, so the window opens at once. Its
-        // systems wait for it (`ui/loading.rs`).
+        // The HUD loader and the UI loader run side by side (`ui/loading.rs`).
         let assets = crate::ui::ensure(app, &self.dir);
+        let custom = app.world().get_resource::<Settings>().is_some_and(|s| s.ui_style == UiStyle::Custom);
         let dir = self.dir.clone();
         app.world_mut().resource_mut::<UiLoading>().begin(LOAD);
         let (ready, shared) = (resource_exists::<Hud>, resource_exists::<SharedAssets>);
         app.insert_resource(AsiSkin::new(self.dir.clone()))
-            .insert_resource(PendingHud(Job::spawn("hud-load", move || load(&dir, &assets))))
+            .insert_resource(PendingHud(Job::spawn("hud-load", move || {
+                if custom {
+                    crate::ui::theme::custom::art::grit_image();
+                }
+                load(&dir, &assets)
+            })))
             .insert_non_send(self.career.clone())
             .insert_resource(self.initial.clone())
             .add_systems(Update, poll.in_set(FrameSet::Prepare).run_if(resource_exists::<PendingHud>))
