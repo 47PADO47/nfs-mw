@@ -19,6 +19,8 @@ use blackbox_gfx::reflection::lod::ReflectionLod;
 const LABEL_WORLD_LOD: u32 = 0xA271_A8E9;
 const LABEL_CAR_GEOMETRY: u32 = 0x5F56_0D76;
 const LABEL_TEXTURE_FILTERING: u32 = 0xFD06_8897;
+/// The original's Visual Treatment row title (`OPT_DO_VISUAL_TREATMENT`).
+const LABEL_VISUAL_TREATMENT: u32 = 0x1DE7_76AA;
 
 /// The On or Off label.
 fn on_off(on: bool) -> Data {
@@ -61,7 +63,7 @@ impl GraphicsSetting {
             Self::ReflectionPreset => "options-reflection-quality",
             Self::Preset => "options-graphics-preset",
             Self::CarShading => "options-car-shading",
-            Self::VisualTreatment => "options-visual-treatment",
+            Self::VisualTreatment => return Title::Label(LABEL_VISUAL_TREATMENT),
             Self::Reflections => "options-car-reflections",
             Self::Shadows => "options-sun-shadows",
             Self::ShadowResolution => "options-sun-shadow-resolution",

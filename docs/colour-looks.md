@@ -1,7 +1,7 @@
 # Colour looks
 
-One list decides the colours of the whole picture. It is on the F8 pages **Overview** and **Look** and in the Video options
-(*Color Style*), and it switches at once, also while driving.
+One list decides the colours of the whole picture. It is *Visual treatment* on the F8 pages **Overview** and **Look** and in the Video options
+(*Visual Treatment*), and it switches at once, also while driving.
 
 | Look | What it is |
 |---|---|
@@ -34,7 +34,7 @@ still shows the treatment.
 | 1 | The scene: materials, lamps, sky, fog, particles | encoded | the same |
 | 2 | DLSS or FSR 3 | encoded, 16-bit float | the same |
 | 3 | Auto exposure | encoded; meters the light, multiplies the picture | the same |
-| 4 | Lens bloom | linear | the same |
+| 4 | Bloom | linear | the same |
 | 5 | Visual treatment (Original, MW subtle) | encoded, cut to 0..1 before and after | not cut |
 | 6 | **Picture step**: brighter nights, then the look, then its tone curve | linear | no tone curve |
 | 7 | ACES tone mapping, when chosen and no modern look is on | encoded | left out |

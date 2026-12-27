@@ -10,13 +10,13 @@ pub(in crate::devtools::graphics_lab) fn show(ui: &mut egui::Ui, lab: &mut Graph
         kit::toggle(ui, "Sun shadows", &mut lab.options.sun_shadows, d.sun_shadows, "");
         kit::needs(ui, lab.options.sun_shadows, "Turn on Sun shadows.", |ui| system(ui, lab, &d));
         let help = "The dark blobs the original draws under cars and props.";
-        kit::toggle(ui, "Original shadow blobs", &mut lab.options.original_shadows, d.original_shadows, help);
+        kit::toggle(ui, "Original blob shadows", &mut lab.options.original_shadows, d.original_shadows, help);
         contact(ui, lab, settings, &d);
         kit::heading(ui, "Ray tracing");
         kit::needs(ui, lab.ray_reflections_available, "Needs a session started with ray tracing.", |ui| {
             rays(ui, lab, &d)
         });
-        kit::group(ui, "Cascade details", |ui| {
+        kit::group(ui, "Shadow cascades", |ui| {
             let ready = lab.options.sun_shadows && lab.options.shadow_projection.is_none();
             kit::needs(ui, ready, "For the cascade shadow system.", |ui| cascades(ui, lab, &d));
         });
@@ -36,7 +36,7 @@ fn system(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments) {
     let o = &mut lab.options;
     let pixels = |size: &u32| format!("{size} px");
     let help = "Pixels a side of each shadow map.";
-    kit::pick_named(ui, "Shadow detail", &mut o.shadow_resolution, &SIZES, d.shadow_resolution, pixels, help);
+    kit::pick_named(ui, "Shadow resolution", &mut o.shadow_resolution, &SIZES, d.shadow_resolution, pixels, help);
     if o.shadow_projection.is_some() {
         return;
     }
@@ -45,7 +45,7 @@ fn system(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments) {
         let sizes: Vec<_> = SIZES.into_iter().filter(|size| *size >= o.shadow_resolution).collect();
         let default = d.shadow_detail_resolution.max(o.shadow_resolution);
         let help = "Pixels of the two maps nearest the camera. 8192 uses 640 MiB.";
-        kit::pick_named(ui, "Near detail", &mut o.shadow_detail_resolution, &sizes, default, pixels, help);
+        kit::pick_named(ui, "Near cascade resolution", &mut o.shadow_detail_resolution, &sizes, default, pixels, help);
     }
     let far = |on: bool, scale: f32| match on {
         true => scale,
@@ -59,7 +59,7 @@ fn system(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments) {
         o.far_shadow_scale = reach;
     }
     let help = "Sharp where a shadow touches, soft farther away.";
-    kit::toggle(ui, "Soft edges", &mut o.soft_shadows, d.soft_shadows, help);
+    kit::toggle(ui, "Soft shadows", &mut o.soft_shadows, d.soft_shadows, help);
 }
 
 fn contact(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings, d: &RenderExperiments) {
@@ -75,9 +75,9 @@ fn contact(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings, d: &Re
         return;
     }
     let help = "Longer and finer, with 60 samples towards the sun. The reach does not apply.";
-    kit::toggle(ui, "Long contact shadows", &mut o.screen_space_shadows, d.screen_space_shadows, help);
-    kit::needs(ui, !o.screen_space_shadows, "Long contact shadows set their own reach.", |ui| {
-        kit::slider(ui, "Contact reach", &mut o.contact_length, 0.05..=0.8, d.contact_length, Fmt::METRES, "");
+    kit::toggle(ui, "Screen-space shadows", &mut o.screen_space_shadows, d.screen_space_shadows, help);
+    kit::needs(ui, !o.screen_space_shadows, "Screen-space shadows set their own length.", |ui| {
+        kit::slider(ui, "Contact shadow length", &mut o.contact_length, 0.05..=0.8, d.contact_length, Fmt::METRES, "");
     });
 }
 
@@ -85,23 +85,23 @@ fn cascades(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments) {
     let separate = lab.caps.is_some_and(|caps| caps.separate_shadow_casters);
     let o = &mut lab.options;
     let help = "Keeps the two nearest maps sharp over a wider area, with a resolution of their own.";
-    kit::toggle(ui, "Wide near detail", &mut o.wide_shadow_detail, d.wide_shadow_detail, help);
+    kit::toggle(ui, "Wide near cascades", &mut o.wide_shadow_detail, d.wide_shadow_detail, help);
     let help = "Twice the detail right around the car, over half the area.";
-    kit::toggle(ui, "Tight near focus", &mut o.near_shadow_focus, d.near_shadow_focus, help);
-    kit::slider(ui, "Sharp range", &mut o.shadow_distance, 40.0..=320.0, d.shadow_distance, Fmt::METRES, "");
-    kit::slider(ui, "Edge blur", &mut o.shadow_filter, 0.0..=3.0, d.shadow_filter, Fmt::NUMBER, "");
+    kit::toggle(ui, "Tight near cascade", &mut o.near_shadow_focus, d.near_shadow_focus, help);
+    kit::slider(ui, "Near shadow distance", &mut o.shadow_distance, 40.0..=320.0, d.shadow_distance, Fmt::METRES, "");
+    kit::slider(ui, "Shadow filter width", &mut o.shadow_filter, 0.0..=3.0, d.shadow_filter, Fmt::NUMBER, "");
     let help = "The apparent size of the sun: larger is softer.";
-    kit::slider(ui, "Sun size", &mut o.sun_angle, 0.0..=2.0, d.sun_angle, Fmt::unit("°"), help);
+    kit::slider(ui, "Sun angular radius", &mut o.sun_angle, 0.0..=2.0, d.sun_angle, Fmt::unit("°"), help);
     let help = "Fills gaps in wide soft edges. Costs some GPU time.";
-    kit::toggle(ui, "Dense filter", &mut o.dense_shadow_filter, d.dense_shadow_filter, help);
+    kit::toggle(ui, "Dense penumbra filter", &mut o.dense_shadow_filter, d.dense_shadow_filter, help);
     let help = "Averages two frames to calm shimmering edges. Not used with RT shadows.";
-    kit::toggle(ui, "Steady edges", &mut o.cascade_temporal, d.cascade_temporal, help);
+    kit::toggle(ui, "Temporal cascade filtering", &mut o.cascade_temporal, d.cascade_temporal, help);
     let help = "Keeps the maps of still scenery while the camera and the sun stand still.";
-    kit::toggle(ui, "Reuse still shadows", &mut o.cached_shadows, d.cached_shadows, help);
+    kit::toggle(ui, "Cache static shadows", &mut o.cached_shadows, d.cached_shadows, help);
     kit::needs(ui, separate, "This renderer draws them together.", |ui| {
         let help = "Leaves out the shadows of scenery smaller than this. 0 keeps all.";
         let value = &mut o.shadow_caster_min_radius;
-        kit::slider(ui, "Smallest caster", value, 0.0..=5.0, d.shadow_caster_min_radius, Fmt::METRES, help);
+        kit::slider(ui, "Minimum caster size", value, 0.0..=5.0, d.shadow_caster_min_radius, Fmt::METRES, help);
     });
 }
 
@@ -111,7 +111,7 @@ fn rays(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments) {
     kit::toggle(ui, "RT sun shadows", &mut o.ray_sun_shadows, d.ray_sun_shadows, help);
     kit::needs(ui, o.ray_sun_shadows, "Turn on RT sun shadows.", |ui| {
         let help = "Samples the whole sun: tight where a shadow starts, wide far from what casts it.";
-        kit::toggle(ui, "Soft RT shadows", &mut o.ray_soft_shadows, d.ray_soft_shadows, help);
+        kit::toggle(ui, "RT soft shadows", &mut o.ray_soft_shadows, d.ray_soft_shadows, help);
         kit::group(ui, "RT shadow details", |ui| {
             let soft = o.ray_soft_shadows;
             kit::needs(ui, soft, "For soft RT shadows.", |ui| soft_rays(ui, o, d));
@@ -120,7 +120,7 @@ fn rays(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments) {
             let help = "How far towards the sun a ray looks for something in the way.";
             kit::slider(
                 ui,
-                "Ray length",
+                "RT ray length",
                 &mut o.ray_shadow_length,
                 40.0..=800.0,
                 d.ray_shadow_length,
@@ -130,27 +130,33 @@ fn rays(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments) {
             let help = "Less gives speckled surfaces, more lifts shadows off what casts them.";
             let mut millimetres = o.ray_shadow_bias * 1000.0;
             let fmt = Fmt::unit(" mm");
-            if kit::slider(ui, "Ray offset", &mut millimetres, 1.0..=50.0, d.ray_shadow_bias * 1000.0, fmt, help) {
+            if kit::slider(ui, "RT ray bias", &mut millimetres, 1.0..=50.0, d.ray_shadow_bias * 1000.0, fmt, help) {
                 o.ray_shadow_bias = millimetres / 1000.0;
             }
             let help = "Halves the near shadow maps while rays draw those shadows. Glass, leaf edges and reflections can lose detail.";
-            kit::toggle(ui, "Smaller maps with RT", &mut o.ray_shadow_atlas_budget, d.ray_shadow_atlas_budget, help);
+            kit::toggle(
+                ui,
+                "Reduced shadow maps with RT",
+                &mut o.ray_shadow_atlas_budget,
+                d.ray_shadow_atlas_budget,
+                help,
+            );
         });
     });
 }
 
 fn soft_rays(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     let help = "2 can show grain, 4 is the normal choice.";
-    kit::pick(ui, "Rays per pixel", &mut o.ray_shadow_samples, &[2, 4, 8, 16], d.ray_shadow_samples, help);
+    kit::pick(ui, "RT rays per pixel", &mut o.ray_shadow_samples, &[2, 4, 8, 16], d.ray_shadow_samples, help);
     let help = "Traces at half resolution, then again in full only along the edges.";
-    kit::toggle(ui, "Full detail at edges", &mut o.ray_shadow_adaptive, d.ray_shadow_adaptive, help);
-    kit::needs(ui, !o.ray_shadow_adaptive, "Full detail at edges sets it.", |ui| {
+    kit::toggle(ui, "Adaptive RT resolution", &mut o.ray_shadow_adaptive, d.ray_shadow_adaptive, help);
+    kit::needs(ui, !o.ray_shadow_adaptive, "Adaptive RT resolution sets it.", |ui| {
         let name = |percent: &u32| format!("{percent}%");
         let value = &mut o.ray_shadow_resolution;
         let help = "50% traces a quarter of the pixels.";
         kit::pick_named(ui, "RT resolution", value, &[50, 100], d.ray_shadow_resolution, name, help);
     });
     let help = "Hides the grain. 0 also turns off the averaging of two frames.";
-    kit::slider(ui, "RT smoothing", &mut o.ray_shadow_filter, 0.0..=2.0, d.ray_shadow_filter, Fmt::NUMBER, help);
-    kit::toggle(ui, "Average two frames", &mut o.ray_shadow_temporal, d.ray_shadow_temporal, "Calmer edges.");
+    kit::slider(ui, "RT spatial filter", &mut o.ray_shadow_filter, 0.0..=2.0, d.ray_shadow_filter, Fmt::NUMBER, help);
+    kit::toggle(ui, "RT temporal filter", &mut o.ray_shadow_temporal, d.ray_shadow_temporal, "Calmer edges.");
 }

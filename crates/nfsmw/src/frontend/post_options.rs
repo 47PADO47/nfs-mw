@@ -1,16 +1,15 @@
 //! The post-processing rows of the Video options (docs/post-processing.md).
 
 use super::ids::{LABEL_OFF, LABEL_ON};
-use super::options::{Data, Title, message};
+use super::options::{Data, Title};
 use crate::settings::motion_blur::MOTION_BLUR_STRENGTH_RANGE;
-use crate::settings::{Partial, PostAa, PostBloom, PostTonemap, Settings};
+use crate::settings::{Partial, PostAa, PostTonemap, Settings};
 
 // The Video pages show fewer rows than before; the others go when the new pages are settled.
 #[cfg_attr(not(test), expect(dead_code, reason = "rows that are only in the graphics panel now"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PostSetting {
     Tonemap,
-    Bloom,
     Aa,
     MotionBlur,
     MotionBlurStrength,
@@ -22,7 +21,6 @@ impl PostSetting {
     pub fn title(self) -> Title {
         Title::Key(match self {
             Self::Tonemap => "options-tonemap",
-            Self::Bloom => "options-bloom",
             Self::Aa => "options-anti-aliasing",
             Self::MotionBlur => "options-motion-blur",
             Self::MotionBlurStrength => "options-motion-blur-strength",
@@ -45,12 +43,6 @@ impl PostSetting {
                 PostTonemap::Off => Data::Label(LABEL_OFF),
                 PostTonemap::Aces => Data::Text("ACES".into()),
             },
-            Self::Bloom => match s.post_bloom {
-                PostBloom::Off => Data::Label(LABEL_OFF),
-                PostBloom::Low => message("options-low"),
-                PostBloom::Medium => message("options-medium"),
-                PostBloom::High => message("options-high"),
-            },
             Self::Aa => match s.post_aa {
                 PostAa::Off => Data::Label(LABEL_OFF),
                 PostAa::Fxaa => Data::Text("FXAA".into()),
@@ -67,11 +59,6 @@ impl PostSetting {
             Self::Tonemap => {
                 s.post_tonemap = pick(&[PostTonemap::Off, PostTonemap::Aces], s.post_tonemap, forward);
                 changed.post_tonemap = Some(s.post_tonemap);
-            }
-            Self::Bloom => {
-                let all = [PostBloom::Off, PostBloom::Low, PostBloom::Medium, PostBloom::High];
-                s.post_bloom = pick(&all, s.post_bloom, forward);
-                changed.post_bloom = Some(s.post_bloom);
             }
             Self::Aa => {
                 s.post_aa = pick(&[PostAa::Off, PostAa::Fxaa, PostAa::Smaa, PostAa::Taa], s.post_aa, forward);
@@ -114,20 +101,20 @@ pub(super) fn pick<T: Copy + PartialEq>(all: &[T], current: T, forward: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frontend::options::shown;
 
     #[test]
     fn rows_cycle_both_ways_and_record_only_their_own_change() {
         let mut s = Settings::from(Partial::default());
         let mut changed = Partial::default();
-        assert_eq!(PostSetting::Bloom.data(&s), Data::Label(LABEL_OFF));
-        for expected in ["Low", "Medium", "High", "Off"] {
-            assert!(PostSetting::Bloom.step(&mut s, &mut changed, true));
-            assert_eq!(PostSetting::Bloom.data(&s), shown(expected));
+        assert_eq!(PostSetting::Aa.data(&s), Data::Label(LABEL_OFF));
+        for expected in [PostAa::Fxaa, PostAa::Smaa, PostAa::Taa, PostAa::Off] {
+            assert!(PostSetting::Aa.step(&mut s, &mut changed, true));
+            assert_eq!(s.post_aa, expected);
         }
-        assert!(PostSetting::Bloom.step(&mut s, &mut changed, false));
-        assert_eq!(s.post_bloom, PostBloom::High, "left from off wraps to the last");
-        assert_eq!(changed, Partial { post_bloom: Some(PostBloom::High), ..Partial::default() });
+        assert!(PostSetting::Aa.step(&mut s, &mut changed, false));
+        assert_eq!(s.post_aa, PostAa::Taa, "left from off wraps to the last");
+        assert_eq!(changed, Partial { post_aa: Some(PostAa::Taa), ..Partial::default() });
+        PostSetting::Aa.step(&mut s, &mut changed, true);
 
         let mut changed = Partial::default();
         PostSetting::Tonemap.step(&mut s, &mut changed, true);

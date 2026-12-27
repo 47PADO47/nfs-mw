@@ -90,7 +90,7 @@ fn the_range_and_the_amount_of_traffic_are_set_apart_and_kept_at_once() {
     assert_eq!(bench.settings.traffic, 28);
     let kept = bench.kept();
     assert!(kept.contains("traffic_tuning") && !kept.contains("traffic ="), "only what was changed: {kept}");
-    bench.slide("Density", 0.3);
+    bench.slide("Traffic density", 0.3);
     assert_eq!(bench.settings.traffic_policy.density_percent, 30);
     bench.choose("Traffic range", "Reference");
     assert_eq!(bench.settings.traffic_policy.density_percent, 30);
@@ -121,7 +121,7 @@ fn a_car_of_the_list_comes_as_the_rows_above_it_say() {
     bench.click("Van");
     assert_eq!(bench.commands(), ["traffic spawn VAN1 10 parked"]);
     bench.click("›");
-    assert!(bench.commands().is_empty(), "another colour is only chosen");
+    assert!(bench.commands().is_empty(), "another color is only chosen");
     bench.choose("The car", "Drives");
     bench.choose("Faces", "Me");
     bench.click("Van");
@@ -140,5 +140,5 @@ fn every_page_can_be_picked_from_at_once() {
     bench.click("Changed");
     let shapes = bench.pass(Vec::new());
     let texts = driver::texts(&shapes);
-    assert!(texts.contains(&"Traffic lights") && !texts.contains(&"Most cars"), "{texts:?}");
+    assert!(texts.contains(&"Traffic lights") && !texts.contains(&"Maximum traffic cars"), "{texts:?}");
 }

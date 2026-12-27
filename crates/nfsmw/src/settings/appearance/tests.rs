@@ -92,11 +92,11 @@ fn quality_changes_cost_without_changing_the_selected_art_or_gameplay() {
     for style in [VisualStyle::OriginalPc, VisualStyle::Enhanced] {
         let mut s = settings();
         s.select_visual_style(style);
-        let art = (s.post_aa, s.post_bloom, s.post_tonemap, s.visual_treatment);
+        let art = (s.post_aa, s.appearance.optics, s.post_tonemap, s.visual_treatment);
         let gameplay = (s.camera_mode, s.game_speed, s.always_rain, s.rain_amount, s.master_volume, s.max_fps);
         for quality in Quality::ALL {
             s.select_graphics_quality(quality);
-            assert_eq!((s.post_aa, s.post_bloom, s.post_tonemap, s.visual_treatment), art);
+            assert_eq!((s.post_aa, s.appearance.optics, s.post_tonemap, s.visual_treatment), art);
             assert_eq!(
                 (s.camera_mode, s.game_speed, s.always_rain, s.rain_amount, s.master_volume, s.max_fps),
                 gameplay

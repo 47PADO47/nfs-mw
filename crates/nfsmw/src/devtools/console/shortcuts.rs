@@ -11,8 +11,8 @@ pub const SHORTCUTS: [(&str, &str); 6] = [
         "a picture without the panels (all: with them); its file keeps the shot line, and `shot <file.png>` goes back to it",
     ),
     (
-        "spawn <car> [metres] [parked|oncoming] [red|blue|white|black|#RRGGBB]",
-        "put any car of the install on the road ahead, driving or parked, in its own colours or another; a police car that drives joins a running pursuit",
+        "spawn <car> [meters] [parked|oncoming] [red|blue|white|black|#RRGGBB]",
+        "put any car of the install on the road ahead, driving or parked, in its own colors or another; a police car that drives joins a running pursuit",
     ),
     ("time <0-24|dawn|noon|dusk|night>", "the hour of the day"),
     ("weather <clear|cloudy|rain|location>", "clouds, rain and wet roads together; location: what the map says"),

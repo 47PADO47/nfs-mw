@@ -93,7 +93,7 @@ fn check(backend: wgpu::Backends) {
     // into the output) and one ping-pong image is enough.
     let all = PostSettings {
         tonemap: Tonemap::Aces,
-        bloom_intensity: 0.5,
+        physical_bloom: 0.5,
         antialiasing: Antialiasing::Fxaa,
         ..PostSettings::default()
     };

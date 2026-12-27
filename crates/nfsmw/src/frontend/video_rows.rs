@@ -1,7 +1,6 @@
 //! The Video page: what most players look for, on one screen, and the Advanced page behind its last row.
 use blackbox_gfx::Capabilities;
 
-use super::hd_options::HdSetting;
 use super::sections::Group;
 use super::{Row, Setting, Title, row};
 use crate::frontend::graphics_options::GraphicsSetting;
@@ -98,7 +97,7 @@ pub(super) fn advanced(caps: &Capabilities) -> Vec<Row> {
         switch(Switch::RoadReflections),
         page(PageSetting::Colours),
         page(PageSetting::ColourStrength),
-        page(PageSetting::Glow),
+        page(PageSetting::Bloom),
         page(PageSetting::Vignette),
         page(PageSetting::Wear),
         page(PageSetting::RainOnLens),
@@ -117,10 +116,6 @@ pub(super) fn advanced(caps: &Capabilities) -> Vec<Row> {
         renderer(RendererSetting::GraphicsApi),
         renderer(RendererSetting::Renderer),
         page(PageSetting::HdrBrightness),
-        row(Setting::CustomFonts, Title::Key("options-custom-fonts")),
-        row(Setting::Hd(HdSetting::Fonts), HdSetting::Fonts.title()),
-        row(Setting::Hd(HdSetting::Cursor), HdSetting::Cursor.title()),
-        row(Setting::Hd(HdSetting::Movies), HdSetting::Movies.title()),
         row(Setting::Metrics, Title::Key("options-performance-overlay")),
         page(PageSetting::AllSettings),
     ]);
@@ -164,7 +159,7 @@ pub(super) fn group_of(setting: Setting) -> Option<Group> {
         Setting::Page(
             PageSetting::Colours
             | PageSetting::ColourStrength
-            | PageSetting::Glow
+            | PageSetting::Bloom
             | PageSetting::Vignette
             | PageSetting::Wear
             | PageSetting::RainOnLens,
@@ -179,9 +174,7 @@ pub(super) fn group_of(setting: Setting) -> Option<Group> {
         | Setting::ExhaustFlames
         | Setting::SpeedTrails
         | Setting::SpeedTrailStyle => Some(Group::Effects),
-        Setting::CustomFonts | Setting::Hd(_) | Setting::Metrics | Setting::Page(PageSetting::AllSettings) => {
-            Some(Group::Extras)
-        }
+        Setting::Metrics | Setting::Page(PageSetting::AllSettings) => Some(Group::Extras),
         _ => Some(Group::Display),
     }
 }

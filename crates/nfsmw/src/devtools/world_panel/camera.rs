@@ -50,7 +50,15 @@ fn free(ui: &mut egui::Ui, state: &mut State, actions: &mut Vec<Action>) {
     free_row(ui, state, actions);
     kit::needs(ui, state.freecam, "Turn on the free camera.", |ui| {
         let mut fov = state.free_fov.unwrap_or(70.0);
-        if kit::slider(ui, "Zoom", &mut fov, 10.0..=120.0, 70.0, Fmt::unit("°"), "Field of view: lower is closer.") {
+        if kit::slider(
+            ui,
+            "Field of view",
+            &mut fov,
+            10.0..=120.0,
+            70.0,
+            Fmt::unit("°"),
+            "Field of view: lower is closer.",
+        ) {
             state.free_fov = Some(fov);
         }
     });

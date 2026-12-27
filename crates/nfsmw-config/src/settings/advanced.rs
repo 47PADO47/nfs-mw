@@ -22,7 +22,7 @@ pub const GROUPS: &[Group] = &[
         settings: &[
             Setting {
                 key: "upscaler",
-                label: "Upscaling",
+                label: "Upscaler",
                 help: "Draws fewer pixels and fills in the rest. DLSS looks best and needs an NVIDIA RTX card; FSR 3 works on most cards.",
                 choices: &[
                     choice("bilinear", "None"),
@@ -34,7 +34,7 @@ pub const GROUPS: &[Group] = &[
             },
             Setting {
                 key: "upscale_quality",
-                label: "Upscaling quality",
+                label: "Upscale quality",
                 help: "Native is the sharpest. Performance is the fastest that still looks good at 4K.",
                 choices: &[
                     choice("native", "Native"),
@@ -48,7 +48,7 @@ pub const GROUPS: &[Group] = &[
             },
             Setting {
                 key: "post_aa",
-                label: "Smooth edges",
+                label: "Anti-aliasing",
                 help: "SMAA is the better one. DLSS and FSR 3 do this themselves.",
                 choices: &[choice("off", "Off"), choice("fxaa", "FXAA"), choice("smaa", "SMAA")],
                 needs: Some(Needs { key: "upscaler", values: SIMPLE, told: "" }),
@@ -84,7 +84,7 @@ pub const GROUPS: &[Group] = &[
             },
             Setting {
                 key: "backend",
-                label: "Graphics system",
+                label: "Graphics API",
                 help: "Try another one when the game does not start or the picture is wrong.",
                 choices: &[choice("auto", "Automatic"), choice("vulkan", "Vulkan"), choice("dx12", "DirectX 12")],
                 ..PLAIN
@@ -97,7 +97,7 @@ pub const GROUPS: &[Group] = &[
         settings: &[
             Setting {
                 key: "smoke_quality",
-                label: "Tyre smoke",
+                label: "Tire smoke",
                 help: "",
                 choices: &[choice("standard", "Standard"), choice("high", "High")],
                 ..PLAIN

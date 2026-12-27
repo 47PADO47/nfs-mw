@@ -4,6 +4,7 @@ pub mod display;
 #[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Optics {
+    /// Bloom. The name in the file dates from when there was another kind too.
     pub physical_bloom: f32,
     pub sun_glare: f32,
 }
@@ -19,7 +20,7 @@ mod style_tests;
 mod tests;
 
 use super::{
-    CarShading, GraphicsPreset, Partial, Percent, PostAa, PostBloom, PostTonemap, Settings, ShadowQuality, SparkStyle,
+    CarShading, GraphicsPreset, Partial, Percent, PostAa, PostTonemap, Settings, ShadowQuality, SparkStyle,
     VisualTreatment,
 };
 use blackbox_gfx::{AoQuality, ReflectionQuality, RenderExperiments};
@@ -208,7 +209,6 @@ impl Settings {
         self.appearance.colour = Default::default();
         self.graphics_preset = GraphicsPreset::Custom;
         self.car_shading = CarShading::Glossy;
-        self.post_bloom = PostBloom::Off;
         self.ao_compare = false;
         self.ao_intensity = Percent(100);
         match style {
@@ -342,7 +342,6 @@ impl Settings {
             || self.car_shading != expected.car_shading
             || self.visual_treatment != expected.visual_treatment
             || self.post_tonemap != expected.post_tonemap
-            || self.post_bloom != expected.post_bloom
             || self.post_aa != expected.post_aa
             || self.reflections != expected.reflections
             || self.ao != expected.ao
@@ -361,7 +360,6 @@ impl Settings {
             car_shading: Some(self.car_shading),
             visual_treatment: Some(self.visual_treatment),
             post_tonemap: Some(self.post_tonemap),
-            post_bloom: Some(self.post_bloom),
             post_aa: Some(self.post_aa),
             reflections: Some(self.reflections),
             reflection_cube_size: Some(self.reflection_cube_size),

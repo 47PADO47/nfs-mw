@@ -12,6 +12,7 @@ use toml::{Table, Value};
 pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     let mut table: Table = existing.parse().context("the config file is not valid TOML")?;
     table.remove("traffic_avoidance");
+    super::old_bloom::upgrade(&mut table);
     super::audio_output::write(&mut table, changes.audio_output)?;
     super::navigation::write(&mut table, changes)?;
     let traffic = changes.traffic_policy.map(|v| v.merge(table.get("traffic_tuning"))).transpose()?;
@@ -236,7 +237,6 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
         ("bike_steering", changes.bike_steering.map(|v| v.to_string())),
         ("ui_theme", changes.ui_theme.map(|v| v.to_string())),
         ("post_tonemap", changes.post_tonemap.map(|v| v.to_string())),
-        ("post_bloom", changes.post_bloom.map(|v| v.to_string())),
     ];
     for (key, value) in named {
         if let Some(v) = value {

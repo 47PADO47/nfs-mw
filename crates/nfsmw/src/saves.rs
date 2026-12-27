@@ -236,7 +236,6 @@ pub fn partial_of(s: &Settings) -> Partial {
         world: s.world,
         ui_theme: Some(s.ui_theme),
         post_tonemap: Some(s.post_tonemap),
-        post_bloom: Some(s.post_bloom),
         post_aa: Some(s.post_aa),
         texture_filtering: Some(s.texture_filtering),
         visual_treatment: Some(s.visual_treatment),

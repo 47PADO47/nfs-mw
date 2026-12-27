@@ -7,7 +7,7 @@ rear-view mirror never get them.
 |---|---|---|---|
 | Film grain | `grain` | `film_grain` | Fine moving noise. Strongest in the darker middle tones, little in the dark, none in black, less than half in a bright sky and in lamps. |
 | Lens distortion | `lens` | `lens_bend` | Bends the picture outward a little, as a wide lens does. The corners stay, so there is no border. |
-| Colour fringes | `fringe` | `colour_fringe` | Red and blue drift apart near the edge of the picture; the middle stays clean. |
+| Chromatic aberration | `fringe` | `colour_fringe` | Red and blue drift apart near the edge of the picture; the middle stays clean. |
 
 The strengths are 0 to 1 in the file and 0 to 100 in the console (`set film_grain 35`). They are on the F8 pages **Advanced** and
 **Look** under *Film camera*, where the **Cinematic** switch sets all three to a light mix or turns them all off.
@@ -25,7 +25,7 @@ not in the chain and costs nothing.
   corner and `b` at most 0.12. It reads with a Catmull-Rom filter, so the picture stays sharp. World marks of the HUD project through
   the inverse (`LensBend::shown_at`, used by `HudCamera::project`), so they stay on their places. Menus and the pointer are not
   part of the bent picture and need no correction.
-- **Colour fringes** scale red outward and blue inward by at most 0.3% of the distance from the centre.
+- **Chromatic aberration** scales red outward and blue inward by at most 0.3% of the distance from the centre.
 
 DLSS frame generation makes its pictures from the depth and motion of the straight image. While it is switched on, the lens distortion
 and the fringes are left out; the grain stays. The Bevy renderer draws none of them.

@@ -6,7 +6,7 @@ pub(super) fn show(ui: &mut egui::Ui, status: blackbox_gfx::DisplayStatus, setti
     kit::heading(ui, "HDR");
     let d = crate::settings::Appearance::default().display;
     let tuning = &mut settings.appearance.display;
-    kit::pick(ui, "HDR output", &mut tuning.mode, &DisplayMode::ALL, d.mode, status.note);
+    kit::pick(ui, "HDR", &mut tuning.mode, &DisplayMode::ALL, d.mode, status.note);
     kit::stat(
         ui,
         "Running",
@@ -19,7 +19,7 @@ pub(super) fn show(ui: &mut egui::Ui, status: blackbox_gfx::DisplayStatus, setti
         let mut automatic = tuning.peak_nits == 0.0;
         if kit::toggle(
             ui,
-            "Peak from the display",
+            "Auto peak brightness",
             &mut automatic,
             true,
             "Uses the peak brightness the display reports.",
@@ -34,15 +34,23 @@ pub(super) fn show(ui: &mut egui::Ui, status: blackbox_gfx::DisplayStatus, setti
             true => status.peak_nits,
             false => tuning.peak_nits,
         };
-        kit::needs(ui, !automatic, "Turn off Peak from the display.", |ui| {
+        kit::needs(ui, !automatic, "Turn off Auto peak brightness.", |ui| {
             let fmt = Fmt::unit(" nits").log();
-            if kit::slider(ui, "Peak", &mut peak, 80.0..=10000.0, None, fmt, "The brightest the display goes.") {
+            if kit::slider(
+                ui,
+                "Peak brightness",
+                &mut peak,
+                80.0..=10000.0,
+                None,
+                fmt,
+                "The brightest the display goes.",
+            ) {
                 tuning.peak_nits = peak;
             }
         });
         let nits = Fmt::unit(" nits");
-        kit::slider(ui, "Scene white", &mut tuning.scene_white_nits, 16.0..=500.0, d.scene_white_nits, nits, "");
-        kit::slider(ui, "Menu white", &mut tuning.ui_white_nits, 16.0..=500.0, d.ui_white_nits, nits, "");
+        kit::slider(ui, "HDR paper white", &mut tuning.scene_white_nits, 16.0..=500.0, d.scene_white_nits, nits, "");
+        kit::slider(ui, "UI brightness", &mut tuning.ui_white_nits, 16.0..=500.0, d.ui_white_nits, nits, "");
     });
     if kit::action(
         ui,

@@ -14,7 +14,7 @@ impl From<Partial> for Settings {
             game_moments: p.game_moments.unwrap_or_default(),
             player_rows: p.player_rows.unwrap_or_default(),
             detail: p.detail.unwrap_or_default(),
-            appearance: p.appearance.unwrap_or_default(),
+            appearance: p.appearance.unwrap_or_else(|| requested.appearance()),
             graphics_preset: requested,
             controls: Controls {
                 deadzone_mode: p.deadzone_mode.unwrap_or_default(),
@@ -120,7 +120,6 @@ impl From<Partial> for Settings {
             world: p.world,
             ui_theme: p.ui_theme.unwrap_or_default(),
             post_tonemap: p.post_tonemap.unwrap_or_default(),
-            post_bloom: p.post_bloom.unwrap_or_default(),
             post_aa: p.post_aa.unwrap_or_default(),
             texture_filtering: p.texture_filtering.unwrap_or_default(),
             rain_droplet_scale: road_reflections::finite_scale(p.rain_droplet_scale, 0.5, 2.0),

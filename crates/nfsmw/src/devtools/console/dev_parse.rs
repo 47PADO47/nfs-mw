@@ -90,7 +90,7 @@ pub const DEV_COMMANDS: [(&str, &str); 11] = [
     ("vehicle reset", "every slot back to stock and the body paint to the vehicle's own"),
     ("vehicle groups", "the groups of slots, which of them can be switched, and what the vehicle's data lacks"),
     ("vehicle group <name> <on|off|stock>", "switch a group of optional equipment, or put the group back to stock"),
-    ("vehicle color <RRGGBB|stock>", "the body colour of a vehicle that can be repainted"),
+    ("vehicle color <RRGGBB|stock>", "the body color of a vehicle that can be repainted"),
     ("vehicle panel", "open the vehicle panel (F11)"),
     (
         "gear [list] | set <part> <number|id|name|stock> | stock",
@@ -151,7 +151,7 @@ fn surfaces(args: &[&str]) -> Result<DevCommand, String> {
 }
 
 fn spawn(args: &[&str]) -> Result<DevCommand, String> {
-    let [car, place @ ..] = args else { return Err("usage: spawn <car> [metres] [parked] [oncoming] [colour]".into()) };
+    let [car, place @ ..] = args else { return Err("usage: spawn <car> [meters] [parked] [oncoming] [color]".into()) };
     let place = place.iter().map(|word| (*word).to_owned()).collect();
     Ok(DevCommand::Spawn { car: (*car).to_owned(), place })
 }
@@ -188,9 +188,9 @@ fn color(value: &str) -> Result<Option<[u8; 3]>, String> {
     }
     let hex = value.trim_start_matches('#');
     if hex.len() != 6 || !hex.is_ascii() {
-        return Err("the colour is RRGGBB or stock".into());
+        return Err("the color is RRGGBB or stock".into());
     }
-    let number = u32::from_str_radix(hex, 16).map_err(|_| "the colour is RRGGBB or stock".to_owned())?;
+    let number = u32::from_str_radix(hex, 16).map_err(|_| "the color is RRGGBB or stock".to_owned())?;
     Ok(Some([(number >> 16) as u8, (number >> 8) as u8, number as u8]))
 }
 

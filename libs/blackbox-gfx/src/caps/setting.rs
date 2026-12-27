@@ -64,7 +64,7 @@ impl fmt::Display for Setting {
 }
 
 impl GraphicsSettings {
-    /// The settings that differ between `self` and `other`. Exposure, bloom threshold and sharpness
+    /// The settings that differ between `self` and `other`. Exposure and sharpness
     /// are tuning values of a setting, not settings, so they never count.
     pub fn changed_settings(&self, other: &Self) -> RestartSet {
         let mut changed = RestartSet::empty();
@@ -78,7 +78,7 @@ impl GraphicsSettings {
         note(Setting::UpscaleQuality, self.upscale_quality != other.upscale_quality);
         note(Setting::RenderScale, self.render_scale != other.render_scale);
         note(Setting::Tonemap, self.post.tonemap != other.post.tonemap);
-        note(Setting::Bloom, (self.post.bloom_intensity > 0.0) != (other.post.bloom_intensity > 0.0));
+        note(Setting::Bloom, (self.post.physical_bloom > 0.0) != (other.post.physical_bloom > 0.0));
         note(
             Setting::ColourTreatment,
             self.post.colour_treatment != other.post.colour_treatment
@@ -127,7 +127,7 @@ mod tests {
         other.post.antialiasing = Antialiasing::Taa;
         other.upscaler = Upscaler::Fsr3;
         other.ray_tracing = RayTracing::Low;
-        other.post.bloom_intensity = 0.5;
+        other.post.physical_bloom = 0.5;
         assert_eq!(
             base.changed_settings(&other),
             RestartSet::of(&[Setting::Antialiasing, Setting::Upscaler, Setting::Bloom, Setting::RayTracing])
@@ -140,11 +140,10 @@ mod tests {
         let mut other = base;
         other.post.exposure = 2.0;
         other.upscale_sharpness = 0.1;
-        other.post.bloom_threshold = 1.0;
         assert!(base.changed_settings(&other).is_empty());
-        other.post.bloom_intensity = 0.2;
+        other.post.physical_bloom = 0.2;
         let mut louder = other;
-        louder.post.bloom_intensity = 0.4;
+        louder.post.physical_bloom = 0.4;
         assert!(other.changed_settings(&louder).is_empty(), "still on");
     }
 

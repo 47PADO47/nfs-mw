@@ -149,7 +149,7 @@ fn body_colour(ui: &mut egui::Ui, options: &VehicleOptions, actions: &mut Vec<Pa
     };
     let mut colour = paint.custom;
     let shown = paint.original.unwrap_or([128; 3]);
-    if kit::colour_or(ui, "Body colour", &mut colour, (shown, "own paint"), "") {
+    if kit::colour_or(ui, "Body color", &mut colour, (shown, "own paint"), "") {
         actions.push(PanelAction::Vehicle(Change::Color(colour)));
     }
     if options.finishes.is_empty() {
@@ -161,7 +161,7 @@ fn body_colour(ui: &mut egui::Ui, options: &VehicleOptions, actions: &mut Vec<Pa
         let finish = options.finishes.iter().find(|finish| Some(finish.hash) == *hash);
         finish.map_or_else(|| "As it comes".to_owned(), |finish| finish.label.clone())
     };
-    let changed = kit::pick_named(ui, "Paint finish", &mut hash, &all, None::<Option<u32>>, name, "The colour stays.");
+    let changed = kit::pick_named(ui, "Paint finish", &mut hash, &all, None::<Option<u32>>, name, "The color stays.");
     if let Some(hash) = hash.filter(|_| changed) {
         actions.push(PanelAction::Vehicle(Change::Finish(hash)));
     }

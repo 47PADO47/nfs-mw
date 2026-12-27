@@ -29,8 +29,9 @@ use blackbox_gfx::{Antialiasing, PostSettings, Tonemap};
 
 use crate::ops::CameraSettings;
 
-/// How much the thresholded and non-thresholded colours blend into each other, like native's bloom (see
-/// `PostSettings::bloom_threshold`'s doc comment: "a soft knee starts a little below").
+/// Bloom starts at this brightness.
+const BLOOM_THRESHOLD: f32 = 0.8;
+/// How much the thresholded and non-thresholded colours blend into each other.
 const BLOOM_THRESHOLD_SOFTNESS: f32 = 0.2;
 
 fn tonemapping(tonemap: Tonemap) -> Tonemapping {
@@ -40,21 +41,20 @@ fn tonemapping(tonemap: Tonemap) -> Tonemapping {
     }
 }
 
-/// `Bloom` when the intensity is above zero, built from [`PostSettings::bloom_intensity`] and
-/// [`PostSettings::bloom_threshold`].
+/// `Bloom` when [`PostSettings::physical_bloom`] is above zero. The game asks for it on the native renderer only.
 ///
-/// Compositing is **additive**, like the native renderer's bloom: it adds the thresholded, blurred glow on
+/// Compositing is **additive**: it adds the thresholded, blurred glow on
 /// top of the image. Bevy's `NATURAL` preset is energy-conserving, which lerps the base toward the
 /// (thresholded, mostly dark) bloom and so darkens the scene — going fully to black at high intensity, since
 /// the game's LDR content rarely exceeds the threshold and the bloom buffer is near-black. Additive keeps the
 /// base intact and only brightens; the blur/scatter characteristics still come from `NATURAL`.
 fn bloom(post: &PostSettings) -> Option<Bloom> {
-    if post.bloom_intensity <= 0.0 {
+    if post.physical_bloom <= 0.0 {
         return None;
     }
     Some(Bloom {
-        intensity: post.bloom_intensity,
-        prefilter: BloomPrefilter { threshold: post.bloom_threshold, threshold_softness: BLOOM_THRESHOLD_SOFTNESS },
+        intensity: post.physical_bloom,
+        prefilter: BloomPrefilter { threshold: BLOOM_THRESHOLD, threshold_softness: BLOOM_THRESHOLD_SOFTNESS },
         composite_mode: BloomCompositeMode::Additive,
         ..Bloom::NATURAL
     })
@@ -100,10 +100,10 @@ mod tests {
         assert_eq!(tonemapping(Tonemap::Off), Tonemapping::None);
         assert_eq!(tonemapping(Tonemap::Aces), Tonemapping::AcesFitted);
         assert!(bloom(&PostSettings::default()).is_none());
-        let bloom = bloom(&PostSettings { bloom_intensity: 0.5, bloom_threshold: 1.2, ..PostSettings::default() })
-            .expect("positive intensity blooms");
+        let bloom =
+            bloom(&PostSettings { physical_bloom: 0.5, ..PostSettings::default() }).expect("positive intensity blooms");
         assert_eq!(bloom.intensity, 0.5);
-        assert_eq!(bloom.prefilter.threshold, 1.2);
+        assert_eq!(bloom.prefilter.threshold, BLOOM_THRESHOLD);
         // Additive, not energy-conserving: bloom brightens, it does not darken the scene.
         assert_eq!(bloom.composite_mode, BloomCompositeMode::Additive);
     }

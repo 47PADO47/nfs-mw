@@ -23,7 +23,7 @@ options-hud-free-roam-extras = Free roam details
 options-hud-notifications = Driving alerts
 options-hud-sounds = Alert sounds
 options-hud-high-contrast = High contrast
-options-hud-palette = Colour blind mode
+options-hud-palette = Color blind mode
 options-hud-motion-reduction = Reduce motion
 options-hud-camera-shake = Camera shake
 options-hud-fov-intensity = Wider view at speed
@@ -36,7 +36,7 @@ options-hud-preset-original = Basic
 options-hud-preset-advanced = Detailed
 # In the bottom left corner, or large at the top centre.
 options-hud-map-compact = Bottom left
-options-hud-map-centered = Top centre
+options-hud-map-centered = Top center
 # The map's orientation: the `minimap` setting's fixed and rotating views.
 options-hud-map-north-up = North up
 options-hud-map-heading-up = Heading up
@@ -83,7 +83,7 @@ options-remastered-pursuit = Pursuit information
 options-remastered-roam = Free-roam extras
 options-remastered-messages = Extra messages
 options-remastered-sounds = Extra sounds
-options-remastered-palette = Colour palette
+options-remastered-palette = Color palette
 options-remastered-fov = Speed FOV intensity
 options-remastered-volume = Extra sounds volume
 options-remastered-basic = Like the original

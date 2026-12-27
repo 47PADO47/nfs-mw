@@ -7,7 +7,7 @@ use super::setting::{PLAIN, Setting, choice};
 pub const SETTINGS: [Setting; 5] = [
     Setting {
         key: "window_mode",
-        label: "Window",
+        label: "Window mode",
         help: "Borderless fills the screen and lets you switch to other programs at once.",
         choices: &[
             choice("windowed", "In a window"),
@@ -44,7 +44,7 @@ pub const SETTINGS: [Setting; 5] = [
     },
     Setting {
         key: "vsync",
-        label: "Vertical sync",
+        label: "VSync",
         help: "On stops the picture from tearing. Off answers the controls a little faster.",
         choices: &[choice("true", "On"), choice("false", "Off")],
         switch: true,

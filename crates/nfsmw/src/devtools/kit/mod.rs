@@ -14,6 +14,7 @@ mod controls;
 pub(crate) mod driver;
 mod list;
 mod look;
+mod names;
 mod pick;
 mod row;
 mod section;

@@ -66,14 +66,14 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     if custom {
         let o = &mut lab.options;
         let help = "Every car mirrors its own surroundings, not only yours.";
-        kit::toggle(ui, "Surroundings per car", &mut o.per_car_environment, d.per_car_environment, help);
-        kit::needs(ui, o.car_skylight, "Turn on Light from around in Car lighting parts.", |ui| {
+        kit::toggle(ui, "Per-car environment lighting", &mut o.per_car_environment, d.per_car_environment, help);
+        kit::needs(ui, o.car_skylight, "Turn on Ambient light on cars in Car lighting details.", |ui| {
             let help = "Fill light in the shade. Sunlight and reflections stay as they are.";
             let value = &mut o.indirect_strength;
-            kit::slider(ui, "Shade light", value, 0.0..=2.0, d.indirect_strength, Fmt::TIMES, help);
+            kit::slider(ui, "Ambient strength", value, 0.0..=2.0, d.indirect_strength, Fmt::TIMES, help);
         });
     }
-    kit::group(ui, "Car lighting parts", |ui| {
+    kit::group(ui, "Car lighting details", |ui| {
         kit::needs(ui, custom, "For Enhanced car lighting.", |ui| parts(ui, &mut lab.options, &d));
     });
 }
@@ -81,18 +81,32 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
 /// The parts Enhanced switches on together, each on its own.
 fn parts(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     let help = "Highlights and reflections by paint, metal, glass and carbon.";
-    kit::toggle(ui, "Material finish", &mut o.paint_response, d.paint_response, help);
+    kit::toggle(ui, "Material response", &mut o.paint_response, d.paint_response, help);
     let help = "A gloss coat over the paint. Matte paint gets a weak one, glass none.";
-    kit::toggle(ui, "Clear coat", &mut o.clearcoat, d.clearcoat, help);
+    kit::toggle(ui, "Clearcoat", &mut o.clearcoat, d.clearcoat, help);
     let help = "Puts nearby things at the right place in the reflection.";
-    kit::toggle(ui, "Nearby reflections", &mut o.local_reflection_correction, d.local_reflection_correction, help);
+    kit::toggle(
+        ui,
+        "Parallax-corrected reflections",
+        &mut o.local_reflection_correction,
+        d.local_reflection_correction,
+        help,
+    );
     let help = "Sunlight on cars dims with the clouds, as on the world.";
-    kit::toggle(ui, "Weather sunlight", &mut o.weather_car_lighting, d.weather_car_lighting, help);
+    kit::toggle(ui, "Weather-matched sunlight", &mut o.weather_car_lighting, d.weather_car_lighting, help);
     let help = "Soft light from the sky, the road and roofs in place of fixed fill lights.";
-    kit::toggle(ui, "Light from around", &mut o.car_skylight, d.car_skylight, help);
-    kit::needs(ui, o.car_skylight, "Turn on Light from around.", |ui| {
-        kit::slider(ui, "From above", &mut o.sky_strength, 0.0..=2.0, d.sky_strength, Fmt::TIMES, "");
-        kit::slider(ui, "From below", &mut o.ground_strength, 0.0..=2.0, d.ground_strength, Fmt::TIMES, "");
+    kit::toggle(ui, "Ambient light on cars", &mut o.car_skylight, d.car_skylight, help);
+    kit::needs(ui, o.car_skylight, "Turn on Ambient light on cars.", |ui| {
+        kit::slider(ui, "Sky ambient strength", &mut o.sky_strength, 0.0..=2.0, d.sky_strength, Fmt::TIMES, "");
+        kit::slider(
+            ui,
+            "Ground ambient strength",
+            &mut o.ground_strength,
+            0.0..=2.0,
+            d.ground_strength,
+            Fmt::TIMES,
+            "",
+        );
     });
 }
 

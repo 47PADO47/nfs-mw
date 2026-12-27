@@ -142,7 +142,7 @@ fn a_title_has_the_colour_the_selected_row_title_has() {
 
 #[test]
 fn a_title_in_a_slot_that_held_a_dimmed_row_is_not_dimmed() {
-    // HDR Brightness is dimmed without HDR, and the page scrolls so the title of the next section takes its place.
+    // HDR Paper White is dimmed without HDR, and the page scrolls so the title of the next section takes its place.
     let Some(mut h) = open(Category::VideoAdvanced, UiStyle::Original) else { return };
     h.settings.appearance.display.mode = crate::settings::appearance::display::DisplayMode::Off;
     h.press(pad::UP);
@@ -150,8 +150,8 @@ fn a_title_in_a_slot_that_held_a_dimmed_row_is_not_dimmed() {
     let tree = h.screens.trees().pop().unwrap();
     let title = tree.nodes.iter().find(|n| n.visible && n.text.as_deref() == Some("Extras")).expect("it shows");
     let dimmed =
-        tree.nodes.iter().find(|n| n.visible && n.text.as_deref() == Some("HDR Brightness")).expect("it shows");
-    assert!(dimmed.world_colour[3] < title.world_colour[3], "HDR Brightness is dimmed and the title is not");
+        tree.nodes.iter().find(|n| n.visible && n.text.as_deref() == Some("HDR Paper White")).expect("it shows");
+    assert!(dimmed.world_colour[3] < title.world_colour[3], "HDR Paper White is dimmed and the title is not");
     assert!(title.world_colour[3] >= 250, "the title is at full strength: {}", title.world_colour[3]);
 }
 
@@ -303,7 +303,7 @@ fn custom_hud_main_and_pause_reach_the_colour_choice_and_save_it() {
         h.wait(1.5);
         let page = list(&h);
         assert_eq!(page.entries[page.selected].label, "HUD detail");
-        let colour = page.entries.iter().position(|row| row.label == "Colour blind mode").unwrap();
+        let colour = page.entries.iter().position(|row| row.label == "Color blind mode").unwrap();
         for row in page.entries.iter().take(colour).filter(|row| row.flags.stops_scroll()) {
             let current = list(&h);
             assert_eq!(current.entries[current.selected].label, row.label);

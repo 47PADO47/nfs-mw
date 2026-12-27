@@ -7,9 +7,15 @@ const COUNTS: [u32; 9] = [0, 2, 4, 8, 16, 24, 32, 48, 64];
 pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
     let d = profiles::defaults(settings).appearance.lighting;
     let o = &mut lab.options;
-    kit::heading(ui, "Lamps");
-    kit::toggle(ui, "Street lamps", &mut o.local_street_lights, d.local_street_lights, "They light the road at night.");
-    kit::toggle(ui, "Tunnel lamps", &mut o.local_lamps, d.local_lamps, "");
+    kit::heading(ui, "Local lights");
+    kit::toggle(
+        ui,
+        "Street lights",
+        &mut o.local_street_lights,
+        d.local_street_lights,
+        "They light the road at night.",
+    );
+    kit::toggle(ui, "Tunnel lights", &mut o.local_lamps, d.local_lamps, "");
     kit::toggle(
         ui,
         "Player headlights",
@@ -27,23 +33,23 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
     kit::toggle(ui, "Helicopter searchlight", &mut o.heli_searchlight, d.heli_searchlight, help);
     kit::toggle(
         ui,
-        "Street lamp flares",
+        "Street light flares",
         &mut o.street_optics,
         d.street_optics,
         "Glow in mist and rain around the lamps.",
     );
     kit::toggle(
         ui,
-        "Vehicle flares",
+        "Headlight and tail light flares",
         &mut o.vehicle_glare,
         d.vehicle_glare,
         "Stars round headlights that face you, a glow round tail lights.",
     );
-    kit::group(ui, "Lamp brightness and reach", |ui| {
+    kit::group(ui, "Light strength and range", |ui| {
         let times = Fmt::TIMES;
         kit::slider(
             ui,
-            "Street lamp light",
+            "Street light strength",
             &mut o.local_street_strength,
             0.0..=5.0,
             d.local_street_strength,
@@ -52,7 +58,7 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
         );
         kit::slider(
             ui,
-            "Street lamp reach",
+            "Street light range",
             &mut o.local_street_range,
             10.0..=120.0,
             d.local_street_range,
@@ -60,17 +66,25 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
             "",
         );
         let help = "The lamp heads themselves, not what they light.";
-        kit::slider(ui, "Street lamp glow", &mut o.local_street_glow, 0.0..=2.0, d.local_street_glow, times, help);
-        kit::slider(ui, "Tunnel lamp light", &mut o.local_light_strength, 0.0..=5.0, d.local_light_strength, times, "");
+        kit::slider(ui, "Street light glow", &mut o.local_street_glow, 0.0..=2.0, d.local_street_glow, times, help);
+        kit::slider(
+            ui,
+            "Tunnel light strength",
+            &mut o.local_light_strength,
+            0.0..=5.0,
+            d.local_light_strength,
+            times,
+            "",
+        );
         let value = &mut o.local_headlight_strength;
-        kit::slider(ui, "Headlight light", value, 0.0..=5.0, d.local_headlight_strength, times, "");
+        kit::slider(ui, "Headlight strength", value, 0.0..=5.0, d.local_headlight_strength, times, "");
         let help = "Times the reach of the car's own lamps, set in the garage.";
         let value = &mut o.local_player_beam_reach;
-        kit::slider(ui, "Headlight reach", value, 0.75..=2.0, d.local_player_beam_reach, times, help);
+        kit::slider(ui, "Headlight range", value, 0.75..=2.0, d.local_player_beam_reach, times, help);
         let value = &mut o.local_player_beam_lift;
         kit::slider(
             ui,
-            "Headlight lift",
+            "Headlight angle",
             value,
             -1.0..=1.5,
             d.local_player_beam_lift,
@@ -78,16 +92,16 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
             "Raises the beam.",
         );
         let value = &mut o.local_traffic_headlight_strength;
-        kit::slider(ui, "Traffic headlight light", value, 0.0..=5.0, d.local_traffic_headlight_strength, times, "");
+        kit::slider(ui, "Traffic headlight strength", value, 0.0..=5.0, d.local_traffic_headlight_strength, times, "");
         let value = &mut o.local_emergency_strength;
-        kit::slider(ui, "Light bar light", value, 0.0..=5.0, d.local_emergency_strength, times, "");
+        kit::slider(ui, "Light bar strength", value, 0.0..=5.0, d.local_emergency_strength, times, "");
         let value = &mut o.heli_searchlight_strength;
-        kit::slider(ui, "Searchlight light", value, 0.0..=3.0, d.heli_searchlight_strength, times, "");
+        kit::slider(ui, "Searchlight strength", value, 0.0..=3.0, d.heli_searchlight_strength, times, "");
         let help = "Shine on glossy surfaces. 0 skips it.";
         let value = &mut o.local_specular_strength;
-        kit::slider(ui, "Lamp highlights", value, 0.0..=1.0, d.local_specular_strength, Fmt::NUMBER, help);
+        kit::slider(ui, "Local light specular", value, 0.0..=1.0, d.local_specular_strength, Fmt::NUMBER, help);
     });
-    kit::group(ui, "Lit fog and sun shafts", |ui| {
+    kit::group(ui, "Volumetric fog and sun shafts", |ui| {
         kit::toggle(
             ui,
             "Sun shafts",
@@ -105,41 +119,41 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
             "",
         );
         let help = "Air lit by the lamps, more of it in mist and rain. 0 turns it off.";
-        kit::slider(ui, "Lit fog", &mut o.local_light_fog, 0.0..=4.0, d.local_light_fog, Fmt::TIMES, help);
+        kit::slider(ui, "Volumetric fog", &mut o.local_light_fog, 0.0..=4.0, d.local_light_fog, Fmt::TIMES, help);
         let value = &mut o.local_light_fog_distance;
-        kit::slider(ui, "Fog distance", value, 80.0..=600.0, d.local_light_fog_distance, Fmt::METRES, "");
-        kit::pick(ui, "Lamps in the fog", &mut o.local_light_fog_count, &COUNTS, d.local_light_fog_count, "");
+        kit::slider(ui, "Volumetric fog distance", value, 80.0..=600.0, d.local_light_fog_distance, Fmt::METRES, "");
+        kit::pick(ui, "Volumetric fog lights", &mut o.local_light_fog_count, &COUNTS, d.local_light_fog_count, "");
         let name = |quality: &u32| ["Low", "Medium", "High"][(*quality as usize).clamp(1, 3) - 1].to_owned();
         let value = &mut o.local_light_fog_quality;
-        kit::pick_named(ui, "Fog quality", value, &[1, 2, 3], d.local_light_fog_quality, name, "");
+        kit::pick_named(ui, "Volumetric fog quality", value, &[1, 2, 3], d.local_light_fog_quality, name, "");
     });
-    kit::group(ui, "Lamp limits and shadows", |ui| {
+    kit::group(ui, "Light limits and shadows", |ui| {
         let help = "Beyond this many the farthest lamps fade out.";
         let limits = [8, 16, 32, 64, 128, 192, 256];
-        kit::pick(ui, "Lamps at once", &mut o.local_light_limit, &limits, d.local_light_limit, help);
+        kit::pick(ui, "Maximum active lights", &mut o.local_light_limit, &limits, d.local_light_limit, help);
         let help = "How far lamps light the road.";
         let value = &mut o.local_light_distance;
-        kit::slider(ui, "Lamp distance", value, 80.0..=1000.0, d.local_light_distance, Fmt::METRES, help);
+        kit::slider(ui, "Local light distance", value, 80.0..=1000.0, d.local_light_distance, Fmt::METRES, help);
         let value = &mut o.local_traffic_limit;
         kit::pick(ui, "Traffic cars with beams", value, &[0, 2, 4, 6, 8], d.local_traffic_limit, "");
         let mib = o.local_shadow_count * o.local_shadow_resolution.pow(2) * 4 / (1024 * 1024);
         let help =
             format!("Headlights come first. Uses {mib} MiB, and up to as much again for lamps that stand still.");
-        kit::pick(ui, "Lamps with shadows", &mut o.local_shadow_count, &COUNTS, d.local_shadow_count, &help);
+        kit::pick(ui, "Shadow-casting lights", &mut o.local_shadow_count, &COUNTS, d.local_shadow_count, &help);
         let value = &mut o.local_shadow_resolution;
         kit::pick(
             ui,
-            "Shadow detail",
+            "Local shadow resolution",
             value,
             &[512, 1024, 2048],
             d.local_shadow_resolution,
             "Pixels a side of each map.",
         );
         let value = &mut o.local_shadow_filter;
-        kit::slider(ui, "Shadow softness", value, 0.0..=3.0, d.local_shadow_filter, Fmt::NUMBER, "");
+        kit::slider(ui, "Local shadow softness", value, 0.0..=3.0, d.local_shadow_filter, Fmt::NUMBER, "");
         let value = &mut o.local_shadow_distance;
-        kit::slider(ui, "Shadow distance", value, 20.0..=400.0, d.local_shadow_distance, Fmt::METRES, "");
+        kit::slider(ui, "Local shadow distance", value, 20.0..=400.0, d.local_shadow_distance, Fmt::METRES, "");
         let help = "Shadows from tail lights and light bars too.";
-        kit::toggle(ui, "Moving glow shadows", &mut o.moving_spill_shadows, d.moving_spill_shadows, help);
+        kit::toggle(ui, "Vehicle light shadows", &mut o.moving_spill_shadows, d.moving_spill_shadows, help);
     });
 }

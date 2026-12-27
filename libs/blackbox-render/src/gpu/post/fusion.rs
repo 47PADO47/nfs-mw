@@ -1,7 +1,6 @@
 //! Fusing the tone-mapping pass into the pass before it. Bloom's composite and the colour treatment's composite
 //! each write a full-size image that the tone mapping then reads back and rewrites; run as one draw, the pair
-//! costs one full-screen pass less. The treatment cannot join the bloom: the bloom chain reads the graded image
-//! itself, so the grade has to be written first.
+//! costs one full-screen pass less. The treatment cannot join the bloom: it reads the finished bloom image.
 //!
 //! The passes stay in the chain under their own names (so the settings, `names()` and the tests see the same
 //! list); only the encoding of a frame skips the absorbed pass.

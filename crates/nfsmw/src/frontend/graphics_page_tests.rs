@@ -27,7 +27,7 @@ fn every_row_saves_what_it_changed() {
         PageSetting::NightBrightness,
         PageSetting::Colours,
         PageSetting::ColourStrength,
-        PageSetting::Glow,
+        PageSetting::Bloom,
         PageSetting::Vignette,
         PageSetting::Wear,
         PageSetting::RainOnLens,
@@ -102,7 +102,7 @@ fn the_original_look_and_back_keeps_what_was_tuned() {
     assert_eq!(row.data(&s), shown("Enhanced"));
     row.step(&mut s, &mut changed, true);
     assert_eq!(row.data(&s), shown("Original PC"));
-    assert!(!PageSetting::Glow.enabled(&s));
+    assert!(!PageSetting::Bloom.enabled(&s));
     s.appearance.display.scene_white_nits = 300.0;
     row.step(&mut s, &mut changed, true);
     assert_eq!(s.appearance.display.scene_white_nits, 300.0, "the screen is not part of the look");

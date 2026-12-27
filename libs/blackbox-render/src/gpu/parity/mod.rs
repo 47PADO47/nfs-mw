@@ -15,7 +15,7 @@ mod digests;
 mod structure_tests;
 
 use blackbox_gfx::{
-    Antialiasing, FrameParams, GraphicsSettings, PostSettings, RenderBackend, RenderError, RgbaImage, Tonemap, Upscaler,
+    Antialiasing, FrameParams, GraphicsSettings, PostSettings, RenderBackend, RenderError, RgbaImage, Upscaler,
 };
 use blackbox_gfx_testkit::SceneId;
 
@@ -46,16 +46,6 @@ pub(super) fn combos() -> Vec<Combo> {
         Combo {
             name: "fxaa",
             settings: post(PostSettings { antialiasing: Antialiasing::Fxaa, ..PostSettings::default() }),
-            direct: false,
-        },
-        Combo {
-            name: "bloom_aces",
-            settings: post(PostSettings {
-                tonemap: Tonemap::Aces,
-                bloom_intensity: 0.6,
-                bloom_threshold: 0.6,
-                ..PostSettings::default()
-            }),
             direct: false,
         },
         Combo {

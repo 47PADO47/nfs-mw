@@ -51,7 +51,7 @@ fn window(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Set
     }
     let help = "The size of the picture and the menus. Exclusive mode needs a size the monitor has.";
     let name = |size: &Resolution| resolution_label(*size);
-    kit::pick_named(ui, "Output resolution", &mut settings.resolution, &sizes, d.resolution, name, help);
+    kit::pick_named(ui, "Resolution", &mut settings.resolution, &sizes, d.resolution, name, help);
     if let Resolution::Pixels { width, height } = &mut settings.resolution {
         kit::group(ui, "Custom size", |ui| {
             kit::slider(ui, "Width", width, 160..=16384, None, Fmt::unit(" px"), "");
@@ -185,7 +185,7 @@ fn ray_reconstruction(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Setti
             let all = &ReconstructionPreset::ALL;
             kit::pick(
                 ui,
-                "Reconstruction preset",
+                "Ray Reconstruction preset",
                 &mut chosen.preset,
                 all,
                 default.preset,

@@ -104,7 +104,7 @@ mod tests {
         let wanted = GraphicsSettings {
             post: PostSettings {
                 tonemap: Tonemap::Aces,
-                bloom_intensity: 0.5,
+                physical_bloom: 0.5,
                 antialiasing: Antialiasing::Fxaa,
                 ..PostSettings::default()
             },

@@ -8,18 +8,18 @@ The design is in [the spec](specs/post-processing.md).
 | Effect | Config key | Environment | Command line | Values (default first) |
 |---|---|---|---|---|
 | Tone mapping | `post_tonemap` | `NFSMW_POST_TONEMAP` | `--post-tonemap` | `off`, `aces` |
-| Bloom | `post_bloom` | `NFSMW_POST_BLOOM` | `--post-bloom` | `off`, `low`, `medium`, `high` |
 | Anti-aliasing | `post_aa` | `NFSMW_POST_AA` | `--post-aa` | `off`, `fxaa`, `smaa`, `taa` |
 | Colour grading strength (of a mod's grading, below) | `grading_strength` | `NFSMW_GRADING_STRENGTH` | `--grading-strength` | `0` to `1` (default `1`) |
+
+Bloom has a strength, `physical_bloom` in the `[appearance.optics]` table: see [bloom and camera glare](bloom-flare.md).
 
 Settings resolve like every other setting: command line, then environment, then the per-user config
 file, then the default. A value that does not parse is ignored (with a warning) and the next layer
 decides. Values are lower case; `ACES`, `on` or `ultra` are rejected.
 
-Video options in the main menu and the pause menu end with Tone Mapping, Bloom and Anti-Aliasing rows
-(left and right cycle the values). The change shows at once and is saved when you leave the settings
-screen. In the F12 console, `get post_bloom`, `set post_bloom high` and the shorthand `post_bloom high`
-(likewise `post_tonemap`, `post_aa`) read and change the same settings for the run; they are not saved.
+The Video options have Anti-Aliasing on the first page and Bloom on the Advanced page. The change shows at once and is
+saved when you leave the settings screen. In the F12 console, `get post_aa`, `set post_aa fxaa` and the shorthand
+`post_aa fxaa` (likewise `post_tonemap`, and `physical_bloom 30` in percent) read and change the same settings for the run; they are not saved.
 
 `smaa` runs spatial SMAA 1x on native Vulkan/DX12 and on Bevy. `taa` remains Bevy-only
 ([renderers.md](renderers.md)); native logs a downgrade to FXAA for a stored TAA request.
@@ -33,10 +33,8 @@ The Anti-Aliasing menu row cycles only the values the renderer can run. The sepa
   and maps white (1.0) to about 80% grey, so the picture is darker and flatter in the highlights. That
   is why it is off by default. Exposure is fixed at 1.0 in the game (the renderer API takes any value
   from 0.1 to 8).
-- **Bloom (`low`, `medium`, `high`).** Pixels brighter than 80% (soft knee) are blurred over several
-  half-size images and added back, so bright sky, windows, lights and additive effects glow. The steps
-  scale the strength 0.5, 1.0 and 1.8. Bloom adds light, so a cloudy sky gets brighter and softer.
-  It also works without tone mapping.
+- **Bloom.** Bright lights glow softly: part of their light is spread over several half-size images and blended back,
+  so an even area keeps its brightness. It is native only and not in the Original PC style.
 - **Anti-aliasing (`fxaa`).** Smooths jagged edges and shimmering thin lines of the 3D scene with a
   single cheap pass (FXAA, written from the published description of version 3.11). It blurs textures
   very slightly. With render scale below 1.0 it runs before the image is scaled up, which is what
@@ -75,9 +73,9 @@ Screenshots go through the same chain (`--screenshot`), so effects can be compar
 ```sh
 nfsmw view-world --drive --drive-script "2" --screenshot base.png
 nfsmw view-world --drive --drive-script "2" --post-tonemap aces --screenshot aces.png
-nfsmw view-world --drive --drive-script "2" --post-bloom medium --screenshot bloom.png
+nfsmw view-world --drive --drive-script "2" --exec "set physical_bloom 30" --screenshot bloom.png
 nfsmw view-world --drive --drive-script "2" --post-aa fxaa --screenshot fxaa.png
-nfsmw view-world --drive --drive-script "2" --exec "set post_bloom high" --screenshot console.png
+nfsmw view-world --drive --drive-script "2" --exec "set post_aa smaa" --screenshot console.png
 ```
 
 The renderer's own checks are `cargo test -p blackbox-render` (shader validation, parameter layouts,
@@ -92,6 +90,6 @@ the 13-tap downsample and 3x3 tent upsample described in public conference talks
 implementation of Timothy Lottes' published algorithm; no code of the NVIDIA reference header was
 copied. All shader code is the project's own (MIT OR Apache-2.0).
 
-Film grain, lens distortion and colour fringes have [their own page](film-effects.md).
+Film grain, lens distortion and chromatic aberration have [their own page](film-effects.md).
 
-See [Enhanced bloom and camera glare](bloom-flare.md) for the native optical effects.
+See [Bloom and camera glare](bloom-flare.md) for the native optical effects.

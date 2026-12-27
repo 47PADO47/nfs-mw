@@ -5,7 +5,6 @@ use crate::settings::{Partial, Percent, RenderScale, VisualStyle, VisualTreatmen
 fn enhanced_high_keeps_quality_controls_and_calibrated_indirect_balance() {
     let mut settings = Settings::from(Partial::default());
     settings.ao_compare = true;
-    settings.post_bloom = PostBloom::High;
     settings.select_visual_style(VisualStyle::Enhanced);
     let options = Quality::High.apply(&mut settings);
     assert!(
@@ -26,7 +25,7 @@ fn enhanced_high_keeps_quality_controls_and_calibrated_indirect_balance() {
     assert_eq!(settings.ao_intensity, Percent(90));
     assert!(!settings.ao_compare);
     assert_eq!(settings.post_tonemap, PostTonemap::Off);
-    assert_eq!(settings.post_bloom, PostBloom::Off);
+    assert_eq!(settings.appearance.optics.physical_bloom, 0.3);
     assert_eq!(settings.post_aa, PostAa::Smaa);
     assert_eq!(settings.visual_treatment, VisualTreatment::Reference);
 }

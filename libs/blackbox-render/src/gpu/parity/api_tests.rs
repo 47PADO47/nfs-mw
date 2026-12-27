@@ -42,7 +42,7 @@ fn the_native_capabilities_are_the_frozen_set() {
 
     // HDR targets are reported truthfully: bloom draws the scene in HDR exactly when they exist.
     let bloom = GraphicsSettings {
-        post: PostSettings { bloom_intensity: 0.5, ..PostSettings::default() },
+        post: PostSettings { physical_bloom: 0.5, ..PostSettings::default() },
         ..GraphicsSettings::default()
     };
     assert!(renderer.apply_graphics(&bloom).is_exact());
@@ -57,7 +57,7 @@ fn a_request_the_renderer_can_run_is_applied_as_asked() {
         post: PostSettings {
             tonemap: Tonemap::Aces,
             exposure: 1.25,
-            bloom_intensity: 0.4,
+            physical_bloom: 0.4,
             antialiasing: Antialiasing::Fxaa,
             ..PostSettings::default()
         },

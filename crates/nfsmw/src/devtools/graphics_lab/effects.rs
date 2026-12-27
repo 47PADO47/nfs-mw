@@ -8,17 +8,17 @@ use crate::settings::{
 pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Option<TailPreview>) {
     let d = super::profiles::defaults(settings);
     let native = settings.renderer == RendererKind::Blackbox;
-    kit::heading(ui, "Tyres");
-    kit::toggle(ui, "Tyre smoke", &mut settings.tire_smoke, d.tire_smoke, "");
-    kit::needs(ui, settings.tire_smoke, "Tyre smoke is off.", |ui| {
+    kit::heading(ui, "Tires");
+    kit::toggle(ui, "Tire smoke", &mut settings.tire_smoke, d.tire_smoke, "");
+    kit::needs(ui, settings.tire_smoke, "Tire smoke is off.", |ui| {
         let all = [SmokeQuality::Standard, SmokeQuality::High];
         kit::pick(ui, "Smoke quality", &mut settings.smoke_quality, &all, d.smoke_quality, "");
     });
     kit::toggle(ui, "Skid marks", &mut settings.skid_marks, d.skid_marks, "");
-    kit::heading(ui, "Crashes");
-    kit::toggle(ui, "Sparks and debris", &mut settings.collision_sparks, d.collision_sparks, "");
-    kit::needs(ui, settings.collision_sparks, "Sparks and debris is off.", |ui| sparks(ui, settings, &d));
-    kit::heading(ui, "Exhaust and lamps");
+    kit::heading(ui, "Collisions");
+    kit::toggle(ui, "Collision sparks", &mut settings.collision_sparks, d.collision_sparks, "");
+    kit::needs(ui, settings.collision_sparks, "Collision sparks is off.", |ui| sparks(ui, settings, &d));
+    kit::heading(ui, "Exhaust and lights");
     kit::toggle(ui, "Exhaust flames", &mut settings.exhaust_flames, d.exhaust_flames, "");
     kit::needs(ui, settings.exhaust_flames && native, "Needs exhaust flames and the native renderer.", |ui| {
         let help = "Fuller flames, with the styles set per car on the Cars panel.";
@@ -27,7 +27,7 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
     kit::needs(ui, settings.car_shading == CarShading::Glossy, "Needs Enhanced car lighting.", |ui| {
         kit::toggle(
             ui,
-            "Enhanced car lamps",
+            "Enhanced vehicle lights",
             &mut settings.enhanced_lamps,
             d.enhanced_lamps,
             "Lenses with depth and glow.",
@@ -36,13 +36,13 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
     kit::heading(ui, "Speed");
     kit::needs(ui, native, "Needs the native renderer.", |ui| {
         let help = "Use each cutscene camera’s focus distance to soften the foreground and background.";
-        kit::toggle(ui, "Scene depth of field", &mut settings.scene_depth_of_field, d.scene_depth_of_field, help);
+        kit::toggle(ui, "Depth of field", &mut settings.scene_depth_of_field, d.scene_depth_of_field, help);
     });
     motion_blur(ui, settings, &d);
     kit::toggle(ui, "Speed trails", &mut settings.speed_trails, d.speed_trails, "Streaks past the car at high speed.");
     kit::needs(ui, settings.speed_trails, "Speed trails is off.", |ui| {
         let all = [SpeedTrailStyle::Streaks, SpeedTrailStyle::Car];
-        kit::pick(ui, "Trail style", &mut settings.speed_trail_style, &all, d.speed_trail_style, "");
+        kit::pick(ui, "Speed trail style", &mut settings.speed_trail_style, &all, d.speed_trail_style, "");
     });
     tail_trails(ui, &mut settings.tail_trail_style, &d.tail_trail_style, preview);
     kit::heading(ui, "World");
@@ -63,7 +63,7 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
     );
     kit::needs(ui, native, "Needs the native renderer.", |ui| {
         let help = "Race, shop and safehouse markers glow as soft rings on the ground.";
-        kit::toggle(ui, "Enhanced markers", &mut settings.enhanced_event_rings, d.enhanced_event_rings, help);
+        kit::toggle(ui, "Enhanced event markers", &mut settings.enhanced_event_rings, d.enhanced_event_rings, help);
     });
 }
 
@@ -96,14 +96,14 @@ fn motion_blur(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
         BlurStyle::Modern => {
             let (blur, usual) = (&mut settings.modern_blur, &d.modern_blur);
             let help = "How long the streaks are. Full is a shutter of 1/60 second at any frame rate.";
-            kit::slider(ui, "Blur strength", &mut blur.strength, 0.0..=1.0, usual.strength, Fmt::NUMBER, help);
+            kit::slider(ui, "Motion blur strength", &mut blur.strength, 0.0..=1.0, usual.strength, Fmt::NUMBER, help);
             let help = "How much looking round and turning blur the picture. Travel always counts in full.";
             let turns = &mut blur.camera_turns;
-            kit::slider(ui, "Blur from camera turns", turns, 0.0..=1.0, usual.camera_turns, Fmt::NUMBER, help);
+            kit::slider(ui, "Camera rotation blur", turns, 0.0..=1.0, usual.camera_turns, Fmt::NUMBER, help);
         }
         _ => {
             let value = &mut settings.motion_blur_strength;
-            kit::slider(ui, "Blur strength", value, 0.0..=2.0, d.motion_blur_strength, Fmt::TIMES, "");
+            kit::slider(ui, "Motion blur strength", value, 0.0..=2.0, d.motion_blur_strength, Fmt::TIMES, "");
         }
     });
 }
@@ -140,8 +140,14 @@ fn sparks(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
 
 fn tail_trails(ui: &mut egui::Ui, style: &mut TailTrailStyle, d: &TailTrailStyle, preview: &mut Option<TailPreview>) {
     kit::heading(ui, "Nitrous light trails");
-    kit::toggle(ui, "Tail light trails", &mut style.enabled, d.enabled, "Behind the rear lamps while nitrous burns.");
-    kit::needs(ui, style.enabled, "Tail light trails is off.", |ui| {
+    kit::toggle(
+        ui,
+        "Nitrous light trails",
+        &mut style.enabled,
+        d.enabled,
+        "Behind the rear lamps while nitrous burns.",
+    );
+    kit::needs(ui, style.enabled, "Nitrous light trails is off.", |ui| {
         let help = "Curved ribbons behind each lamp. Off: the original's flares.";
         kit::toggle(ui, "Enhanced trails", &mut style.enhanced, d.enhanced, help);
         if !style.enhanced {
@@ -157,7 +163,7 @@ fn tail_trails(ui: &mut egui::Ui, style: &mut TailTrailStyle, d: &TailTrailStyle
             *preview = shown.then(TailPreview::default);
         }
         if let Some(value) = preview {
-            kit::toggle(ui, "Repeat the boost", &mut value.cycle, None, "");
+            kit::toggle(ui, "Loop preview", &mut value.cycle, None, "");
             kit::slider(ui, "Preview speed", &mut value.speed_kmh, 10..=400, None, Fmt::unit(" km/h"), "");
             kit::slider(ui, "Preview corner", &mut value.bend, -100..=100, None, Fmt::PERCENT, "Left to right.");
         }
@@ -166,21 +172,21 @@ fn tail_trails(ui: &mut egui::Ui, style: &mut TailTrailStyle, d: &TailTrailStyle
 }
 
 fn trail_details(ui: &mut egui::Ui, style: &mut TailTrailStyle, d: &TailTrailStyle) {
-    kit::pick(ui, "Shape", &mut style.shape, &[TrailShape::Ribbon, TrailShape::FlareRibbon], d.shape, "");
-    kit::toggle(ui, "Follow the lamp's size", &mut style.follow_lamp, d.follow_lamp, "");
+    kit::pick(ui, "Trail shape", &mut style.shape, &[TrailShape::Ribbon, TrailShape::FlareRibbon], d.shape, "");
+    kit::toggle(ui, "Match lamp size", &mut style.follow_lamp, d.follow_lamp, "");
     for (value, default, label, help) in [
         (&mut style.length, d.length, "Length", "How far a trail reaches: 100% is 6 m at most."),
         (&mut style.exposure, d.exposure, "Exposure", "How long a trail stays: more of a corner."),
         (&mut style.width, d.width, "Width", ""),
         (&mut style.brightness, d.brightness, "Brightness", ""),
-        (&mut style.glow, d.glow, "Trail glow", ""),
+        (&mut style.glow, d.glow, "Trail bloom", ""),
         (&mut style.softness, d.softness, "Softness", ""),
         (&mut style.turbulence, d.turbulence, "Shimmer", ""),
-        (&mut style.lamp_bloom, d.lamp_bloom, "Lamp glow", ""),
-        (&mut style.lamp_glow, d.lamp_glow, "Boosted lamp glow", ""),
-        (&mut style.head_size, d.head_size, "Start size", "At the lamp."),
-        (&mut style.engagement, d.engagement, "Kick at the start", ""),
-        (&mut style.speed_response, d.speed_response, "Follows speed", ""),
+        (&mut style.lamp_bloom, d.lamp_bloom, "Lamp bloom", ""),
+        (&mut style.lamp_glow, d.lamp_glow, "Nitrous lamp glow", ""),
+        (&mut style.head_size, d.head_size, "Lamp head size", "At the lamp."),
+        (&mut style.engagement, d.engagement, "Boost engagement", ""),
+        (&mut style.speed_response, d.speed_response, "Speed response", ""),
     ] {
         kit::slider(ui, label, value, 0..=200, default, Fmt::PERCENT, help);
     }

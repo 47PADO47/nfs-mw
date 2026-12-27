@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn words_come_from_the_usage() {
-        let traffic = ["traffic <count>|off|status|spawn <car> [metres] [oncoming|same]"];
+        let traffic = ["traffic <count>|off|status|spawn <car> [meters] [oncoming|same]"];
         assert_eq!(at("traffic ", &traffic), ["off", "spawn", "status"]);
         assert_eq!(at("traffic s", &traffic), ["spawn", "status"]);
         assert_eq!(at("traffic spawn ", &traffic), ["BMWM3GTR", "COPSUV"]);

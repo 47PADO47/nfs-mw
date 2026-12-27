@@ -54,12 +54,7 @@ fn the_effect_shaders_validate_and_expose_their_entry_points() {
     for (name, source, entries) in [
         ("tonemap", &tonemap, &["vs_main", "fs_main"][..]),
         ("fxaa", &fxaa, &["vs_main", "fs_main"][..]),
-        (
-            "bloom",
-            &bloom,
-            &["vs_main", "fs_prefilter", "fs_down", "fs_up", "fs_physical_up", "fs_composite", "fs_composite_tonemap"]
-                [..],
-        ),
+        ("bloom", &bloom, &["vs_main", "fs_prefilter", "fs_down", "fs_up", "fs_composite", "fs_composite_tonemap"][..]),
     ] {
         let module = validate(name, source);
         for entry in entries {
@@ -99,13 +94,10 @@ fn the_parameter_block_is_two_vec4() {
 
 #[test]
 fn parameters_follow_the_settings() {
-    let settings =
-        PostSettings { exposure: 2.0, bloom_intensity: 1.0, bloom_threshold: 0.8, ..PostSettings::default() };
+    let settings = PostSettings { exposure: 2.0, ..PostSettings::default() };
     assert_eq!(super::tonemap::params(&settings).a[0], 2.0);
-    let bloom = bloom::params(&settings);
-    assert_eq!(bloom.a[0], 0.8);
-    assert!((bloom.a[1] - 0.4).abs() < 1e-6, "the knee is half the threshold");
-    assert!(bloom.a[2] > 0.0 && bloom.a[2] < 1.0, "the intensity is scaled for the summed levels");
+    assert_eq!(bloom::params(0.3, 4, Some(2.0)).a, [0.3, 0.25, 2.0, 0.0]);
+    assert_eq!(bloom::params(0.3, 0, None).a, [0.3, 1.0, 0.0, 0.0]);
     let aa = fxaa::params();
     assert!(aa.a[0] > 0.0 && aa.a[1] > 0.0 && aa.a[2] > 0.0);
 }
@@ -405,15 +397,14 @@ fn check(backend: wgpu::Backends) {
     // Bloom: a bright square spills light onto its black surroundings; below the threshold nothing changes.
     let square = "let on = abs(pos.x - 32.0) < 6.0 && abs(pos.y - 32.0) < 6.0;
                   return select(vec4<f32>(0.0, 0.0, 0.0, 1.0), vec4<f32>(4.0, 4.0, 4.0, 1.0), on);";
-    // Physical bloom runs with legacy bloom off. A dark pixel beside an HDR lamp
-    // receives progressively more scattered light as the physical slider increases.
+    // A dark pixel beside an HDR lamp receives progressively more scattered light as the slider increases.
     let edge = 32 * 64 + 40;
     let halo = [0.0, 0.3, 1.0].map(|physical_bloom| {
         let settings = PostSettings { physical_bloom, ..PostSettings::default() };
         gpu.run(&mut gpu.chain_with(settings), size, square)[edge][0]
     });
-    assert!(halo[0] == 0 && halo[1] > 5 && halo[2] > halo[1], "physical bloom off/30%/100%: {halo:?}");
-    let settings = PostSettings { bloom_intensity: 1.0, ..PostSettings::default() };
+    assert!(halo[0] == 0 && halo[1] > 5 && halo[2] > halo[1], "bloom off/30%/100%: {halo:?}");
+    let settings = PostSettings { physical_bloom: 1.0, ..PostSettings::default() };
     let mut chain = gpu.chain_with(settings);
     assert_eq!(chain.names(), ["bloom"]);
     let image = gpu.run(&mut chain, size, square);
@@ -425,7 +416,7 @@ fn check(backend: wgpu::Backends) {
     let dim = "return vec4<f32>(0.4, 0.4, 0.4, 1.0);";
     let unlit = gpu.run(&mut chain, size, dim);
     assert!(unlit.iter().all(|&p| near(p, [102, 102, 102, 255], 3)), "below the threshold: {:?}", unlit[0]);
-    let off = gpu.run(&mut gpu.chain_with(PostSettings { bloom_intensity: 0.0, ..settings }), size, square);
+    let off = gpu.run(&mut gpu.chain_with(PostSettings { physical_bloom: 0.0, ..settings }), size, square);
     assert!(at(42, 32)[0] > off[32 * 64 + 42][0], "bloom off leaves the surroundings black");
 
     // FXAA: a slanted black/white edge gets intermediate greys; flat areas are untouched.
@@ -446,7 +437,7 @@ fn check(backend: wgpu::Backends) {
     // The whole stack, in order; inserted passes stay behind the effects, and clearing restores the plain chain.
     let all = PostSettings {
         tonemap: Tonemap::Aces,
-        bloom_intensity: 0.5,
+        physical_bloom: 0.5,
         antialiasing: Antialiasing::Fxaa,
         ..PostSettings::default()
     };

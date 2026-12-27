@@ -78,7 +78,7 @@ hud-notify-near-miss = Near miss
 # $speed is the speed in whole units, $unit the game's word for them (KM/H, MPH).
 # $bounty is the milestone the bounty passed.
 hud-notify-bounty = Bounty { $bounty }
-hud-notify-tire = Tyre punctured
+hud-notify-tire = Tire punctured
 hud-notify-heavy-damage = Heavy damage
 hud-notify-vehicle-critical = Vehicle disabled
 

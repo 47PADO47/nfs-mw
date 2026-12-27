@@ -69,7 +69,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
     match lab.tab {
         Tab::Video => super::video::reset(settings),
         Tab::Look => {
-            copy!(d => settings; post_bloom, post_tonemap, visual_treatment);
+            copy!(d => settings; post_tonemap, visual_treatment);
             copy!(d.appearance => settings.appearance; auto_exposure, optics, vignette, film, colour);
             settings.appearance.treatment_strength = d.appearance.treatment_strength;
         }
@@ -102,7 +102,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
     }
 }
 
-/// The cars, the world's light, the ambient shade and the lamps.
+/// The cars, the world's light, ambient occlusion and the lamps.
 fn lighting(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut Settings, d: &Settings) {
     copy!(d => settings; car_shading, ao, ao_intensity, ao_depth_mips, ao_method);
     settings.ao_compare = false;

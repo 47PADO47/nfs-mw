@@ -1,6 +1,6 @@
 # Bounce light
 
-F8 > Lighting > **RT bounce light** (`bounce_light`, off by default). Needs the native renderer on Vulkan, started with
+F8 > Lighting > **RT global illumination** (`bounce_light`, off by default). Needs the native renderer on Vulkan, started with
 `BLACKBOX_RT_REFLECTIONS=1` or `BLACKBOX_RT_SHADOWS=1`. It uses the scene's own geometry, textures and lamps and no
 extra assets.
 

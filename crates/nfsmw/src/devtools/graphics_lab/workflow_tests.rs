@@ -85,7 +85,7 @@ fn active_renderer_hides_inapplicable_controls_without_losing_stored_values() {
             let exclusive = match tab {
                 profiles::Tab::Lighting => "Car lighting",
                 profiles::Tab::Materials => "Enhanced windows",
-                _ => "Tyre smoke",
+                _ => "Tire smoke",
             };
             assert_eq!(texts.contains(&exclusive), native, "{exclusive}: {texts:?}");
         }

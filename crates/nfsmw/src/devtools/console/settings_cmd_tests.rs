@@ -195,7 +195,8 @@ fn a_preset_sets_its_keys_and_changing_one_makes_it_custom() {
     assert_eq!(get(&s, "car_shading").unwrap(), "car_shading = simple");
     assert_eq!(get(&s, "render_scale").unwrap(), "render_scale = 75");
     assert_eq!(get(&s, "upscaler").unwrap(), "upscaler = bilinear");
-    assert_eq!(set(&mut s, "post_bloom", "low").unwrap(), "post_bloom = low");
+    assert_eq!(set(&mut s, "post_aa", "fxaa").unwrap(), "post_aa = fxaa");
+    assert!(set(&mut s, "post_bloom", "low").is_err(), "gone");
     assert_eq!(get(&s, "graphics_preset").unwrap(), "graphics_preset = custom");
     assert_eq!(get(&s, "car_shading").unwrap(), "car_shading = simple", "the rest stays");
     assert!(set(&mut s, "graphics_preset", "extreme").is_err());

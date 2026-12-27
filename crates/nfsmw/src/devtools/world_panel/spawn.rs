@@ -206,7 +206,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut State, spawner: &mut Spawner, 
         let help = "A parked car moves on a little when its place is taken.";
         kit::slider(ui, "Ahead of me", metres, range, None, Fmt::unit(" m"), help);
         let help = "Paints the body. A car with a livery, such as most traffic cars mods add, keeps its own.";
-        kit::colour_or(ui, "Colour", &mut spawner.colour, ([150, 20, 24], "Its own"), help);
+        kit::colour_or(ui, "Color", &mut spawner.colour, ([150, 20, 24], "Its own"), help);
     });
     kit::pick_named(ui, "Cars", &mut spawner.group, &Group::ALL, None, |group| group.name().to_owned(), "");
     let command = |spawner: &Spawner, folder: &str| Ask::Command(spawner.command(folder));

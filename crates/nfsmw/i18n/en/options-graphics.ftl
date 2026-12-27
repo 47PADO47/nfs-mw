@@ -14,7 +14,7 @@ options-monitor = Monitor
 options-monitor-current = Current
 options-monitor-primary = Primary
 # NVIDIA Reflex, which shortens the time from a press to the picture.
-options-reflex = Low Latency (Reflex)
+options-reflex = NVIDIA Reflex
 options-reflex-boost = On + Boost
 options-frame-limit = Frame Limit
 options-frame-limit-unlocked = Unlocked
@@ -40,7 +40,7 @@ options-frame-generation = Frame Generation
 options-ray-reconstruction = Ray Reconstruction
 options-ray-reflections = RT Reflections
 options-ray-shadows = RT Shadows
-options-bounce-light = RT Bounce Light
+options-bounce-light = RT Global Illumination
 options-ray-textures = RT Texture Quality
 options-rays-reflections = Reflections
 options-rays-shadows = Reflections and Shadows
@@ -73,25 +73,23 @@ options-blur-modern = Modern
 # The colour grading a mod offers (a Video row, shown only while a mod offers one): how far it goes from the plain colour.
 options-grading-strength = Color Grading Strength
 options-tonemap = SDR Tone Mapping
-options-bloom = Bloom
 
 ## Style and quality
 
 options-hdr = HDR
-options-hdr-brightness = HDR Brightness
+options-hdr-brightness = HDR Paper White
 options-visual-style = Visual Style
 options-style-original-pc = Original PC (incomplete)
 options-overall-quality = Graphics Preset
 # The preset with something set by hand. $preset is its name.
 options-preset-changed = { $preset }, changed
 options-graphics-preset = Legacy Preset
-options-visual-treatment = Color Style
-options-treatment-strength = Color Strength
+options-treatment-strength = Visual Treatment Strength
 options-night-brightness = Night Brightness
-options-glow = Glow
-options-vignette = Dark Corners
-options-surface-wear = Wear and Dirt
-options-rain-on-lens = Rain on the Lens
+options-bloom = Bloom
+options-vignette = Vignette
+options-surface-wear = Surface Wear
+options-rain-on-lens = Lens Droplet Size
 options-treatment-subtle = Subtle
 options-treatment-reference = Reference (mod)
 options-look-subtle = MW subtle
@@ -107,19 +105,19 @@ options-treatment-custom = Custom ({ $percent }%)
 options-draw-distance = Draw Distance
 # The draw distance without a limit.
 options-draw-full = Full
-options-soft-shadows = Soft Shadows
+options-soft-shadows = Soft Shadows (PCSS)
 options-contact-shadows = Contact Shadows
 options-wet-roads = Enhanced Wet Roads
 options-road-reflections = Road Reflections
 options-sun-shafts = Sun Shafts
-options-lit-fog = Lit Fog
+options-lit-fog = Volumetric Fog
 
 # $level is the world detail (Low, Maximum).
 options-world-detail-value = { $level } (Textures: next world load)
 options-car-geometry-low = Low (adaptive)
 options-car-geometry-high = High (adaptive)
 options-car-geometry-highest = Always highest
-options-traffic-range-preset = Traffic Range Preset
+options-traffic-range-preset = Traffic Range
 options-traffic-reference = Reference
 options-traffic-extended = Extended
 options-filtering-trilinear = Trilinear
@@ -130,7 +128,7 @@ options-filtering-restart = { $filtering } (Restart)
 
 ## Shadows and ambient occlusion
 
-options-shadow-quality = Shadows
+options-shadow-quality = Shadow Quality
 options-sun-shadows = Enhanced Sun Shadows
 options-sun-shadow-resolution = Sun Shadow Base Resolution
 options-sun-shadow-distance = Sun Shadow Distance
@@ -142,18 +140,18 @@ options-shadow-casters-all = All scenery
 # $radius is in metres, with one decimal.
 options-shadow-casters-radius = Scenery radius ≥ { $radius } m
 options-fe-shadows = Front-End Shadows
-options-ambient-occlusion = Ambient Shade
+options-ambient-occlusion = Ambient Occlusion
 options-ao-intensity = AO Intensity
 options-ao-comparison = AO Comparison
 options-ao-comparison-split = Split Screen
 
 ## Reflections and car shading
 
-options-reflection-quality = Reflections
-options-lamp-quality = Lamp Lighting
-options-surface-quality = Surface Detail
-options-world-quality = World Detail
-options-car-quality = Car Detail
+options-reflection-quality = Reflection Quality
+options-lamp-quality = Local Light Quality
+options-surface-quality = Surface Quality
+options-world-quality = World Quality
+options-car-quality = Car Quality
 options-car-shading = Car Shading
 options-car-shading-simple = Simple
 options-car-shading-shadowless = Original PC (shadowless)
@@ -189,7 +187,3 @@ options-speed-trail-style = Speed Trail Style
 options-speed-trails-streaks = Speed Streaks
 options-speed-trails-car = Car Only
 options-exhaust-flames = Exhaust Flames
-options-custom-fonts = Custom Fonts
-options-hd-fonts = HD Fonts
-options-hd-cursor = HD Cursor
-options-hd-movies = HD Movies

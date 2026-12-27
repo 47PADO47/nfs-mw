@@ -18,8 +18,8 @@ use super::{
     Transmission, UiStyle, UiTheme,
 };
 use super::{
-    Monitor, PostAa, PostBloom, PostTonemap, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality,
-    UpscaleMode, UpscaleQuality, WindowMode,
+    Monitor, PostAa, PostTonemap, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality, UpscaleMode,
+    UpscaleQuality, WindowMode,
 };
 use crate::app::pacing::MaxFps;
 use crate::devtools::{ShowMetrics, ShowReadout};
@@ -38,13 +38,14 @@ pub fn read(path: &Path) -> Partial {
 
 /// Parse the file's text. `origin` names the file in warnings.
 pub fn parse(text: &str, origin: &str) -> Partial {
-    let table = match text.parse::<Table>() {
+    let mut table = match text.parse::<Table>() {
         Ok(t) => t,
         Err(e) => {
             log::warn!("ignoring {origin}: {e}");
             return Partial::default();
         }
     };
+    super::old_bloom::upgrade(&mut table);
     let nav = table.get("navigation").and_then(Value::as_table);
     Partial {
         reflex: field(&table, origin, "reflex", |v| text_of(v)?.parse()),
@@ -192,7 +193,6 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         language: field(&table, origin, "language", |v| super::LanguageTag::from_str(text_of(v)?)),
         world: field(&table, origin, "world", |v| super::world_id::WorldId::from_str(text_of(v)?)),
         post_tonemap: field(&table, origin, "post_tonemap", |v| PostTonemap::from_str(text_of(v)?)),
-        post_bloom: field(&table, origin, "post_bloom", |v| PostBloom::from_str(text_of(v)?)),
         visual_treatment: field(&table, origin, "visual_treatment", |v| super::VisualTreatment::from_str(text_of(v)?)),
         post_aa: field(&table, origin, "post_aa", |v| PostAa::from_str(text_of(v)?)),
         texture_filtering: field(&table, origin, "texture_filtering", |v| {

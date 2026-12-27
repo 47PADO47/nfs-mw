@@ -83,7 +83,7 @@ fn value_of(setting: Setting, g: &GraphicsSettings) -> String {
         Setting::UpscaleQuality => g.upscale_quality.name().to_owned(),
         Setting::RenderScale => format!("{:.2}", g.render_scale),
         Setting::Tonemap => g.post.tonemap.name().to_owned(),
-        Setting::Bloom if g.post.bloom_intensity > 0.0 => format!("{:.2}", g.post.bloom_intensity),
+        Setting::Bloom if g.post.physical_bloom > 0.0 => format!("{:.2}", g.post.physical_bloom),
         Setting::Bloom => "off".to_owned(),
         Setting::RayTracing => g.ray_tracing.name().to_owned(),
         Setting::ColourTreatment => g.post.colour_treatment.to_string(),
