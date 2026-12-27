@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use eframe::egui::{Context, ViewportCommand};
+use eframe::egui::Context;
 use nfsmw_config::modding::other_games::{self, KNOWN};
 use nfsmw_config::settings::setting::{Choice, Setting};
 
@@ -329,7 +329,7 @@ impl App {
         if let Some(running) = self.say(started, "") {
             self.running = Some(running);
             self.setup = None;
-            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+            ctx.request_repaint();
         }
     }
 }

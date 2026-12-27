@@ -28,6 +28,9 @@ toml.workspace = true
 ureq.workspace = true
 zip.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", default-features = false, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
 [build-dependencies]
 winresource.workspace = true
 

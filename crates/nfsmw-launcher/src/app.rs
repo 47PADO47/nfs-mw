@@ -23,7 +23,7 @@ use crate::shot::Shot;
 use crate::ui::widgets::Mark;
 use crate::ui::{self, dialog::Dialog};
 use crate::updates::{Answer, Build};
-use crate::{config, updates};
+use crate::{config, front, updates};
 
 /// The pages of the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,7 +303,12 @@ impl App {
     fn watch_game(&mut self, ctx: &Context) {
         let Some(running) = &mut self.running else { return };
         let Some(end) = running.poll() else {
-            ctx.request_repaint_after(Duration::from_millis(500));
+            // Not before the game's window is in front, or it would open behind the other windows.
+            if running.launcher_open && !front::is_own() {
+                running.launcher_open = false;
+                ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(true));
+            }
+            ctx.request_repaint_after(Duration::from_millis(if running.launcher_open { 100 } else { 500 }));
             return;
         };
         self.running = None;

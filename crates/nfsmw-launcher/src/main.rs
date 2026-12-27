@@ -9,6 +9,7 @@ mod app;
 mod choices;
 mod config;
 mod exchange;
+mod front;
 mod game_files;
 mod icon;
 mod import;
