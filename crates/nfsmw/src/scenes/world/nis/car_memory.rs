@@ -25,15 +25,15 @@ struct Rolling {
 /// The playing scene's memory of its cars.
 #[derive(Debug, Default)]
 pub struct CarMemory {
-    grounds: Vec<(Target, Vec3)>,
+    pub(super) support: Support,
+    pub(super) tick_alpha: f32,
+    pub(super) ticks: Vec<super::opening_crash::Tick>,
     rolling: Vec<Rolling>,
     /// The scene time of the last frame.
     clock: Option<f32>,
     /// The cars' channel motion, and the cars that coast after a detach (`coast.rs`).
     pub coasts: super::coast::Coasts,
     pub(super) crash: super::opening_crash::OpeningCrash,
-    pub(super) flights: super::flight::Flights,
-    pub(super) sprung: super::sprung::Sprung,
     /// The repairs the scene asked for that the world has made, per car.
     repairs: Vec<(Target, u32)>,
     /// The placed car the camera's car-space keys follow (`docs/specs/nis-player-2.md` section 10.3).
@@ -67,7 +67,17 @@ impl CarMemory {
         }
         Some(rolling.spin)
     }
+}
 
+/// The display and the fixed physics clock follow the same road independently.
+#[derive(Debug, Default)]
+pub(super) struct Support {
+    grounds: Vec<(Target, Vec3)>,
+    pub(super) flights: super::flight::Flights,
+    pub(super) sprung: super::sprung::Sprung,
+}
+
+impl Support {
     /// The ground `target` last stood on in this scene.
     pub fn ground(&self, target: Target, at: Vec3) -> Option<f32> {
         self.grounds
@@ -216,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_memory_keeps_one_ground_per_car() {
-        let mut memory = CarMemory::default();
+        let mut memory = Support::default();
         memory.set_ground(Target::Player, Vec3::Z * 1.0);
         memory.set_ground(Target::Traffic(3), Vec3::Z * 2.0);
         memory.set_ground(Target::Player, Vec3::Z * 4.0);

@@ -110,6 +110,15 @@ impl NisPlayer {
         self.play.as_ref().map_or_else(Vec::new, Playing::spots)
     }
 
+    pub(in crate::scenes::world::nis) fn collision_sample(
+        &self,
+        (time, motion): super::super::opening_crash::Tick,
+    ) -> Vec<super::super::opening_crash::Sample> {
+        let Some(scene) = self.play.as_ref() else { return Vec::new() };
+        let links = scene.links.as_deref().unwrap_or_default();
+        scene.spots_at(links, time).map(|(slot, target, spot)| (target, spot, motion[slot])).collect()
+    }
+
     /// The playing scene's memory of its cars; `None` when no scene plays.
     pub fn car_memory(&mut self) -> Option<&mut CarMemory> {
         self.play.as_mut().map(|playing| &mut playing.memory)

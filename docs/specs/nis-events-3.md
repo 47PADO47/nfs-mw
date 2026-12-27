@@ -206,3 +206,16 @@ The remake restores the four lighting fields in ENISTimeOfDay and applies ENISRa
 For an attached car, feed signed burnout and locked tread motion to the scene
 smoke layer described in tire-effects.md. The same driven wheels carry the spin
 and the smoke. Scene time is independent of the frozen race clock.
+
+### Fixed collision samples in the opening [ours]
+
+An event received late in a display frame must not change earlier contacts in that frame. Sample linked
+channels and their current inputs at each completed 60 Hz scene tick, including every tick in a slow frame.
+Keep road support and spring history on that clock, separate from the render samples. Between ticks the
+display follows the animation or interpolates the last two physical poses. Continue to dispatch the remaining
+fraction of the frame for visual cues. This is a host timing rule, not a measured original simulation rate.
+
+In the recorded opening, the released patrol body has nonzero rotation rates on all
+three axes immediately before and after the ownership change [measured]. Carry the
+shortest world-space rotation between consecutive supported poses into the free
+body [ours]. A channel cut contributes no spin. The junction keeps its yaw-only rule.

@@ -52,13 +52,17 @@ struct Actor {
     body: SceneBody,
     last: CarSpot,
     velocity: Vec3,
-    yaw_rate: f32,
+    spin: Vec3,
     released: bool,
     previous: Option<CarPose>,
 }
 
+pub(super) type Tick = (f32, [super::car_events::CarMotion; super::cars::CAR_SLOTS]);
+pub(super) type Sample = (Target, CarSpot, super::car_events::CarMotion);
+
 #[derive(Debug, Default)]
 pub(super) struct OpeningCrash {
+    support: super::car_memory::Support,
     actors: Vec<Actor>,
     clock: FixedClock,
 }
@@ -97,18 +101,30 @@ fn attached_velocity(delta: Vec3, dt: f32) -> Vec3 {
     along.with_y(climb) / dt
 }
 
+/// A world-space angular velocity, matching the solver's point velocities.
+/// Use the short arc even when adjacent samples use opposite quaternion signs.
+fn attached_spin(last: Quat, next: Quat, dt: f32, opening: bool) -> Vec3 {
+    if opening {
+        let turn = (orientation(next) * orientation(last).inverse()).normalize();
+        let short = if turn.w < 0.0 { -turn } else { turn };
+        return short.to_scaled_axis() / dt;
+    }
+    let old = physical(last * Vec3::X);
+    let new = physical(next * Vec3::X);
+    Vec3::Y * (old.cross(new).y.atan2(old.x * new.x + old.z * new.z) / dt)
+}
+
 impl Actor {
-    /// Hands the car to its own physics as it was last drawn, still moving. A release lies between two ticks: the body
-    /// takes the place it has `ahead` seconds after that frame, at the next tick, and the pose a tick earlier is kept for
-    /// the picture in between.
+    /// Carry the last supported pose forward to the release tick. Keep the preceding
+    /// pose too so interpolation can continue as physics takes over.
     fn release(&mut self, traffic: &mut TrafficWorld, ground: &WorldGround, ahead: f32) {
-        let (last, velocity, yaw_rate) = (self.last, self.velocity, self.yaw_rate);
+        let (last, velocity, spin) = (self.last, self.velocity, self.spin);
         let Some(sim) = self.body.sim(traffic) else { return };
         let mut place = |time: f32| {
-            let turn = Quat::from_rotation_y(yaw_rate * time);
+            let turn = Quat::from_scaled_axis(spin * time);
             let at = physical(last.position) + velocity * time;
             sim.place_scene_body(at, turn * orientation(last.rotation), velocity);
-            sim.body_mut().angular_velocity.y = yaw_rate;
+            sim.body_mut().angular_velocity = spin;
             sim.prepare_scene_wheels(STEP, ground);
             sim.pose()
         };
@@ -126,18 +142,41 @@ impl OpeningCrash {
 
 impl WorldScene {
     pub(super) fn step_opening_crash(&mut self, spots: &mut [(Target, CarSpot)], travel: &mut [[f32; 4]], dt: f32) {
-        let camera = self.gameplay_lens(self.physics_aspect).position;
         let opening = self.nis.playing_name().is_some_and(|s| s.eq_ignore_ascii_case("IntroNisDD"));
-        let player_treads = self.target_treads(Target::Player);
+        let Some(memory) = self.nis.car_memory() else { return };
+        let mut crash = std::mem::take(&mut memory.crash);
+        let alpha = if opening {
+            let fraction = memory.tick_alpha;
+            for snapshot in std::mem::take(&mut memory.ticks) {
+                let mut tick = self.nis.collision_sample(snapshot);
+                for (target, spot, motion) in &mut tick {
+                    self.support_car(&mut crash.support, *target, spot, STEP, true, !motion.attached);
+                }
+                self.simulate_crash(&mut crash, &tick, STEP, true);
+            }
+            fraction
+        } else {
+            let frame: Vec<_> = spots
+                .iter()
+                .filter_map(|&(target, spot)| Some((target, spot, self.nis.car_motion(target)?.0)))
+                .collect();
+            self.simulate_crash(&mut crash, &frame, dt, false);
+            crash.clock.alpha()
+        };
+        self.draw_crash(&mut crash, spots, travel, alpha);
+        if let Some(memory) = self.nis.car_memory() {
+            memory.crash = crash;
+        }
+    }
+
+    fn simulate_crash(&mut self, crash: &mut OpeningCrash, cars: &[Sample], dt: f32, opening: bool) {
+        let camera = self.gameplay_lens(self.physics_aspect).position;
         let Some(traffic) = self.traffic.as_mut() else { return };
-        let mut crash = self.nis.car_memory().map(|m| std::mem::take(&mut m.crash)).unwrap_or_default();
         let (collision, props) = self.residency.world_parts();
         let ground = WorldGround { collision, surfaces: &self.physics.surfaces };
         let mut frame = Vec::new();
-        let ahead = (1.0 - crash.clock.alpha()) * STEP;
-        // Where each car was drawn: the wheels on the road, the body along it.
-        for (slot, &(target, spot)) in spots.iter().enumerate() {
-            let Some((motion, _)) = self.nis.car_motion(target) else { continue };
+        let ahead = if opening { STEP } else { (1.0 - crash.clock.alpha()) * STEP };
+        for &(target, spot, motion) in cars {
             let at = match crash.actors.iter().position(|a| a.target == target) {
                 Some(at) => at,
                 None => {
@@ -157,7 +196,7 @@ impl WorldScene {
                         body,
                         last: spot,
                         velocity: Vec3::ZERO,
-                        yaw_rate: 0.0,
+                        spin: Vec3::ZERO,
                         released: false,
                         previous: None,
                     });
@@ -173,10 +212,10 @@ impl WorldScene {
             let continuous = delta.length_squared() <= 25.0 && !actor.released;
             if motion.attached && dt > 0.0 {
                 actor.velocity = if continuous { attached_velocity(delta, dt) } else { Vec3::ZERO };
-                let old = physical(actor.last.rotation * Vec3::X);
-                let new = physical(spot.rotation * Vec3::X);
-                actor.yaw_rate =
-                    if continuous { old.cross(new).y.atan2(old.x * new.x + old.z * new.z) / dt } else { 0.0 };
+                actor.spin = match continuous {
+                    true => attached_spin(actor.last.rotation, spot.rotation, dt, opening),
+                    false => Vec3::ZERO,
+                };
             }
             if !motion.attached && !actor.released {
                 actor.release(traffic, &ground, ahead);
@@ -193,14 +232,14 @@ impl WorldScene {
             if !opening {
                 input.throttle = if motion.burnout != 0.0 { 1.0 } else { 0.5 };
             }
-            frame.push((at, slot, start, input));
+            frame.push((at, start, input));
         }
         // In the opening the cars on their clips knock the street furniture over too, so every tick counts.
         let active = opening || frame.iter().any(|&(at, ..)| crash.actors[at].released);
         if !active {
             self.impact_fx.step(self.physics.database(), [], camera, dt);
         }
-        let periods = crash.clock.advance_real(dt);
+        let periods = if opening { vec![STEP] } else { crash.clock.advance_real(dt) };
         let remainder = crash.clock.alpha() * STEP;
         for (step, &delta) in periods.iter().enumerate().filter(|_| active) {
             let lag = remainder + (periods.len() - step - 1) as f32 * STEP;
@@ -208,7 +247,7 @@ impl WorldScene {
             let mut running = Vec::new();
             // The world's own physics tick is frozen during a scene, so the street furniture moves here.
             props.begin_native(delta);
-            for &(at, _, start, input) in &frame {
+            for &(at, start, input) in &frame {
                 let actor = &mut crash.actors[at];
                 let Some(sim) = actor.body.sim(traffic) else { continue };
                 if actor.released {
@@ -223,7 +262,7 @@ impl WorldScene {
                     let pos = start.position.lerp(actor.last.position, fraction);
                     let rot = start.rotation.slerp(actor.last.rotation, fraction);
                     sim.place_scene_body(physical(pos), orientation(rot), actor.velocity);
-                    sim.body_mut().angular_velocity.y = actor.yaw_rate;
+                    sim.body_mut().angular_velocity = actor.spin;
                     if opening {
                         sim.strike_scene_props(props);
                     }
@@ -259,16 +298,28 @@ impl WorldScene {
             self.impact_fx.step(self.physics.database(), contacts, camera, delta);
         }
         if active {
-            props.set_alpha(crash.clock.alpha());
             // The scene's own recording has these crashes. Kept, they would all sound when the player takes over.
             props.take_sound_contacts();
         }
-        for (at, slot, ..) in frame {
-            let actor = &mut crash.actors[at];
+    }
+
+    fn draw_crash(
+        &mut self,
+        crash: &mut OpeningCrash,
+        spots: &mut [(Target, CarSpot)],
+        travel: &mut [[f32; 4]],
+        alpha: f32,
+    ) {
+        let player_treads = self.target_treads(Target::Player);
+        let Some(traffic) = self.traffic.as_mut() else { return };
+        let (collision, props) = self.residency.world_parts();
+        props.set_alpha(alpha);
+        for (slot, (target, placed)) in spots.iter_mut().enumerate() {
+            let Some(actor) = crash.actors.iter_mut().find(|actor| actor.target == *target) else { continue };
             if actor.released
                 && let Some(sim) = actor.body.sim(traffic)
             {
-                let pose = released_pose(actor.previous.as_ref(), sim.pose(), crash.clock.alpha());
+                let pose = released_pose(actor.previous.as_ref(), sim.pose(), alpha);
                 travel[slot] = pose.wheels.map(|w| w.travel);
                 let mut spot = CarSpot { position: pose.position, rotation: pose.rotation };
                 let footprint = match actor.target {
@@ -282,11 +333,8 @@ impl WorldScene {
                         space::ground_below(collision, p.x, p.y, p.z + 0.65, p.z - 0.5)
                     });
                 }
-                spots[slot].1 = spot;
+                *placed = spot;
             }
-        }
-        if let Some(memory) = self.nis.car_memory() {
-            memory.crash = crash;
         }
     }
 }
@@ -340,5 +388,18 @@ mod tests {
         let body = orientation(model);
         assert!((body * Vec3::Z).abs_diff_eq(physical(model * Vec3::X), 1e-5));
         assert!((body * Vec3::Y).abs_diff_eq(physical(model * Vec3::Z), 1e-5));
+    }
+
+    #[test]
+    fn release_carries_pitch_and_roll_in_world_space_across_the_heading_wrap() {
+        let old = Quat::from_rotation_z(std::f32::consts::PI - 0.01);
+        let new = -Quat::from_euler(glam::EulerRot::ZYX, -std::f32::consts::PI + 0.01, 0.01, -0.02);
+        let spin = attached_spin(old, new, STEP, true);
+        assert!(spin.length() < 2.0 && spin.x.abs() > 0.1 && spin.z.abs() > 0.1);
+        let carried = Quat::from_scaled_axis(spin * STEP) * orientation(old);
+        assert!(carried.dot(orientation(new)).abs() > 0.999999);
+        let junction = attached_spin(old, new, STEP, false);
+        assert_eq!((junction.x, junction.z), (0.0, 0.0));
+        assert!((junction.y.abs() - 0.02 / STEP).abs() < 1e-4);
     }
 }

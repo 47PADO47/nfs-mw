@@ -160,6 +160,7 @@ impl WorldScene {
         let opening = name.eq_ignore_ascii_case("IntroNisDD");
         let simulate_traffic = opening || name.eq_ignore_ascii_case("EndingNis03");
         let mut travels = Vec::with_capacity(spots.len());
+        let mut support = self.nis.car_memory().map(|m| std::mem::take(&mut m.support)).unwrap_or_default();
         for (target, channel) in &mut spots {
             let target = *target;
             let spot = *channel;
@@ -173,43 +174,11 @@ impl WorldScene {
                 Some(memory) => memory.coasts.place(target, spot, attached, braking, dt),
                 None => spot,
             };
-            let last = self.nis.car_memory().and_then(|memory| memory.ground(target, spot.position));
-            let ground = self.ground_at(spot.position).or_else(|| self.grid_ground(target, spot.position));
-            if let (Some(height), Some(memory)) = (ground, self.nis.car_memory()) {
-                memory.set_ground(target, spot.position.with_z(height));
-            }
-            let ground = ground.or(last);
-            if let Some(road) = ground
-                && let Some((treads, scale, _)) = self.target_treads(target)
-                && let Some((placed, travel)) = super::road_pose::place(spot, treads, scale, road, |p, reach| {
-                    space::ground_below(self.residency.collision(), p.x, p.y, road + reach, road - reach)
-                })
-            {
-                let mut travel = travel;
-                *channel = placed;
-                if opening
-                    && !matches!(target, Target::Spawned(_))
-                    && let Some(memory) = self.nis.car_memory()
-                {
-                    memory.flights.follow(target, channel, &mut travel, (treads, scale), (attached, dt));
-                }
-                if let Some(memory) = self.nis.car_memory() {
-                    match simulate_traffic && !attached {
-                        true => memory.sprung.forget(target),
-                        false => memory.sprung.follow(target, channel, &mut travel, (treads, scale), dt),
-                    }
-                }
-                travels.push(travel);
-                continue;
-            }
-            travels.push([0.0; 4]);
-            let lift = match target {
-                Target::Player => self.players.lead().and_then(|drive| drive.sim()).map(|sim| sim.nis_ground_lift()),
-                Target::Traffic(index) | Target::Spawned(index) => {
-                    self.traffic.as_ref().and_then(|traffic| traffic.nis_ground_lift(index))
-                }
-            };
-            *channel = cars::lifted(spot, ground, clearance(lift));
+            *channel = spot;
+            travels.push(self.support_car(&mut support, target, channel, dt, opening, simulate_traffic && !attached));
+        }
+        if let Some(memory) = self.nis.car_memory() {
+            memory.support = support;
         }
         if simulate_traffic {
             self.step_opening_crash(&mut spots, &mut travels, dt);
@@ -367,7 +336,7 @@ impl WorldScene {
 
     /// Some world-space intros end far above or below the road. Near the grid we have an
     /// independent height reference from the car already seated on its starting surface.
-    fn grid_ground(&self, target: Target, at: Vec3) -> Option<f32> {
+    pub(super) fn grid_ground(&self, target: Target, at: Vec3) -> Option<f32> {
         if !self.nis.race_start_scene() {
             return None;
         }
@@ -382,7 +351,7 @@ impl WorldScene {
     }
 
     /// A missed clip-height cast may start under the street. Retry at the mapped road deck.
-    fn ground_at(&self, at: Vec3) -> Option<f32> {
+    pub(super) fn ground_at(&self, at: Vec3) -> Option<f32> {
         let probe = |from, to| space::ground_below(self.residency.collision(), at.x, at.y, from, to);
         first_ground_below(probe, at.z, None).or_else(|| {
             let (net, index) = self.traffic.as_ref()?.road_graph();
