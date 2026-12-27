@@ -1,7 +1,7 @@
 use super::{App, Browser, Context, Job, Mark, ScrollArea, Tone, Ui, size, widgets};
 
 impl Browser {
-    pub(super) fn review(&mut self, ui: &mut Ui) -> bool {
+    pub(crate) fn review(&mut self, ui: &mut Ui) -> bool {
         if let Some((batch, job)) = &self.running {
             let at = batch.current();
             let item = &batch.requests[at].entry;
@@ -43,9 +43,16 @@ impl Browser {
             _ => "mods",
         };
         widgets::strong(ui, format!("{count} {noun}   /   {}   /   {}", size(total), list.snapshot.repo.slug));
+        if let Some(local) = &batch.local {
+            widgets::strong(ui, format!("Then add {} v{} from your local copy.", local.name, local.version));
+        }
         widgets::marked(ui, Mark::Caution, "Only install mods from authors you trust.");
         ui.horizontal(|ui| {
-            if widgets::button_sized(ui, Tone::Main, "Confirm", 16.).clicked() {
+            let label = match self.setup {
+                true => "Confirm and play",
+                false => "Confirm",
+            };
+            if widgets::button_sized(ui, Tone::Main, label, 16.).clicked() {
                 self.confirm = None;
                 self.report = None;
                 let work = batch.clone();
@@ -87,7 +94,7 @@ impl Browser {
 impl App {
     pub(super) fn collect_batch(&mut self, ctx: &Context) {
         let Some(result) = self.browser.running.as_ref().and_then(|(_, job)| job.poll()) else { return };
-        self.browser.running = None;
+        let Some((batch, job)) = self.browser.running.take() else { return };
         if self.browser.closing {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
             return;
@@ -111,7 +118,17 @@ impl App {
             }
         }
         browser.skipped.clear();
+        let success = report.failed.is_empty() && report.remaining == 0 && !job.progress.stopped();
+        if success && let Some(found) = &batch.local {
+            browser.back();
+            self.add_mod(ctx, found.clone());
+            return;
+        }
+        let play = browser.setup && success;
         browser.report = Some(report);
         self.reload(ctx);
+        if play {
+            self.play(ctx);
+        }
     }
 }

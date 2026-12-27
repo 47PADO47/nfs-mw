@@ -31,12 +31,14 @@ impl Outcome {
 
 pub struct Batch {
     pub requests: Vec<Install>,
+    /// A player-picked local mod to add only after its reviewed requirements succeed.
+    pub local: Option<crate::mod_files::Found>,
     current: AtomicUsize,
 }
 
 impl Batch {
     pub fn new(requests: Vec<Install>) -> Self {
-        Self { requests, current: AtomicUsize::new(0) }
+        Self { requests, local: None, current: AtomicUsize::new(0) }
     }
 
     pub fn current(&self) -> usize {

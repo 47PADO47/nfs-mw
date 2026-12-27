@@ -35,6 +35,43 @@ pub fn carbon_on(table: &Table) -> bool {
     table.get("carbon").and_then(|city| city.get("enabled")).and_then(Value::as_bool).unwrap_or(false)
 }
 
+/// Choices for the first-start mod list only. Keep the actual install folders intact.
+#[derive(Default)]
+pub struct SetupGames(std::collections::BTreeSet<String>);
+
+impl SetupGames {
+    const KEY: &'static str = "setup_hidden_games";
+
+    pub fn read(table: &Table) -> Self {
+        Self(
+            table
+                .get(Self::KEY)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
+
+    pub fn selected(&self, id: &str) -> bool {
+        !self.0.contains(id)
+    }
+
+    pub fn set(&mut self, path: &Path, id: &str, on: bool) -> Result<()> {
+        let mut next = self.0.clone();
+        match on {
+            true => next.remove(id),
+            false => next.insert(id.into()),
+        };
+        let values = next.iter().cloned().map(Value::String).collect();
+        config::set(path, Self::KEY, Some(Value::Array(values)))?;
+        self.0 = next;
+        Ok(())
+    }
+}
+
 /// The launcher's own choices, kept in `launcher.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Own {

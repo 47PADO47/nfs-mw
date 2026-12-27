@@ -88,6 +88,9 @@ impl Browser {
                 info.push_str(&format!("   /   {skipped} skipped"));
             }
             widgets::quiet(ui, info);
+            if self.setup {
+                return;
+            }
             let total = self.marks.order.iter().map(|&n| catalog.list.mods[n].size).sum();
             let label = match count {
                 0 => "Install marked".into(),
@@ -120,7 +123,12 @@ impl Browser {
                             ui.allocate_exact_size(vec2(ui.available_width() - 14., 45.), Sense::click());
                         mods::row_background(ui, &response, self.selected == n);
                         let check = egui::Rect::from_center_size(rect.left_center() + vec2(24., 0.), vec2(32., 34.));
-                        let toggle = ui.place(check, egui::Checkbox::without_text(&mut marked));
+                        let unavailable = catalog.blocked_game(item);
+                        let mut box_ui = ui.new_child(egui::UiBuilder::new().max_rect(check));
+                        if unavailable.is_some() {
+                            box_ui.disable();
+                        }
+                        let toggle = box_ui.place(check, egui::Checkbox::without_text(&mut marked));
                         toggle.widget_info(|| {
                             egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), marked, &item.name)
                         });
@@ -155,6 +163,7 @@ impl Browser {
                             (_, _, Some(&parent)) => {
                                 (format!("Needed by {}", catalog.list.mods[parent].name), theme::SIGNAL)
                             }
+                            _ if unavailable.is_some() => (unavailable.unwrap_or_default(), theme::CAUTION),
                             _ if item.blocked() => ("Contains code".into(), theme::CAUTION),
                             _ => (format!("{note}   /   {}", size(item.size)), theme::QUIET),
                         };
@@ -192,7 +201,7 @@ mod tests {
         let list =
             crate::sources::example(&path, crate::sources::Repo::parse("https://github.com/Test/Content").unwrap())
                 .unwrap();
-        let catalog = Catalog { list: &list, library: &library, places: &[] };
+        let catalog = Catalog { list: &list, library: &library, places: &[], setup: None };
         let draw = |browser: &mut Browser, events: Vec<Event>| {
             let input = RawInput {
                 screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(320., 200.))),

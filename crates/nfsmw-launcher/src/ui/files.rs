@@ -81,7 +81,13 @@ impl App {
     pub fn other_games(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         ui.add_space(8.0);
-        widgets::section(ui, "Other games, if you have them");
+        let setup = self.setup.is_some();
+        if setup {
+            widgets::text(ui, "Choose which games to include when selecting mods. You can play without them.");
+        }
+        if !setup {
+            widgets::section(ui, "Other games, if you have them");
+        }
         for (at, place) in self.places.clone().iter().enumerate() {
             ui.push_id(at, |ui| {
                 widgets::card(ui, |ui| {
@@ -108,6 +114,28 @@ impl App {
                     ui.horizontal(|ui| {
                         if widgets::button_sized(ui, Tone::Plain, "Pick a folder", 15.0).clicked() {
                             self.pick(&ctx, Pick::Other(at));
+                        }
+                        if setup {
+                            let mut checked = place.found().is_some() && self.setup_games.selected(place.game.id);
+                            let label = match carbon {
+                                true => "Include Carbon mods and Palmont",
+                                false => "Include mods for this game",
+                            };
+                            let tick = eframe::egui::Checkbox::new(
+                                &mut checked,
+                                eframe::egui::RichText::new(label).font(theme::strong(16.)),
+                            );
+                            if ui.add_enabled(place.found().is_some(), tick).changed() {
+                                if let Err(e) = self.setup_games.set(&self.paths.launcher, place.game.id, checked) {
+                                    self.message = Some((Mark::Caution, format!("Could not save your choice. {e}")));
+                                    return;
+                                }
+                                if carbon {
+                                    self.join_carbon(checked);
+                                    self.reload(&ctx);
+                                }
+                            }
+                            return;
                         }
                         let on = choices::carbon_on(&self.config);
                         if carbon && place.found().is_some() && widgets::switch_row(ui, "Palmont on the map", "", on) {

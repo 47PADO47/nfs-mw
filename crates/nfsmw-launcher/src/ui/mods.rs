@@ -41,8 +41,7 @@ impl App {
                     self.mods.sets = crate::config::read(&self.paths.config.with_file_name("mod-profiles.toml")).ok();
                 }
                 if widgets::button_sized(ui, Tone::Plain, "Sources", 16.).clicked() {
-                    self.browser.open = true;
-                    self.message = None;
+                    self.open_sources(&ctx);
                 }
                 let label = match self.mods.grouped {
                     true => "Load order",
@@ -151,7 +150,7 @@ impl App {
                         widgets::section(ui, cat.label());
                         last = Some(cat);
                     }
-                    let done = ui.push_id(&item.row.id, |ui| self.row(ui, index, item)).inner;
+                    let done = ui.push_id(&item.row.id, |ui| self.row(ui, library, index, item)).inner;
                     act = act.take().or(done);
                 }
                 if shown.is_empty() {
@@ -161,7 +160,7 @@ impl App {
         act
     }
 
-    fn row(&self, ui: &mut Ui, index: usize, item: &Item) -> Option<Act> {
+    fn row(&self, ui: &mut Ui, library: &Library, index: usize, item: &Item) -> Option<Act> {
         let chosen = self.mods.chosen.as_deref() == Some(item.row.id.as_str());
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, ROW), Sense::click_and_drag());
         row_background(ui, &response, chosen);
@@ -179,7 +178,7 @@ impl App {
         let colour = if item.row.enabled { TEXT } else { QUIET };
         let left = rect.left_center() + vec2(66.0, 0.0);
         let width = rect.width() - 106.0;
-        let (line, wrong) = standing(item, self.mods.grouped);
+        let (line, wrong) = standing(library, item, self.mods.grouped);
         widgets::line(ui, left - vec2(0.0, 9.0), width, &item.row.title, theme::strong(15.5), colour);
         widgets::line(
             ui,
@@ -215,10 +214,10 @@ impl App {
 }
 
 /// The small line under a mod's name, and whether something is wrong.
-fn standing(item: &Item, grouped: bool) -> (String, bool) {
+fn standing(library: &Library, item: &Item, grouped: bool) -> (String, bool) {
     let row = &item.row;
     if row.enabled && !row.loaded {
-        return (row.reason.clone().unwrap_or_else(|| "it cannot load".to_owned()), true);
+        return (super::requirements::problem(library, item), true);
     }
     let mut parts = vec![format!("v{}", row.version)];
     if !row.details.authors.is_empty() {
@@ -265,7 +264,7 @@ impl App {
     }
 }
 
-fn popup(button: &egui::Response, inside: impl FnOnce(&mut Ui)) {
+pub(super) fn popup(button: &egui::Response, inside: impl FnOnce(&mut Ui)) {
     let frame = egui::Frame::new().fill(theme::INK).inner_margin(7).stroke(Stroke::new(1., theme::rule()));
     egui::Popup::menu(button).frame(frame).show(inside);
 }

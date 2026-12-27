@@ -40,9 +40,13 @@ impl Github {
 /// Try out a list before publishing it: with this variable set, every repository is read from that local folder.
 const LOCAL: &str = "NFSMW_MOD_SOURCE_FOLDER";
 
+pub(super) fn local() -> Option<PathBuf> {
+    std::env::var_os(LOCAL).filter(|dir| !dir.is_empty()).map(PathBuf::from)
+}
+
 pub(super) fn source() -> Box<dyn Fetch> {
-    match std::env::var_os(LOCAL).filter(|dir| !dir.is_empty()) {
-        Some(dir) => Box::new(Folder(dir.into())),
+    match local() {
+        Some(dir) => Box::new(Folder(dir)),
         None => Box::new(Github::new()),
     }
 }
@@ -68,7 +72,7 @@ fn status(code: u16) -> Result<()> {
     match code {
         200 => Ok(()),
         403 | 429 => bail!("GitHub rate limit or access restriction. Try again later."),
-        404 => bail!("Not found, or private. Check the repository and its files."),
+        404 => bail!("This source or file is private or unavailable."),
         300..=399 => bail!("Unexpected redirect. Use the repository's current address."),
         n => bail!("GitHub returned HTTP {n}."),
     }
