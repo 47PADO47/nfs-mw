@@ -28,7 +28,8 @@ fn an_airborne_helicopter_tracks_current_heat_tuning_without_refilling() {
     police.heli = Some(Helicopter::spawn(Vec3::new(-100.0, 40.0, 0.0), 0.0, Default::default()));
     police.heli.as_mut().unwrap().fuel = 4.0;
     police.heat.as_mut().unwrap().raise_to(5.0);
-    police.think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(true), &|_, _| true);
+    police
+        .think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(true), &|_, _| true, &|_| None);
     let heli = police.heli.as_ref().unwrap();
     assert_eq!(heli.tuning.line_of_sight, 333.0);
     assert_eq!(heli.tuning.search_radius, 4321.0);
@@ -44,16 +45,16 @@ fn a_testing_heat_drop_cuts_the_fuel_to_the_lower_levels_tank() {
     police.heli_plan.level = police.level().unwrap();
     police.heli.as_mut().unwrap().fuel = 300.0;
     let step = crate::scenes::world::drive::STEP;
-    police.think_helicopter(step, true, &view(10.0), sensed(true), &|_, _| true);
+    police.think_helicopter(step, true, &view(10.0), sensed(true), &|_, _| true, &|_| None);
     assert!(police.heli.as_ref().unwrap().fuel > 290.0, "no change while the heat holds");
     police.heat = Some(blackbox_pursuit::Heat::new(1.0, 10.0));
-    police.think_helicopter(step, true, &view(10.0), sensed(true), &|_, _| true);
+    police.think_helicopter(step, true, &view(10.0), sensed(true), &|_, _| true, &|_| None);
     let heli = police.heli.as_ref().unwrap();
     let tank = crate::settings::helicopter::vanilla::FUEL_HEAT[0];
     assert!(heli.fuel <= tank, "{} s left after the drop to heat 1", heli.fuel);
     assert_eq!(heli.tuning.fuel_time, tank);
     police.heat = Some(blackbox_pursuit::Heat::new(5.0, 10.0));
-    police.think_helicopter(step, true, &view(10.0), sensed(true), &|_, _| true);
+    police.think_helicopter(step, true, &view(10.0), sensed(true), &|_, _| true, &|_| None);
     assert!(police.heli.as_ref().unwrap().fuel <= tank, "climbing again does not refill it");
 }
 
@@ -99,7 +100,8 @@ fn slow_motion_crosses_heat_and_debits_support_on_the_fourth_tick() {
 fn flight_samples_the_current_speed_on_its_eighth_tick() {
     let mut police = flying(false);
     let step = crate::scenes::world::drive::STEP;
-    let tick = |police: &mut Police, dt| police.think_helicopter(dt, true, &view(0.0), sensed(true), &|_, _| true);
+    let tick =
+        |police: &mut Police, dt| police.think_helicopter(dt, true, &view(0.0), sensed(true), &|_, _| true, &|_| None);
     tick(&mut police, step);
     let fuel = police.helicopter_status().unwrap().fuel_secs;
     for _ in 0..7 {
@@ -117,7 +119,7 @@ fn losing_the_line_ends_contact_before_the_cone_stops_tracking() {
         let mut input = sensed(false);
         input.hidden_from_heli = !clear;
         for _ in 0..8 {
-            police.think_helicopter(1.0 / 64.0, true, &view(0.0), input, &|_, _| clear);
+            police.think_helicopter(1.0 / 64.0, true, &view(0.0), input, &|_, _| clear, &|_| None);
         }
         (police.helicopter_sight_age(), police.helicopter_tracking(), police.helicopter_sees())
     };
@@ -307,7 +309,8 @@ fn a_helicopter_out_of_play_is_removed_at_once_and_the_next_one_waits() {
     heli.age = blackbox_pursuit::respawn::NEVER_SEEN_SECS + 1.0;
     police.heli = Some(heli);
     police.heli_wait = 0.0;
-    police.think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(true), &|_, _| true);
+    police
+        .think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(true), &|_, _| true, &|_| None);
     assert!(!police.helicopter_present(), "removed, not sent on an exit flight");
     assert_eq!(police.heli_wait, 180.0, "heat 5 waits 180 s for the next one");
 }
@@ -333,7 +336,7 @@ fn enhanced_air_support_can_catch_up_from_beyond_the_recycle_distance() {
         let at = Vec3::X * (tick as f32 * STEP * player.speed);
         player.position = space::to_render(at.to_array());
         police.set_ground_sight_age(-0.25);
-        police.update_in_world(STEP, true, &player, sensed(true), &|_, _| false);
+        police.update_in_world(STEP, true, &player, sensed(true), &|_, _| false, &|_| None);
         let heli = police.heli.as_ref().expect("ground units keep the helicopter assigned");
         assert!(!heli.sight.visible());
         if heli.body.position.distance(at) < 150.0 {
@@ -387,7 +390,8 @@ fn a_helicopter_just_sent_far_behind_waits_for_its_spawn_timer() {
     // timer allows (`CanRespawn`, 10 s when it never stood where it may not be recycled).
     let mut police = chase(5);
     police.heli = Some(Helicopter::spawn(Vec3::new(-900.0, 40.0, 0.0), 0.0, Default::default()));
-    police.think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(false), &|_, _| true);
+    police
+        .think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(false), &|_, _| true, &|_| None);
     assert!(police.helicopter_present(), "kept while its spawn timer runs");
 }
 
@@ -400,7 +404,8 @@ fn a_far_helicopter_in_the_cameras_view_stays() {
         forward: Vec3::NEG_X,
         velocity: Vec3::ZERO,
     }));
-    police.think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(true), &|_, _| true);
+    police
+        .think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(true), &|_, _| true, &|_| None);
     let heli = police.helicopter_status().expect("still flying");
     assert_ne!(heli.mode, HeliMode::Leaving, "and not turned round to leave by distance");
 }
@@ -428,7 +433,7 @@ fn a_ground_sighting_guides_the_helicopter_over_a_rise_with_either_fleet_limit()
             plane: [Vec2::new(-40.0, 260.0), Vec2::new(40.0, 260.0), Vec2::new(0.0, 220.0)],
             height: [21.0, 21.0, 45.0],
         }]);
-        police.set_heli_sheet(HeliFloor { sheet: Some(sheet), joined: None });
+        police.set_heli_sheet(HeliFloor::new(Some(sheet), None));
         police.queue_helicopter(Spawn { position: Vec3::new(-250.0, 20.0, 0.0), heading: std::f32::consts::PI });
         let mut player = view(75.0);
         player.forward = space::to_render(Vec3::X.to_array());
@@ -438,7 +443,7 @@ fn a_ground_sighting_guides_the_helicopter_over_a_rise_with_either_fleet_limit()
             let at = Vec3::X * (tick as f32 * STEP * player.speed);
             player.position = space::to_render(at.to_array());
             police.set_ground_sight_age(-0.25);
-            police.update_in_world(STEP, true, &player, sensed(true), &|_, _| false);
+            police.update_in_world(STEP, true, &player, sensed(true), &|_, _| false, &|_| None);
             let heli = police.heli.as_ref().expect("the helicopter should still be approaching");
             assert_eq!(heli.mode, Mode::Follow);
             gaps.push(heli.body.position.distance(at));

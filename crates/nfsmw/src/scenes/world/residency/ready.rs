@@ -44,6 +44,12 @@ impl Residency {
         }
     }
 
+    /// A helicopter can acquire a new slope only in the drivable section resident at the sample.
+    pub(in crate::scenes::world) fn heli_section(&self, at: [f32; 2]) -> Option<u32> {
+        let (section, tile) = self.zones.drivable_tile(at)?;
+        matches!(self.tiles.get(&tile), Some(TileState::Resident { .. })).then_some(section)
+    }
+
     /// The collision of the tiles that are resident now.
     pub fn collision(&self) -> &CollisionWorld {
         &self.collision
@@ -107,6 +113,18 @@ mod tests {
     fn arrive(residency: &mut Residency, section: u32) {
         let pack = CollisionPack { section, instances: vec![], articles: vec![], objects: vec![] };
         residency.collision.insert(pack);
+    }
+
+    #[test]
+    fn a_helicopter_only_samples_resident_drivable_sections() {
+        let mut residency = on_ground_of(&[101]);
+        let at = [-400.0, 0.0];
+        residency.tiles.insert(0, TileState::Requested);
+        assert_eq!(residency.heli_section(at), None);
+        let tile = TileState::Resident { resources: Default::default(), placed: vec![], packs: vec![] };
+        residency.tiles.insert(0, tile);
+        assert_eq!(residency.heli_section(at), Some(101));
+        assert_eq!(residency.heli_section([5000.0, 5000.0]), None);
     }
 
     #[test]

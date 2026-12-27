@@ -93,6 +93,12 @@ impl Zones {
         union_in_order(zones.map(|zone| self.load_tiles(zone)))
     }
 
+    /// The near tile owning the drivable boundary at this point, without the camera's last-zone fallback.
+    pub(super) fn drivable_tile(&self, at: [f32; 2]) -> Option<(u32, usize)> {
+        let section = self.visible.drivable_at(at)?.section;
+        Some((u32::try_from(section).ok()?, *self.tiles.get(&section)?))
+    }
+
     /// The tiles that can bring the collision of section `number`: its own and its far counterpart.
     pub fn tiles_of(&self, number: u32) -> impl Iterator<Item = usize> + '_ {
         let number = i16::try_from(number).ok();

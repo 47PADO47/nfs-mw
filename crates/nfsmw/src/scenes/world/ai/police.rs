@@ -378,7 +378,7 @@ impl Police {
     /// Returns `true` when the player has got away this frame: the chase should end. Without a world (the tests).
     #[cfg(test)]
     pub fn update(&mut self, dt: f32, pursuing: bool, player: &PlayerView, sensed: Sensed) -> bool {
-        fixture_steps(dt).any(|step| self.update_in_world(step, pursuing, player, sensed, &|_, _| true))
+        fixture_steps(dt).any(|step| self.update_in_world(step, pursuing, player, sensed, &|_, _| true, &|_| None))
     }
 
     /// As [`Police::update`], with the world: `clear(from, to)` is true when the line between two physics points is not
@@ -390,6 +390,7 @@ impl Police {
         player: &PlayerView,
         mut sensed: Sensed,
         clear: &dyn Fn(Vec3, Vec3) -> bool,
+        heli_section: &dyn Fn([f32; 2]) -> Option<u32>,
     ) -> bool {
         if !(dt > 0.0 && dt.is_finite()) {
             return false;
@@ -397,7 +398,7 @@ impl Police {
         self.speed_fx.update(player.speed, player.nitrous, dt);
         self.reset_blink = (self.reset_blink - dt).max(0.0);
         let flying = self.heli.is_some();
-        self.think_helicopter(dt, pursuing, player, sensed, clear);
+        self.think_helicopter(dt, pursuing, player, sensed, clear, heli_section);
         sensed.seen |= self.helicopter_sees();
         let mut evaded = false;
         if pursuing && self.heat.is_some() {

@@ -169,11 +169,18 @@ horizontal component 0.6 along Z adds 1.296 m/s of lateral body velocity.
 A slope along the flight path contributes none. The probes supplied floor
 samples and disabled camera interference. Capture data and tooling stay private.
 
-The adapter keeps its existing normalization of the corrected body velocity.
-On 179 route segments driven at three fixed speeds with continuous pursuit
-contact, applying the raw vector every physics tick caused more early distance
-removals than preserving speed. This is a deliberate difference from the
-isolated PC write. The stock distance threshold and flight speed limit are unchanged.
+A stock PC highway flight supplied 2,437 adjacent samples of body position, speed, terrain queries
+and the velocity written before integration. Using the observed terrain hits, the full correction agreed
+within 0.01 m/s on all samples. Restoring the previous speed missed 180. There were 145 losses of more
+than 0.1 m/s and two gains of that size. The separate far steering blend still uses a unit direction.
+
+A whole-map lookup would have introduced 181 extra short-lead corrections on the same flight. Of 2,437
+queries, 1,973 stayed inside the previous triangle. For the other 464 the drivable section at the query
+was loaded on 187 hits and absent on 277 misses. The observed loaded list and one cached triangle per
+probe account for all of them. The game's own streaming schedule can differ from the recording.
+With the two lead probes restricted to resident terrain, 32 requested velocities still differed.
+Applying the same rule to the destination matched all 2,437 within 0.01 m/s. Search, joined-city
+terrain, distance threshold and flight speed limit are unchanged.
 The user requested continued air support during ground contact under Enhanced
 police limits. That exception is specific to the remake and uses the existing
 ground observation timer. The departure log includes age, remaining fuel, mode, distance,

@@ -201,11 +201,11 @@ second = elev(work.xz) with normal n: if covered and second > work.y:
 produces no sideways movement. The direction to the raised point is projected over
 the distance to the destination even when the destination is farther away. Only
 the destination height and body velocity change. The steering error is measured
-from the original work point. **[ours]** Keep the corrected direction at the
-current speed so repeated slope pushes cannot stall or accelerate the body.
+from the original work point. Multiply the sum by the incoming speed directly.
+A cross-slope correction can therefore slow or speed the body. The far steer alone is normalised for the blend.
 
-If no sheet triangle covers the point (outside the drivable sections) nothing is changed. A debug flag `bIgnoreHeliSheet`
-(always false in shipped play, because `NeverIgnoreHeliSheet` is true) would also disable it. [decomp]
+Each terrain probe reuses its last triangle while inside it. On leaving it, only the loaded drivable section
+at the new point can supply a replacement. A miss clears that probe and applies no correction. **[PC capture]**
 
 ## 5. The flight model (`SimpleChopper`)
 
@@ -442,14 +442,14 @@ and up). Sight uses the world's ray cast on faces only (the line from the helico
 `drive::sight::heli_clear`, passed to `ai/police.rs` as `clear`). The heli sheet's chunk parser and its lookup are in `libs/blackbox-roads/src/heli_sheet.rs`
 (section 1 of `docs/formats/pursuit-data.md`). The sheet is read from `STREAML2RA.BUN` when the track opens
 (`crates/nfsmw-data/src/world/heli_sheet.rs`, a header walk: the 532 MB file is not read whole) and is the helicopter's
-floor (`SheetFloor` in `ai/police.rs`; a flat floor when the sheet is missing). On the install the walk gives the
-documented 51 504 triangles (`tests/real_install/heli_sheet.rs`). Not yet seen in a running game. Rotor sound: `audio/heli` plays it, fed by the scene's `rotor_frame`.
-Not yet heard in a running game. What changed since (spawn rules, search, status, the rotor's real heading) is in the parity pass at the end. The shipped numbers are the spec's; the controller is the spec's, not the decompilation's code.
-Pass 3 (D15): `control.rs` now has the `CheckHeliSheet` steering (look-ahead point, rising-roof and lead-point rules, body
-velocity kick, section 4.2) and the destination lift follows the spec (the old lift raised the destination to the floor
-under the work point even when that floor was lower). The two rules' side push and the lead shortening are [unconfirmed]
-readings. The sheet gives elevation only, so the side push is zero in play until the sheet lookup returns normals (a
-`Heights::floor` override in `ai/police/helpers.rs`). Constants carry tags and pool addresses in the source.
+floor (`FlightTerrain` in `ai/police/helpers.rs`, with a flat fallback when the sheet is missing). The walk gives the
+documented 51 504 triangles (`tests/real_install/heli_sheet.rs`). Rotor sound uses `audio/heli`, fed by the scene's
+`rotor_frame`. The parity pass below covers spawn rules, search, status and the rotor's real heading.
+
+The section 4.2 flight checks use the track's surface normals. The destination and each lead point keep
+separate triangles for the duration of a flight. The host checks a new triangle's owner against the
+resident near tile. Search still reads the full sheet. A joined city's height field remains available
+where it is higher. The streamed sections can differ between machines at a given moment.
 
 ## Verified in `speed.exe`
 

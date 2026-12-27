@@ -17,6 +17,16 @@ pub trait Heights {
     /// The floor elevation under `(x, z)`, or `None` where no sheet covers the point (no floor there).
     fn elevation(&self, x: f32, z: f32) -> Option<f32>;
 
+    /// The flight destination keeps its own terrain history, separate from a search point.
+    fn destination_height(&self, x: f32, z: f32) -> Option<f32> {
+        self.elevation(x, z)
+    }
+
+    /// The short lead has its own terrain history, independent of the farther look-ahead.
+    fn work_floor(&self, x: f32, z: f32) -> Option<Floor> {
+        self.floor(x, z)
+    }
+
     /// The floor under `(x, z)` with the normal of the surface that covers it. A source without normals keeps this
     /// default: a zero normal, which gives the steering no side push (see [`side_push`]).
     fn floor(&self, x: f32, z: f32) -> Option<Floor> {
@@ -141,13 +151,13 @@ pub fn ahead_point(position: Vec3, velocity: Vec3) -> Vec3 {
 
 /// Raises a point to the floor under it, if the heights cover it.
 fn floor_point(point: &mut Vec3, heights: &dyn Heights) {
-    let Some(floor) = heights.elevation(point.x, point.z) else { return };
+    let Some(floor) = heights.destination_height(point.x, point.z) else { return };
     point.y = point.y.max(floor);
 }
 
 /// The rising-roof rule (spec §4.2, the look-ahead point). If the floor under the look-ahead point is above it, the point
 /// is lifted to that floor and the steering direction is returned: the direction to the lifted point plus a side push
-/// from the surface normal. Zero when nothing rises. [unconfirmed] the side push's exact form (see [`side_push`]).
+/// from the surface normal. Zero when nothing rises.
 fn ahead_roof(position: Vec3, ahead: Vec3, heights: &dyn Heights) -> Vec3 {
     let Some(floor) = heights.floor(ahead.x, ahead.z) else { return Vec3::ZERO };
     if floor.height <= ahead.y {
@@ -161,7 +171,7 @@ fn ahead_roof(position: Vec3, ahead: Vec3, heights: &dyn Heights) -> Vec3 {
 /// Project the climb along the raised lead point, keeping the original work
 /// point for the steering error. Only the destination height can change here.
 fn lead_roof(position: Vec3, velocity: Vec3, work: Vec3, dest: &mut Vec3, heights: &dyn Heights) -> Option<Vec3> {
-    let floor = heights.floor(work.x, work.z)?;
+    let floor = heights.work_floor(work.x, work.z)?;
     if floor.height <= work.y {
         return None;
     }
@@ -173,9 +183,9 @@ fn lead_roof(position: Vec3, velocity: Vec3, work: Vec3, dest: &mut Vec3, height
         false => floor.height,
     };
     dest.y = dest.y.max(height);
-    // Keep speed through repeated corrections. The flight model supplies acceleration.
+    // Only the far steering blend uses a unit vector. The slope can add or remove speed here.
     let redirected = dir + side_push(floor.normal, dir, SHEET_STEER_LEAD);
-    Some(redirected.normalize_or_zero() * velocity.length())
+    Some(redirected * velocity.length())
 }
 
 /// Only the horizontal component across the slope pushes the helicopter sideways.
@@ -370,9 +380,19 @@ mod tests {
         assert!(level.velocity.distance(Vec3::new(76.02959, 188.48274, 0.0)) < 1e-3);
         let slope = Roof { edge: 0.0, top: 12.0, normal: Vec3::new(0.0, 0.8, 0.6) };
         let banked = desired(Vec3::ZERO, velocity, &goal, &slope);
-        let redirected = Vec3::new(12.0, 16.0, 1.296).normalize() * 20.0;
+        let redirected = Vec3::new(12.0, 16.0, 1.296);
         assert!(banked.body_velocity.unwrap().distance(redirected) < 1e-4);
         assert!(banked.velocity.distance(Vec3::new(75.9072, 188.3698, 3.15673)) < 1e-3);
+    }
+
+    #[test]
+    fn a_cross_slope_can_reduce_speed_without_shortening_the_climb() {
+        let roof = Roof { edge: 0.0, top: 12.0, normal: Vec3::new(-0.48, 0.8, 0.36) };
+        let mut dest = Vec3::new(300.0, 12.0, 0.0);
+        let body = lead_roof(Vec3::ZERO, Vec3::X * 20.0, Vec3::X * 9.0, &mut dest, &roof).unwrap();
+        assert!(body.distance(Vec3::new(11.37792, 16.0, 0.46656)) < 1e-4);
+        assert!(body.length() < 20.0);
+        assert!((dest.y - 240.19192).abs() < 1e-3);
     }
 
     #[test]
