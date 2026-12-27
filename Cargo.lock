@@ -4620,6 +4620,7 @@ dependencies = [
  "glam 0.34.1",
  "ini-tuning",
  "kira",
+ "libloading",
  "log",
  "mimalloc",
  "nfsmw-career",
