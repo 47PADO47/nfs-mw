@@ -1,38 +1,43 @@
-//! The messages of Palmont's story in the phone's inbox. The game's own 150 messages have a slot each in the profile and
-//! their text in the language table; these have neither. They get numbers above the game's, their texts come from the story
-//! and what the player did with them is in [`super::progress`].
+//! The one message of Palmont in the phone's inbox, which tells of its races. The game's own 150 messages have a slot each in
+//! the profile and their text in the language table; this one has neither. It gets a number above the game's, and what the
+//! player did with it is in [`super::progress`].
 
 use nfsmw_career::phone::{InboxTab, ListEntry};
 
 use super::progress::Progress;
-use super::story::{Message, story};
+use crate::i18n::{self, Args};
 
-/// The number of the story's first message.
-const FIRST: u32 = 100_000;
-
-/// The number of the story's message `id`.
-pub fn number(id: &str) -> Option<u32> {
-    Some(FIRST + u32::try_from(story().number_of(id)?).ok()?)
-}
-
-fn message(number: u32) -> Option<&'static Message> {
-    story().message(number.checked_sub(FIRST)? as usize)
-}
+/// The message's number in the inbox.
+pub const NUMBER: u32 = 100_000;
+/// What a career stores of it.
+const WELCOME: &str = "welcome";
 
 pub fn sender(number: u32) -> Option<String> {
-    message(number).map(|message| story().sender(message).to_owned())
+    text(number, "palmont-text-sender")
 }
 
 pub fn subject(number: u32) -> Option<String> {
-    message(number).map(|message| message.subject.clone())
+    text(number, "palmont-text-subject")
 }
 
 pub fn body(number: u32) -> Option<String> {
-    message(number).map(|message| message.body.clone())
+    text(number, "palmont-text-body")
 }
 
-/// The story's messages for a tab of the inbox, newest first, and whether any message is unread. They are all on the tab of
-/// the messages without a voice.
+fn text(number: u32, name: &str) -> Option<String> {
+    (number == NUMBER).then(|| i18n::text(name, &Args::new()))
+}
+
+/// Notes that the message arrives. False when the career has had it, or any message of an older build.
+pub fn deliver(progress: &mut Progress) -> bool {
+    let first = progress.messages().is_empty();
+    if first {
+        progress.deliver(WELCOME);
+    }
+    first
+}
+
+/// Palmont's message for a tab of the inbox, and whether it is unread. It is on the tab of the messages without a voice.
 pub fn list(tab: InboxTab) -> (Vec<ListEntry>, bool) {
     let mut all = Progress::load().map(|progress| entries(&progress)).unwrap_or_default();
     let unread = all.iter().any(|entry| entry.unread);
@@ -42,12 +47,10 @@ pub fn list(tab: InboxTab) -> (Vec<ListEntry>, bool) {
     (all, unread)
 }
 
+/// The messages of older builds that a career still stores are left out.
 fn entries(progress: &Progress) -> Vec<ListEntry> {
-    let kept = progress.messages().iter().enumerate().rev().filter(|(_, message)| !message.deleted);
-    kept.filter_map(|(at, message)| {
-        Some(ListEntry { id: number(&message.id)?, sequence: u16::try_from(at).ok()?, unread: !message.read })
-    })
-    .collect()
+    let kept = progress.messages().iter().filter(|message| message.id == WELCOME && !message.deleted);
+    kept.map(|message| ListEntry { id: NUMBER, sequence: 0, unread: !message.read }).collect()
 }
 
 /// Marks message `number` read. False when it is one of the game's own.
@@ -61,8 +64,10 @@ pub fn delete(number: u32) -> bool {
 }
 
 fn change(number: u32, change: impl Fn(&mut super::progress::Received)) -> bool {
-    let Some(message) = message(number) else { return false };
-    Progress::note(|progress| progress.message_mut(&message.id).map(&change));
+    if number != NUMBER {
+        return false;
+    }
+    Progress::note(|progress| progress.message_mut(WELCOME).map(&change));
     true
 }
 
@@ -71,22 +76,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_inbox_lists_the_newest_first_and_leaves_out_what_is_deleted_or_no_longer_told() {
+    fn the_message_arrives_once_and_can_be_read_and_deleted() {
         let mut progress = Progress::default();
-        for id in ["arrival-papers", "a message of an older story", "arrival-bets", "pruitt-next"] {
-            progress.deliver(id);
-        }
-        progress.message_mut("arrival-papers").unwrap().read = true;
-        progress.message_mut("arrival-bets").unwrap().deleted = true;
-        let list: Vec<_> = entries(&progress).iter().map(|entry| (entry.id, entry.unread)).collect();
-        assert_eq!(list, [(number("pruitt-next").unwrap(), true), (number("arrival-papers").unwrap(), false)]);
+        assert!(entries(&progress).is_empty());
+        assert!(deliver(&mut progress) && !deliver(&mut progress));
+        assert_eq!(entries(&progress), [ListEntry { id: NUMBER, sequence: 0, unread: true }]);
+        progress.message_mut(WELCOME).unwrap().read = true;
+        assert!(entries(&progress).iter().all(|entry| !entry.unread));
+        progress.message_mut(WELCOME).unwrap().deleted = true;
+        assert!(entries(&progress).is_empty() && !deliver(&mut progress), "a deleted message does not come back");
+    }
+
+    #[test]
+    fn a_career_with_messages_of_an_older_build_hears_and_sees_nothing() {
+        let mut progress = Progress::default();
+        progress.deliver("arrival-papers");
+        assert!(!deliver(&mut progress));
+        assert!(entries(&progress).is_empty(), "an unread one is gone too");
     }
 
     #[test]
     fn the_games_own_messages_are_not_ours() {
-        assert!((0..150).all(|id| body(id).is_none() && !nfsmw_career::phone::is_known(FIRST + id)));
-        let first = number("arrival-papers").unwrap();
-        assert!(sender(first).is_some() && subject(first).is_some() && body(first).is_some());
-        assert!(!nfsmw_career::phone::is_story(first), "it has no voice");
+        assert!((0..150).all(|id| body(id).is_none()) && !nfsmw_career::phone::is_known(NUMBER));
+        for text in [sender(NUMBER), subject(NUMBER), body(NUMBER)] {
+            assert!(text.is_some_and(|text| !text.starts_with("palmont-text")));
+        }
+        assert!(!nfsmw_career::phone::is_story(NUMBER), "it has no voice");
     }
 }

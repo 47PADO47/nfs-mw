@@ -1,5 +1,5 @@
 //! How well the drivers of Palmont's street races and duels drive (`docs/specs/palmont-progress.md`): as well as those the
-//! career has the player race in Rockport now, brought into a range of each driver's own.
+//! career has the player race in Rockport now, brought into a range of each race's own.
 
 use nfsmw_data::gameplay::GameplayData;
 use serde::Deserialize;

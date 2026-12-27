@@ -117,6 +117,6 @@ impl WorldScene {
         self.career_regions();
         self.career_hud();
         self.career_phone(dt);
-        self.palmont_story(dt);
+        self.palmont_street(dt);
     }
 }

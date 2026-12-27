@@ -58,4 +58,4 @@ minimap file and no map picture with its route, so the Custom look draws the lap
 ## Not done
 
 Speed trap and tollbooth races, Carbon's canyon and drift events, shortcuts. What a win counts for is in
-[Progress and story in Palmont](palmont-progress.md).
+[Progress in Palmont](palmont-progress.md).

@@ -1,7 +1,7 @@
 use nfsmw_data::gameplay::Character;
 
 use super::*;
-use crate::palmont::story::story;
+use crate::palmont::street::street;
 
 /// The racers of the career, with the levels of the game's files.
 fn data() -> GameplayData {
@@ -20,15 +20,15 @@ fn data() -> GameplayData {
     GameplayData { characters: racers.map(racer).to_vec(), ..Default::default() }
 }
 
-/// The skill on the street, then of the three duels in the order of the story.
+/// The skill on the street, then of the three duels in their order.
 fn skills(career: Option<(u8, f32)>) -> Vec<f32> {
-    let duels = story().duels().map(|duel| duel.skill);
+    let duels = street().duels.iter().map(|duel| duel.skill);
     let data = data();
-    std::iter::once(story().race.skill).chain(duels).map(|range| range.drivers(&data, career).skill).collect()
+    std::iter::once(street().race.skill).chain(duels).map(|range| range.drivers(&data, career).skill).collect()
 }
 
 #[test]
-fn every_career_meets_the_drivers_in_the_order_of_the_story() {
+fn every_career_meets_the_drivers_in_the_order_of_the_duels() {
     let careers = [None, Some((16, 0.0)), Some((15, -1.0)), Some((8, 0.0)), Some((1, 1.0)), Some((0, 1.0))];
     for career in careers {
         let skills = skills(career);
@@ -62,7 +62,7 @@ fn a_career_that_wins_everything_races_near_the_top() {
 
 #[test]
 fn no_career_drives_as_a_medium_quick_race() {
-    let street = story().race.skill.drivers(&data(), None);
+    let street = street().race.skill.drivers(&data(), None);
     assert!((street.skill - NO_CAREER).abs() < 0.03 && street.adaptive == 0.0, "{street:?}");
 }
 

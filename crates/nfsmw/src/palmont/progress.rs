@@ -20,7 +20,7 @@ pub struct Progress {
     version: u32,
     /// Races won in Palmont, from the street and from the menu, duels included.
     pub wins: u32,
-    /// The chapters whose duel is won.
+    /// The ids of the duels won.
     #[serde(default)]
     duels: Vec<String>,
     /// The messages that arrived, oldest first.
@@ -83,7 +83,7 @@ impl Progress {
         Ok(result)
     }
 
-    /// A damaged file is put aside and the story starts again. A file of a newer build is an error, and stays as it is.
+    /// A damaged file is put aside and the progress starts again. A file of a newer build is an error, and stays as it is.
     fn read(path: &Path) -> Result<Self> {
         let text = match fs::read_to_string(path) {
             Ok(text) => text,
@@ -130,15 +130,15 @@ impl Progress {
         pays && !std::mem::replace(&mut record.paid, true)
     }
 
-    pub fn has_won_duel(&self, chapter: &str) -> bool {
-        self.duels.iter().any(|won| won == chapter)
+    pub fn has_won_duel(&self, id: &str) -> bool {
+        self.duels.iter().any(|won| won == id)
     }
 
     /// Notes a won duel. Returns whether it is the first time.
-    pub fn win_duel(&mut self, chapter: &str) -> bool {
-        let first = !self.has_won_duel(chapter);
+    pub fn win_duel(&mut self, id: &str) -> bool {
+        let first = !self.has_won_duel(id);
         if first {
-            self.duels.push(chapter.to_owned());
+            self.duels.push(id.to_owned());
         }
         first
     }
