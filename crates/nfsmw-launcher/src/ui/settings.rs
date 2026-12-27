@@ -9,6 +9,25 @@ use crate::actions::open;
 use crate::app::{App, Pick};
 use crate::paths::shown;
 
+const STYLES: [(&str, &str, &str); 3] = [
+    ("original", "Original", "The 2005 menus and driving HUD."),
+    ("custom", "Custom", "Redesigned menus and a modern driving HUD."),
+    ("remastered", "Remastered", "Vertical menus, new gauges and a new map."),
+];
+
+fn interface(table: &toml::Table) -> Option<usize> {
+    let legacy = match crate::config::text(table, "radio_hud") {
+        Some("custom") => "custom",
+        _ => "original",
+    };
+    let value = crate::config::text(table, "ui_style").unwrap_or(legacy);
+    STYLES.iter().position(|style| style.0 == value)
+}
+
+fn set_interface(table: &mut toml::Table, index: usize) {
+    table.insert("ui_style".into(), toml::Value::String(STYLES[index].0.into()));
+}
+
 /// Which settings stand together, and in which of the two columns.
 const GROUPS: [(&str, usize, &[&str]); 3] = [
     ("Screen", 0, &["window_mode", "resolution", "max_fps", "vsync"]),
@@ -50,6 +69,9 @@ impl App {
     }
 
     fn settings_column(&mut self, ui: &mut Ui, column: usize, all: bool) {
+        if column == 1 {
+            self.interface_row(ui);
+        }
         for (group, _, keys) in GROUPS.iter().filter(|group| group.1 == column) {
             widgets::section(ui, group);
             for setting in SETTINGS.iter().filter(|setting| keys.contains(&setting.key)) {
@@ -72,6 +94,28 @@ impl App {
         if all && column == 1 {
             self.mods_folder_rows(ui);
         }
+    }
+
+    fn interface_row(&mut self, ui: &mut Ui) {
+        widgets::section(ui, "Interface");
+        let labels = STYLES.iter().map(|style| style.1);
+        let chosen = interface(&self.config);
+        if let Some(at) = ui.push_id("ui_style", |ui| widgets::choices(ui, labels, chosen)).inner {
+            self.change(ui.ctx(), |table| set_interface(table, at));
+        }
+        let help = interface(&self.config).map_or("Set in the game.", |at| STYLES[at].2);
+        widgets::quiet(ui, help);
+        if self
+            .config
+            .get("mod_values")
+            .and_then(|v| v.get("nfsmw"))
+            .and_then(|v| v.get("ui_style_mod"))
+            .and_then(toml::Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+        {
+            widgets::quiet(ui, "A mod theme is selected. Change it in the game's Mods menu.");
+        }
+        ui.add_space(8.);
     }
 
     fn setting_row(&mut self, ui: &mut Ui, setting: &'static Setting) {
@@ -134,5 +178,26 @@ impl App {
         });
         ui.add_space(10.0);
         widgets::quiet(ui, "Sound, controls, cameras and the rest are in the game: Options, and F8 for graphics.");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interface_defaults_to_original_and_preserves_a_mod_theme_and_legacy_settings() {
+        assert_eq!(interface(&toml::Table::new()), Some(0));
+        let mut table: toml::Table =
+            "radio_hud='custom'\nui_theme='bevy'\n[mod_values.nfsmw]\nui_style_mod='example.a/night'".parse().unwrap();
+        assert_eq!(interface(&table), Some(1));
+        let before = table.clone();
+        for (index, value) in ["original", "custom", "remastered"].into_iter().enumerate() {
+            set_interface(&mut table, index);
+            assert_eq!(table["ui_style"].as_str(), Some(value));
+            assert_eq!(interface(&table), Some(index));
+        }
+        table.remove("ui_style");
+        assert_eq!(table, before);
     }
 }
