@@ -55,7 +55,6 @@ struct Actor {
     yaw_rate: f32,
     released: bool,
     previous: Option<CarPose>,
-    ground: Option<f32>,
 }
 
 #[derive(Debug, Default)]
@@ -63,6 +62,9 @@ pub(super) struct OpeningCrash {
     actors: Vec<Actor>,
     clock: FixedClock,
 }
+
+/// The steepest road an attached car climbs, as a rise over a run.
+const STEEPEST: f32 = 0.6;
 
 fn physical(v: Vec3) -> Vec3 {
     Vec3::from(space::to_physics(v))
@@ -87,6 +89,34 @@ fn released_input(braking_racer: bool, (front, rear): (bool, bool)) -> DriveInpu
     }
 }
 
+/// How fast an attached car moved over `delta` in `dt` seconds (physics space). A road carries it up and down; a step no
+/// road makes is one between two decks and lends no speed.
+fn attached_velocity(delta: Vec3, dt: f32) -> Vec3 {
+    let along = delta.with_y(0.0);
+    let climb = if delta.y.abs() <= along.length() * STEEPEST { delta.y } else { 0.0 };
+    along.with_y(climb) / dt
+}
+
+impl Actor {
+    /// Hands the car to its own physics as it was last drawn, still moving. A release lies between two ticks: the body
+    /// takes the place it has `ahead` seconds after that frame, at the next tick, and the pose a tick earlier is kept for
+    /// the picture in between.
+    fn release(&mut self, traffic: &mut TrafficWorld, ground: &WorldGround, ahead: f32) {
+        let (last, velocity, yaw_rate) = (self.last, self.velocity, self.yaw_rate);
+        let Some(sim) = self.body.sim(traffic) else { return };
+        let mut place = |time: f32| {
+            let turn = Quat::from_rotation_y(yaw_rate * time);
+            let at = physical(last.position) + velocity * time;
+            sim.place_scene_body(at, turn * orientation(last.rotation), velocity);
+            sim.body_mut().angular_velocity.y = yaw_rate;
+            sim.prepare_scene_wheels(STEP, ground);
+            sim.pose()
+        };
+        self.previous = Some(place(ahead - STEP));
+        place(ahead);
+    }
+}
+
 impl OpeningCrash {
     pub(super) fn mode(&self, target: Target) -> Option<&'static str> {
         let actor = self.actors.iter().find(|a| a.target == target)?;
@@ -95,13 +125,7 @@ impl OpeningCrash {
 }
 
 impl WorldScene {
-    pub(super) fn step_opening_crash(
-        &mut self,
-        channels: &[(Target, CarSpot)],
-        spots: &mut [(Target, CarSpot)],
-        travel: &mut [[f32; 4]],
-        dt: f32,
-    ) {
+    pub(super) fn step_opening_crash(&mut self, spots: &mut [(Target, CarSpot)], travel: &mut [[f32; 4]], dt: f32) {
         let camera = self.gameplay_lens(self.physics_aspect).position;
         let opening = self.nis.playing_name().is_some_and(|s| s.eq_ignore_ascii_case("IntroNisDD"));
         let player_treads = self.target_treads(Target::Player);
@@ -110,7 +134,9 @@ impl WorldScene {
         let (collision, props) = self.residency.world_parts();
         let ground = WorldGround { collision, surfaces: &self.physics.surfaces };
         let mut frame = Vec::new();
-        for (slot, &(target, spot)) in channels.iter().enumerate() {
+        let ahead = (1.0 - crash.clock.alpha()) * STEP;
+        // Where each car was drawn: the wheels on the road, the body along it.
+        for (slot, &(target, spot)) in spots.iter().enumerate() {
             let Some((motion, _)) = self.nis.car_motion(target) else { continue };
             let at = match crash.actors.iter().position(|a| a.target == target) {
                 Some(at) => at,
@@ -130,7 +156,6 @@ impl WorldScene {
                         target,
                         body,
                         last: spot,
-                        ground: None,
                         velocity: Vec3::ZERO,
                         yaw_rate: 0.0,
                         released: false,
@@ -140,31 +165,21 @@ impl WorldScene {
                 }
             };
             let actor = &mut crash.actors[at];
-            let Some(sim) = actor.body.sim(traffic) else { continue };
-            // The collision rig has its own pivot, tyre clearance and animation frame.
-            // Moving its box to fit the drawn wheels changes collision impulses at release.
-            let p = spot.position;
-            actor.ground = super::car_memory::first_ground_below(
-                |from, to| space::ground_below(collision, p.x, p.y, from, to),
-                p.z,
-                actor.ground,
-            );
-            let spot =
-                super::cars::lifted(spot, actor.ground, super::car_world::clearance(Some(sim.nis_ground_lift())));
+            if actor.body.sim(traffic).is_none() {
+                continue;
+            }
             let delta = physical(spot.position - actor.last.position);
             // A cut relocates the channel, not the car's incoming momentum.
             let continuous = delta.length_squared() <= 25.0 && !actor.released;
             if motion.attached && dt > 0.0 {
-                actor.velocity = if continuous { Vec3::new(delta.x, 0.0, delta.z) / dt } else { Vec3::ZERO };
+                actor.velocity = if continuous { attached_velocity(delta, dt) } else { Vec3::ZERO };
                 let old = physical(actor.last.rotation * Vec3::X);
                 let new = physical(spot.rotation * Vec3::X);
                 actor.yaw_rate =
                     if continuous { old.cross(new).y.atan2(old.x * new.x + old.z * new.z) / dt } else { 0.0 };
             }
             if !motion.attached && !actor.released {
-                sim.place_scene_body(physical(actor.last.position), orientation(actor.last.rotation), actor.velocity);
-                sim.body_mut().angular_velocity.y = actor.yaw_rate;
-                sim.prepare_scene_wheels(STEP, &ground);
+                actor.release(traffic, &ground, ahead);
             }
             if motion.attached {
                 actor.previous = None;
@@ -172,7 +187,7 @@ impl WorldScene {
             actor.released = !motion.attached;
             let start = if continuous { actor.last } else { spot };
             actor.last = spot;
-            let racer = target == Target::Player || sim.collision_racer;
+            let racer = target == Target::Player || actor.body.sim(traffic).is_some_and(|sim| sim.collision_racer);
             let mut input = released_input(opening && racer, motion.brake_lock);
             // The later junction crossing needs its own drive command (nis-events-3.md).
             if !opening {

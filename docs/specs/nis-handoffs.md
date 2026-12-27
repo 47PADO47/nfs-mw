@@ -138,6 +138,12 @@ also discards a pending request on the same frame.
 cross the crest. The scene controls planar position while the suspension
 can leave the road. Between launch and landing the measured fall in
 vertical velocity is about 23 to 24 m/s per second for both vehicles.
-[Ours] Carry their uphill velocity above falling wheel support using the
-mean effective acceleration for this opening sequence. Retain the road
-fit on gentle slopes. Clear the arc at a cut, detachment or landing.
+In the air the original's noses tip down at a steady 25 degrees a second,
+from 8 to 12 degrees up at the launch to 8 to 12 degrees down at the
+landing, over both crests (14.5 s and 17.9 s).
+[Ours] Let the front and the rear axle fly on their own where the road
+falls away faster than that. Each leaves with the climb of the road under
+the car, the rear with the climb the front had at the same place, and
+falls with the mean effective acceleration of this opening sequence. The
+front is a wheelbase ahead and has fallen longer, which gives the steady
+turn. A wheel hangs 10 cm down at most. Clear the arc at a cut, detachment or landing.

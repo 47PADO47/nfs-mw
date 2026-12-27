@@ -28,6 +28,7 @@ mod cop_wait;
 mod events;
 mod tyre_smoke;
 pub(super) use events::SceneLighting;
+mod flight;
 mod handlers;
 mod intro_grid;
 mod kind;
@@ -41,6 +42,7 @@ pub(super) mod report;
 mod road_pose;
 mod scene_list;
 mod skin;
+mod sprung;
 mod world;
 
 pub(super) use cars::Target;

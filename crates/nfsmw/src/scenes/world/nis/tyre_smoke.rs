@@ -65,7 +65,7 @@ impl WorldScene {
         if !motion.attached
             || velocity.length() > 120.0
             || (yaw_rate * dt).abs() > std::f32::consts::FRAC_PI_2
-            || self.nis.car_memory().is_some_and(|memory| memory.airborne(target))
+            || self.nis.car_memory().is_some_and(|memory| memory.flights.airborne(target))
         {
             return;
         }

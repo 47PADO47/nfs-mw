@@ -159,7 +159,6 @@ impl WorldScene {
         let name = self.nis.playing_name().unwrap_or_default();
         let opening = name.eq_ignore_ascii_case("IntroNisDD");
         let simulate_traffic = opening || name.eq_ignore_ascii_case("EndingNis03");
-        let crash_channels = simulate_traffic.then(|| spots.clone());
         let mut travels = Vec::with_capacity(spots.len());
         for (target, channel) in &mut spots {
             let target = *target;
@@ -186,12 +185,19 @@ impl WorldScene {
                     space::ground_below(self.residency.collision(), p.x, p.y, road + reach, road - reach)
                 })
             {
+                let mut travel = travel;
                 *channel = placed;
                 if opening
                     && !matches!(target, Target::Spawned(_))
                     && let Some(memory) = self.nis.car_memory()
                 {
-                    memory.opening_crest(target, &mut channel.position, attached, dt);
+                    memory.flights.follow(target, channel, &mut travel, (treads, scale), (attached, dt));
+                }
+                if let Some(memory) = self.nis.car_memory() {
+                    match simulate_traffic && !attached {
+                        true => memory.sprung.forget(target),
+                        false => memory.sprung.follow(target, channel, &mut travel, (treads, scale), dt),
+                    }
                 }
                 travels.push(travel);
                 continue;
@@ -205,8 +211,8 @@ impl WorldScene {
             };
             *channel = cars::lifted(spot, ground, clearance(lift));
         }
-        if let Some(channels) = crash_channels {
-            self.step_opening_crash(&channels, &mut spots, &mut travels, dt);
+        if simulate_traffic {
+            self.step_opening_crash(&mut spots, &mut travels, dt);
         }
         if let Some(player) = self.players.lead_mut() {
             player.part_smoke(self.traffic.as_ref());
