@@ -51,9 +51,13 @@ fn installed_garage_add_tile_hides_car_actions_and_cannot_inspect_previous_car()
     model.custom_slot = Some("saved".into());
     let mut h = Harness::open(Page::Manager, model);
     let assert_actions = |h: &Harness, car: bool| {
-        for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+        for device in [InputDevice::Keyboard, InputDevice::Xbox, InputDevice::Keyboard] {
             let trees = h.screens.presented(&Bindings::default(), device);
             let tree = &trees.last().unwrap().tree;
+            let y = |word| {
+                tree.nodes.iter().rev().find(|n| n.visible && n.text.as_deref() == Some(word)).unwrap().world.w_axis.y
+            };
+            assert_eq!(y("Back"), y(if car { "Customize Car" } else { "Add New Car" }));
             for caption in ["Showcase", "Delete Car"] {
                 let count = tree.nodes.iter().filter(|n| n.visible && n.text.as_deref() == Some(caption)).count();
                 assert_eq!(count, usize::from(car), "{caption} for {device:?}, selected car={car}");

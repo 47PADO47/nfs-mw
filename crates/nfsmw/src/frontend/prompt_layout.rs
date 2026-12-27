@@ -157,6 +157,18 @@ impl Frame {
         self
     }
 
+    /// The pad's Back group sits just below Accept in Pause_Main. Keep the package spacing
+    /// independent of the width available for the replacement captions.
+    pub(super) fn pause_back_offset(&self, tree: &UiTree) -> f32 {
+        let y = |hash| {
+            tree.nodes.iter().find(|n| n.parent == Some(self.parent) && n.name_hash == hash).map(|n| n.local_position.y)
+        };
+        match (y(0x812A_09D4), y(0x6A21_8478)) {
+            (Some(back), Some(accept)) => back - accept,
+            _ => 0.0,
+        }
+    }
+
     pub fn apply(&self, tree: &mut UiTree, first: usize) {
         for n in &mut tree.nodes[first..] {
             n.parent = Some(self.parent);

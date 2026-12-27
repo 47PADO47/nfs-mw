@@ -356,7 +356,11 @@ pub fn decorate(
             }
             x += key_width;
         }
-        text(tree, &label, x + 3.0 * fit, 0.0, fit, colour, assets);
+        let y = match (pause, device, pressed) {
+            (true, InputDevice::Xbox, Some(Action::MenuBack)) => frame.pause_back_offset(tree),
+            _ => 0.0,
+        };
+        text(tree, &label, x + 3.0 * fit, y, fit, colour);
         x += (text_width(&label, assets) + 22.0) * fit;
         if let Some(action) = pressed {
             areas.push((hint_area(action, frame.world, start, x, HINT_HALF_HEIGHT * fit), first..tree.nodes.len()));
@@ -413,7 +417,7 @@ fn keycap(tree: &mut UiTree, key: &str, x: f32, width: f32, fit: f32, colour: [u
     for dx in [-w * 0.5 + edge * 0.5, w * 0.5 - edge * 0.5] {
         rect(tree, cx + dx, 0.0, edge, h - 2.0 * edge, colour);
     }
-    text(tree, key, cx - text_width(key, assets) * 0.4 * fit, 0.0, 0.8 * fit, colour, assets);
+    text(tree, key, cx - text_width(key, assets) * 0.4 * fit, 0.0, 0.8 * fit, colour);
 }
 
 fn rect(tree: &mut UiTree, x: f32, y: f32, width: f32, height: f32, colour: [u8; 4]) {
@@ -476,22 +480,11 @@ fn image(tree: &mut UiTree, glyph: Glyph, x: f32, y: f32, size: f32) {
     n.world *= Mat4::from_scale(Vec3::new(size, size, 1.0));
     push(tree, n);
 }
-fn text(tree: &mut UiTree, text: &str, x: f32, y: f32, scale: f32, colour: [u8; 4], assets: &UiAssets) {
-    use blackbox_feng::font::TextStyle;
-    let offset = assets.font(FONT).map_or(0.0, |font| {
-        let layout = font.layout_scaled(
-            text,
-            TextStyle { justification: 4, leading: 0, max_width: 0 },
-            assets.texture_size(font.texture_hash).unwrap_or((256, 256)),
-            assets.font_scale(font.hash),
-        );
-        let top = layout.quads.iter().map(|q| q.y0).reduce(f32::min).unwrap_or(0.0);
-        let bottom = layout.quads.iter().map(|q| q.y1).reduce(f32::max).unwrap_or(0.0);
-        (top + bottom) * 0.5
-    });
+// Vertical justification already centres the font line. Descenders must not shift the baseline.
+fn text(tree: &mut UiTree, text: &str, x: f32, y: f32, scale: f32, colour: [u8; 4]) {
     let mut n = node(NodeKind::Text { font: FONT, justification: 4, leading: 0, max_width: 0 }, x, y);
     n.text = Some(text.into());
-    n.world *= Mat4::from_scale(Vec3::new(scale, scale, 1.0)) * Mat4::from_translation(Vec3::new(0.0, -offset, 0.0));
+    n.world *= Mat4::from_scale(Vec3::new(scale, scale, 1.0));
     n.world_colour = colour;
     push(tree, n);
 }

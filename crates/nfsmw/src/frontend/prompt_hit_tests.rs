@@ -53,3 +53,15 @@ fn the_pursuit_result_screens_hint_continue_with_its_key_and_no_back() {
     let pursuit = hint_set(screen::POST_RACE_PURSUIT, Footer::Standard, &bindings, InputDevice::Keyboard);
     assert_eq!(pursuit.get(1).map(|hint| hint.2), Some(Some(Action::MenuButton2)), "the infractions page");
 }
+
+#[test]
+fn captions_with_and_without_descenders_share_the_font_line() {
+    let mut tree = UiTree::default();
+    for label in ["Back", "Accept", "Map"] {
+        text(&mut tree, label, 0.0, 3.0, 0.8, [255; 4]);
+    }
+    for node in tree.nodes {
+        assert!(matches!(node.kind, NodeKind::Text { justification: 4, .. }));
+        assert_eq!(node.world.w_axis.y, 3.0);
+    }
+}

@@ -8,6 +8,15 @@ screen dump"), with the number of runs. The remake's code: `crates/nfsmw/src/fro
 `frontend/screens/pause_background.rs`, `frontend/career_screens/sms_message.rs`, `audio/cell_call.rs`,
 `frontend/flow_sms.rs`.
 
+## Replacement caption alignment
+
+**[exe]** Centre a line using half the font line height, then place the glyphs with their own bearings.
+A descender changes the ink below the baseline without moving the other letters. **[live, one PC controller run]**
+The pause package places the Accept and Back groups at local y 36 and 37. Both captions sit at y 0 within
+their group and share a scale. **[host]** Keep that group difference on the pause controller row, in package
+units before the parent transform. The extra Map caption shares Accept's origin. Generated keyboard hints
+and other rows share a single line origin. Keep the existing key and icon centres and click regions.
+
 ## 1. Two copies of every footer button
 
 A package with a footer holds each button twice, side by side on the same line:

@@ -287,3 +287,23 @@ fn custom_keycaps_fit_and_inherit_footer_transforms_and_visibility() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires installed pause package and fonts"]
+fn pause_prompts_keep_the_authored_pad_offset_only_on_back() {
+    use crate::frontend::{logic::Footer, prompts};
+    let assets = assets();
+    let mut h = Harness::open(screen::PAUSE_MENU, Args { pause: true, ..Args::default() }).unwrap();
+    h.wait(1.0);
+    let raw = h.screens.trees().pop().unwrap();
+    for device in [InputDevice::Xbox, InputDevice::Keyboard] {
+        let mut shown = raw.clone();
+        prompts::decorate(&mut shown, screen::PAUSE_MENU, Footer::PauseMap, &Bindings::default(), device, &assets);
+        let y = |word| {
+            shown.nodes[raw.nodes.len()..].iter().find(|n| n.text.as_deref() == Some(word)).unwrap().local_position.y
+        };
+        assert_eq!(y("Map"), y("Accept"));
+        assert_eq!(y("Back") - y("Accept"), u8::from(device == InputDevice::Xbox) as f32);
+        assert_footer(&raw, &shown, 0x2FE7_4244, 0x81B4_FAD0, &assets);
+    }
+}
