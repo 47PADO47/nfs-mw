@@ -346,7 +346,10 @@ impl App {
             return;
         }
         if self.browser.open && self.page == Page::Mods && pressed(Key::Escape) {
-            self.browser.open = false;
+            self.browser.back();
+            return;
+        }
+        if self.browser.installing() {
             return;
         }
         if pressed(Key::PageDown) {
@@ -406,7 +409,9 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.collect(ctx);
         self.keys(ctx);
-        self.take_dropped(ctx);
+        if !self.browser.installing() && !self.browser.reviewing() {
+            self.take_dropped(ctx);
+        }
     }
 
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
@@ -421,7 +426,9 @@ impl eframe::App for App {
                 return;
             }
             ui.scope_builder(UiBuilder::new().max_rect(menu), |ui| {
-                ui.add_enabled_ui(self.xbox.installing.is_none(), |ui| self.show_menu(ui));
+                ui.add_enabled_ui(self.xbox.installing.is_none() && !self.browser.installing(), |ui| {
+                    self.show_menu(ui)
+                });
             });
             ui.scope_builder(UiBuilder::new().max_rect(page), |ui| match self.page {
                 Page::Play => self.show_home(ui),
@@ -436,7 +443,7 @@ impl eframe::App for App {
         self.show_dialog(ui);
         let busy = self.is_busy();
         if let Some(shot) = &mut self.shot {
-            shot.step(ui.ctx(), busy);
+            shot.step(ui.ctx(), busy, self.browser.show_progress());
         }
     }
 }

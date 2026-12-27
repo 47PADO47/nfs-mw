@@ -11,8 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{job::Progress, safe_path};
 
 mod alternative;
+pub mod batch;
 mod net;
 mod package;
+pub mod selection;
 #[cfg(test)]
 mod tests;
 
@@ -208,7 +210,7 @@ pub fn picture(snapshot: &Snapshot, entry: &Entry, progress: &Progress) -> Resul
 }
 
 /// The existing screenshot harness may supply a local index. This never authorizes an install.
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, test))]
 pub fn example(path: &std::path::Path, repo: Repo) -> Result<Listing> {
     ensure!(path.metadata()?.len() <= MAX_INDEX, "Index too large");
     parse(Snapshot { repo, commit: String::new() }, &std::fs::read(path)?)

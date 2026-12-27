@@ -236,8 +236,6 @@ fn standing(item: &Item, grouped: bool) -> (String, bool) {
 impl App {
     fn toolbar(&mut self, ui: &mut Ui, library: &Library) {
         let categories = Category::choices(library.items.iter().map(|item| &item.row));
-        let current = categories.iter().find(|(cat, _)| *cat == self.mods.category).unwrap_or(&categories[0]);
-        self.mods.category = current.0;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6., 4.);
             let width = (ui.available_width() - 664.).clamp(110., 260.);
@@ -257,52 +255,9 @@ impl App {
                     .font(theme::body(16.))
                     .vertical_align(egui::Align::Center),
             );
-            let (rect, button) = ui.allocate_exact_size(vec2(185., 30.), Sense::click());
-            widgets::bar(ui.painter(), rect, theme::raised());
-            let edge = match button.hovered() || button.has_focus() {
-                true => SIGNAL,
-                false => theme::rule(),
-            };
-            widgets::bar_outline(ui.painter(), rect, Stroke::new(1.2, edge));
-            widgets::line(ui, rect.left_center() + vec2(15., 0.), 144., &current.1, theme::strong(15.5), TEXT);
-            let center = rect.right_center() - vec2(18., 0.);
-            ui.painter().add(egui::Shape::convex_polygon(
-                vec![center + vec2(-5., -3.), center + vec2(5., -3.), center + vec2(0., 3.)],
-                SIGNAL,
-                Stroke::NONE,
-            ));
-            popup(&button, |ui| {
-                ui.set_width(191.);
-                ui.spacing_mut().item_spacing.y = 1.;
-                for (cat, text) in &categories {
-                    let selected = *cat == self.mods.category;
-                    let response = ui.add_sized(
-                        vec2(190., 26.),
-                        egui::Button::selectable(selected, egui::RichText::new(text).font(theme::strong(15.5))),
-                    );
-                    if response.clicked() {
-                        self.mods.category = *cat;
-                        ui.close();
-                    }
-                }
-            });
+            category(ui, &categories, &mut self.mods.category);
             for filter in Filter::ALL {
-                let selected = filter == self.mods.filter;
-                let ink = match selected {
-                    true => theme::INK,
-                    false => TEXT,
-                };
-                let label = ui.painter().layout_no_wrap(filter.label().into(), theme::strong(15.5), ink);
-                let (rect, response) = ui.allocate_exact_size(vec2(label.size().x + 27., 30.), Sense::click());
-                match selected {
-                    true => widgets::bar_blend(ui.painter(), rect, SIGNAL, theme::EMBER),
-                    false => widgets::bar(ui.painter(), rect, theme::raised()),
-                }
-                if response.hovered() || response.has_focus() {
-                    widgets::bar_outline(ui.painter(), rect, Stroke::new(1., TEXT));
-                }
-                ui.painter().galley(rect.center() - label.size() / 2., label, ink);
-                if response.clicked() {
+                if filter_button(ui, filter.label(), filter == self.mods.filter) {
                     self.mods.filter = filter;
                 }
             }
@@ -331,4 +286,57 @@ pub(super) fn row_background(ui: &Ui, response: &egui::Response, chosen: bool) {
         let edge = if response.has_focus() { TEXT } else { SIGNAL };
         painter.rect_stroke(rect, 0.0, Stroke::new(1.3, edge), StrokeKind::Inside);
     }
+}
+
+pub(super) fn category(ui: &mut Ui, categories: &[(Option<Category>, String)], chosen: &mut Option<Category>) {
+    let current = categories.iter().find(|(cat, _)| *cat == *chosen).unwrap_or(&categories[0]);
+    *chosen = current.0;
+    let (rect, button) = ui.allocate_exact_size(vec2(185., 30.), Sense::click());
+    widgets::bar(ui.painter(), rect, theme::raised());
+    let edge = match button.hovered() || button.has_focus() {
+        true => SIGNAL,
+        false => theme::rule(),
+    };
+    widgets::bar_outline(ui.painter(), rect, Stroke::new(1.2, edge));
+    widgets::line(ui, rect.left_center() + vec2(15., 0.), 144., &current.1, theme::strong(15.5), TEXT);
+    let center = rect.right_center() - vec2(18., 0.);
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![center + vec2(-5., -3.), center + vec2(5., -3.), center + vec2(0., 3.)],
+        SIGNAL,
+        Stroke::NONE,
+    ));
+    popup(&button, |ui| {
+        ui.set_width(191.);
+        ui.spacing_mut().item_spacing.y = 1.;
+        for (cat, text) in categories {
+            let selected = *cat == *chosen;
+            let response = ui.add_sized(
+                vec2(190., 26.),
+                egui::Button::selectable(selected, egui::RichText::new(text).font(theme::strong(15.5))),
+            );
+            if response.clicked() {
+                *chosen = *cat;
+                ui.close();
+            }
+        }
+    });
+}
+
+pub(super) fn filter_button(ui: &mut Ui, text: &str, selected: bool) -> bool {
+    let ink = match selected {
+        true => theme::INK,
+        false => TEXT,
+    };
+    let label = ui.painter().layout_no_wrap(text.into(), theme::strong(15.5), ink);
+    let (rect, response) = ui.allocate_exact_size(vec2(label.size().x + 27., 30.), Sense::click());
+    match selected {
+        true => widgets::bar_blend(ui.painter(), rect, SIGNAL, theme::EMBER),
+        false => widgets::bar(ui.painter(), rect, theme::raised()),
+    }
+    if response.hovered() || response.has_focus() {
+        widgets::bar_outline(ui.painter(), rect, Stroke::new(1., TEXT));
+    }
+    ui.painter().galley(rect.center() - label.size() / 2., label, ink);
+
+    response.clicked()
 }

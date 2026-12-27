@@ -2,13 +2,23 @@
 
 Under Mods, open Sources, paste a public repository link such as `https://github.com/owner/repository`
 and press Refresh. The launcher remembers the last working link. It contacts the repository only on
-Refresh, Show preview or a confirmed installation. It never uses an account or token. The game makes
+Refresh, when loading the selected mod's preview or during a confirmed installation. It never uses an account or token. The game makes
 no requests for mod sources.
+
+Search by name, description, ID or author and filter by category or installation status. Select a row
+to see its details. Mark its checkbox to install it. Changing the filters keeps your marks.
+Select all marks the visible choices and skips current or newer copies, code, conflicts and mods
+that need another game you have not set up. You can still mark a mod by hand before setting up
+that game. Use Select all again to clear visible marks. A mod needed by another stays marked.
+
+Review the whole selection once, including any required mods the launcher adds. It installs those
+first. Cancel keeps completed installations. A failed package leaves its dependents uninstalled
+and lets unrelated packages continue. The unfinished mods stay marked for a retry.
 
 The listing identifies what is installed, updates, requirements and conflicts. The switch next to a
 conflict lets you turn off an older copy without removing it. An install requires confirmation, including
 the source and version of any copy it would replace. When a different ID has the same title and
-explicitly conflicts with one installed copy, Replace keeps the old folder and its settings, switches
+explicitly conflicts with one installed copy, the launcher keeps the old folder and its settings, switches
 it off and gives the new copy the same on/off choice. The package must confirm the title and
 conflict before the launcher changes either switch. Other conflicts must be resolved separately.
 

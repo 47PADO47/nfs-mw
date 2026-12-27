@@ -1,24 +1,31 @@
-//! Manual refresh and installation of a selected repository's content mods.
+//! Browse one immutable listing. The review and the worker share the same ordered requests.
+mod list;
+mod review;
 
 use super::{
     theme,
     widgets::{self, Mark, Tone},
 };
 use crate::{
-    app::{App, Done},
+    app::{App, Page},
     config,
     job::{Job, take},
-    sources::{self, Entry, Install, Listing, Repo},
+    sources::{
+        self, Entry, Listing, Repo,
+        batch::{Batch, Outcome},
+        selection::{Catalog, Selection, Status},
+    },
 };
 use eframe::egui::{self, ColorImage, Context, ScrollArea, TextureHandle, Ui};
-use std::{rc::Rc, sync::Arc};
+use nfsmw_config::modding::catalog::Category;
+use std::{
+    collections::{BTreeMap, VecDeque},
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 const KEY: &str = "mods_repository";
-
-enum Answer {
-    Index(Listing),
-    Picture(ColorImage),
-}
 
 #[derive(Default)]
 pub struct Browser {
@@ -26,21 +33,108 @@ pub struct Browser {
     pub link: String,
     listing: Option<Arc<Listing>>,
     selected: usize,
-    work: Option<Job<Result<Answer, String>>>,
-    picture: Option<TextureHandle>,
-    confirm: Option<Install>,
+    work: Option<Job<Result<Listing, String>>>,
+    previews: Previews,
+    search: String,
+    category: Option<Category>,
+    status: Status,
+    marks: Selection,
+    skipped: BTreeMap<usize, String>,
+    confirm: Option<Arc<Batch>>,
+    running: Option<(Arc<Batch>, Job<Outcome>)>,
+    report: Option<Outcome>,
+    closing: bool,
+}
+
+#[derive(Default)]
+struct Previews {
+    focus: Option<(usize, Instant)>,
+    loading: Option<Job<Option<ColorImage>>>,
+    cache: VecDeque<(usize, Option<TextureHandle>)>,
+}
+
+impl Previews {
+    fn cancel(&mut self) {
+        if let Some(job) = self.loading.take() {
+            job.progress.stop();
+        }
+        self.focus = None;
+    }
+
+    fn show(&mut self, ui: &mut Ui, list: &Listing, n: usize) {
+        if self.focus.is_none_or(|(index, _)| index != n) {
+            self.cancel();
+            self.focus = Some((n, Instant::now()));
+        }
+        let item = &list.mods[n];
+        if item.preview.is_none() {
+            return;
+        }
+        if let Some(answer) = self.loading.as_ref().and_then(Job::poll) {
+            self.loading = None;
+            let result = answer.flatten();
+            self.cache.push_front((n, result.map(|p| ui.ctx().load_texture("Package preview", p, Default::default()))));
+            self.cache.truncate(8);
+        }
+        if let Some((_, cached)) = self.cache.iter().find(|(index, _)| *index == n) {
+            let Some(tex) = cached else {
+                widgets::quiet(ui, "Preview unavailable.");
+                return;
+            };
+            let size = tex.size_vec2();
+            ui.image((tex.id(), size * (ui.available_width() / size.x).min(180. / size.y)));
+            return;
+        }
+        widgets::quiet(ui, "Loading preview…");
+        if self.loading.is_some() {
+            return;
+        }
+        if self.focus.is_some_and(|(_, time)| time.elapsed() < Duration::from_millis(120)) {
+            ui.ctx().request_repaint_after(Duration::from_millis(40));
+            return;
+        }
+        let (snapshot, entry) = (list.snapshot.clone(), item.clone());
+        self.loading = Some(Job::start(ui.ctx(), move |p| sources::picture(&snapshot, &entry, p).ok()));
+    }
 }
 
 impl Browser {
     pub fn busy(&self) -> bool {
         self.work.is_some()
+            || self.installing()
+            || self.previews.focus.is_some_and(|(n, _)| {
+                self.listing.as_ref().is_some_and(|list| list.mods[n].preview.is_some())
+                    && !self.previews.cache.iter().any(|(i, _)| *i == n)
+            })
+    }
+
+    pub fn installing(&self) -> bool {
+        self.running.is_some()
+    }
+
+    pub fn reviewing(&self) -> bool {
+        self.confirm.is_some()
+    }
+
+    pub fn show_progress(&self) -> bool {
+        self.running.as_ref().is_some_and(|(batch, _)| batch.current() >= batch.requests.len() / 2)
+    }
+
+    pub fn back(&mut self) {
+        if let Some((_, job)) = &self.running {
+            job.progress.stop();
+            return;
+        }
+        if self.confirm.take().is_some() {
+            return;
+        }
+        self.open = false;
+        self.previews.cancel();
     }
 
     fn reset(&mut self) {
-        self.listing = None;
-        self.confirm = None;
-        self.picture = None;
-        self.selected = 0;
+        self.previews.cancel();
+        *self = Self { open: true, link: std::mem::take(&mut self.link), ..Default::default() };
     }
 
     #[cfg(debug_assertions)]
@@ -54,16 +148,20 @@ impl Browser {
 
 impl App {
     pub fn collect_sources(&mut self, ctx: &Context) {
-        let Some(result) = take(&mut self.browser.work) else {
-            return;
-        };
+        if self.page != Page::Mods || !self.browser.open {
+            self.browser.previews.cancel();
+            self.browser.confirm = None;
+        }
+        if self.browser.installing() && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.browser.closing = true;
+            self.browser.back();
+        }
+        self.collect_batch(ctx);
+        let Some(result) = take(&mut self.browser.work) else { return };
         match result {
             Err(error) => self.message = Some((Mark::Bad, error)),
-            Ok(Answer::Picture(p)) => {
-                self.browser.picture = Some(ctx.load_texture("Package preview", p, Default::default()))
-            }
-            Ok(Answer::Index(index)) => {
-                self.browser.reset();
+            Ok(index) => {
                 let link = format!("https://github.com/{}", index.snapshot.repo.slug);
                 if let Err(e) = config::set(&self.paths.launcher, KEY, Some(toml::Value::String(link.clone()))) {
                     self.message = Some((Mark::Caution, format!("Could not remember the source. {e}")));
@@ -75,38 +173,40 @@ impl App {
     }
 
     pub(super) fn sources(&mut self, ui: &mut Ui) {
+        if self.browser.review(ui) {
+            return;
+        }
         ui.horizontal(|ui| {
             widgets::title(ui, "Mod sources");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if widgets::button_sized(ui, Tone::Plain, "Installed mods", 16.).clicked() {
-                    self.browser.open = false;
+                    self.browser.back();
+                    self.message = None;
                 }
             });
         });
         self.show_message(ui);
-        let busy = self.browser.busy() || self.adding.is_some();
+        let busy = self.browser.work.is_some() || self.adding.is_some();
         ui.add_enabled_ui(!busy, |ui| {
             ui.horizontal(|ui| {
                 let field = egui::TextEdit::singleline(&mut self.browser.link)
                     .hint_text("https://github.com/owner/repository")
-                    .font(super::theme::body(16.))
+                    .font(theme::body(16.))
                     .vertical_align(egui::Align::Center);
-                if ui.add_sized([ui.available_width() - 150., 32.], field).changed() {
+                if ui.add_sized([ui.available_width() - 132., 32.], field).changed() {
                     self.browser.reset();
                 }
-                if widgets::button(ui, Tone::Main, "Refresh").clicked() {
+                if widgets::button_sized(ui, Tone::Plain, "Refresh", 16.).clicked() {
                     self.refresh_source(ui.ctx());
                 }
             });
         });
-        let progress =
-            self.browser.work.as_ref().map(|j| &j.progress).or_else(|| self.adding.as_ref().map(|j| &j.progress));
-        if let Some(progress) = progress {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-            widgets::progress(ui, progress.part());
+        if let Some(job) = &self.browser.work {
+            widgets::progress(ui, job.progress.part());
             if widgets::button_sized(ui, Tone::Plain, "Cancel", 15.).clicked() {
-                progress.stop();
+                job.progress.stop()
             }
+            return;
         }
         let Some(listing) = self.browser.listing.clone() else {
             widgets::quiet(
@@ -119,50 +219,42 @@ impl App {
             widgets::quiet(ui, "No mods listed.");
             return;
         }
-        widgets::quiet(ui, format!("{}   /   {} mods", listing.snapshot.repo.slug, listing.mods.len()));
-        let library = Rc::clone(&self.library);
-        ui.add_enabled_ui(!busy && self.reading.is_none(), |ui| {
-            ui.columns(2, |cols| {
-                ScrollArea::vertical().id_salt("packages").show(&mut cols[0], |ui| {
-                    for (n, item) in listing.mods.iter().enumerate() {
-                        let installed = library.items.iter().find(|i| i.row.id == item.id);
-                        let status = match installed.or_else(|| item.alternative(&library)) {
-                            Some(i) if item.comparison(&i.row.version).is_some_and(|o| o.is_gt()) => "Update",
-                            Some(_) => "Installed",
-                            None => "",
-                        };
-                        ui.push_id(n, |ui| {
-                            let (rect, response) = ui
-                                .allocate_exact_size(egui::vec2(ui.available_width() - 14., 42.), egui::Sense::click());
-                            super::mods::row_background(ui, &response, self.browser.selected == n);
-                            let left = rect.left_center() + egui::vec2(16., 0.);
-                            let font = theme::strong(16.);
-                            let width = rect.width() - 32.;
-                            let note = if status.is_empty() { 0. } else { 82. };
-                            widgets::line(ui, left, width - note, &item.name, font, theme::TEXT);
-                            if note > 0. {
-                                widgets::line(
-                                    ui,
-                                    left + egui::vec2(width - note + 8., 0.),
-                                    note,
-                                    status,
-                                    theme::body(14.5),
-                                    theme::QUIET,
-                                );
-                            }
-                            if response.clicked() || response.gained_focus() {
-                                self.browser.selected = n;
-                                self.browser.picture = None;
-                                self.browser.confirm = None;
-                                self.message = None;
-                            }
-                        });
+        if let Some(report) = &self.browser.report {
+            widgets::marked(ui, Mark::of(report.failed.is_empty() && report.remaining == 0), &report.summary());
+        }
+        ui.add_enabled_ui(!busy && self.reading.is_none() && self.looking.is_none(), |ui| {
+            let library = Rc::clone(&self.library);
+            let catalog = Catalog { list: &listing, library: &library, places: &self.places };
+            let shown = self.browser.filters(ui, &catalog);
+            let install = self.browser.controls(ui, &catalog, &shown);
+            if install {
+                match catalog.resolve(self.browser.marks.roots.clone()) {
+                    Ok(marks) => {
+                        let requests = catalog.requests(
+                            &marks,
+                            &self.paths.mods(self.own.mods_dir.as_deref()),
+                            &self.paths.config,
+                        );
+                        self.browser.marks = marks;
+                        self.browser.confirm = Some(Arc::new(Batch::new(requests)));
+                        self.browser.previews.cancel();
+                        self.message = None;
+                        return;
                     }
-                });
-                let item = &listing.mods[self.browser.selected];
-                ScrollArea::vertical().id_salt(("package", &item.id)).show(&mut cols[1], |ui| {
+                    Err(reason) => self.message = Some((Mark::Caution, reason)),
+                }
+            }
+            ui.columns(2, |cols| {
+                let catalog = Catalog { list: &listing, library: &library, places: &self.places };
+                self.browser.rows(&mut cols[0], &catalog, &shown);
+                let n = self.browser.selected;
+                if shown.is_empty() {
+                    self.browser.previews.cancel();
+                    return;
+                }
+                ScrollArea::vertical().id_salt(("package", n)).show(&mut cols[1], |ui| {
                     ui.set_max_width(ui.available_width() - 14.);
-                    self.package(ui, &listing, item);
+                    self.package(ui, &listing, &listing.mods[n]);
                 });
             });
         });
@@ -178,139 +270,66 @@ impl App {
                 return;
             }
         };
-        self.browser.work = Some(Job::start(ctx, move |progress| {
-            sources::refresh(repo, progress).map(Answer::Index).map_err(|e| format!("{e:#}"))
-        }));
+        self.browser.work =
+            Some(Job::start(ctx, move |progress| sources::refresh(repo, progress).map_err(|e| format!("{e:#}"))));
     }
 
     fn package(&mut self, ui: &mut Ui, list: &Listing, item: &Entry) {
         let library = Rc::clone(&self.library);
-        let installed = library.items.iter().find(|i| i.row.id == item.id);
-        widgets::section(ui, &item.name);
+        let n = self.browser.selected;
+        widgets::strong(ui, &item.name);
+        widgets::quiet(ui, format!("{}   /   v{}   /   {}", item.category_name(), item.version, size(item.size)));
+        if let Some(reason) =
+            self.browser.report.as_ref().and_then(|r| r.failed.get(&item.id)).or_else(|| self.browser.skipped.get(&n))
+        {
+            widgets::marked(ui, Mark::Caution, reason);
+        }
+        if let Some(&parent) = self.browser.marks.needed_by.get(&n) {
+            widgets::quiet(ui, format!("Needed by {}", list.mods[parent].name));
+        }
+        self.browser.previews.show(ui, list, n);
         widgets::text(ui, &item.description);
-        widgets::quiet(ui, format!("By {}   /   {}", item.authors.join(", "), item.license));
-        widgets::quiet(ui, format!("v{}   /   {}   /   {}", item.version, item.category_name(), size(item.size)));
+        if item.blocked() {
+            widgets::marked(ui, Mark::Caution, "Contains code. Install by hand.");
+        }
+        let installed = item.installed(&library);
+        let alternative = installed.is_none().then(|| item.alternative(&library)).flatten();
+        if let Some(old) = installed.or(alternative) {
+            let from = old.source.as_deref().unwrap_or("a local folder or ZIP");
+            widgets::quiet(ui, format!("Installed v{} from {from}", old.row.version));
+        }
+        for other in &library.items {
+            if !item.conflict(other) || alternative.is_some_and(|a| a.row.id == other.row.id) {
+                continue;
+            }
+            let row = &other.row;
+            widgets::marked(ui, Mark::Caution, &format!("Conflicts with {}.", row.title));
+            if widgets::button_sized(ui, Tone::Plain, &format!("Turn off {}", row.title), 15.).clicked() {
+                self.toggle_mod(ui.ctx(), &row.id);
+            }
+        }
         if let Some(min) = &item.min_game {
             widgets::quiet(ui, format!("Needs game {min} or newer"));
         }
         for (id, version) in &item.dependencies {
-            let name = library
-                .items
+            let name = list
+                .mods
                 .iter()
-                .find(|i| i.row.id == *id)
-                .map(|i| i.row.title.as_str())
-                .or_else(|| list.mods.iter().find(|other| other.id == *id).map(|e| e.name.as_str()))
-                .filter(|name| *name != id)
-                .unwrap_or("another mod");
+                .find(|other| other.id == *id)
+                .map(|e| e.name.as_str())
+                .or_else(|| library.items.iter().find(|i| i.row.id == *id).map(|i| i.row.title.as_str()))
+                .unwrap_or(id);
             widgets::quiet(ui, format!("Needs {name} {version}"));
         }
         for id in item.installs.keys() {
-            let game = nfsmw_config::modding::other_games::KNOWN
-                .iter()
-                .find(|g| g.id == id)
-                .map_or("another game", |g| g.name);
+            let game =
+                nfsmw_config::modding::other_games::KNOWN.iter().find(|g| g.id == id).map_or(id.as_str(), |g| g.name);
             widgets::quiet(ui, format!("Uses files from {game}"));
         }
         if !item.requires.is_empty() {
-            widgets::quiet(ui, "Requires game features. Installed mods shows whether this build supports them.");
+            widgets::quiet(ui, "See Installed mods for required game features.");
         }
-        if item.blocked() {
-            widgets::marked(ui, Mark::Caution, "Contains program code, install by hand.");
-            return;
-        }
-        if let Some(tex) = &self.browser.picture {
-            let size = tex.size_vec2();
-            ui.image((tex.id(), size * (ui.available_width() / size.x).min(180. / size.y)));
-        }
-        if self.browser.picture.is_none()
-            && item.preview.is_some()
-            && widgets::button_sized(ui, Tone::Plain, "Show preview", 15.).clicked()
-        {
-            let (snapshot, entry) = (list.snapshot.clone(), item.clone());
-            self.browser.work = Some(Job::start(ui.ctx(), move |p| {
-                sources::picture(&snapshot, &entry, p).map(Answer::Picture).map_err(|e| format!("{e:#}"))
-            }));
-        }
-        let alternative = installed.is_none().then(|| item.alternative(&library)).flatten();
-        let mut blocked = false;
-        for other in &library.items {
-            let row = &other.row;
-            if !row.enabled
-                || !item.conflicts_with(&row.id, &row.version)
-                || alternative.is_some_and(|old| old.row.id == row.id)
-            {
-                continue;
-            }
-            blocked = true;
-            let name = match row.title == row.id {
-                true => "the conflicting mod",
-                false => &row.title,
-            };
-            widgets::marked(ui, Mark::Caution, &format!("Cannot run alongside {name}."));
-            if widgets::button_sized(ui, Tone::Plain, &format!("Turn off {name}"), 15.).clicked() {
-                self.browser.confirm = None;
-                self.toggle_mod(ui.ctx(), &row.id);
-            }
-        }
-        if blocked {
-            return;
-        }
-        if let Some(old) = alternative {
-            widgets::text(ui, "You already have this mod from another source.");
-            widgets::quiet(ui, format!("Installed v{}. The old copy and its settings will be kept.", old.row.version));
-        }
-        if let Some(i) = installed {
-            let from = i.source.as_deref().unwrap_or("a local folder or ZIP");
-            widgets::quiet(ui, format!("Installed v{} from {from}", i.row.version));
-        }
-        if let Some(ask) = &self.browser.confirm {
-            let from = &ask.snapshot.repo.slug;
-            let prompt = match &ask.previous {
-                Some((v, origin)) => format!(
-                    "Replace v{v} from {} with v{} from {from}? A backup will be kept.",
-                    origin.as_deref().unwrap_or("a local folder or ZIP"),
-                    item.version
-                ),
-                None if ask.alternative.is_some() => format!(
-                    "Replace {} with v{} from {from}? The old copy will be switched off. The new one keeps its on/off choice.",
-                    item.name, item.version
-                ),
-                None => format!("Install {} from {from}? Only install mods from authors you trust.", item.name),
-            };
-            widgets::marked(ui, Mark::Caution, &prompt);
-            ui.horizontal(|ui| {
-                if widgets::button_sized(ui, Tone::Main, "Confirm", 16.).clicked()
-                    && let Some(request) = self.browser.confirm.take()
-                {
-                    self.message = None;
-                    self.adding = Some(Job::start(ui.ctx(), move |p| {
-                        sources::install(&request, p)
-                            .map(|_| Done::Added(request.entry.id))
-                            .map_err(|e| format!("{e:#}"))
-                    }));
-                }
-                if widgets::button_sized(ui, Tone::Plain, "Cancel", 16.).clicked() {
-                    self.browser.confirm = None;
-                }
-            });
-            return;
-        }
-        let label = match installed {
-            Some(i) if item.comparison(&i.row.version).is_some_and(|o| o.is_gt()) => "Update",
-            Some(_) => "Replace",
-            None if alternative.is_some() => "Replace",
-            None => "Install",
-        };
-        if widgets::button(ui, Tone::Main, label).clicked() {
-            let root = installed
-                .and_then(|i| i.dir.parent())
-                .map(std::path::Path::to_owned)
-                .unwrap_or_else(|| self.paths.mods(self.own.mods_dir.as_deref()));
-            let previous = installed.map(|i| (i.row.version.clone(), i.source.clone()));
-            let alternative = alternative.map(|old| sources::Alternative::new(self.paths.config.clone(), old));
-            self.browser.confirm =
-                Some(Install { snapshot: list.snapshot.clone(), entry: item.clone(), root, previous, alternative });
-        }
+        widgets::quiet(ui, format!("By {}   /   {}", item.authors.join(", "), item.license));
     }
 }
 

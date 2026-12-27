@@ -1,0 +1,235 @@
+//! Resolve a selection against this snapshot and the installed library, before asking for consent.
+use super::{Alternative, Entry, Install, Listing};
+use crate::library::{Item, Library};
+use nfsmw_config::modding::other_games::{KNOWN, Place};
+use semver::{Version, VersionReq};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+pub enum Status {
+    #[default]
+    All,
+    New,
+    Update,
+    Installed,
+}
+
+impl Status {
+    pub fn accepts(self, status: Self) -> bool {
+        self == Self::All || self == status || (self == Self::Installed && status == Self::Update)
+    }
+}
+
+impl Entry {
+    pub fn installed<'a>(&self, library: &'a Library) -> Option<&'a Item> {
+        library.items.iter().find(|i| i.row.id == self.id)
+    }
+
+    pub fn status(&self, library: &Library) -> Status {
+        match self.installed(library).or_else(|| self.alternative(library)) {
+            None => Status::New,
+            Some(i) if self.comparison(&i.row.version).is_some_and(|o| o.is_gt()) => Status::Update,
+            Some(_) => Status::Installed,
+        }
+    }
+
+    pub fn conflict(&self, other: &Item) -> bool {
+        let row = &other.row;
+        row.enabled
+            && row.id != self.id
+            && (self.conflicts_with(&row.id, &row.version)
+                || other
+                    .conflicts
+                    .get(&self.id)
+                    .is_some_and(|req| Version::parse(&self.version).is_ok_and(|v| req.matches(&v))))
+    }
+
+    pub fn missing_game(&self, places: &[Place]) -> Option<String> {
+        let id = self.installs.keys().find(|id| !places.iter().any(|p| p.game.id == *id && p.found().is_some()))?;
+        Some(KNOWN.iter().find(|g| g.id == id).map_or_else(|| id.clone(), |g| g.name.into()))
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct Selection {
+    /// Explicit marks, in click order. Dependencies disappear with the last parent that needs them.
+    pub roots: Vec<usize>,
+    pub order: Vec<usize>,
+    pub needed_by: BTreeMap<usize, usize>,
+}
+
+pub struct Catalog<'a> {
+    pub list: &'a Listing,
+    pub library: &'a Library,
+    pub places: &'a [Place],
+}
+
+fn satisfies(requirement: &str, version: &str) -> bool {
+    VersionReq::parse(requirement).is_ok_and(|req| Version::parse(version).is_ok_and(|v| req.matches(&v)))
+}
+
+impl Catalog<'_> {
+    /// Expand the graph without recursing through untrusted input. A failed addition never changes earlier marks.
+    pub fn resolve(&self, roots: Vec<usize>) -> Result<Selection, String> {
+        let entries = &self.list.mods;
+        let mut pending = roots.clone();
+        let mut included: BTreeMap<_, _> = roots.iter().map(|&n| (entries[n].id.as_str(), n)).collect();
+        let mut needed_by = BTreeMap::new();
+        let mut at = 0;
+        while at < pending.len() {
+            let n = pending[at];
+            let entry = &entries[n];
+            at += 1;
+            if entry.blocked() {
+                return Err(format!("{} contains code.", entry.name));
+            }
+            let alternative =
+                entry.installed(self.library).is_none().then(|| entry.alternative(self.library)).flatten();
+            for old in &self.library.items {
+                if entry.conflict(old) && alternative.is_none_or(|a| a.row.id != old.row.id) {
+                    return Err(format!("Conflicts with {}.", old.row.title));
+                }
+            }
+            for (id, requirement) in &entry.dependencies {
+                if included.contains_key(id.as_str())
+                    || self.library.items.iter().any(|i| i.row.id == *id && satisfies(requirement, &i.row.version))
+                {
+                    continue;
+                }
+                let Some(dep) = entries.iter().position(|e| e.id == *id) else {
+                    return Err(format!("{} needs {id} {requirement}.", entry.name));
+                };
+                included.insert(entries[dep].id.as_str(), dep);
+                pending.push(dep);
+            }
+        }
+        // A later addition can also replace a previously sufficient installed dependency.
+        let mut edges = BTreeMap::<usize, Vec<usize>>::new();
+        let mut counts = vec![0; entries.len()];
+        for &n in &pending {
+            let entry = &entries[n];
+            for id in entry.conflicts.keys() {
+                if let Some(&other) = included.get(id.as_str())
+                    && entry.conflicts_with(id, &entries[other].version)
+                {
+                    return Err(format!("{} conflicts with {}.", entry.name, entries[other].name));
+                }
+            }
+            for (id, req) in &entry.dependencies {
+                let Some(&dep) = included.get(id.as_str()) else { continue };
+                if !satisfies(req, &entries[dep].version) {
+                    return Err(format!("{} needs {id} {req}.", entry.name));
+                }
+                edges.entry(dep).or_default().push(n);
+                counts[n] += 1;
+                needed_by.entry(dep).or_insert(n);
+            }
+        }
+        let mut order: Vec<_> = pending.iter().copied().filter(|&n| counts[n] == 0).collect();
+        let mut next = 0;
+        while next < order.len() {
+            for &child in edges.get(&order[next]).into_iter().flatten() {
+                counts[child] -= 1;
+                if counts[child] == 0 {
+                    order.push(child);
+                }
+            }
+            next += 1;
+        }
+        if order.len() != pending.len() {
+            return Err("These mods need each other in a loop.".into());
+        }
+        Ok(Selection { roots, order, needed_by })
+    }
+
+    pub fn toggle(&self, marks: &mut Selection, n: usize) -> Result<(), String> {
+        let mut roots = marks.roots.clone();
+        if marks.order.contains(&n) {
+            if let Some(&parent) = marks.needed_by.get(&n) {
+                return Err(format!("Needed by {}. Unmark it first.", self.list.mods[parent].name));
+            }
+            roots.retain(|&i| i != n);
+            *marks = self.resolve(roots)?;
+            return Ok(());
+        }
+        roots.push(n);
+        *marks = self.resolve(roots)?;
+        Ok(())
+    }
+
+    pub fn select_all(&self, marks: &mut Selection, shown: &[usize]) -> BTreeMap<usize, String> {
+        let mut skipped = BTreeMap::new();
+        for &n in shown {
+            if marks.order.contains(&n) {
+                continue;
+            }
+            let item = &self.list.mods[n];
+            if item.status(self.library) == Status::Installed {
+                skipped.insert(n, "Already installed".into());
+                continue;
+            }
+            let mut roots = marks.roots.clone();
+            roots.push(n);
+            let plan = match self.resolve(roots) {
+                Ok(plan) => plan,
+                Err(reason) => {
+                    skipped.insert(n, reason);
+                    continue;
+                }
+            };
+            let mut reason = None;
+            for &added in &plan.order {
+                if marks.order.contains(&added) {
+                    continue;
+                }
+                let candidate = &self.list.mods[added];
+                if let Some(game) = candidate.missing_game(self.places) {
+                    reason = Some(format!("Set up {game} first."));
+                    break;
+                }
+                if let Some(old) = self.library.items.iter().find(|i| candidate.conflict(i)) {
+                    reason = Some(format!("Conflicts with {}.", old.row.title));
+                    break;
+                }
+            }
+            if let Some(why) = reason {
+                skipped.insert(n, why);
+                continue;
+            }
+            *marks = plan;
+        }
+        skipped
+    }
+
+    pub fn clear_visible(&self, marks: &mut Selection, shown: &[usize]) -> Result<(), String> {
+        let visible: BTreeSet<_> = shown.iter().copied().collect();
+        *marks = self.resolve(marks.roots.iter().copied().filter(|n| !visible.contains(n)).collect())?;
+        Ok(())
+    }
+
+    pub fn requests(&self, marks: &Selection, root: &Path, config: &Path) -> Vec<Install> {
+        marks
+            .order
+            .iter()
+            .map(|&n| {
+                let entry = &self.list.mods[n];
+                let installed = entry.installed(self.library);
+                let previous = installed.map(|i| (i.row.version.clone(), i.source.clone()));
+                let alternative = installed
+                    .is_none()
+                    .then(|| entry.alternative(self.library))
+                    .flatten()
+                    .map(|old| Alternative::new(config.to_owned(), old));
+                let folder = installed.and_then(|i| i.dir.parent()).unwrap_or(root);
+                Install {
+                    snapshot: self.list.snapshot.clone(),
+                    entry: entry.clone(),
+                    root: folder.to_owned(),
+                    previous,
+                    alternative,
+                }
+            })
+            .collect()
+    }
+}

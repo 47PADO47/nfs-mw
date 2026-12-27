@@ -12,10 +12,22 @@ pub struct Progress {
     done: AtomicU64,
     total: AtomicU64,
     stop: AtomicBool,
+    phase: AtomicU64,
 }
 
 impl Progress {
+    /// Start a new item in a batch. Keep any cancellation request.
+    pub fn next_item(&self) {
+        self.phase.store(0, Ordering::Relaxed);
+        self.total.store(0, Ordering::Relaxed);
+    }
+
+    pub fn phase(&self) -> u64 {
+        self.phase.load(Ordering::Relaxed)
+    }
+
     pub fn set_total(&self, total: u64) {
+        self.phase.fetch_add(1, Ordering::Relaxed);
         self.done.store(0, Ordering::Relaxed);
         self.total.store(total, Ordering::Relaxed);
     }
@@ -60,7 +72,7 @@ impl<T: Send + 'static> Job<T> {
     }
 
     /// The result, once the job is done. `Some(None)` when it ended without one (it panicked).
-    fn poll(&self) -> Option<Option<T>> {
+    pub(crate) fn poll(&self) -> Option<Option<T>> {
         match self.result.try_recv() {
             Ok(result) => Some(Some(result)),
             Err(TryRecvError::Empty) => None,

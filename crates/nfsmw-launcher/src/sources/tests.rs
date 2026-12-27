@@ -240,3 +240,5 @@ fn replacing_a_differently_named_folder_keeps_the_old_files_and_switches_once() 
         assert_eq!(crate::config::read(&place.config()).unwrap()["mods"]["old"]["mine"].as_integer(), Some(42));
     }
 }
+
+mod marked;
