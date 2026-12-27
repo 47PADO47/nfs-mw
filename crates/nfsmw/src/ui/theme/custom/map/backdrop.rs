@@ -3,10 +3,10 @@
 //! map's backdrop (`full_map/chrome.rs`) dims the whole scene.
 //!
 //! The ring tells what the original's ring round the minimap tells, the heat in a career: it fills clockwise from its foot to
-//! the next heat level, and the level itself stands in the gap at the foot, where the gauge has its gear. A cop ahead is told
-//! by the detector at the top centre (`custom/radar.rs`).
+//! the next heat level, and a flame and the level itself stand in the gap at the foot, where the gauge has its gear. A cop
+//! ahead is told by the detector at the top centre (`custom/radar.rs`).
 
-use blackbox_ui::{Component, LayoutCx, Rect, token_keys};
+use blackbox_ui::{Component, DEFAULT_Z, LayoutCx, Rect, token_keys};
 
 use super::draw::colour;
 use super::heat::{Rise, Shown};
@@ -17,6 +17,7 @@ use crate::settings::hud::HudSettings;
 use crate::ui::theme::custom::art;
 use crate::ui::theme::custom::dial::{RING, RING_AT, TRACK, arc, shade};
 use crate::ui::theme::custom::layout::HudBox;
+use crate::ui::theme::custom::notify::icon::icon;
 use crate::ui::theme::custom::parts::{Parts, centred};
 use crate::ui::theme::custom::shape::Shape;
 use crate::ui::theme::custom::text::Label;
@@ -38,6 +39,10 @@ const HEAT_END: f32 = 158.0;
 /// The level's text at scale 1, and how far under the ring its middle is: an icon on the map's edge passes over it.
 const LEVEL: f32 = 13.0;
 const LEVEL_DOWN: f32 = 6.0;
+/// The flame before the level, as shares of the level's height: its square, how wide it is in it, and the gap after it.
+const FLAME: f32 = 1.1;
+const FLAME_WIDTH: f32 = 0.7;
+const FLAME_GAP: f32 = 0.12;
 
 /// Pushes what lies under `area` at `alpha` onto `out`.
 pub fn ground(
@@ -126,11 +131,26 @@ pub fn rim(
                 let glow = parts.colour(keys::DANGER, 0.7 * left);
                 parts.shape(Shape::new().at_depth(RING_Z).light((foot.x, foot.y), (2.2 * size, 1.6 * size), glow));
             }
-            parts.bare(Label::stencil(format!("×{level}"), LEVEL * grown).justify(centred()), foot);
+            level_sign(&mut parts, level, grown, foot);
         }
         None => add(&mut parts, (-180.0, 180.0), RING, track, RING_Z),
     }
     out.push(Box::new(parts.finish()));
+}
+
+/// The flame and the level as one sign in the middle of `foot`, `grown` times their size.
+fn level_sign(parts: &mut Parts<'_>, level: u32, grown: f32, foot: Rect) {
+    let number = Label::stencil(level.to_string(), LEVEL * grown).justify(centred());
+    let size = parts.sizing().units(LEVEL * grown);
+    let (flame, digits) = (FLAME_WIDTH * size, parts.width(&number));
+    let left = foot.x - (flame + FLAME_GAP * size + digits) / 2.0;
+    let side = FLAME * size;
+    let place = |away: f32| Rect::new(left + flame / 2.0 + away, foot.y + away, side, side);
+    let (shadow, white) = (parts.colour(keys::INK, 0.72), parts.colour(keys::TEXT, 1.0));
+    parts.shape(icon("heat", place(0.8 * parts.scale()), shadow, DEFAULT_Z + 0.1));
+    parts.shape(icon("heat", place(0.0), white, DEFAULT_Z));
+    let right = left + flame + FLAME_GAP * size + digits / 2.0;
+    parts.bare(number, Rect::new(right, foot.y, foot.w, foot.h));
 }
 
 #[cfg(test)]
