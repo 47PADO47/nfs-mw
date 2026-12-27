@@ -23,6 +23,10 @@ const LAWN: f32 = 8.0;
 pub const UNDER: f32 = 1.0;
 /// Nothing this high above an open road is in the way.
 const HEADROOM: f32 = 45.0;
+/// The same where the bridge begins: a cliff stands along the right edge of the canyon road there, and from 7 m up it hangs
+/// over that edge. Its foot reaches so far in over it, metres.
+const OVERHANG: f32 = 6.0;
+const FOOT: f32 = 0.7;
 /// The depth ground is pressed to under a deck that lies on a road.
 const JUST_UNDER: f32 = 0.12;
 /// The same beside that deck, and under its first and last metres, where the road goes under it and comes out again.
@@ -162,7 +166,7 @@ impl Stretch {
             return None;
         }
         let deck = nearest.position[2] + nearest.bank * right;
-        let top = deck + if self.kind == Kind::Bored { tunnel::CEILING } else { HEADROOM };
+        let top = deck + self.height(nearest.along, right - half);
         let on_deck = right.abs() < half - 0.3;
         let within = COMES_OUT..self.road.line.length - COMES_OUT;
         let under = match self.kind {
@@ -174,6 +178,20 @@ impl Stretch {
         let walled = [-JOINED, JOINED].iter().all(|by| self.road.is_walled(side, nearest.along + by));
         let room = if walled { CLOSE } else { -ON_EDGE };
         Some(Way { deck, top, kind: self.kind, on_deck, beside: right.abs() - half, under, room })
+    }
+
+    /// How high above the deck something has to be to be out of the way, so far to the right of its right edge.
+    fn height(&self, along: f32, outside: f32) -> f32 {
+        if self.kind == Kind::Bored {
+            return tunnel::CEILING;
+        }
+        // The cliff itself stays as it is.
+        let by_the_cliff = self.kind == Kind::Laid && std::ptr::eq(self.road, bridge()) && along < TURNS;
+        match (by_the_cliff, outside > -FOOT) {
+            (false, _) => HEADROOM,
+            (true, false) => OVERHANG,
+            (true, true) => 0.0,
+        }
     }
 }
 
@@ -223,6 +241,17 @@ mod tests {
         };
         assert!(!is_clear(1.0, 0.2) && is_clear(1.0, 0.6));
         assert!(is_clear(road.walls[0].range.start + 3.0, 0.0));
+    }
+
+    #[test]
+    fn the_cliff_where_the_bridge_begins_stays() {
+        let (station, half) = (bridge().line.at(20.0), bridge().half_width(20.0));
+        let height = |right: f32| {
+            let [x, y, _] = station.beside(right, 0.0);
+            let way = at([x, y]).unwrap();
+            way.top - way.deck
+        };
+        assert_eq!([half + 0.2, half - 1.0, -half - 0.2].map(|right| height(right).round()), [0.0, 6.0, 6.0]);
     }
 
     #[test]
