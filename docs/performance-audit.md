@@ -351,6 +351,38 @@ surface earlier. The colour pass stayed at 2.80 ms over eight night views in rai
 | Shared sets and map sections went to the graphics card in one piece. | In parts of about 2 MB, at most 10 ms a frame while a loading screen is up. |
 | The depth prepass, ambient occlusion and motion passes were dropped whenever the screen showed no camera view, so the first frame after every loading screen made them again. | They rest until the next camera view. |
 
+## Round thirteen: traffic and police car hitches (2026-12-27)
+
+Finding indicator lenses on a car sampled small patches of paint, but decoded each touched texture in full on the
+frame thread. The search and lens cut now share a 32-entry cache of 4×4 DXT blocks for that car. They still sample
+the same texels of the largest mip. Other formats keep the full decode. The loader, simulation and GPU passes are unchanged.
+
+Release, RTX 5070 Ti, Vulkan, 3840×2160 output, DLSS Performance, High RT, four soft shadow rays, Modern motion blur,
+the player's mod selection. Two 33-second traces per build and scene, alternating old and new. FPS columns average
+the runs. The 1% low is 1000 divided by the mean duration in ms of the slowest 1% of frames in each run. Worst is
+the longest interval across both runs. Counts sum both runs.
+
+| Scene | Average FPS | 1% low FPS | Worst ms | Frames over 25 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Rockport race, dry | 119.4 → 124.3 | 34.3 → 52.4 | 37.0 → 22.8 | 93 → 0 |
+| Rockport chase, heat 3 | 122.9 → 123.8 | 67.1 → 76.2 | 56.3 → 26.5 | 9 → 3 |
+| Palmont circuit | 139.8 → 140.4 | 85.7 → 85.2 | 17.0 → 17.0 | 0 → 0 |
+| Rockport race, wet night | 90.1 → 91.8 | 31.7 → 44.8 | 37.2 → 25.2 | 98 → 2 |
+
+Each Rockport race installed 51 traffic models. Median install time per run fell from 18.3–20.4 to 9.9–10.9 ms.
+Both repeats improved the race and chase lows. Average FPS varied by up to 6% on the same build. Palmont had no
+car installs in these windows and its slowest frames spent most of their time recording and submitting GPU work.
+The worst chase frame with a car upload fell from 34.7 to 26.5 ms. The old 56.3 ms outlier included 49.9 ms in
+frame preparation, cause unknown. A separate 23.6 ms frame included 13.3 ms compiling screen displacement once.
+
+Matched 4K views of two parked traffic cars with indicators held on and off showed no visible change to the lamps.
+The 99th percentile of the largest channel difference on the lit rear lenses was at most 1/255. Tests compare block
+samples against full DXT1, DXT3 and DXT5 decodes, including partial edges, wrapped UVs and cache collisions.
+
+Left alone: moving lamp fitting onto the model loader could delay the next car. The wet colour pass still took
+about 3.9 ms, including 0.8 ms of road reflections. DLSS took 2.3–2.4 ms, motion blur 0.2–0.4 ms and sun shafts
+about 0.2 ms. No repeatable graphics or memory bottleneck explained the car stalls.
+
 ## How to measure
 
 Set `NFSMW_GAME_DIR` to the install first. Then run:

@@ -73,17 +73,42 @@ pub(super) fn passes(paint: Paint, p: &[u8]) -> bool {
     }
 }
 
-/// The decoded pictures of the car, each decoded once.
+struct Block {
+    key: (u32, u32, u32),
+    pixels: [[u8; 4]; 16],
+}
+
+/// Nearby samples of a lamp tend to hit the same few blocks. Keep a small cache for
+/// this car so a few points on its body don't require decoding a full paint sheet.
 #[derive(Default)]
-pub(super) struct Art(HashMap<u32, Option<Vec<u8>>>);
+pub(super) struct Art {
+    blocks: [Option<Block>; 32],
+    plain: HashMap<u32, Option<Vec<u8>>>,
+}
 
 impl Art {
     /// The picture's colour at `uv`; `None` for one that cannot be read.
     pub fn colour(&mut self, texture: &Texture, uv: Vec2) -> Option<[u8; 4]> {
-        let pixels = self.0.entry(texture.name_hash).or_insert_with(|| blackbox_tpk::decode_rgba8(texture)).as_ref()?;
         let (w, h) = (texture.width as usize, texture.height as usize);
+        if w == 0 || h == 0 {
+            return None;
+        }
         let x = ((uv.x.rem_euclid(1.0) * w as f32) as usize).min(w - 1);
         let y = ((uv.y.rem_euclid(1.0) * h as f32) as usize).min(h - 1);
+        if texture.format.block_bytes().is_some() {
+            let (bx, by) = (x / 4, y / 4);
+            let key = (texture.name_hash, bx as u32, by as u32);
+            // An odd row stride spreads adjacent rows over different slots. Only a full key match can hit.
+            let index = (bx + 7 * by) % self.blocks.len();
+            let slot = &mut self.blocks[index];
+            if slot.as_ref().is_none_or(|block| block.key != key) {
+                let pixels = blackbox_tpk::decode_dxt_block(texture, bx as u32, by as u32)?;
+                *slot = Some(Block { key, pixels });
+            }
+            return Some(slot.as_ref()?.pixels[(y % 4) * 4 + x % 4]);
+        }
+        let pixels =
+            self.plain.entry(texture.name_hash).or_insert_with(|| blackbox_tpk::decode_rgba8(texture)).as_ref()?;
         pixels.get((y * w + x) * 4..)?.get(..4)?.try_into().ok()
     }
 }
@@ -205,6 +230,38 @@ mod tests {
     use nfsmw_data::car::indicators::Colour;
 
     use super::*;
+
+    #[test]
+    fn wrapped_lamp_samples_match_full_decodes_across_cache_collisions() {
+        let make = |name_hash, seed| Texture {
+            name: String::new(),
+            name_hash,
+            width: 16,
+            height: 8,
+            mip_levels: 1,
+            format: blackbox_tpk::PixelFormat::Dxt5,
+            compression_type: 0,
+            alpha_usage: blackbox_tpk::AlphaUsage::None,
+            alpha_sorting: false,
+            alpha_blend: 0,
+            flags: 0,
+            tilable_uv: 0,
+            data: (0..128).map(|i| (i * 13 + seed) as u8).collect(),
+            palette: Vec::new(),
+        };
+        let textures = [make(1, 23), make(2, 87)];
+        let pixels = textures.each_ref().map(|t| blackbox_tpk::decode_rgba8(t).unwrap());
+        let mut art = Art::default();
+        for y in 0..8 {
+            for x in 0..16 {
+                let uv = Vec2::new(x as f32 / 16.0 - 1.0, y as f32 / 8.0 + 1.0);
+                let start = (y * 16 + x) * 4;
+                for i in [0, 0, 1, 0] {
+                    assert_eq!(art.colour(&textures[i], uv).unwrap(), pixels[i][start..start + 4]);
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_round_lens_leaves_the_corners_of_its_box_dark() {
