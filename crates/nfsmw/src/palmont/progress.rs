@@ -66,7 +66,7 @@ impl Progress {
     /// Notes what a race of the loaded profile brought. While the career is played this is written when the career is
     /// saved, as the cash of the race is, so that neither is kept without the other. `None`, with nothing changed, when it
     /// is not possible.
-    pub fn earn<R>(change: impl FnOnce(&mut Self) -> R) -> Option<R> {
+    pub fn earn<R>(change: impl Fn(&mut Self) -> R) -> Option<R> {
         let played = CareerHandle::shared().is_active();
         report(path().and_then(|path| path.map(|path| unsaved().earn(&path, played, change)).transpose()))
     }
@@ -175,12 +175,13 @@ impl Unsaved {
         self.of(path).map_or_else(|| Progress::read(path), |progress| Ok(progress.clone()))
     }
 
-    fn earn<R>(&mut self, path: &Path, played: bool, change: impl FnOnce(&mut Progress) -> R) -> Result<R> {
+    fn earn<R>(&mut self, path: &Path, played: bool, change: impl Fn(&mut Progress) -> R) -> Result<R> {
+        // A menu race counts immediately even when the loaded career still has unsaved earnings.
+        if !played {
+            return self.note(path, change);
+        }
         if let Some(progress) = self.of(path) {
             return Ok(change(progress));
-        }
-        if !played {
-            return Progress::update_at(path, change);
         }
         let mut progress = Progress::read(path)?;
         let result = change(&mut progress);
@@ -300,6 +301,22 @@ mod tests {
 
         unsaved.earn(&file, false, |p| p.finish("palmont.2.1.1", true, None, false)).unwrap();
         assert_eq!(Progress::read(&file).unwrap().wins, 1, "a menu race is written at once");
+    }
+
+    #[test]
+    fn a_menu_win_is_saved_without_banking_pending_career_earnings() {
+        let (_dir, file) = file("menu-win");
+        let mut pending = Unsaved::default();
+        pending.earn(&file, true, |p| p.finish("street", true, None, true)).unwrap();
+        pending.earn(&file, false, |p| p.finish("menu", true, None, false)).unwrap();
+        let saved = Progress::read(&file).unwrap();
+        assert_eq!(saved.wins, 1);
+        assert_eq!(saved.races["menu"].wins, 1);
+        assert!(!saved.races.contains_key("street"));
+        pending.save(&file).unwrap();
+        let both = Progress::read(&file).unwrap();
+        assert_eq!(both.wins, 2);
+        assert!(both.races["street"].paid && !both.races["menu"].paid);
     }
 
     #[test]
