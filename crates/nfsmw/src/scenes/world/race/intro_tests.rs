@@ -230,3 +230,24 @@ fn the_final_pursuit_plays_the_installed_intro_once_before_starting_the_chase() 
     assert_eq!(intro_frame(&mut world, &mut current, &mut steps, &env, 0.1), Progress::Done);
     assert_eq!(world.started, vec![Cue::Movie("Storyfmv_her136".into())]);
 }
+
+#[test]
+fn the_grid_is_covered_until_the_first_story_cue_takes_over() {
+    for waited in [0.0, 1.0, 45.0] {
+        assert!(Stage::Loading { waited }.staging());
+    }
+    for first in [IntroStep::Message(2), nis("IntroNis10", Some("movie")), nis("GenericStart", None)] {
+        let steps = VecDeque::from([first]);
+        let queued = Stage::Intro { steps: steps.clone(), current: Playing::Idle };
+        assert!(queued.staging() && queued.waiting_for_picture());
+        let mut current = Playing::Idle;
+        let mut rest = steps;
+        intro_frame(&mut FakeWorld::default(), &mut current, &mut rest, &env(0, None, false), 0.0);
+        let started = Stage::Intro { steps: rest, current };
+        assert!(!started.staging() && !started.waiting_for_picture());
+    }
+    let next =
+        Stage::Outro { steps: VecDeque::from([OutroStep::Movie("next".into())]), current: Playing::Idle, won: true };
+    assert!(next.waiting_for_picture());
+    assert!(!Stage::Running.waiting_for_picture() && !Stage::Running.staging());
+}

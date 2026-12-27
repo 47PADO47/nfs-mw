@@ -121,7 +121,8 @@ fn black_picture() -> Fullscreen {
 impl WorldScene {
     /// What covers the window this frame: a movie, or black while a scene is read, as the original's loading panel is.
     pub(in crate::scenes::world) fn story_picture(&mut self) -> Option<Fullscreen> {
-        let scene_loads = self.nis.is_loading();
+        let scene_loads =
+            self.nis.is_loading() || self.race.as_ref().is_some_and(|session| session.stage.waiting_for_picture());
         self.story_movie.picture(scene_loads)
     }
 

@@ -71,6 +71,22 @@ pub(in crate::scenes::world) enum Playing {
     Nis,
 }
 
+impl Stage {
+    /// Grid placement queues the intro. Its first cue runs on the following update.
+    pub(in crate::scenes::world) fn staging(&self) -> bool {
+        matches!(self, Self::Loading { .. } | Self::Intro { current: Playing::Idle, .. })
+    }
+
+    /// The story must cover the old camera until the next cue takes over.
+    pub(in crate::scenes::world) fn waiting_for_picture(&self) -> bool {
+        match self {
+            Self::Intro { current: Playing::Idle, .. } => true,
+            Self::Outro { current: Playing::Idle, steps, .. } => !steps.is_empty(),
+            _ => false,
+        }
+    }
+}
+
 /// The world's side of a story sequence: it starts a cue, and says whether the movie or NIS that plays is over.
 pub(in crate::scenes::world) trait StoryWorld {
     fn start(&mut self, cue: Cue) -> Playing;

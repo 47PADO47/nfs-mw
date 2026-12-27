@@ -146,3 +146,12 @@ a chain (`16.1.0` to `16.2.2` and on: the outro ends, the next race is queued, t
 - **Not covered:** the frame in which the previous race has just ended and the next is queued (one frame, the old place);
   streaming that a NIS needs away from the race start; the car lot after `16.2.1` (shown over the frozen world); the menu backdrop
   that is built when a movie of the first safe house visit ends.
+
+### First story frame
+
+The grid can be complete one update before the intro runs. Keep the loading
+cover through that update. An intro or outro with a queued first cue has
+no picture yet. Use black behind it until its own card, movie or scene
+takes over. A scene that is still loading keeps its existing black cover.
+A finished or skipped cue that hands back to driving must not extend the
+cover into the countdown. This is a host presentation rule [ours].
