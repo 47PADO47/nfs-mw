@@ -97,6 +97,9 @@ impl Slot {
             bearing: frame.forward.normalize_or_zero().dot((-offset).normalize_or_zero()).clamp(-1.0, 1.0).acos(),
         };
         let words = params::class_words(inputs);
+        rotor.module.place(crate::audio::multichannel::Placement::Rotor(
+            (frame.position - view.camera_position).normalize_or_zero().z,
+        ));
         if !rotor.module.update(&mut DelayedSampler(audio, Group::World, 0.0), frame.dt, &words) {
             self.rotor = None;
         }

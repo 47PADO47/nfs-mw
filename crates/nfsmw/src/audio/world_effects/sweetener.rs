@@ -4,11 +4,12 @@
 use super::super::moment_recordings::STREAM;
 use super::super::moment_stream::Owner;
 use super::super::{Audio, AudioView, Group, explosion, trace::Record, volume};
+use crate::audio::multichannel::{Placement, moment::Handle};
 use blackbox_mixmap::{InputKey, Mixer};
 use glam::Vec3;
 use kira::Tween;
 use kira::sound::PlaybackState;
-use kira::sound::static_sound::StaticSoundHandle;
+
 use nfsmw_data::sound::MomentSound;
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ const NO_PLACE: f32 = 1.0;
 #[derive(Default)]
 pub(in crate::audio) struct Voice {
     mixer: Option<Mixer>,
-    voice: Option<StaticSoundHandle>,
+    voice: Option<Handle>,
     current: Option<(u32, MomentSound)>,
     plays: usize,
 }
@@ -69,7 +70,7 @@ impl Voice {
         mixer.set_input(InputKey::object(0, 0, 6, 5), 32767);
         mixer.process(1.0 / 60.0);
         mixer.set_input(InputKey::object(0, 0, 6, 5), 0);
-        let Some((gain, pan)) = explosion::levels(mixer, definition) else { return };
+        let Some((gain, pan, angle)) = explosion::levels(mixer, definition) else { return };
         self.stop();
         // The photo transition shares the menu submix and survives the photo's world mute.
         // See docs/specs/race-presentation-followup.md.
@@ -77,7 +78,12 @@ impl Voice {
             12 => Group::Sfx,
             _ => Group::World,
         };
-        match audio.play(group, data.volume(volume::decibels(gain)).panning(pan)) {
+        match audio.play_moment(
+            group,
+            data.volume(volume::decibels(gain)).panning(pan),
+            angle,
+            definition.positioned.then_some(Placement::Point),
+        ) {
             Ok(voice) => {
                 self.voice = Some(voice);
                 self.current = Some((key, definition));
@@ -111,10 +117,10 @@ impl Voice {
         explosion::publish(mixer, place.unwrap_or(view.car_position), view);
         set_movie(mixer, movie);
         mixer.process(dt);
-        let Some((gain, pan)) = explosion::levels(mixer, definition) else { return };
+        let Some((gain, _, angle)) = explosion::levels(mixer, definition) else { return };
         let tween = Tween { duration: Duration::ZERO, ..Tween::default() };
-        voice.set_volume(volume::decibels(gain), tween);
-        voice.set_panning(pan, tween);
+        voice.voice.set_volume(volume::decibels(gain), tween);
+        voice.move_to(angle, tween);
     }
 
     #[cfg(test)]

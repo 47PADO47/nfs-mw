@@ -1,8 +1,7 @@
 //! Sound output: `kira` plays what the decoders (`ea-audio`) and the synthesiser (`blackbox-ginsu`) produce.
 //!
-//! [`Audio`] owns the output device, four mixer groups (effects, music, engine, HUD) under a master volume and a
-//! cache of the sounds read from the install's banks. Without a usable device it still exists and every
-//! call fails with a message, so the game runs silent instead of stopping.
+//! [`Audio`] owns the output, group controls and bank cache. The Windows worker
+//! keeps the mixer running during device loss. See docs/specs/speaker-output.md.
 
 mod aems;
 #[cfg(test)]
@@ -20,6 +19,8 @@ pub use chase::roam::{RoamEvent, RoamFeed};
 pub use common_effects::CommonEvent;
 pub use heli::HeliFrame;
 pub use siren::{SirenFrame, SirenSource};
+#[cfg(windows)]
+mod device;
 pub mod environment;
 pub mod environment_context;
 mod filter;
@@ -28,6 +29,7 @@ mod output;
 mod replay;
 mod shaped;
 mod spatial;
+pub(crate) mod speakers;
 mod speedbreaker;
 mod view;
 mod wet;
@@ -47,6 +49,7 @@ mod menu_ambience;
 mod mixer;
 mod moment_recordings;
 mod moment_stream;
+mod multichannel;
 pub mod nis;
 pub mod oneshot;
 mod pause;
@@ -62,6 +65,8 @@ mod refs;
 mod scene_sound;
 mod silent;
 mod siren;
+#[cfg(windows)]
+mod spatial_output;
 #[cfg(windows)]
 mod speaker_output;
 mod speech;
@@ -103,6 +108,7 @@ pub use volume::{Group, Volumes};
 
 struct Output {
     manager: OutputManager,
+    parents: Vec<TrackHandle>,
     sfx: TrackHandle,
     world: TrackHandle,
     music: TrackHandle,
@@ -194,7 +200,7 @@ pub struct Audio {
     #[cfg(windows)]
     movie_surround: bool,
     #[cfg(windows)]
-    surround: Option<surround::Playback>,
+    surround: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// The host's scene-change count the scene's sounds were last stopped for (`scene_sound.rs`).
     scene_seen: u32,
 }
@@ -238,10 +244,13 @@ impl Audio {
         self.prop_sounds.insert(profile, sound.clone());
         Some(sound)
     }
-    /// Open the default output device. When there is none, or it fails, the returned value is silent and says
-    /// why in the log.
+    #[cfg(test)]
     pub fn new(dir: GameDir, volumes: Volumes) -> Self {
-        let output = match Output::open(silent::wanted()) {
+        Self::configured(dir, volumes, Default::default())
+    }
+
+    fn configured(dir: GameDir, volumes: Volumes, mode: crate::settings::AudioOutput) -> Self {
+        let output = match Output::open(silent::wanted(), mode) {
             Ok(output) => Some(output),
             Err(e) => {
                 log::warn!("no sound: {e}");
@@ -406,33 +415,6 @@ impl Audio {
             Group::Radio => &mut out.radio,
         };
         track.play(data).map_err(|e| e.to_string())
-    }
-
-    /// Plays a scene's soundtrack (a movie's sound), in place of the one playing. No volume group moves it: a movie has
-    /// its own level (`docs/specs/stream-levels.md`, section 6).
-    pub fn play_music(&mut self, data: StaticSoundData) -> Result<(), String> {
-        self.stop_music("replaced");
-        let seconds = data.duration().as_secs_f64();
-        let handle = self.output()?.movie.play(data).map_err(|e| e.to_string())?;
-        let instance = self.trace.instance();
-        self.trace_stream(streams::Event::Start, streams::Kind::Movie, instance, &format!("seconds={seconds:.3}"));
-        self.music = Some((handle, instance));
-        Ok(())
-    }
-
-    /// Stops the soundtrack, if one is playing; `reason` goes to the audio trace.
-    pub fn stop_music(&mut self, reason: &str) {
-        #[cfg(windows)]
-        {
-            self.surround = None;
-        }
-        let Some((mut handle, instance)) = self.music.take() else { return };
-        let event = match handle.state() {
-            kira::sound::PlaybackState::Stopped => streams::Event::End,
-            _ => streams::Event::Stop,
-        };
-        handle.stop(Tween::default());
-        self.trace_stream(event, streams::Kind::Movie, instance, reason);
     }
 
     /// The gameplay database, shared by the session (see `nfsmw_data::shared::attributes`).

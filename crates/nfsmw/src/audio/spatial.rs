@@ -7,6 +7,8 @@ pub(super) struct Params {
     pub dry: f32,
     pub wet: f32,
     pub pan: f32,
+    pub azimuth: u16,
+    pub place: super::multichannel::Placement,
     pub mono: bool,
 }
 
@@ -77,7 +79,8 @@ mod tests {
     use super::*;
     #[test]
     fn wet_gain_is_independent_of_dry_and_pan() {
-        let params = Params { gain: 0.5, dry: 0.0, wet: 0.75, pan: -1.0, mono: true };
+        let params =
+            Params { gain: 0.5, dry: 0.0, wet: 0.75, pan: -1.0, azimuth: 0, place: Default::default(), mono: true };
         assert_eq!(params.gains(), [0.0, 0.0, 0.375]);
         assert_eq!(Params { dry: 1.0, pan: 1.0, ..params }.gains(), [0.0, 0.5, 0.375]);
     }

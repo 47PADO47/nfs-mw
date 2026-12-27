@@ -160,6 +160,7 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         game_music_volume: value(&get, GAME_MUSIC_VOLUME, Percent::from_str),
         sfx_volume: value(&get, SFX_VOLUME, Percent::from_str),
         engine_volume: value(&get, ENGINE_VOLUME, Percent::from_str),
+        audio_output: None,
         speech_volume: value(&get, SPEECH_VOLUME, Percent::from_str),
         hud: value(&get, HUD, parse_bool),
         tire_smoke: value(&get, TIRE_SMOKE, parse_bool),

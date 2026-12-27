@@ -5,6 +5,7 @@ use glam::Vec3;
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Thunderclap {
     pub number: u32,
+    pub cloud: Vec3,
     pub close: bool,
     /// Loudness against the recording's own, by distance.
     pub gain: f32,
@@ -82,7 +83,7 @@ impl AudioView {
     }
 }
 
-fn azimuth(offset: Vec3, forward: Vec3) -> i32 {
+pub(super) fn azimuth(offset: Vec3, forward: Vec3) -> i32 {
     let forward = Vec3::new(forward.x, forward.y, 0.0).normalize_or_zero();
     let offset = Vec3::new(offset.x, offset.y, 0.0);
     let angle = offset.dot(Vec3::Z.cross(forward)).atan2(offset.dot(forward));

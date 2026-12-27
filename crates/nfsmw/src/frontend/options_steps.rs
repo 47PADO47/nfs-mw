@@ -69,6 +69,20 @@ pub(super) fn turn<T>(value: T, len: usize, forward: bool, next: impl Fn(T) -> T
     (0..steps).fold(value, |value, _| next(value))
 }
 
+use super::{GraphicsSetting, Setting, Settings};
+pub(super) fn percent_of(s: &Settings, setting: Setting) -> Option<Percent> {
+    Some(match setting {
+        Setting::MasterVolume => s.master_volume,
+        Setting::SfxVolume => s.sfx_volume,
+        Setting::EngineVolume => s.engine_volume,
+        Setting::MenuMusicVolume => s.menu_music_volume,
+        Setting::GameMusicVolume => s.game_music_volume,
+        Setting::SpeechVolume => s.speech_volume,
+        Setting::Graphics(GraphicsSetting::AoIntensity) => s.ao_intensity,
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::shown;

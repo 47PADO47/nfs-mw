@@ -22,7 +22,18 @@ fn supported(channels: u16, mask: u32, kind: EndpointFormFactor, physical: Optio
     matches!((channels, mask), (6, 0x3f | 0x60f) | (8, 0x63f)) && physical.is_none_or(|p| p & mask == mask)
 }
 
-fn default_device(devices: &IMMDeviceEnumerator) -> Result<(IMMDevice, Vec<u16>)> {
+fn configured(device: &IMMDevice, channels: u16, mask: u32) -> Result<(bool, bool)> {
+    // SAFETY: read-only endpoint properties, with the device alive in this apartment.
+    unsafe {
+        let props = device.OpenPropertyStore(STGM_READ)?;
+        let kind = EndpointFormFactor(u32::try_from(&props.GetValue(&PKEY_AudioEndpoint_FormFactor)?)? as i32);
+        let speakers = props.GetValue(&PKEY_AudioEndpoint_PhysicalSpeakers)?;
+        let physical = (!speakers.is_empty()).then(|| u32::try_from(&speakers)).transpose()?;
+        Ok((supported(channels, mask, kind, physical), physical.is_some()))
+    }
+}
+
+pub(super) fn default_device(devices: &IMMDeviceEnumerator) -> Result<(IMMDevice, Vec<u16>)> {
     // SAFETY: the enumerator is live in this apartment. Copy and free the returned task allocation.
     unsafe {
         let device = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
@@ -33,7 +44,7 @@ fn default_device(devices: &IMMDeviceEnumerator) -> Result<(IMMDevice, Vec<u16>)
     }
 }
 
-struct Apartment;
+pub(super) struct Apartment;
 impl Drop for Apartment {
     fn drop(&mut self) {
         // SAFETY: paired with the successful initialization on this worker.
@@ -48,11 +59,14 @@ pub(super) struct Stream {
     id: Vec<u16>,
     format: Format,
     frames: u32,
+    pub surround: bool,
+    pub confirmed: bool,
+    pub rear_pair: bool,
     _apartment: Apartment,
 }
 
 impl Stream {
-    pub fn open() -> Result<Option<Self>> {
+    pub fn open() -> Result<Self> {
         // SAFETY: the worker owns the apartment and releases all interfaces before it closes.
         let (apartment, devices, device, id, client, mix) = unsafe {
             CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
@@ -62,39 +76,51 @@ impl Stream {
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             let raw = client.GetMixFormat()?;
             // Only read the extension when the driver reports the full structure.
+            let rate = (*raw).nSamplesPerSec;
             let mix = ((*raw).wFormatTag == 0xfffe && (*raw).cbSize >= 22)
                 .then(|| raw.cast::<WAVEFORMATEXTENSIBLE>().read_unaligned());
             CoTaskMemFree(Some(raw.cast()));
-            (apartment, devices, device, id, client, mix)
+            (apartment, devices, device, id, client, (mix, rate))
         };
-        let Some(mix) = mix else { return Ok(None) };
-        let channels = mix.Format.nChannels;
-        let rate = mix.Format.nSamplesPerSec;
-        let subtype = mix.SubFormat;
+        let (mix, rate) = mix;
+        ensure!((8000..=384000).contains(&rate), "invalid endpoint rate");
         const FLOAT: GUID = GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71);
-        if !matches!(channels, 6 | 8)
-            || !(44100..=192000).contains(&rate)
-            || subtype != FLOAT
-            || mix.Format.wBitsPerSample != 32
-            || mix.Format.nBlockAlign != channels * 4
-        {
-            return Ok(None);
-        }
-        // SAFETY: these are read-only SDK properties. Initialize copies the validated
-        // native format during the call. This stream shares the endpoint with the game.
+        let native = mix.filter(|m| {
+            let format = m.Format;
+            let subtype = m.SubFormat;
+            matches!(format.nChannels, 2 | 6 | 8)
+                && subtype == FLOAT
+                && format.wBitsPerSample == 32
+                && format.nBlockAlign == format.nChannels * 4
+        });
+        let rear_pair = native.is_some_and(|m| m.Format.nChannels == 6 && m.dwChannelMask == 0x3f);
+        let (surround, confirmed) = native
+            .filter(|m| matches!(m.Format.nChannels, 6 | 8))
+            .and_then(|m| configured(&device, m.Format.nChannels, m.dwChannelMask).ok())
+            .unwrap_or_default();
+        // For an unfamiliar format ask the shared engine for conversion. Never
+        // reject headphones, a missing speaker property or an unusual rate.
+        let stereo = WAVEFORMATEX {
+            wFormatTag: 3,
+            nChannels: 2,
+            nSamplesPerSec: rate,
+            nAvgBytesPerSec: rate * 8,
+            nBlockAlign: 8,
+            wBitsPerSample: 32,
+            cbSize: 0,
+        };
+        let (wave, flags) = match &native {
+            Some(m) => (&m.Format, 0),
+            None => (&stereo, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY),
+        };
+        // SAFETY: For an extensible format the entire extension is live
+        // behind wave. Initialize copies it before returning.
         let (render, frames) = unsafe {
-            let props = device.OpenPropertyStore(STGM_READ)?;
-            let kind = EndpointFormFactor(u32::try_from(&props.GetValue(&PKEY_AudioEndpoint_FormFactor)?)? as i32);
-            let speakers = props.GetValue(&PKEY_AudioEndpoint_PhysicalSpeakers)?;
-            let physical = (!speakers.is_empty()).then(|| u32::try_from(&speakers)).transpose()?;
-            if !supported(channels, mix.dwChannelMask, kind, physical) {
-                return Ok(None);
-            }
-            client.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 400_000, 0, &mix.Format, None)?;
+            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 300_000, 0, wave, None)?;
             (client.GetService()?, client.GetBufferSize()?)
         };
-        let format = Format { channels: channels.into(), rate };
-        Ok(Some(Self { render, client, devices, id, format, frames, _apartment: apartment }))
+        let format = Format { channels: wave.nChannels.into(), rate };
+        Ok(Self { render, client, devices, id, format, frames, surround, confirmed, rear_pair, _apartment: apartment })
     }
 
     pub fn format(&self) -> Format {
@@ -163,14 +189,17 @@ mod tests {
     #[test]
     #[ignore = "opens a configured surround endpoint once and submits only zeros"]
     fn silent_speaker_device_open() -> Result<()> {
-        let mut stream = Stream::open()?.ok_or_else(|| anyhow::anyhow!("no compatible speaker output"))?;
+        let mut stream = Stream::open()?;
         let (_, frames) = stream.space()?;
         stream.submit(&vec![0.0; frames as usize * stream.format.channels])?;
         stream.start()?;
         std::thread::sleep(std::time::Duration::from_millis(25));
         assert!(stream.still_default()?);
         assert!(stream.space()?.0 < frames);
-        println!("silent shared output {:?}, {frames} frames", stream.format);
+        println!(
+            "silent shared output {:?}, {frames} frames, surround={}, confirmed={}",
+            stream.format, stream.surround, stream.confirmed
+        );
         Ok(())
     }
 }

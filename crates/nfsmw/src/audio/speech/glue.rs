@@ -1,7 +1,5 @@
 //! Speech inside [`Audio`]: loaded on first use, updated every frame.
 
-use kira::track::TrackBuilder;
-
 use super::random::Rng;
 use super::{Context, Files, KiraSink, Outcome, Speech, SpeechParams};
 use crate::audio::Audio;
@@ -103,7 +101,11 @@ impl Audio {
         let big = self.dir.resolve(BIG).ok_or_else(|| format!("{BIG} is not in the install"))?;
         let files = Files::open(&index, &evt, big, Rng::for_run(Stream::SpeechFiles))?;
         let track = match self.output.as_mut() {
-            Some(out) => Some(out.manager.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?),
+            Some(out) => Some(crate::audio::multichannel::group(
+                &mut out.manager,
+                &mut out.parents,
+                crate::audio::multichannel::Tap::Centre,
+            )?),
             None => None,
         };
         let mut speech = Speech::new(

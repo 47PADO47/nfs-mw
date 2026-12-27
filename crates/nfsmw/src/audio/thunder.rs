@@ -2,8 +2,9 @@
 use super::moment_stream::Owner;
 use super::view::Thunderclap;
 use super::{Audio, AudioView, Group, stream_levels, volume};
+use crate::audio::multichannel::{Placement, moment::Handle};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
-use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
+use kira::sound::static_sound::StaticSoundData;
 use kira::{Tween, sound::PlaybackState};
 use nfsmw_data::sound::MomentSound;
 use std::time::Duration;
@@ -26,7 +27,7 @@ pub(super) struct Slot {
     recordings: [Vec<Recording>; 2],
     failed: [Option<String>; 2],
     mixer: Option<Mixer>,
-    voice: Option<StaticSoundHandle>,
+    voice: Option<Handle>,
     elapsed: f32,
     delay: f32,
     seed: u32,
@@ -186,7 +187,10 @@ impl Audio {
         let gain = mixer.volume(OBJECT, recording.definition.volume_slot).unwrap_or(0.0);
         let gain = stream_levels::moment_gain(gain) * clap.map_or(1.0, |clap| clap.gain);
         let sound = recording.sound.clone().volume(volume::decibels(gain));
-        match self.play(Group::World, sound) {
+        let offset = clap.map(|c| c.cloud).filter(|v| v.is_finite() && v.length_squared() > 0.);
+        let angle = offset.map_or(0, |v| super::view::azimuth(v, view.camera_forward) as u16);
+        let placement = offset.map(|v| Placement::Strike(v.normalize_or_zero().z));
+        match self.play_moment(Group::World, sound, angle, placement) {
             Ok(voice) => {
                 self.thunder.voice = Some(voice);
                 self.thunder.lightning.due = None;
@@ -204,7 +208,7 @@ mod tests {
     fn a_strike_thunders_once_and_gives_up_when_the_radio_stays_busy() {
         let mut lightning = Lightning::default();
         assert_eq!(lightning.hear(Thunderclap::default(), 0.1), None);
-        let clap = Thunderclap { number: 1, close: true, gain: 0.8 };
+        let clap = Thunderclap { number: 1, close: true, gain: 0.8, ..Default::default() };
         assert_eq!(lightning.hear(clap, 0.1), Some(clap));
         lightning.due = None;
         assert_eq!(lightning.hear(clap, 0.1), None, "played");
@@ -215,7 +219,7 @@ mod tests {
     #[test]
     fn a_world_without_a_strike_yet_is_silent_and_its_first_strike_is_heard() {
         let none = Thunderclap::default();
-        let first = Thunderclap { number: 1, close: false, gain: 0.5 };
+        let first = Thunderclap { number: 1, close: false, gain: 0.5, ..Default::default() };
         let mut lightning = Lightning::default();
         assert_eq!(lightning.hear(none, 0.1), None);
         assert_eq!(lightning.hear(first, 0.1), Some(first));

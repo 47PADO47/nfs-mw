@@ -8,12 +8,13 @@
 //! until the request changes.
 use super::radio::feeder::FileSource;
 use super::streams::{Event, Kind};
-use super::{Audio, Group, pcm, volume};
+use super::{Audio, multichannel::scene, volume};
 use ea_audio::speech::{Sentences, SpeechIndex};
 use game_install::GameDir;
 use kira::Tween;
 use kira::sound::PlaybackState;
-use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
+#[cfg(test)]
+use kira::sound::static_sound::StaticSoundHandle;
 use nfsmw_data::sound::nis_take;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -48,7 +49,7 @@ impl Requested {
 }
 
 /// The result of reading a take: `Ok(None)` when the scene has no stream.
-type Take = Result<Option<StaticSoundData>, String>;
+type Take = Result<Option<scene::Clip>, String>;
 
 /// A take being decoded on its own thread; the thread leaves the result in it.
 type Slot = Arc<Mutex<Option<Take>>>;
@@ -107,7 +108,7 @@ fn spawn_take(dir: &GameDir, scene: &str, countdown: bool) -> Slot {
 #[derive(Default)]
 pub(super) struct NisAudio {
     requested: Requested,
-    voice: Option<StaticSoundHandle>,
+    voice: Option<scene::Handle>,
     /// The trace instance and the scene of `voice`.
     voice_instance: u64,
     voice_scene: Option<String>,
@@ -168,7 +169,7 @@ impl NisAudio {
     /// Puts `voice` in the place of a decoded take, for tests over an install without the NIS stream.
     #[cfg(test)]
     pub(super) fn set_voice(&mut self, voice: StaticSoundHandle) {
-        self.voice = Some(voice);
+        self.voice = Some(scene::Handle::single(voice));
     }
 
     /// The scene whose take the voice plays.
@@ -246,7 +247,7 @@ fn load(dir: &GameDir, scene: &str, countdown: bool) -> Take {
     let path = dir.resolve(STREAM).ok_or("NISAudio.big missing")?;
     let file = FileSource::open(path).map_err(|e| e.to_string())?;
     let decoded = tables.index.banks()[take.bank].decode(&file, take.take).map_err(|e| e.to_string())?;
-    Ok(Some(pcm::stream(&decoded)))
+    Ok(Some(scene::Clip::new(&decoded)))
 }
 
 impl Audio {
@@ -292,9 +293,8 @@ impl Audio {
         };
         // A take that was ready late starts where it would have been, in step with the picture.
         let late = self.nis.asked.map_or(0.0, |asked| asked.elapsed().as_secs_f64());
-        let sound = sound.start_position(late);
         let level = volume::decibels(self.stream_levels.nis(&scene));
-        match self.play(Group::Sfx, sound.volume(level)) {
+        match self.output().and_then(|o| o.sfx.play(sound.at(late, level)).map_err(|e| e.to_string())) {
             Ok(voice) => {
                 let instance = self.trace.instance();
                 self.trace_stream(Event::Start, Kind::Nis, instance, &scene);

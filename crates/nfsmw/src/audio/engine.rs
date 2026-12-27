@@ -204,6 +204,7 @@ impl SoundData for EngineVoice {
                 filter_handle,
                 control_left: 0.0,
                 release_left: 0.12,
+                panner: Default::default(),
                 wet_sender: None,
             }),
             EngineHandle(control),
@@ -257,6 +258,7 @@ struct EngineSound {
     filter_handle: CutoffHandle,
     control_left: f64,
     release_left: f64,
+    panner: super::multichannel::Panner,
     wet_sender: Option<super::wet::Sender>,
 }
 
@@ -322,10 +324,18 @@ impl Sound for EngineSound {
             self.filter.process(chunk, dt, info);
             let mut wet = [0.0_f32; 256];
             let wet_gain = self.control.wet_gain.get();
+            let wide = super::multichannel::enabled();
             for (i, frame) in chunk.iter_mut().enumerate() {
                 wet[i] = (frame.left + frame.right) * 0.5 * wet_gain;
+                if wide {
+                    *frame *= dry;
+                    continue;
+                }
                 frame.left *= left_gain;
                 frame.right *= right_gain;
+            }
+            if wide {
+                self.panner.route(chunk, written, super::multichannel::Placement::Player, 0, true);
             }
             if let Some(sender) = &self.wet_sender {
                 sender.mono(written, &wet[..chunk.len()]);

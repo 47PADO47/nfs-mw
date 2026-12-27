@@ -31,6 +31,8 @@ pub fn rows(category: Category, caps: &Capabilities, style: UiStyle) -> Vec<Row>
             row(Setting::SpeechVolume, Title::Key("options-police-dispatch-volume")),
             player_row(PlayerRow::InteractiveMusic),
             player_row(PlayerRow::EaTrax),
+            row(Setting::AudioOutput, Title::Key("options-audio-output")),
+            row(Setting::SpeakerTest, Title::Key("options-speaker-test")),
             row(Setting::MovieSurround, Title::Key("options-movie-surround")),
         ],
         Category::Video => super::video_rows::first(caps),
@@ -64,6 +66,9 @@ pub fn rows(category: Category, caps: &Capabilities, style: UiStyle) -> Vec<Row>
             row(Setting::DiscordJoin, Title::Key("options-discord-join")),
         ],
     };
+    if !cfg!(windows) {
+        rows.retain(|row| !matches!(row.setting, Setting::AudioOutput | Setting::SpeakerTest));
+    }
     match (category, style) {
         (Category::Audio, UiStyle::Custom) => rows.extend([hud(HudSetting::Sounds), hud(HudSetting::HudVolume)]),
         (Category::CustomRace, UiStyle::Custom) if crate::frontend::custom_race::state::with(|s| s.split.on) => {

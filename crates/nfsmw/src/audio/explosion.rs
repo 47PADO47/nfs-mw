@@ -3,11 +3,12 @@
 use super::moment_recordings::STREAM;
 use super::moment_stream::Owner;
 use super::{Audio, AudioView, Group, shaped, stream_levels, trace::Record, volume};
+use crate::audio::multichannel::{Placement, moment::Handle};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
 use glam::Vec3;
 use kira::Tween;
 use kira::sound::PlaybackState;
-use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
+use kira::sound::static_sound::StaticSoundData;
 use nfsmw_data::sound::MomentSound;
 use std::time::Duration;
 
@@ -27,7 +28,7 @@ pub(super) struct Slot {
     recording: Option<Recording>,
     mixer: Option<Mixer>,
     failed: bool,
-    voice: Option<StaticSoundHandle>,
+    voice: Option<Handle>,
     point: Vec3,
 }
 
@@ -54,14 +55,14 @@ pub(super) fn publish(mixer: &mut Mixer, point: Vec3, view: AudioView) {
     mixer.set_input(InputKey::controller(0, 0, 2, 15), i32::from(valid));
 }
 
-pub(super) fn levels(mixer: &Mixer, definition: MomentSound) -> Option<(f32, f32)> {
+pub(super) fn levels(mixer: &Mixer, definition: MomentSound) -> Option<(f32, f32, u16)> {
     let gain = mixer.volume(OBJECT, definition.volume_slot)?;
     let gain = stream_levels::moment_gain(gain);
     let azimuth = match definition.positioned {
         true => mixer.azimuth(OBJECT, 0)?,
         false => 0,
     };
-    Some((gain, shaped::pan(azimuth)))
+    Some((gain, shaped::pan(azimuth), azimuth))
 }
 
 impl Audio {
@@ -127,10 +128,10 @@ impl Audio {
         let (Some(recording), Some(mixer)) = (&slot.recording, &mut slot.mixer) else { return };
         publish(mixer, slot.point, view);
         mixer.process(dt);
-        let Some((gain, pan)) = levels(mixer, recording.definition) else { return };
+        let Some((gain, _, angle)) = levels(mixer, recording.definition) else { return };
         let tween = Tween { duration: Duration::ZERO, ..Tween::default() };
-        voice.set_volume(volume::decibels(gain), tween);
-        voice.set_panning(pan, tween);
+        voice.voice.set_volume(volume::decibels(gain), tween);
+        voice.move_to(angle, tween);
     }
 
     pub(super) fn play_explosion(&mut self, point: Vec3, view: AudioView) {
@@ -150,12 +151,12 @@ impl Audio {
         mixer.set_input(InputKey::object(0, 0, 6, 5), 32767);
         mixer.process(1.0 / 60.0);
         mixer.set_input(InputKey::object(0, 0, 6, 5), 0);
-        let Some((gain, pan)) = levels(mixer, recording.definition) else { return };
+        let Some((gain, pan, angle)) = levels(mixer, recording.definition) else { return };
         let data = recording.data.clone().volume(volume::decibels(gain)).panning(pan);
         let selection = [recording.bank as i32, recording.take as i32, recording.definition.volume_slot as i32];
         slot.stop();
         slot.point = point;
-        match self.play(Group::World, data) {
+        match self.play_moment(Group::World, data, angle, Some(Placement::Point)) {
             Ok(voice) => {
                 self.explosion.voice = Some(voice);
                 self.moment_started(Owner::Petrol, MOMENT, rank, Some(point));

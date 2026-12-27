@@ -1,4 +1,6 @@
-//! Channel and playback checks use memory only.
+use anyhow::{Result, ensure};
+use std::time::{Duration, Instant};
+// Channel and playback checks use memory only.
 use super::super::speaker_output::Format;
 use super::*;
 use nfsmw_data::xbox_movies::FILMS;
@@ -56,50 +58,37 @@ fn surround_level_table_only_covers_the_measured_tracks() {
 
 #[test]
 fn surround_failure_recovers_the_running_stereo_handle_at_its_level() {
-    use kira::sound::static_sound::StaticSoundData;
-    let dir = std::env::temp_dir().join(format!("nfsmw-movie-speakers-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut audio = Audio::replay(game_install::GameDir::open(&dir).unwrap(), 48000);
-    let _ = std::fs::remove_dir(&dir);
-    let sound = StaticSoundData {
+    use crate::audio::{multichannel::Mixer, output, replay::ReplayBackend};
+    let mut output = output::tracks::<ReplayBackend>(48000, |m| OutputManager::Replay(Box::new(m))).unwrap();
+    let (tx, rx) = mpsc::sync_channel(2);
+    tx.send(vec![[0, 0, 8192, 0, 0, 0]; 13000]).unwrap();
+    drop(tx);
+    let mut mix = Mix::default();
+    mix.frames.reserve(44100);
+    let alternate = Playback { rx, enabled: Arc::new(AtomicBool::new(true)), mix, gain: 1., blend: 0., playing: false };
+    let pc = StaticSoundData {
         sample_rate: 48000,
-        frames: vec![kira::Frame::from_mono(0.5); 48000].into(),
+        frames: vec![Frame::from_mono(0.125); 48000].into(),
         settings: Default::default(),
         slice: None,
     };
-    audio.play_music(sound.volume(volume::decibels(0.5))).unwrap();
-    let control = Arc::new(Mutex::new(Control::default()));
-    let (tx, rx) = mpsc::channel::<()>();
-    let worker = thread::spawn(move || {
-        let _ = rx.recv();
-    });
-    audio.surround = Some(Playback { control: control.clone(), worker, pc_gain: 0.5, switched: false });
-    let last = |audio: &mut Audio| *audio.render_replay(2048).last().unwrap();
-    audio.update_surround();
-    assert!((last(&mut audio) - 0.25).abs() < 1e-5);
-    control.lock().unwrap().ready = true;
-    audio.update_surround();
-    assert!(last(&mut audio).abs() < 1e-5);
-    audio.set_race_paused(true);
-    audio.update_surround();
-    assert!(control.lock().unwrap().paused);
-    audio.render_replay(2048);
-    audio.render_replay(2048);
-    let held = audio.music.as_ref().unwrap().0.position();
-    audio.render_replay(2048);
-    assert_eq!(audio.music.as_ref().unwrap().0.position(), held);
-    audio.set_race_paused(false);
-    drop(tx);
-    let start = Instant::now();
-    while audio.surround.is_some() {
-        audio.update_surround();
-        assert!(start.elapsed() < Duration::from_secs(2));
-        thread::yield_now();
+    output.movie.play(Movie { pc, alternate: Some(alternate) }).unwrap();
+    let OutputManager::Replay(manager) = &mut output.manager else { unreachable!() };
+    let renderer = manager.backend_mut().renderer.as_mut().unwrap();
+    let mut mixer = Mixer::default();
+    let mut samples = vec![0.; 8 * 2048];
+    mixer.render(renderer, &mut samples, 8);
+    assert_eq!(&samples[samples.len() - 8..], &[0., 0., 0.25, 0., 0., 0., 0., 0.]);
+    output.movie.pause(Default::default());
+    for _ in 0..3 {
+        mixer.render(renderer, &mut samples, 8);
     }
-    assert!((last(&mut audio) - 0.25).abs() < 1e-5);
-    assert!(control.lock().unwrap().stop);
-    audio.render_replay(2048);
-    assert!(audio.music.as_ref().unwrap().0.position() > held);
+    assert!(samples.iter().all(|v| *v == 0.));
+    output.movie.resume(Default::default());
+    for _ in 0..10 {
+        mixer.render(renderer, &mut samples, 8);
+    }
+    assert_eq!(&samples[samples.len() - 8..], &[0.125, 0.125, 0., 0., 0., 0., 0., 0.]);
 }
 
 #[test]
