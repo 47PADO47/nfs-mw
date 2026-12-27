@@ -301,13 +301,16 @@ impl Prepass {
                 pass.set_pipeline(pipeline);
                 binder.pipeline = Some(pipeline);
             }
-            let slot = draw.texture.map(|t| renderer.redirects.resolve(t.raw()));
-            let Some(texture) = slot.and_then(|s| renderer.textures.get(s)).or(renderer.textures.get(0)) else {
-                continue;
-            };
-            if binder.texture.is_none_or(|bound| !std::ptr::eq(bound, texture)) {
-                pass.set_bind_group(1, texture, &[]);
-                binder.texture = Some(texture);
+            // All variants need group 1 bound. Only cutouts and the reconstruction guides sample it.
+            if binder.texture.is_none() || self.material || draw.blend == BlendMode::AlphaTest {
+                let slot = draw.texture.map(|t| renderer.redirects.resolve(t.raw()));
+                let Some(texture) = slot.and_then(|s| renderer.textures.get(s)).or(renderer.textures.get(0)) else {
+                    continue;
+                };
+                if binder.texture.is_none_or(|bound| !std::ptr::eq(bound, texture)) {
+                    pass.set_bind_group(1, texture, &[]);
+                    binder.texture = Some(texture);
+                }
             }
             if !bound_mesh {
                 pass.set_vertex_buffer(0, mesh.vertices.slice(..));
