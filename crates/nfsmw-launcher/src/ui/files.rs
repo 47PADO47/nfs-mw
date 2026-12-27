@@ -18,9 +18,9 @@ impl App {
             self.show_message(ui);
             self.game_choice(ui);
             ui.add_space(8.);
-            widgets::section(ui, "Xbox 360 artwork");
-            widgets::quiet(ui, "Add sharper vinyls, world textures and skies from your own Xbox 360 USA disc image.");
-            if widgets::button(ui, Tone::Plain, "Manage Xbox artwork").clicked() {
+            widgets::section(ui, "Xbox 360 imports");
+            widgets::quiet(ui, "Add vinyls, world textures, skies and movies from your own Xbox 360 USA disc image.");
+            if widgets::button(ui, Tone::Plain, "Manage Xbox imports").clicked() {
                 self.xbox.open = true;
                 self.message = None;
             }

@@ -1,4 +1,4 @@
-//! Game files → Xbox 360 artwork. Each pack is an independent, removable mod.
+//! Game files → Xbox 360 imports. Each pack is an independent, removable mod.
 
 use eframe::egui::{self, Context, ScrollArea, Ui, ViewportCommand};
 use std::path::PathBuf;
@@ -70,7 +70,7 @@ impl App {
 
     pub fn show_xbox(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            widgets::title(ui, "Xbox 360 artwork");
+            widgets::title(ui, "Xbox 360 imports");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_enabled_ui(self.xbox.installing.is_none(), |ui| {
                     if widgets::button_sized(ui, Tone::Plain, "Back to game files", 15.).clicked() {
@@ -114,13 +114,13 @@ impl App {
             if self.running.is_some() {
                 widgets::marked(ui, Mark::Caution, "Close the game before changing mods.");
             }
-            for part in [Part::Vinyls, Part::World] {
+            for part in [Part::Vinyls, Part::World, Part::Movies] {
                 ui.push_id(part.id(), |ui| widgets::card(ui, |ui| self.art_card(ui, part)));
                 ui.add_space(6.);
             }
             widgets::quiet(
                 ui,
-                "Higher-priority mods keep their artwork. You can turn these imports on or off under Mods.",
+                "Higher-priority artwork and custom PC movies keep their place. Manage these imports under Mods.",
             );
             widgets::quiet(ui, "These files are for your own use. The mod packager excludes them.");
         });
@@ -132,6 +132,11 @@ impl App {
                 ("Car vinyls", "1,024 × 1,024 vinyls and masks for 43 cars", "1.15 GB  ·  About 1–3 minutes")
             }
             Part::World => ("World and sky", "72 scenery textures and 8 sky images", "41 MB  ·  A few seconds"),
+            Part::Movies => (
+                "Movies",
+                "27 films in 720p and 5 tutorials in 576p on Windows",
+                "1.17 GB  ·  A few seconds on SSD  ·  Keeps PC audio and subtitles",
+            ),
         };
         ui.horizontal(|ui| {
             ui.vertical(|ui| {

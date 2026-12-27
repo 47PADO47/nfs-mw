@@ -53,7 +53,7 @@ def files(folder):
         check(path.is_file(), f"Not a regular file: {path}")
         check(not path.name.lower().endswith(tuple(CODE)) and ".so." not in path.name.lower(), f"Program code: {path}")
         name = path.name.lower()
-        check(name not in CONTAINERS and path.suffix.lower() not in {".lzc", ".bun", ".bndl", ".vp6", ".viv", ".big"},
+        check(name not in CONTAINERS and path.suffix.lower() not in {".lzc", ".bun", ".bndl", ".vp6", ".viv", ".big", ".wmv"},
               f"Whole game container: {path}")
         with path.open("rb") as stream:
             header = stream.read(4)
@@ -71,7 +71,7 @@ def package(folder, out, release):
     check("library" not in doc, f"Program code: {manifest}")
     mod = doc["mod"]
     key = mod["id"]
-    check(key not in {"local.xbox360-vinyls", "local.xbox360-world"}
+    check(key not in {"local.xbox360-vinyls", "local.xbox360-world", "local.xbox360-movies"}
           and mod.get("license") != "LicenseRef-Local-Disc-Only", f"Local disc content: {key}")
     check(ID.fullmatch(key) and ".." not in key, f"Invalid ID: {key}")
     check(VERSION.fullmatch(mod["version"]), f"Invalid version: {key}")

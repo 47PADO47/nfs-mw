@@ -67,4 +67,34 @@ impl Disc {
         ensure!(check(&bytes, digest), "The disc data for {name} is damaged or from a different edition.");
         Ok(bytes)
     }
+
+    pub fn copy_movies(&self, stage: &Path, progress: &crate::job::Progress) -> Result<()> {
+        use nfsmw_data::xbox_movies::FILMS;
+        use std::{fs, io::Write};
+        let target = stage.join("files/XBOX_MOVIES");
+        fs::create_dir_all(&target)?;
+        progress.set_total(FILMS.iter().map(|f| f.bytes).sum());
+        let mut buffer = vec![0; 1 << 20];
+        for film in FILMS {
+            super::running(progress)?;
+            let name = film.file();
+            let source = entry(&self.image, &format!("movies/{name}"))?;
+            ensure!(source.size == film.bytes, "Unexpected length for {name}");
+            let mut input = self.image.read(source)?;
+            let mut output = fs::File::create_new(target.join(&name))?;
+            let mut digest = Sha256::new();
+            loop {
+                super::running(progress)?;
+                let n = input.read(&mut buffer)?;
+                if n == 0 {
+                    break;
+                }
+                output.write_all(&buffer[..n])?;
+                digest.update(&buffer[..n]);
+                progress.add(n as u64);
+            }
+            ensure!(format!("{:x}", digest.finalize()) == film.sha256, "Damaged disc movie {name}");
+        }
+        Ok(())
+    }
 }
