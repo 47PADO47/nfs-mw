@@ -1,4 +1,4 @@
-//! Lighting: the cars, the world, the ambient shade, and the lamps of the city.
+//! Lighting: the cars, the world, ambient occlusion, and the lamps of the city.
 use super::kit::{self, Fmt};
 use super::*;
 
@@ -21,25 +21,25 @@ fn world(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
     let o = &mut lab.options;
     kit::heading(ui, "World");
     let help = "Blue light from the sky and warm light from the ground in place of one flat ambient. Lets light into trees and hedges.";
-    kit::toggle(ui, "Sky and ground light", &mut o.world_skylight, d.world_skylight, help);
-    kit::needs(ui, o.world_skylight, "Turn on Sky and ground light.", |ui| {
+    kit::toggle(ui, "Directional ambient light", &mut o.world_skylight, d.world_skylight, help);
+    kit::needs(ui, o.world_skylight, "Turn on Directional ambient light.", |ui| {
         let help = "0 keeps the flat ambient, 1 is the full effect.";
         let value = &mut o.world_skylight_strength;
-        kit::slider(ui, "Sky light amount", value, 0.0..=1.0, d.world_skylight_strength, Fmt::NUMBER, help);
+        kit::slider(ui, "Directional ambient strength", value, 0.0..=1.0, d.world_skylight_strength, Fmt::NUMBER, help);
     });
     if o.world_skylight && o.shadow_projection.is_some() {
-        kit::warn(ui, "Sky and ground light needs the Enhanced style or the cascade shadow system.");
+        kit::warn(ui, "Directional ambient light needs the Enhanced style or the cascade shadow system.");
     }
     kit::needs(ui, lab.ray_reflections_available, "Needs a session started with ray tracing.", |ui| {
         let help = "Traces the light surfaces send each other: darker under bridges, tinted beside sunlit walls, lit by lamps at night.";
-        kit::toggle(ui, "RT bounce light", &mut o.bounce_light, d.bounce_light, help);
+        kit::toggle(ui, "RT global illumination", &mut o.bounce_light, d.bounce_light, help);
         if o.bounce_light {
             let value = &mut o.bounce_light_strength;
-            kit::slider(ui, "Bounce amount", value, 0.0..=1.0, d.bounce_light_strength, Fmt::NUMBER, "");
+            kit::slider(ui, "RT GI strength", value, 0.0..=1.0, d.bounce_light_strength, Fmt::NUMBER, "");
             let help = "How much sun and lamp light a surface passes on.";
             kit::slider(
                 ui,
-                "Bounced sun and lamps",
+                "RT GI direct light",
                 &mut o.bounce_light_sun,
                 0.0..=8.0,
                 d.bounce_light_sun,
@@ -49,7 +49,7 @@ fn world(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
             let help = "The least light a closed-in corner keeps.";
             kit::slider(
                 ui,
-                "Darkest shade",
+                "RT GI minimum light",
                 &mut o.bounce_light_floor,
                 0.0..=1.0,
                 d.bounce_light_floor,
@@ -77,14 +77,20 @@ fn occlusion(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) 
                 && lab.options.world_skylight
                 && settings.ao_intensity.0 > 0
                 && settings.ao_method.is_xe();
-            kit::needs(ui, directional, "Needs an XeGTAO method and Sky and ground light.", |ui| {
+            kit::needs(ui, directional, "Needs an XeGTAO method and Directional ambient light.", |ui| {
                 let help = "Turns sky and ground light towards the open side of a corner.";
                 let default = d.appearance.lighting.bent_normal_ao;
-                kit::toggle(ui, "Directional", &mut lab.options.bent_normal_ao, default, help);
+                kit::toggle(ui, "Bent normals", &mut lab.options.bent_normal_ao, default, help);
             });
             let help = "Smoother shade from far samples. Off compares with the plain depth.";
-            kit::toggle(ui, "Depth pyramid", &mut settings.ao_depth_mips, d.ao_depth_mips, help);
-            kit::toggle(ui, "Split screen compare", &mut settings.ao_compare, false, "With and without, side by side.");
+            kit::toggle(ui, "Depth-prefiltered AO", &mut settings.ao_depth_mips, d.ao_depth_mips, help);
+            kit::toggle(
+                ui,
+                "Split-screen comparison",
+                &mut settings.ao_compare,
+                false,
+                "With and without, side by side.",
+            );
         });
     });
 }

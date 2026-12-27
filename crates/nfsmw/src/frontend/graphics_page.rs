@@ -31,7 +31,7 @@ pub enum PageSetting {
     NightBrightness,
     Colours,
     ColourStrength,
-    Glow,
+    Bloom,
     Vignette,
     Wear,
     RainOnLens,
@@ -88,9 +88,9 @@ impl PageSetting {
             Self::MotionBlur => "options-motion-blur",
             Self::MotionBlurStrength => "options-motion-blur-strength",
             Self::NightBrightness => "options-night-brightness",
-            Self::Colours => "options-visual-treatment",
+            Self::Colours => return GraphicsSetting::VisualTreatment.title(),
             Self::ColourStrength => "options-treatment-strength",
-            Self::Glow => "options-glow",
+            Self::Bloom => "options-bloom",
             Self::Vignette => "options-vignette",
             Self::Wear => "options-surface-wear",
             Self::RainOnLens => "options-rain-on-lens",
@@ -122,7 +122,7 @@ impl PageSetting {
         let native = caps.renderer == "blackbox";
         match self {
             Self::Level(group) => Self::plain(group).map_or(native, |row| row.shown(caps)),
-            Self::Look | Self::NightBrightness | Self::Glow | Self::Wear => native,
+            Self::Look | Self::NightBrightness | Self::Bloom | Self::Wear => native,
             Self::Colours | Self::ColourStrength => caps.scene_treatment,
             Self::DlssModel => caps.upscalers.contains(blackbox_gfx::Upscaler::Dlss),
             Self::Switch(switch) => switch.shown(caps),
@@ -135,7 +135,7 @@ impl PageSetting {
             Self::Level(group) if !s.has_levels() => Self::plain(group).is_some_and(|row| row.enabled(s)),
             Self::RayTracing => blackbox_render::ray_session() != RaySession::Unsupported,
             Self::NightBrightness => s.has_levels() && s.appearance.lighting.full_day_night,
-            Self::Glow | Self::Wear => s.has_levels(),
+            Self::Bloom | Self::Wear => s.has_levels(),
             Self::ColourStrength => s.colour_strength().is_some(),
             Self::MotionBlurStrength => s.motion_blur,
             Self::Resolution => s.window_mode != WindowMode::Borderless,
@@ -172,7 +172,7 @@ impl PageSetting {
                 Look::Film => "options-look-film",
             }),
             Self::ColourStrength => percent(s.colour_strength().unwrap_or_default()),
-            Self::Glow => percent(look.optics.physical_bloom),
+            Self::Bloom => percent(look.optics.physical_bloom),
             Self::Vignette => percent(look.vignette),
             Self::Wear => percent(look.lighting.surface_wear),
             Self::RainOnLens => percent(s.rain_droplet_scale),
@@ -255,8 +255,8 @@ impl PageSetting {
                 s.set_colour_strength(nudge(now, 0.05, forward, (0.0, 1.0)));
                 changed.appearance = Some(s.appearance);
             }
-            Self::Glow => {
-                // The lens glow and the glare of the sun go together; F8 has them apart.
+            Self::Bloom => {
+                // The bloom and the glare of the sun go together; F8 has them apart.
                 let next = nudge(s.appearance.optics.physical_bloom, 0.1, forward, (0.0, 1.0));
                 s.appearance.optics.physical_bloom = next;
                 s.appearance.optics.sun_glare = next;

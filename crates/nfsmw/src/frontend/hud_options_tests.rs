@@ -95,7 +95,7 @@ fn the_choices_cycle_and_wrap() {
     assert!(!HudSetting::MapZoom.enabled(&s), "no zoom without a map");
     assert!(HudSetting::MapZoom.enabled(&defaults().0));
     s.hud_options.map_mode = MapMode::Expanded;
-    assert_eq!(HudSetting::MapMode.data(&s), shown("Top centre"), "the expanded view reads as Top centre");
+    assert_eq!(HudSetting::MapMode.data(&s), shown("Top center"), "the expanded view reads as Top center");
     HudSetting::MapMode.step(&mut s, &mut c, false);
     assert_eq!(s.hud_options.map_mode, MapMode::Compact, "and steps on from there");
     HudSetting::Notifications.step(&mut s, &mut c, true);

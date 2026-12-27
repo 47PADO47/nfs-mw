@@ -21,16 +21,6 @@ pub(super) fn show(ui: &mut egui::Ui, tab: profiles::Tab, lab: &GraphicsLab, set
             .map(|(aa, _)| aa)
             .collect();
             kit::pick(ui, "AA", &mut settings.post_aa, &aa, d.post_aa, "");
-            if caps.bloom {
-                kit::pick(
-                    ui,
-                    "Bloom",
-                    &mut settings.post_bloom,
-                    &[PostBloom::Off, PostBloom::Low, PostBloom::Medium, PostBloom::High],
-                    d.post_bloom,
-                    "",
-                );
-            }
             let tone: Vec<_> =
                 [(PostTonemap::Off, blackbox_gfx::Tonemap::Off), (PostTonemap::Aces, blackbox_gfx::Tonemap::Aces)]
                     .into_iter()
@@ -79,7 +69,6 @@ pub(super) fn reset(tab: profiles::Tab, settings: &mut Settings) {
     match tab {
         profiles::Tab::Look => {
             settings.post_aa = defaults.post_aa;
-            settings.post_bloom = defaults.post_bloom;
             settings.post_tonemap = defaults.post_tonemap;
         }
         profiles::Tab::Shadows => settings.shadows = defaults.shadows,

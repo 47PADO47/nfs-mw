@@ -13,7 +13,7 @@ search finds those controls either way.
 | **Overview** | the style, the preset, ray tracing, motion blur, night brightness, your presets, the graphics this session began with |
 | **Video** | upscaling, frame rate, frame generation, window and resolution, HDR |
 | **Advanced** | the quality choices one by one, distances, ray tracing, shadows, wet roads, picture and effects ([graphics-menu.md](graphics-menu.md)) |
-| **Look** | tone mapping, bloom, exposure, the colour look ([colour-looks.md](colour-looks.md)), vignette, the film camera ([film-effects.md](film-effects.md)) |
+| **Look** | tone mapping, bloom, exposure, visual treatment ([colour-looks.md](colour-looks.md)), vignette, the film camera ([film-effects.md](film-effects.md)) |
 | **Lighting** | the light on cars and world, bounce light, ambient occlusion, every kind of lamp, haze and glow |
 | **Shadows** | the sun's shadows, contact shadows, ray-traced shadows |
 | **Materials** | texture filtering and variation, relief, windows, highlights |
@@ -53,7 +53,7 @@ The Original PC style's High and Very high levels use XeGTAO at 80% strength. Hi
 turned off, and a saved method or strength stays on load. The strength changes the composition, not the number of samples.
 
 Road reflections offer Off, World, World + vehicles, or the same content with the original two-pass blur. 320×240 is the original's image
-size; 640×480 and 1280×960 are enhancements. Time, weather and *Stop the clock* are for the session and are not saved. The original's dampness
+size; 640×480 and 1280×960 are enhancements. Time, weather and *Freeze time* are for the session and are not saved. The original's dampness
 builds during rain and lingers after it; its 60 Hz recurrence is adapted to elapsed time. `NFSMW_ROAD_REFLECTIONS`,
 `NFSMW_ROAD_REFLECTION_RESOLUTION` and the session-only `NFSMW_ROAD_WETNESS` set the same choices for controlled captures.
 
@@ -80,10 +80,10 @@ The native Vulkan and DX12 renderer offers these independent prototypes:
 | Car clearcoat experiment | An approximate Fresnel/GGX highlight and environment coat over existing glossy materials |
 | Car sky and ground light | Diffuse illumination projected from the current environment cube; replaces approximate fill/back lights |
 | Authored world materials | Shared world baseline; legacy prelit ambient experiments are internal fallbacks |
-| Stop the clock | Holds sun direction and its lighting phase while driving; physics, traffic and other clocks continue |
-| Show only (Diagnostics) | Sun visibility, ambient visibility or coloured cascade coverage, without colour effects |
+| Freeze time | Holds sun direction and its lighting phase while driving; physics, traffic and other clocks continue |
+| Debug view (Diagnostics) | Sun visibility, ambient visibility or coloured cascade coverage, without colour effects |
 
-*Overview → Lighting tests* adds one layer at a time: **Off**, **Sky**, **Sun**, **Far**, **Detail**, **Coat**. Sky enables car and world
+*Overview → Lighting comparisons* adds one layer at a time: **Off**, **Sky**, **Sun**, **Far**, **Detail**, **Coat**. Sky enables car and world
 ambient lighting; Sun through Coat enable it alongside their shadow layers. The startup preset `max` selects 4096 shadow maps, contact detail and
 clear coat. These do not change saved settings, and keep ordinary brightness, penumbra and ambient-occlusion defaults.
 The sun layers start at **2048** pixels per cascade and hide the original shadow

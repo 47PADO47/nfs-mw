@@ -118,6 +118,9 @@ impl Panels<'_> {
                     games: mods.other_games().clone(),
                     needs: mods.needs(chosen),
                     replaced: mods.bridge().replacement_counts(chosen),
+                    texture_files: nfsmw_data::texture_packs::active()
+                        .and_then(|packs| packs.sources().iter().find(|source| source.spec.id == chosen))
+                        .map(|source| (source.replaced(), source.file_count())),
                     clashes: mods.bridge().replacement_clashes(),
                     message,
                 }

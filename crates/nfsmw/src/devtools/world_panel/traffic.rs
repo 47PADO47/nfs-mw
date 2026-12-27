@@ -29,15 +29,23 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, status: Option<&s
         settings.select_population_preset(preset);
     }
     let help = "Cars at once, with you, the police and trailers. 0 turns traffic off.";
-    kit::slider(ui, "Most cars", &mut settings.traffic, 0..=64, settings::DEFAULT_TRAFFIC, Fmt::NUMBER, help);
+    kit::slider(
+        ui,
+        "Maximum traffic cars",
+        &mut settings.traffic,
+        0..=64,
+        settings::DEFAULT_TRAFFIC,
+        Fmt::NUMBER,
+        help,
+    );
     let policy = &mut settings.traffic_policy;
     let help = "Share of the normal number of cars. Lower it and cars leave as you drive on.";
-    kit::slider(ui, "Density", &mut policy.density_percent, 0..=100, d.density_percent, Fmt::PERCENT, help);
-    kit::group(ui, "Filling", |ui| {
+    kit::slider(ui, "Traffic density", &mut policy.density_percent, 0..=100, d.density_percent, Fmt::PERCENT, help);
+    kit::group(ui, "Replenishment", |ui| {
         let help = "Common cars take places that would stay empty.";
         kit::toggle(ui, "Fill with common cars", &mut policy.common_fill, d.common_fill, help);
         let value = &mut policy.common_rate_percent;
-        kit::slider(ui, "Fill speed", value, 100..=300, d.common_rate_percent, Fmt::PERCENT, "");
+        kit::slider(ui, "Replenishment rate", value, 100..=300, d.common_rate_percent, Fmt::PERCENT, "");
     });
     kit::heading(ui, "Range");
     let mut preset = settings.traffic_preset();
@@ -51,15 +59,15 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, status: Option<&s
     let policy = &mut settings.traffic_policy;
     let help = "Stay while they are on the minimap, also out of view.";
     kit::toggle(ui, "Keep minimap cars", &mut policy.keep_on_minimap, d.keep_on_minimap, help);
-    kit::group(ui, "Distances", |ui| {
-        kit::slider(ui, "Appear from", &mut policy.spawn_min, 150..=1200, d.spawn_min, Fmt::METRES, "");
+    kit::group(ui, "Spawn and despawn", |ui| {
+        kit::slider(ui, "Minimum spawn distance", &mut policy.spawn_min, 150..=1200, d.spawn_min, Fmt::METRES, "");
         let range = (policy.spawn_min + 50)..=1400;
-        kit::slider(ui, "Appear up to", &mut policy.spawn_max, range, d.spawn_max, Fmt::METRES, "");
+        kit::slider(ui, "Maximum spawn distance", &mut policy.spawn_max, range, d.spawn_max, Fmt::METRES, "");
         let range = (policy.spawn_max + 200)..=2400;
         let help = "Beyond this, cars out of view are removed.";
-        kit::slider(ui, "Remove beyond", &mut policy.retire_distance, range, d.retire_distance, Fmt::METRES, help);
+        kit::slider(ui, "Despawn distance", &mut policy.retire_distance, range, d.retire_distance, Fmt::METRES, help);
         let value = &mut policy.offscreen_seconds;
-        kit::slider(ui, "Remove after", value, 4..=30, d.offscreen_seconds, Fmt::SECONDS, "Seconds out of view.");
+        kit::slider(ui, "Despawn delay", value, 4..=30, d.offscreen_seconds, Fmt::SECONDS, "Seconds out of view.");
     });
     *policy = policy.sanitized();
     if before != settings.traffic_policy.range_only() {

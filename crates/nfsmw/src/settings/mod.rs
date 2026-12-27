@@ -79,6 +79,7 @@ pub mod levels;
 mod load;
 pub mod look;
 mod minimap;
+mod old_bloom;
 pub use nfsmw_config::settings::mods;
 pub mod modern_blur;
 pub mod mods_load;
@@ -176,7 +177,7 @@ pub use minimap::{MinimapContext, MinimapMode};
 pub use modern_blur::{BlurStyle, ModernBlur};
 pub use motion_blur::MotionBlur;
 pub use partial::{Partial, Percent, parse_bool};
-pub use post::{PostAa, PostBloom, PostTonemap, VisualTreatment, post_effects};
+pub use post::{PostAa, PostTonemap, VisualTreatment, post_effects};
 pub use radio_hud::RadioHudStyle;
 pub use ray_tracing::RayTracingLevel;
 pub use renderer::RendererKind;
@@ -363,9 +364,8 @@ pub struct Settings {
     pub world: Option<world_id::WorldId>,
     /// The palette of the token-driven HUD. Applies only when `ui_style` is not Original.
     pub ui_theme: UiTheme,
-    /// Post-processing, all off by default: the tone-mapping curve, bloom strength and anti-aliasing.
+    /// Post-processing, all off by default: the tone-mapping curve and anti-aliasing.
     pub post_tonemap: PostTonemap,
-    pub post_bloom: PostBloom,
     pub post_aa: PostAa,
     pub texture_filtering: TextureFiltering,
     pub rain_droplet_scale: f32,

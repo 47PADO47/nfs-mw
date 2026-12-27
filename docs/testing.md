@@ -145,8 +145,8 @@ renderer around them (`cargo test -p blackbox-gpu-passes -- --include-ignored`).
   9 km, fog, alpha-test cut-outs, blend order, clip rectangles, and that the UI is never post-processed.
 - **API tests** check the native `Capabilities` (FXAA; bilinear and FSR 1; every tone map; bloom; no ray
   tracing; `compressed_bc` from the adapter), `resolve` and `apply_graphics` on a real renderer.
-- **Digest tests** guard the native image. Each testkit scene is rendered at 256x144 under five settings (direct
-  path, offscreen, FXAA, bloom with ACES, FSR 1 at 67 %) and its 32x18 grid of mean colours is compared to a digest
+- **Digest tests** guard the native image. Each testkit scene is rendered at 256x144 under four settings (direct
+  path, offscreen, FXAA, FSR 1 at 67 %) and its 32x18 grid of mean colours is compared to a digest
   stored as a Rust constant (`gpu/parity/digests/`), within +-2 per channel. Any change to what the native
   renderer draws moves some cell, so an intended change updates the digests in the same commit.
 

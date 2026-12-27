@@ -180,7 +180,7 @@ fmv = true      # movie framing as 1024 x 512 (section 4)
   rule "default off unless it fixes a bug": these fix a bug in HD content, so they are on.
 - **Console.** `hd fonts on|off`, `hd cursor on|off`, `hd fmv on|off`, and `hd status` (prints the three values and the
   native sizes in use).
-- **Menu rows.** Options, Graphics page: "HD fonts", "HD cursor", "HD movies", each on/off. Layout follows
+- **Menu rows** (not built, see below). "HD fonts", "HD cursor", "HD movies", each on/off. Layout follows
   `crates/nfsmw/src/frontend/graphics_options.rs` (not read in this pass).
 - **Interaction.** `custom_fonts.enabled` and `hd.fonts` are independent switches. When a custom font wins for a name,
   its texture comes from the custom file, so the native size is that texture's own size and the stock table of
@@ -283,8 +283,8 @@ Implemented (code and unit tests; the in-game checks of section 9 are not run ye
 
 Not done or different from the text above:
 
-- **No menu rows.** The Graphics page rows ("HD fonts", "HD cursor", "HD movies") need `frontend/graphics_options.rs`,
-  which was outside the task's file list.
+- **No menu rows.** The three fixes are on by default and need no switch in the menu or the graphics panel; the config
+  file, the environment, the command line and the console have one.
 - **No `hd` console command.** The console uses the flat `set` form with keys `hd_fonts`, `hd_cursor`, `hd_fmv`.
   `hd status` is not implemented.
 - **Native sizes come from the table first.** A modded install can replace `FONT_MW_BODY` in place with a 2048 x 2048

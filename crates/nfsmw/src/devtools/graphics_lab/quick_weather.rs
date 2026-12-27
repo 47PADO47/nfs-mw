@@ -38,7 +38,7 @@ pub(in crate::devtools) fn quick_weather(
     if let Some(at) = kit::buttons(ui, "By day", &DAYS.map(|look| look.name), help) {
         wear(&DAYS[at], &mut value, settings);
     }
-    let help = "The same at night. Turns on Day and night if it is off: see Graphics, Sky.";
+    let help = "The same at night. Turns on the day/night cycle if it is off: see Graphics, Sky.";
     if let Some(at) = kit::buttons(ui, "By night", &NIGHTS.map(|look| look.name), help) {
         if !lab.options.full_day_night {
             environment::set_full_cycle(lab, true);
@@ -50,7 +50,7 @@ pub(in crate::devtools) fn quick_weather(
     environment::clouds(ui, &mut value);
     environment::rain(ui, settings);
     let help = "Holds the sun where it is. Clouds still drift.";
-    kit::toggle(ui, "Stop the clock", &mut lab.options.freeze_sun, false, help);
+    kit::toggle(ui, "Freeze time", &mut lab.options.freeze_sun, false, help);
     settings.appearance.lighting = lab.options.sanitized();
     lab.environment_change = None;
     (value != before).then(|| {

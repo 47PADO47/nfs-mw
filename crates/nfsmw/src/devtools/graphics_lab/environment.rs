@@ -15,13 +15,13 @@ pub(in crate::devtools) fn now(ui: &mut egui::Ui, lab: &mut GraphicsLab, setting
     let mut value = before;
     time(ui, lab, &mut value);
     let help = "Holds the sun where it is. Clouds still drift.";
-    kit::toggle(ui, "Stop the clock", &mut lab.options.freeze_sun, false, help);
+    kit::toggle(ui, "Freeze time", &mut lab.options.freeze_sun, false, help);
     let nights = match lab.options.full_day_night {
         true => "On",
         false => "Off",
     };
     let help = "Real nights with a moon. Set in Graphics, Sky.";
-    if kit::link(ui, "Day and night", nights, help) {
+    if kit::link(ui, "Day/night cycle", nights, help) {
         kit::request(ui.ctx(), Request::Page { panel: Panel::GraphicsLab, page: "sky" });
     }
     weather(ui, &mut value, settings);
@@ -34,21 +34,21 @@ pub(in crate::devtools) fn now(ui: &mut egui::Ui, lab: &mut GraphicsLab, setting
 /// The hour of the day: the usual ones, and any other.
 pub(super) fn hour(ui: &mut egui::Ui, value: &mut Environment) {
     let names = DayTime::ALL.map(DayTime::label);
-    let help = "Without Day and night, hours after dusk keep the light of dusk: the original has no night.";
+    let help = "Without the day/night cycle, hours after dusk keep the light of dusk: the original has no night.";
     if let Some(at) = kit::buttons(ui, "Time of day", &names, help) {
         value.hour = DayTime::ALL[at].hour();
         value.sun_mode = SunMode::CustomClock;
     }
     let clock = Fmt::shown(|hour| clock_text(hour as f32));
     let own = value.sun_mode == SunMode::CustomClock;
-    kit::needs(ui, own, "Set Sun to Clock.", |ui| {
-        kit::slider(ui, "Clock", &mut value.hour, 0.0..=23.99, None, clock, "Clouds move along with it.");
+    kit::needs(ui, own, "Set Sun cycle to Clock.", |ui| {
+        kit::slider(ui, "Clock hour", &mut value.hour, 0.0..=23.99, None, clock, "Clouds move along with it.");
     });
 }
 
 fn time(ui: &mut egui::Ui, lab: &mut GraphicsLab, value: &mut Environment) {
     hour(ui, value);
-    kit::group(ui, "Clock details", |ui| {
+    kit::group(ui, "Time of day details", |ui| {
         let modes = [SunMode::CustomClock, SunMode::OriginalCycle, SunMode::FixedPhase];
         let name = |mode: &SunMode| match mode {
             SunMode::CustomClock => "Clock".to_owned(),
@@ -57,7 +57,7 @@ fn time(ui: &mut egui::Ui, lab: &mut GraphicsLab, value: &mut Environment) {
         };
         let help =
             "Original moves the sun to and fro in 18 minutes and never sets. Fixed holds it at one point of that path.";
-        if kit::pick_named(ui, "Sun", &mut value.sun_mode, &modes, SunMode::CustomClock, name, help)
+        if kit::pick_named(ui, "Sun cycle", &mut value.sun_mode, &modes, SunMode::CustomClock, name, help)
             && value.sun_mode != SunMode::CustomClock
         {
             set_full_cycle(lab, false);
@@ -67,7 +67,7 @@ fn time(ui: &mut egui::Ui, lab: &mut GraphicsLab, value: &mut Environment) {
         });
         let fmt = Fmt::SECONDS.log();
         let value = &mut value.seconds_per_hour;
-        kit::slider(ui, "An hour takes", value, 10.0..=3600.0, 150.0, fmt, "How fast the clock runs.");
+        kit::slider(ui, "Game hour length", value, 10.0..=3600.0, 150.0, fmt, "How fast the clock runs.");
     });
 }
 
@@ -125,9 +125,9 @@ fn weather(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) 
         Some(wet) => format!("{:.0}%", wet * 100.0),
     };
     let help = "By rain gets wet in the rain and dries after it.";
-    kit::pick_named(ui, "Road", &mut value.road_wetness_override, &wets, Some(None), name, help);
+    kit::pick_named(ui, "Road wetness", &mut value.road_wetness_override, &wets, Some(None), name, help);
     if let Some(wet) = value.road_wetness_override.as_mut() {
-        kit::slider(ui, "Wetness", wet, 0.0..=1.0, None, Fmt::NUMBER, "");
+        kit::slider(ui, "Wetness amount", wet, 0.0..=1.0, None, Fmt::NUMBER, "");
     }
     let [clouds, target, rain] = [value.cloud_intensity, value.cloud_target, value.rain_intensity];
     let wet = value.road_wetness;
@@ -177,7 +177,7 @@ pub(super) fn rain(ui: &mut egui::Ui, settings: &mut Settings) {
     let style = &mut settings.enhanced_weather.rain_style;
     kit::pick_named(ui, "Rain style", style, &styles, RainStyle::New, name, help);
     let help = "Water drops on the camera. Off by default.";
-    kit::toggle(ui, "Drops on the lens", &mut settings.enhanced_weather.lens_drops, false, help);
+    kit::toggle(ui, "Lens droplets", &mut settings.enhanced_weather.lens_drops, false, help);
 }
 
 /// How the sky and the night look.
@@ -189,8 +189,7 @@ pub(super) fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Setti
         kit::request(ui.ctx(), Request::Page { panel: Panel::ExtraOptions, page: "weather" });
     }
     let o = &mut lab.options;
-    let help =
-        "Sky colours by the sun, a sun disk and clouds that move with the wind. Off: the original's painted sky.";
+    let help = "Sky colors by the sun, a sun disk and clouds that move with the wind. Off: the original's painted sky.";
     kit::toggle(ui, "Enhanced sky", &mut o.enhanced_sky, d.enhanced_sky, help);
     kit::needs(ui, o.enhanced_sky, "Turn on Enhanced sky.", |ui| {
         let help = "Clouds dim the sunlight as they pass.";
@@ -213,40 +212,40 @@ pub(super) fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Setti
     kit::heading(ui, "Night");
     let mut cycle = lab.options.full_day_night;
     let help = "Real nights with a moon, and lamps that come on by themselves. Without it, dusk is as dark as it gets.";
-    if kit::toggle(ui, "Day and night", &mut cycle, d.full_day_night, help) {
+    if kit::toggle(ui, "Day/night cycle", &mut cycle, d.full_day_night, help) {
         set_full_cycle(lab, cycle);
     }
     let o = &lab.options;
     let mut night = o.experimental_night;
-    let help = "Night at any hour, to look at. Day and night replaces it.";
+    let help = "Night at any hour, to look at. The day/night cycle replaces it.";
     let changed = kit::toggle(ui, "Always night", &mut night, d.experimental_night, help);
     if changed {
         always_night(lab, night);
     }
     let o = &mut lab.options;
     let dark = o.experimental_night || o.full_day_night;
-    kit::needs(ui, dark, "Turn on Day and night, or Always night.", |ui| {
+    kit::needs(ui, dark, "Turn on Day/night cycle, or Always night.", |ui| {
         let value = &mut o.night_sky_brightness;
-        kit::slider(ui, "Night sky", value, 0.05..=0.4, d.night_sky_brightness, Fmt::NUMBER, "Its brightness.");
+        kit::slider(ui, "Night sky brightness", value, 0.05..=0.4, d.night_sky_brightness, Fmt::NUMBER, "");
         let help = "The share of night light that comes from the moon and casts shadows. The rest is soft.";
         kit::slider(ui, "Moonlight", &mut o.moonlight, 0.0..=1.0, d.moonlight, Fmt::NUMBER, help);
         let help = "How much of it a full overcast takes away.";
         let value = &mut o.moon_cloud_block;
-        kit::slider(ui, "Clouds hide the moon", value, 0.0..=1.0, d.moon_cloud_block, Fmt::NUMBER, help);
+        kit::slider(ui, "Cloud cover over the moon", value, 0.0..=1.0, d.moon_cloud_block, Fmt::NUMBER, help);
     });
-    kit::needs(ui, o.full_day_night, "Turn on Day and night.", |ui| {
+    kit::needs(ui, o.full_day_night, "Turn on Day/night cycle.", |ui| {
         let help = "Headlights come on at dusk, in tunnels and in heavy rain. The lights key still works.";
         kit::toggle(ui, "Automatic headlights", &mut o.auto_player_lights, d.auto_player_lights, help);
     });
-    kit::heading(ui, "Rain on the lens");
+    kit::heading(ui, "Lens droplets");
     let value = &mut settings.rain_droplet_scale;
-    kit::slider(ui, "Droplet size", value, 0.0..=2.0, 0.5, Fmt::TIMES, "0 hides them, 1 is the original's size.");
+    kit::slider(ui, "Lens droplet size", value, 0.0..=2.0, 0.5, Fmt::TIMES, "0 hides them, 1 is the original's size.");
 }
 
 fn storms(ui: &mut egui::Ui, settings: &mut Settings) {
     let d = profiles::defaults(settings).enhanced_weather;
     let weather = &mut settings.enhanced_weather;
-    kit::heading(ui, "Storms");
+    kit::heading(ui, "Lightning");
     let help = "Heavy rain brings lightning, and thunder follows by distance. Works with every weather mode except \
                 Original, which keeps the original's thunder alone.";
     kit::toggle(ui, "Lightning", &mut weather.lightning, d.lightning, help);

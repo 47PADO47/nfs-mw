@@ -59,11 +59,6 @@ fn asked(key: &str, settings: &Settings, caps: &Capabilities) -> Option<Asked> {
             possible: g.post.tonemap == Tonemap::Off || caps.tonemaps.contains(g.post.tonemap),
             available: caps.tonemaps.iter().map(Tonemap::name).collect(),
         },
-        "post_bloom" => Asked {
-            value: settings.post_bloom.to_string(),
-            possible: g.post.bloom_intensity <= 0.0 || caps.bloom,
-            available: vec!["off"],
-        },
         "shadows" => Asked {
             value: g.shadows.name().to_owned(),
             possible: g.shadows == super::ShadowQuality::Off || caps.soft_shadows,
@@ -134,7 +129,7 @@ pub fn needs_restart(caps: &Capabilities, before: &GraphicsSettings, after: &Gra
 mod tests {
     use super::*;
     use crate::settings::Partial;
-    use crate::settings::{PostAa, PostBloom, PostTonemap, RayTracingLevel, UpscaleMode, test_caps};
+    use crate::settings::{PostAa, PostTonemap, RayTracingLevel, UpscaleMode, test_caps};
 
     fn settings() -> Settings {
         Settings::from(Partial::default())
@@ -167,25 +162,16 @@ mod tests {
         ] {
             assert_eq!(check(key, &s, &caps).unwrap_err(), error);
         }
-        let fine = Settings {
-            post_aa: PostAa::Fxaa,
-            post_bloom: PostBloom::High,
-            post_tonemap: PostTonemap::Aces,
-            ..settings()
-        };
-        for key in ["post_aa", "post_bloom", "post_tonemap", "ray_tracing"] {
+        let fine = Settings { post_aa: PostAa::Fxaa, post_tonemap: PostTonemap::Aces, ..settings() };
+        for key in ["post_aa", "post_tonemap", "ray_tracing"] {
             assert!(check(key, &fine, &caps).is_ok(), "{key}");
         }
     }
 
     #[test]
-    fn a_renderer_without_bloom_or_tone_mapping_refuses_them() {
+    fn a_renderer_without_tone_mapping_refuses_it() {
         let caps = blackbox_gfx::Capabilities::baseline("tiny", blackbox_gfx::GraphicsApi::Gl);
-        let s = Settings { post_bloom: PostBloom::Low, post_tonemap: PostTonemap::Aces, ..settings() };
-        assert_eq!(
-            check("post_bloom", &s, &caps).unwrap_err(),
-            "low is not available with the tiny renderer (available: off)"
-        );
+        let s = Settings { post_tonemap: PostTonemap::Aces, ..settings() };
         assert_eq!(
             check("post_tonemap", &s, &caps).unwrap_err(),
             "aces is not available with the tiny renderer (available: off)"

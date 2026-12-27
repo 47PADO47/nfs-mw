@@ -44,7 +44,7 @@ The controller cannot type: names and console lines need a keyboard.
 ## Quick settings
 
 Home has the rows that are changed most often, the same ones as in World. *By day* and *By night* set the hour, the clouds and the rain in one
-press; the rows under them change one of these. *By night* turns on Day and night (Graphics, Sky) when it is off, or it would stay dusk.
+press; the rows under them change one of these. *By night* turns on Day/night cycle (Graphics, Sky) when it is off, or it would stay dusk.
 Weather that is picked in a panel shows at once, wet roads included, also while the panel holds the world still.
 
 ## Mods

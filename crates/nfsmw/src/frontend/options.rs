@@ -42,7 +42,6 @@ pub enum Setting {
     SpeedTrails,
     SpeedTrailStyle,
     ExhaustFlames,
-    CustomFonts,
     TurnSignals,
     TrafficLights,
     BootToMenu,
@@ -67,7 +66,6 @@ pub enum Setting {
     /// A row of the original that `player_row_options.rs` holds.
     Player(PlayerRow),
     Input(InputSetting),
-    Hd(hd_options::HdSetting),
     /// A row of the HUD page: a `[custom_hud]` key, or the map's orientation (`hud_options.rs`).
     CustomHud(hud_options::HudSetting),
     Post(PostSetting),
@@ -178,8 +176,6 @@ pub(super) mod autosave;
 pub use sections::{page, rows};
 #[path = "options_caps.rs"]
 mod caps_rows;
-#[path = "hd_options.rs"]
-pub(super) mod hd_options;
 #[path = "hud_options.rs"]
 pub(super) mod hud_options;
 #[path = "player_row_options.rs"]
@@ -302,7 +298,6 @@ impl Setting {
             Setting::Graphics(setting) => return setting.step(s, changed, forward),
             Setting::Page(setting) => return setting.step(s, changed, forward),
             Setting::Renderer(setting) => return setting.step(s, changed, forward),
-            Setting::Hd(setting) => return setting.step(s, changed, forward),
             Setting::CustomHud(setting) => return setting.step(s, changed, forward),
             Setting::Language => return language::step(s, changed, forward),
             Setting::World => return world::step(s, changed, forward),
@@ -408,10 +403,6 @@ impl Setting {
                 changed.speed_trail_style = Some(s.speed_trail_style);
             }
             Setting::ExhaustFlames => toggle!(s, changed, exhaust_flames),
-            Setting::CustomFonts => {
-                s.custom_fonts.enabled = !s.custom_fonts.enabled;
-                changed.custom_fonts.enabled = Some(s.custom_fonts.enabled);
-            }
             Setting::BootToMenu => toggle!(s, changed, boot_to_menu),
             Setting::Ug2Bonus => toggle!(s, changed, ug2_bonus),
             Setting::TurnSignals => toggle!(s, changed, turn_signals),

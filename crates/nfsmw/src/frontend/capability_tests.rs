@@ -42,7 +42,7 @@ fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
     assert_eq!(video[..2], [text("Graphics Preset"), text("Visual Style")]);
     assert_eq!(video.last(), Some(&text("Advanced Graphics")));
     let advanced = titles(Category::VideoAdvanced, &native);
-    assert!(advanced.contains(&text("Shadows")) && advanced.contains(&text("Renderer (After Restart)")));
+    assert!(advanced.contains(&text("Shadow Quality")) && advanced.contains(&text("Renderer (After Restart)")));
     assert_eq!(advanced.last(), Some(&text("All Graphics Settings")));
     assert_eq!(
         titles(Category::Audio, &test_caps::native()).len(),
@@ -62,9 +62,9 @@ fn a_full_renderer_has_every_row_next_to_the_setting_it_belongs_with() {
     let video = titles(Category::VideoAdvanced, &full);
     let at =
         |name: &'static str| video.iter().position(|t| *t == text(name)).unwrap_or_else(|| panic!("no {name} row"));
-    assert_eq!(at("Draw Distance"), at("Car Detail") + 1);
-    assert_eq!(at("Traffic Range Preset"), at("Draw Distance") + 1);
-    assert_eq!(at("Reflections"), at("Shadows") + 1);
+    assert_eq!(at("Draw Distance"), at("Car Quality") + 1);
+    assert_eq!(at("Traffic Range"), at("Draw Distance") + 1);
+    assert_eq!(at("Reflection Quality"), at("Shadow Quality") + 1);
     for hidden in [
         "Legacy Preset",
         "Car Shading",
@@ -265,7 +265,7 @@ fn ao_rows_follow_support_and_keep_disabled_preferences() {
     use crate::settings::{AoQuality, Percent};
     let native = test_caps::native();
     let unsupported = blackbox_gfx::Capabilities { ambient_occlusion: false, ..native };
-    let title = "Ambient Shade";
+    let title = "Ambient Occlusion";
     assert!(titles(Category::VideoAdvanced, &native).contains(&text(title)));
     assert!(!titles(Category::VideoAdvanced, &unsupported).contains(&text(title)));
     for title in ["AO Intensity", "AO Comparison"] {

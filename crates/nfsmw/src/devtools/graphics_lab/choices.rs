@@ -17,7 +17,7 @@ pub(super) fn simple(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Se
         super::effects::blur_style(ui, settings, &d);
         kit::needs(ui, settings.motion_blur, "Motion blur is off.", |ui| {
             let mut strength = settings.blur_strength();
-            if kit::slider(ui, "Blur strength", &mut strength, 0.0..=1.0, d.blur_strength(), Fmt::NUMBER, "") {
+            if kit::slider(ui, "Motion blur strength", &mut strength, 0.0..=1.0, d.blur_strength(), Fmt::NUMBER, "") {
                 settings.set_blur_strength(strength);
             }
         });
@@ -51,21 +51,31 @@ pub(super) fn advanced(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut 
     let d = super::profiles::defaults(settings);
     super::everyday::show(ui, lab, settings, &d);
     kit::heading(ui, "Picture");
+    let enhanced = settings.has_levels();
     let look = &mut settings.appearance;
-    let help = "Light scattered by a lens.";
-    let glow = &mut look.optics.physical_bloom;
-    kit::slider(ui, "Glow", glow, 0.0..=1.0, d.appearance.optics.physical_bloom, Fmt::NUMBER, help);
-    kit::slider(ui, "Dark corners", &mut look.vignette, 0.0..=1.0, d.appearance.vignette, Fmt::NUMBER, "");
+    kit::needs(ui, enhanced, "Not in the Original PC style.", |ui| {
+        let (bloom, usual) = (&mut look.optics.physical_bloom, d.appearance.optics.physical_bloom);
+        kit::slider(ui, "Bloom", bloom, 0.0..=1.0, usual, Fmt::NUMBER, "Bright lights glow softly.");
+    });
+    kit::slider(
+        ui,
+        "Vignette",
+        &mut look.vignette,
+        0.0..=1.0,
+        d.appearance.vignette,
+        Fmt::NUMBER,
+        "Darkens the corners.",
+    );
     let wear = &mut lab.options.surface_wear;
     let usual = d.appearance.lighting.surface_wear;
-    kit::slider(ui, "Wear and dirt", wear, 0.0..=2.0, usual, Fmt::TIMES, "On walls and ground.");
+    kit::slider(ui, "Surface wear", wear, 0.0..=2.0, usual, Fmt::TIMES, "On walls and ground.");
     let drops = &mut settings.rain_droplet_scale;
-    kit::slider(ui, "Rain on the lens", drops, 0.0..=2.0, d.rain_droplet_scale, Fmt::TIMES, "0 hides the drops.");
+    kit::slider(ui, "Lens droplet size", drops, 0.0..=2.0, d.rain_droplet_scale, Fmt::TIMES, "0 hides the drops.");
     super::look::film(ui, settings);
     kit::heading(ui, "Effects");
-    kit::toggle(ui, "Tyre smoke", &mut settings.tire_smoke, d.tire_smoke, "");
+    kit::toggle(ui, "Tire smoke", &mut settings.tire_smoke, d.tire_smoke, "");
     kit::toggle(ui, "Skid marks", &mut settings.skid_marks, d.skid_marks, "");
-    kit::toggle(ui, "Sparks", &mut settings.collision_sparks, d.collision_sparks, "");
+    kit::toggle(ui, "Collision sparks", &mut settings.collision_sparks, d.collision_sparks, "");
     kit::toggle(ui, "Exhaust flames", &mut settings.exhaust_flames, d.exhaust_flames, "");
     kit::toggle(ui, "Speed trails", &mut settings.speed_trails, d.speed_trails, "");
     let trails = &mut settings.tail_trail_style.enabled;
@@ -85,11 +95,11 @@ const LEVELS: [(Group, &str, &str); 7] = [
     ),
     (
         Group::Lamps,
-        "Lamp lighting",
+        "Local light quality",
         "How many street lamps and headlights light the world, and their shadows. Medium frame rate cost at night.",
     ),
-    (Group::Surface, "Surface detail", "Depth in walls and grain in the asphalt. Hardly any frame rate cost."),
-    (Group::Ambient, "Ambient shade quality", "The soft shade in corners and under cars. Low frame rate cost."),
+    (Group::Surface, "Surface quality", "Depth in walls and grain in the asphalt. Hardly any frame rate cost."),
+    (Group::Ambient, "Ambient occlusion", "The soft shade in corners and under cars. Low frame rate cost."),
     (Group::World, "World quality", "How far away scenery is drawn in full. Low frame rate cost."),
     (Group::Car, "Car quality", "The models of all cars."),
 ];
@@ -106,7 +116,7 @@ fn level(ui: &mut egui::Ui, settings: &mut Settings, group: Group, label: &str, 
             Level::At(Quality::Balanced) => "Medium",
             Level::At(Quality::High) => "High",
             Level::At(Quality::VeryHigh) => "Ultra",
-            Level::Changed => "Own mix",
+            Level::Changed => "Custom",
         }
         .to_owned()
     };
@@ -133,7 +143,7 @@ fn rays(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
                 Some(RayMode::Reflections) => "Reflections",
                 Some(RayMode::Shadows) => "And shadows",
                 Some(RayMode::Everything) => "Everything",
-                None => "Own mix",
+                None => "Custom",
             }
             .to_owned()
         };

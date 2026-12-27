@@ -6,7 +6,7 @@
 
 use blackbox_gfx::{Antialiasing, Capabilities, RayTracing, Tonemap, Upscaler, resolve};
 
-use super::{PostAa, PostBloom, PostTonemap, RayTracingLevel, Settings, UpscaleMode};
+use super::{PostAa, PostTonemap, RayTracingLevel, Settings, UpscaleMode};
 
 impl Settings {
     /// These settings with every value the renderer cannot run replaced by what it runs instead
@@ -23,7 +23,6 @@ impl Settings {
             },
             upscaler: upscaler(run.upscaler),
             post_tonemap: tonemap(run.post.tonemap),
-            post_bloom: if run.post.bloom_intensity > 0.0 { self.post_bloom } else { PostBloom::Off },
             ray_tracing: ray_tracing(run.ray_tracing),
             reflections: run.reflections,
             texture_filtering: run.texture_filtering,
@@ -87,7 +86,6 @@ mod tests {
             post_aa: Some(PostAa::Taa),
             upscaler: Some(UpscaleMode::Dlss),
             ray_tracing: Some(RayTracingLevel::High),
-            post_bloom: Some(PostBloom::Medium),
             post_tonemap: Some(PostTonemap::Aces),
             ..Partial::default()
         })
@@ -101,7 +99,7 @@ mod tests {
             (shown.post_aa, shown.upscaler, shown.ray_tracing),
             (PostAa::Fxaa, UpscaleMode::Fsr1, RayTracingLevel::Off)
         );
-        assert_eq!((shown.post_bloom, shown.post_tonemap), (PostBloom::Medium, PostTonemap::Aces), "it can do these");
+        assert_eq!(shown.post_tonemap, PostTonemap::Aces, "it can do this");
         assert_eq!(
             (stored.post_aa, stored.upscaler, stored.ray_tracing),
             (PostAa::Taa, UpscaleMode::Dlss, RayTracingLevel::High)
@@ -131,13 +129,5 @@ mod tests {
             super::super::RoadReflections::Vehicles,
             "authored receivers retain their stored reflection request"
         );
-    }
-
-    #[test]
-    fn a_renderer_without_bloom_shows_it_off() {
-        let caps = blackbox_gfx::Capabilities::baseline("tiny", blackbox_gfx::GraphicsApi::Gl);
-        let shown =
-            Settings::from(Partial { post_bloom: Some(PostBloom::High), ..Partial::default() }).effective(&caps);
-        assert_eq!(shown.post_bloom, PostBloom::Off);
     }
 }

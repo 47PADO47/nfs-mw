@@ -176,7 +176,7 @@ fn surface_debug_views_are_spatial_and_restore_the_lit_scene() {
     r.set_shadow_casters(Some(&ground));
     r.apply_graphics(&GraphicsSettings {
         ao: AoSettings { quality: AoQuality::Medium, ..Default::default() },
-        post: PostSettings { tonemap: Tonemap::Aces, bloom_intensity: 0.7, ..Default::default() },
+        post: PostSettings { tonemap: Tonemap::Aces, physical_bloom: 0.7, ..Default::default() },
         ..Default::default()
     });
     let mut settings = RenderExperiments { sun_shadows: true, world_ambient: true, ..Default::default() };

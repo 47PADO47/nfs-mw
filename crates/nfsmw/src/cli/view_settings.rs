@@ -109,7 +109,6 @@ impl ViewArgs {
             physics_rate_hz: self.physics_rate_hz,
             camera_mode: self.camera_mode,
             post_tonemap: self.post_tonemap,
-            post_bloom: self.post_bloom,
             post_aa: self.post_aa,
             visual_treatment: self.visual_treatment,
             shadows: self.shadows,

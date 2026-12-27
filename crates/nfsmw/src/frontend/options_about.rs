@@ -2,7 +2,6 @@
 //! original's option pages have no such text.
 
 use super::custom_race::settings::Row;
-use super::options::hd_options::HdSetting;
 use super::options::hud_options::HudSetting;
 use super::options::rider_options::RiderSetting;
 use super::options::{PlayerRow, Setting};
@@ -50,10 +49,6 @@ pub fn about(setting: Setting) -> String {
         Setting::SpeedTrails => t!("options-about-speed-trails"),
         Setting::SpeedTrailStyle => t!("options-about-speed-trail-style"),
         Setting::ExhaustFlames => t!("options-about-exhaust-flames"),
-        Setting::CustomFonts => t!("options-about-custom-fonts"),
-        Setting::Hd(HdSetting::Fonts) => t!("options-about-hd-fonts"),
-        Setting::Hd(HdSetting::Cursor) => t!("options-about-hd-cursor"),
-        Setting::Hd(HdSetting::Movies) => t!("options-about-hd-movies"),
         Setting::Graphics(GraphicsSetting::Style) => t!("options-about-visual-style"),
         Setting::Graphics(GraphicsSetting::Quality) => t!("options-about-overall-quality"),
         Setting::Graphics(GraphicsSetting::Hdr) => t!("options-about-hdr"),
@@ -134,6 +129,8 @@ fn about_page(page: PageSetting) -> String {
         PageSetting::MotionBlur => t!("options-about-motion-blur-style"),
         PageSetting::MotionBlurStrength => t!("options-about-motion-blur-strength"),
         PageSetting::NightBrightness => t!("options-about-night-brightness"),
+        PageSetting::Bloom => t!("options-about-bloom"),
+        PageSetting::Vignette => t!("options-about-vignette"),
         PageSetting::Reflex => t!("options-about-reflex"),
         PageSetting::DlssModel => t!("options-about-dlss-model"),
         PageSetting::HdrBrightness => t!("options-about-hdr-brightness"),

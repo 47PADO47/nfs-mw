@@ -124,15 +124,10 @@ impl PostChain {
             self.dormant_bloom = Some(self.passes.remove(i));
             self.effect_count -= 1;
         }
-        let physical = self.settings.physical_bloom > 0.0;
-        if !physical && self.settings.bloom_intensity == 0.0 {
+        if self.settings.physical_bloom <= 0.0 {
             return;
         }
-        // Physical bloom sees scene light before colour treatment. Legacy bloom sees the graded scene.
-        let index = self.passes[..self.effect_count]
-            .iter()
-            .take_while(|pass| pass.name() == "auto-exposure" || (!physical && pass.name() == "scene treatment"))
-            .count();
+        let index = self.passes[..self.effect_count].iter().take_while(|pass| pass.name() == "auto-exposure").count();
         let mut pass = self
             .dormant_bloom
             .take()

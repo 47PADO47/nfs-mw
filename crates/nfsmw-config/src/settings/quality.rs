@@ -46,20 +46,24 @@ const fn quality(name: &'static str, label: &'static str, help: &'static str) ->
 pub const QUALITIES: [Quality; 7] = [
     Quality {
         off: Some(("appearance.lighting.sun_shadows", "false")),
-        ..quality("shadows", "Shadows", "How sharp the shadows are and how far they reach. Costs the most speed.")
+        ..quality(
+            "shadows",
+            "Shadow quality",
+            "How sharp the shadows are and how far they reach. Costs the most speed.",
+        )
     },
     Quality {
         off: Some(("reflections", "off")),
-        ..quality("reflections", "Reflections", "The street in the paint of cars and in wet roads.")
+        ..quality("reflections", "Reflection quality", "The street in the paint of cars and in wet roads.")
     },
-    quality("lamps", "Lamp lighting", "How many lamps and headlights light the street, and cast shadows."),
-    quality("surface", "Surface detail", "Relief in walls and roads."),
+    quality("lamps", "Local light quality", "How many lamps and headlights light the street, and cast shadows."),
+    quality("surface", "Surface quality", "Relief in walls and roads."),
     Quality {
         off: Some(("ao", "off")),
-        ..quality("ambient", "Ambient shade", "Soft shade under cars and where walls meet.")
+        ..quality("ambient", "Ambient occlusion", "Soft shade under cars and where walls meet.")
     },
-    quality("world", "World detail", "How far away the city keeps its full models."),
-    quality("car", "Car detail", "How soon a car far away becomes a simpler one."),
+    quality("world", "World quality", "How far away the city keeps its full models."),
+    quality("car", "Car quality", "How soon a car far away becomes a simpler one."),
 ];
 /// Set by the presets only.
 const EFFECTS: Quality = quality("effects", "", "");

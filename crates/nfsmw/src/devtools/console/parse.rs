@@ -47,7 +47,7 @@ pub enum Command {
 }
 
 /// Names of the built-in commands, for `help` and tab completion.
-pub const BUILT_IN: [(&str, &str); 86] = [
+pub const BUILT_IN: [(&str, &str); 85] = [
     ("trace start [seconds]|stop|mark [label]|status", "performance trace; F9 record/stop, F10 bookmark"),
     ("bind <action> <input>", "replace one device family's action assignments; keys lists action names"),
     ("addbind <action> <input>", "add another physical input to an action"),
@@ -79,23 +79,22 @@ pub const BUILT_IN: [(&str, &str); 86] = [
         "car shading: original PC families, custom glossy or simple",
     ),
     ("smoke_quality <standard|high>", "change tire smoke presentation quality"),
-    ("smoke_color_mode <off|solid|rainbow|speed|slip>", "colour the tire smoke (off: white)"),
+    ("smoke_color_mode <off|solid|rainbow|speed|slip>", "color the tire smoke (off: white)"),
     (
         "smoke_color <name|#rrggbb>",
-        "the colour of the tire smoke: red, orange, yellow, green, cyan, blue, purple, pink or hex",
+        "the color of the tire smoke: red, orange, yellow, green, cyan, blue, purple, pink or hex",
     ),
     ("hud-layout <pc|classic|xbox360>", "change HUD placement and scale"),
     ("post_tonemap <off|aces>", "filmic tone mapping (darkens the image)"),
     ("auto_exposure <on|off>", "adapt exposure in dark scenes"),
-    ("physical_bloom <0..100>", "enhanced physical bloom strength"),
+    ("physical_bloom <0..100>", "bloom strength"),
     ("sun_glare <0..100>", "enhanced sun glare strength"),
     ("film_grain <0..100>", "film grain strength"),
     ("lens_bend <0..100>", "bend of the lens"),
     ("colour_fringe <0..100>", "red and blue drifting apart at the edge of the picture"),
-    ("colour_look <name>", "the colours of the picture: original, subtle, untouched, natural, modern or film"),
-    ("colour_look_strength <0..100>", "strength of the colour look"),
+    ("colour_look <name>", "the visual treatment of the picture: original, subtle, untouched, natural, modern or film"),
+    ("colour_look_strength <0..100>", "strength of the visual treatment"),
     ("brighter_nights <on|off>", "lift the dark parts of a night"),
-    ("post_bloom <off|low|medium|high>", "glow around bright areas"),
     (
         "upscale_quality <auto|native|quality|balanced|performance|ultra_performance>",
         "render size of the temporal upscalers",
@@ -106,13 +105,13 @@ pub const BUILT_IN: [(&str, &str); 86] = [
     ("motion_blur_style <off|original|modern>", "the original's blur at the edges, or the modern one of what moves"),
     ("motion_blur_modern <0-1>", "strength of the modern motion blur"),
     ("motion_blur_strength <0-2>", "strength of the high-speed motion blur; 1 is the default"),
-    ("grading_strength <0-1>", "how far a mod's colour grading goes from the frame's own colour; 1 is the default"),
-    ("visual_treatment <off|low|high>", "installed midday colour look (native renderer)"),
+    ("grading_strength <0-1>", "how far a mod's color grading goes from the frame's own color; 1 is the default"),
+    ("visual_treatment <off|low|high>", "installed midday color look (native renderer)"),
     ("reflections <off|low|medium|high>", "local car reflections; off restores the static sky"),
     ("reflection_cube_size <auto|25%-400%|pixels>", "size of the car reflection capture"),
     ("reflection_pow2 <on|off>", "round the car reflection capture to a power-of-two size"),
     ("reflection_mirror_size <auto|25%-400%|pixels>", "size of the mirror reflection picture"),
-    ("mirror_tint <off|on|#rrggbb|r g b>", "tint of the mirror reflection: none, the stock tint or a colour"),
+    ("mirror_tint <off|on|#rrggbb|r g b>", "tint of the mirror reflection: none, the stock tint or a color"),
     ("reflection_distance <unlimited|original>", "how far the reflections reach"),
     ("reflection_lod <capture|view>", "reflection detail: the capture or the main view"),
     ("reflection_content <original|restored>", "the content the reflections show"),
@@ -149,7 +148,7 @@ pub const BUILT_IN: [(&str, &str); 86] = [
 ];
 
 /// Further shorthands for `set`: `vsync off` is `set vsync off`.
-pub(super) const SET_SHORTHANDS: [&str; 58] = [
+pub(super) const SET_SHORTHANDS: [&str; 57] = [
     "fps",
     "renderer",
     "vsync",
@@ -197,7 +196,6 @@ pub(super) const SET_SHORTHANDS: [&str; 58] = [
     "colour_look",
     "colour_look_strength",
     "brighter_nights",
-    "post_bloom",
     "post_aa",
     "visual_treatment",
     "upscale_quality",

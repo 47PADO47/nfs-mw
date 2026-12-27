@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use egui::{Color32, FontId, Galley, Id, Key, Rect, Response, Sense, Ui, pos2, text::LayoutJob, vec2};
 
-use super::{Help, State, keys, look, look::Look, section, with};
+use super::{Help, State, keys, look, look::Look, names, section, with};
 
 /// The share of a row its control takes, and the least it takes in points.
 const CONTROL_SHARE: f32 = 0.56;
@@ -41,7 +41,7 @@ impl State {
         let waiting = self.heading.clone().unwrap_or_default();
         let wanted = match &mut self.changed {
             Some(page) => page.admit(&waiting, spec),
-            None => matches(&self.query, &[spec.label, spec.help, &waiting]),
+            None => matches(&self.query, &[spec.label, spec.help, &waiting, names::former(spec.label)]),
         };
         if !wanted && !self.within {
             return (false, None);
@@ -51,9 +51,10 @@ impl State {
     }
 }
 
-/// Every word of `query` (lower case) is somewhere in `texts`.
+/// Every word of `query` (lower case) is somewhere in `texts`, in American or British spelling.
 pub(super) fn matches(query: &str, texts: &[&str]) -> bool {
-    query.split_whitespace().all(|word| texts.iter().any(|text| text.to_lowercase().contains(word)))
+    let american = |text: &str| text.to_lowercase().replace("colour", "color").replace("tyre", "tire");
+    american(query).split_whitespace().all(|word| texts.iter().any(|text| american(text).contains(word)))
 }
 
 /// Place a row and draw its label. `None`: the search leaves it out.

@@ -27,7 +27,7 @@ use super::kit;
 use crate::{
     app::{FrameSet, Host},
     input::{MouseCapture, UiFocus},
-    settings::{PostAa, PostBloom, PostTonemap, Settings},
+    settings::{PostAa, PostTonemap, Settings},
 };
 use bevy_app::{App, PreUpdate, Update};
 use bevy_ecs::prelude::*;

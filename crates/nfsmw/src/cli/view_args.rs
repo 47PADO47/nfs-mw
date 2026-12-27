@@ -136,7 +136,7 @@ pub struct ViewArgs {
     /// the preset [env NFSMW_GRAPHICS_PRESET; config `graphics_preset`].
     #[arg(long, value_name = "custom|low|medium|high|ultra")]
     pub graphics_preset: Option<crate::settings::GraphicsPreset>,
-    /// Car materials: enhanced (legacy alias: glossy), original, original-unshadowed or simple
+    /// Car shading: enhanced (legacy alias: glossy), original, original-unshadowed or simple
     /// [env NFSMW_CAR_SHADING; config `car_shading`; default glossy].
     #[arg(long, value_name = "enhanced|simple|glossy|original|original-unshadowed")]
     pub car_shading: Option<crate::settings::CarShading>,
@@ -310,9 +310,6 @@ pub struct ViewArgs {
     /// Tone-mapping curve: off or aces [env NFSMW_POST_TONEMAP; config `post_tonemap`; default off].
     #[arg(long, value_name = "off|aces")]
     pub post_tonemap: Option<crate::settings::PostTonemap>,
-    /// Bloom around bright areas: off, low, medium or high [env NFSMW_POST_BLOOM; config `post_bloom`; default off].
-    #[arg(long, value_name = "off|low|medium|high")]
-    pub post_bloom: Option<crate::settings::PostBloom>,
     /// Anti-aliasing of the 3D scene: off, fxaa, spatial smaa or Bevy-only taa
     /// [env NFSMW_POST_AA; config `post_aa`; default off].
     #[arg(long, value_name = "off|fxaa|smaa|taa")]

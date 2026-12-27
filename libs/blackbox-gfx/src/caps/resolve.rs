@@ -136,11 +136,11 @@ fn tonemap(out: &mut Resolved, caps: &Capabilities) {
 }
 
 fn bloom(out: &mut Resolved, caps: &Capabilities) {
-    let asked = out.effective.post.bloom_intensity;
+    let asked = out.effective.post.physical_bloom;
     if asked <= 0.0 || caps.bloom {
         return;
     }
-    out.effective.post.bloom_intensity = 0.0;
+    out.effective.post.physical_bloom = 0.0;
     out.downgrade(Setting::Bloom, format!("{asked:.2}"), "off", unsupported(caps));
 }
 

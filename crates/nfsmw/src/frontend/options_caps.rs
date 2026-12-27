@@ -41,7 +41,6 @@ impl Setting {
             Setting::Upscaler => Some("upscaler"),
             Setting::Post(PostSetting::Aa) => Some("post_aa"),
             Setting::Post(PostSetting::Tonemap) => Some("post_tonemap"),
-            Setting::Post(PostSetting::Bloom) => Some("post_bloom"),
             Setting::Renderer(RendererSetting::RayTracing) => Some("ray_tracing"),
             _ => None,
         }

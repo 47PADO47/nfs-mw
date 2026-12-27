@@ -70,7 +70,7 @@ pub(super) fn hotkeys(
 /// The overview: the choices that set many others at once.
 pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
     let native = super::view::blackbox(lab, settings);
-    kit::heading(ui, "Everything at once");
+    kit::heading(ui, "Graphics preset");
     if native {
         style(ui, lab, settings);
     }
@@ -87,10 +87,10 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     let options: Vec<Option<Quality>> = levels.into_iter().map(Some).collect();
     let name = |level: &Option<Quality>| match level {
         Some(level) => quality_name(*level).to_owned(),
-        None => "Own mix".to_owned(),
+        None => "Custom".to_owned(),
     };
-    let help = "How much shadows, ambient shade and reflections may cost. Keys 1 to 4. The style, resolution and upscaling stay.";
-    if kit::pick_named(ui, "Quality", &mut chosen, &options, None::<Option<Quality>>, name, help)
+    let help = "How much shadows, ambient occlusion and reflections may cost. Keys 1 to 4. The style, resolution and upscaling stay.";
+    if kit::pick_named(ui, "Graphics preset", &mut chosen, &options, None::<Option<Quality>>, name, help)
         && let Some(level) = chosen
     {
         lab.select_quality(level, settings);
@@ -102,7 +102,7 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
         lab.restore_startup(settings);
     }
     if native && lab.developer {
-        kit::group(ui, "Lighting tests", |ui| {
+        kit::group(ui, "Lighting comparisons", |ui| {
             let names = ["Off", "Sky", "Sun", "Far", "Detail", "Coat"];
             let help = "Adds one layer of light at a time, to see what each does. Not for playing.";
             if let Some(at) = kit::buttons(ui, "Layers", &names, help) {
@@ -117,7 +117,15 @@ fn style(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
     let mut style = settings.visual_style();
     let name = |style: &VisualStyle| style.label().to_owned();
     let help = "The look of materials and light. The quality stays.";
-    if kit::pick_named(ui, "Style", &mut style, &[VisualStyle::OriginalPc, VisualStyle::Enhanced], None, name, help) {
+    if kit::pick_named(
+        ui,
+        "Visual style",
+        &mut style,
+        &[VisualStyle::OriginalPc, VisualStyle::Enhanced],
+        None,
+        name,
+        help,
+    ) {
         settings.select_visual_style(style);
         lab.options = settings.appearance.lighting;
     }

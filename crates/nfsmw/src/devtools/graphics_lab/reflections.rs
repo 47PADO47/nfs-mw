@@ -19,20 +19,20 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     let o = &mut lab.options;
     kit::needs(ui, local, "Needs the native renderer.", |ui| {
         let help = "Mirrors what is on screen where it can.";
-        kit::toggle(ui, "Screen reflections", &mut o.screen_reflections, d.screen_reflections, help);
+        kit::toggle(ui, "Screen-space reflections", &mut o.screen_reflections, d.screen_reflections, help);
         let help = "Updates 60, 20 or 10 times a second (high, medium, low) in place of every frame.";
-        kit::toggle(ui, "Limit updates", &mut o.cached_reflections, d.cached_reflections, help);
+        kit::toggle(ui, "Limit reflection update rate", &mut o.cached_reflections, d.cached_reflections, help);
     });
     kit::needs(ui, lab.ray_reflections_available, "Needs a session started with ray tracing.", |ui| rays(ui, o, &d));
     kit::heading(ui, "Cars at night");
     let help = "1 is as bright as the street it mirrors; higher looks glossier.";
     let value = &mut o.car_night_reflections;
-    kit::slider(ui, "Night reflections", value, 0.25..=3.0, d.car_night_reflections, Fmt::TIMES, help);
+    kit::slider(ui, "Night reflection strength", value, 0.25..=3.0, d.car_night_reflections, Fmt::TIMES, help);
     let help = "Lamps, signs and lit windows in the paint.";
     let value = &mut o.car_light_strength;
-    kit::slider(ui, "Lights in paint", value, 0.0..=5.0, d.car_light_strength, Fmt::TIMES, help);
+    kit::slider(ui, "Light reflections in paint", value, 0.0..=5.0, d.car_light_strength, Fmt::TIMES, help);
     let help = "How large a street lamp looks in the paint. 0 is a point.";
-    kit::slider(ui, "Lamp size", &mut o.car_lamp_size, 0.0..=1.0, d.car_lamp_size, Fmt::METRES, help);
+    kit::slider(ui, "Light source size", &mut o.car_lamp_size, 0.0..=1.0, d.car_lamp_size, Fmt::METRES, help);
     kit::needs(ui, local, "Needs the native renderer.", |ui| {
         capture(ui, lab, settings, &all);
         mirror(ui, settings, &all);
@@ -44,22 +44,22 @@ pub(super) fn texture_detail(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &R
     let help = "Textures in all RT reflections: up to 2 GB of video memory, hardly any frame rate. A change can pause the game for a moment.";
     let name = |quality: &u32| RT_TEXTURES[(*quality).min(3) as usize].to_owned();
     let value = &mut o.ray_texture_quality;
-    kit::pick_named(ui, "RT texture detail", value, &[0, 1, 2, 3], d.ray_texture_quality, name, help);
+    kit::pick_named(ui, "RT texture quality", value, &[0, 1, 2, 3], d.ray_texture_quality, name, help);
 }
 
 fn rays(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     let help = "Traced reflections in Enhanced paint, glass, rims and chrome.";
     kit::toggle(ui, "RT car reflections", &mut o.ray_car_reflections, d.ray_car_reflections, help);
     let help = "Lights what a reflection shows as the world is lit: dark at night, with pools of lamp light.";
-    kit::toggle(ui, "Night light in RT", &mut o.car_rt_lamp_lighting, d.car_rt_lamp_lighting, help);
+    kit::toggle(ui, "Night lighting in RT reflections", &mut o.car_rt_lamp_lighting, d.car_rt_lamp_lighting, help);
     texture_detail(ui, o, d);
-    kit::slider(ui, "RT distance", &mut o.ray_car_range, 40.0..=800.0, d.ray_car_range, Fmt::METRES, "");
+    kit::slider(ui, "RT reflection distance", &mut o.ray_car_range, 40.0..=800.0, d.ray_car_range, Fmt::METRES, "");
     let help = "0 shows only the simpler surroundings, 1 the traced ones.";
-    kit::slider(ui, "RT amount", &mut o.ray_car_blend, 0.0..=1.0, d.ray_car_blend, Fmt::NUMBER, help);
+    kit::slider(ui, "RT reflection strength", &mut o.ray_car_blend, 0.0..=1.0, d.ray_car_blend, Fmt::NUMBER, help);
 }
 
 fn capture(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Settings) {
-    kit::heading(ui, "Surroundings");
+    kit::heading(ui, "Environment map");
     let edge = reflection_res::cube_pixels(settings, lab.output_size[1]);
     let mut size = settings.reflection_cube_size;
     let sizes = reflection_res::CUBE_SIZES.map(ReflectionSize::Fixed);
@@ -68,14 +68,14 @@ fn capture(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Se
         _ => format!("Automatic ({edge} px)"),
     };
     let help = "Pixels a side of the picture of the surroundings.";
-    if kit::pick_named(ui, "Reflection detail", &mut size, &sizes, d.reflection_cube_size, name, help) {
+    if kit::pick_named(ui, "Cubemap resolution", &mut size, &sizes, d.reflection_cube_size, name, help) {
         settings.reflection_cube_size = size;
     }
     let extra = &mut settings.reflection_extra;
     let default = d.reflection_extra;
     kit::pick(
         ui,
-        "Reflected models",
+        "Reflection LOD",
         &mut extra.lod,
         &ReflectionLod::ALL,
         default.lod,
@@ -83,7 +83,7 @@ fn capture(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Se
     );
     kit::pick(
         ui,
-        "Reflected things",
+        "Reflection content",
         &mut extra.content,
         &ReflectionContent::ALL,
         default.content,
@@ -94,9 +94,9 @@ fn capture(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Se
         choices.push(extra.distance);
     }
     let help = "How far the surroundings are drawn. The quality levels use 100, 200, 300 and 500 m.";
-    kit::pick(ui, "Reflected distance", &mut extra.distance, &choices, default.distance, help);
+    kit::pick(ui, "Reflection distance", &mut extra.distance, &choices, default.distance, help);
     if let ReflectionDistance::Meters(ref mut metres) = extra.distance {
-        kit::slider(ui, "Distance", metres, 25..=2000, None, Fmt::METRES, "");
+        kit::slider(ui, "Custom reflection distance", metres, 25..=2000, None, Fmt::METRES, "");
     }
 }
 
@@ -105,8 +105,8 @@ fn mirror(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
     let name = |size: &ReflectionSize| reflection_res::size_label(*size).to_string();
     let help = "The height of the mirror's picture. Auto takes a sixth of the screen.";
     let value = &mut settings.reflection_mirror_size;
-    kit::pick_named(ui, "Mirror detail", value, &reflection_res::MENU_SIZES, d.reflection_mirror_size, name, help);
+    kit::pick_named(ui, "Mirror resolution", value, &reflection_res::MENU_SIZES, d.reflection_mirror_size, name, help);
     let name = |tint: &MirrorTint| reflection_res::tint_label(*tint).to_string();
     let all = [MirrorTint::NONE, MirrorTint::STOCK];
-    kit::pick_named(ui, "Mirror tint", &mut settings.mirror_tint, &all, d.mirror_tint, name, "The original's colour.");
+    kit::pick_named(ui, "Mirror tint", &mut settings.mirror_tint, &all, d.mirror_tint, name, "The original's color.");
 }

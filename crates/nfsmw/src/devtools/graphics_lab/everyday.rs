@@ -52,10 +52,10 @@ fn rays(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     kit::toggle(ui, "RT sun shadows", &mut o.ray_sun_shadows, d.ray_sun_shadows, help);
     kit::needs(ui, o.ray_sun_shadows, "Turn on RT sun shadows.", |ui| {
         let help = "They soften far from what casts them. Medium frame rate cost.";
-        kit::toggle(ui, "Soft RT shadows", &mut o.ray_soft_shadows, d.ray_soft_shadows, help);
+        kit::toggle(ui, "RT soft shadows", &mut o.ray_soft_shadows, d.ray_soft_shadows, help);
     });
     let help = "Light that bounces off streets and walls. Low frame rate cost.";
-    kit::toggle(ui, "RT bounce light", &mut o.bounce_light, d.bounce_light, help);
+    kit::toggle(ui, "RT global illumination", &mut o.bounce_light, d.bounce_light, help);
     reflections::texture_detail(ui, o, d);
 }
 
@@ -63,14 +63,14 @@ fn sun(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     let cascades = o.sun_shadows && o.shadow_projection.is_none();
     kit::needs(ui, cascades, "Turn on the shadows first.", |ui| {
         let help = "Sharp where a shadow touches, soft farther away. Low frame rate cost.";
-        kit::toggle(ui, "Soft edges", &mut o.soft_shadows, d.soft_shadows, help);
+        kit::toggle(ui, "Soft shadows", &mut o.soft_shadows, d.soft_shadows, help);
         let help = "Beams of sunlight through the air. Hardly any frame rate cost.";
         kit::toggle(ui, "Sun shafts", &mut o.sun_shafts, d.sun_shafts, help);
     });
     let help = "Fine shade where things touch the ground. Hardly any frame rate cost.";
     kit::toggle(ui, "Contact shadows", &mut o.contact_shadows, d.contact_shadows, help);
     let help = "Air lit by the lamps, more of it in mist and rain. 0 is off. Low frame rate cost.";
-    kit::slider(ui, "Lit fog", &mut o.local_light_fog, 0.0..=4.0, d.local_light_fog, Fmt::TIMES, help);
+    kit::slider(ui, "Volumetric fog", &mut o.local_light_fog, 0.0..=4.0, d.local_light_fog, Fmt::TIMES, help);
 }
 
 fn wet(ui: &mut egui::Ui, o: &mut RenderExperiments, settings: &mut Settings, d: &Settings) {

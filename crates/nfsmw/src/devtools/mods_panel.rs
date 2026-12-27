@@ -48,6 +48,8 @@ pub(super) struct View {
     /// What the chosen mod needs, and how many models and textures of the game it replaces.
     pub needs: Vec<Need>,
     pub replaced: (usize, usize),
+    /// Of the files in its `textures/` folder: how many the game has used so far, and how many there are.
+    pub texture_files: Option<(usize, usize)>,
     /// The models and textures more than one mod replaces, a line each.
     pub clashes: Vec<String>,
     pub message: Option<String>,
@@ -233,7 +235,7 @@ fn needs(ui: &mut egui::Ui, view: &View, asks: &mut Vec<Ask>) {
 fn changes(ui: &mut egui::Ui, changes: Option<&Changes>, view: &View, row: &Row) {
     let (models, textures) = view.replaced;
     let files = changes.map(|changes| changes.of(&row.id)).unwrap_or_default();
-    if files.is_empty() && models + textures == 0 {
+    if files.is_empty() && models + textures == 0 && view.texture_files.is_none() {
         return;
     }
     kit::heading(ui, "What it changes");
@@ -245,6 +247,9 @@ fn changes(ui: &mut egui::Ui, changes: Option<&Changes>, view: &View, row: &Row)
             };
             kit::note(ui, &format!("Replaces {count} {label}{end}."));
         }
+    }
+    if let Some((used, all)) = view.texture_files {
+        kit::stat(ui, "Texture files", &format!("{used} of {all} used"));
     }
     let of = |pick: &dyn Fn(&FileChange) -> bool| files.iter().filter(|file| pick(file)).collect::<Vec<_>>();
     let shared = of(&|file| !file.shared_with.is_empty());

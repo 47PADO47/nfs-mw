@@ -57,7 +57,8 @@ setting.
 |---|---|---|
 | Upscalers `off`, `bilinear`, `fsr1` | yes | yes |
 | Anti-aliasing `fxaa` | yes | yes |
-| Bloom, tone mapping `aces` | yes | yes |
+| Bloom | yes | no |
+| Tone mapping `aces` | yes | yes |
 | Anti-aliasing `smaa` | yes (Vulkan, DX12) | yes |
 | Anti-aliasing `taa` | no | yes (Vulkan and DX12) |
 | Upscaler `fsr3` (temporal, any GPU) | yes (Vulkan, DX12; a device with 4 storage textures and 8 storage buffers per stage) | yes (Vulkan, DX12; `fsr3` build) |
@@ -88,7 +89,7 @@ a warning and the next layer decides.
 | Render scale | `render_scale` | `NFSMW_RENDER_SCALE` | `--render-scale` | `50` to `200` (percent) | `100` |
 | Upscale sharpness | `upscale_sharpness` | `NFSMW_UPSCALE_SHARPNESS` | `--upscale-sharpness` | `0` to `100` | `80` |
 | Tone mapping | `post_tonemap` | `NFSMW_POST_TONEMAP` | `--post-tonemap` | `off`, `aces` | `off` |
-| Bloom | `post_bloom` | `NFSMW_POST_BLOOM` | `--post-bloom` | `off`, `low`, `medium`, `high` | `off` |
+| Bloom (native) | `physical_bloom` in `[appearance.optics]` | - | - | `0` to `1` | `0` |
 | Ray tracing | `ray_tracing` | `NFSMW_RAY_TRACING` | `--ray-tracing` | `off`, `low`, `medium`, `high` | `off` |
 | Preset | `graphics_preset` | `NFSMW_GRAPHICS_PRESET` | `--graphics-preset` | `custom`, `low`, `medium`, `high`, `ultra` | `custom` |
 
@@ -115,7 +116,7 @@ a warning and the next layer decides.
 | Setting | `low` | `medium` | `high` | `ultra` |
 |---|---|---|---|---|
 | `post_aa` | `off` | `fxaa` | `fxaa` | `taa` |
-| `post_bloom` | `off` | `off` | `low` | `low` |
+| bloom, unless one is set | - | - | `0.3` | `0.3` |
 | `ray_tracing` | `off` | `off` | `off` | `medium` |
 | `render_scale`, `upscaler` | `75`, `bilinear` | `100`, `fsr1` | `100`, `fsr1` | `100`, `fsr1` |
 

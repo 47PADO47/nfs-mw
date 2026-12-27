@@ -75,7 +75,7 @@ fn a_supported_request_comes_back_unchanged() {
     let request = GraphicsSettings {
         post: PostSettings {
             tonemap: Tonemap::Aces,
-            bloom_intensity: 0.5,
+            physical_bloom: 0.5,
             antialiasing: Antialiasing::Fxaa,
             ..PostSettings::default()
         },
@@ -284,11 +284,11 @@ fn upscaler_off_draws_at_the_output_size() {
 #[test]
 fn missing_tone_mapping_and_bloom_are_turned_off() {
     let request = GraphicsSettings {
-        post: PostSettings { tonemap: Tonemap::Aces, bloom_intensity: 0.5, ..PostSettings::default() },
+        post: PostSettings { tonemap: Tonemap::Aces, physical_bloom: 0.5, ..PostSettings::default() },
         ..GraphicsSettings::default()
     };
     let r = resolve(&request, &Capabilities::baseline("minimal", GraphicsApi::Gl));
-    assert_eq!((r.effective.post.tonemap, r.effective.post.bloom_intensity), (Tonemap::Off, 0.0));
+    assert_eq!((r.effective.post.tonemap, r.effective.post.physical_bloom), (Tonemap::Off, 0.0));
     assert!(r.downgrade_of(Setting::Tonemap).is_some() && r.downgrade_of(Setting::Bloom).is_some());
 }
 

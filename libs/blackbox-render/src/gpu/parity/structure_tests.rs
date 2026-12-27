@@ -207,8 +207,7 @@ fn the_ui_layer_is_never_post_processed_or_scaled() {
     let heavy = GraphicsSettings {
         post: PostSettings {
             tonemap: Tonemap::Aces,
-            bloom_intensity: 1.0,
-            bloom_threshold: 0.2,
+            physical_bloom: 1.0,
             antialiasing: Antialiasing::Fxaa,
             ..PostSettings::default()
         },

@@ -37,7 +37,7 @@ fn opening_the_simple_pages_changes_nothing_and_a_choice_reaches_the_renderer() 
     click(&ctx, &mut lab, &mut s, "Advanced");
     pass(&ctx, &mut lab, &mut s, vec![]);
     assert_eq!(s, before);
-    choose(&ctx, &mut lab, &mut s, "Lamp lighting", "Low");
+    choose(&ctx, &mut lab, &mut s, "Local light quality", "Low");
     assert_eq!(s.level(Group::Lamps), Level::At(Quality::Low));
     assert_eq!(s.level(Group::Shadows), Level::At(Quality::VeryHigh));
 }

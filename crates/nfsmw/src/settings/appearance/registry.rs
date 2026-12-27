@@ -57,7 +57,7 @@ pub const FEATURES: &[Feature] = &[
     },
     Feature {
         name: "Bloom / tone mapping",
-        origin: "Custom bloom and ACES",
+        origin: "Energy-conserving bloom and ACES",
         coverage: "Enhancement",
         gap: "Original Over Bright is not implemented",
     },

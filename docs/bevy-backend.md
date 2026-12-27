@@ -341,7 +341,7 @@ is allocated when off", `docs/plans/gfx-renderers/upscalers-settings.md` §5): n
   `bevy_post_process = "=0.20.0"` next to the other Bevy crates in the workspace `Cargo.toml` and its
   `PostProcessPlugin` to `plugin.rs`'s plugin set (it also builds depth-of-field and motion blur, both
   unused and dormant: `BlackboxMaterial` requests no depth prepass for them to read). `post::set` maps
-  `PostSettings::bloom_intensity`/`bloom_threshold` onto `Bloom`'s own fields on top of its `NATURAL`
+  `PostSettings::physical_bloom` and a fixed threshold onto `Bloom`'s own fields on top of its `NATURAL`
   preset, and `Tonemap::Aces` onto `Tonemapping::AcesFitted` (Bevy's closest match — `TonyMcMapface`/`AgX`
   need the `tonemapping_luts` feature, not pulled in, and would not match `Tonemap`'s two-value contract
   anyway).

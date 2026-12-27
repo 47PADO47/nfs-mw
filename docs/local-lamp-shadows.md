@@ -163,7 +163,7 @@ Settings round-trip checks cover the persisted local-light controls. Fixed-view 
 
 ## Full day/night cycle
 
-F8 > Sky > Day and night enables an artistic 24-hour clock-driven cycle. Sun and
+F8 > Sky > Day/night cycle enables an artistic 24-hour clock-driven cycle. Sun and
 moon directions follow separate paths, and a night blend transitions world, car, fog and sky response.
 A simple moon disk and direction-stable stars appear through the enhanced sky; cloud transmittance
 occludes them. The sun and moon are artistic, not an astronomical simulation. Cached reflections
