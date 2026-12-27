@@ -240,7 +240,7 @@ fn sync(
     host: NonSend<Host>,
     career: NonSend<CareerHandle>,
     settings: Res<Settings>,
-    assets: Res<SharedAssets>,
+    (assets, mut presenter): (Res<SharedAssets>, ResMut<Presenter>),
     windows: Query<&Window, With<PrimaryWindow>>,
     mut state: ResMut<HudState>,
     mut hud: ResMut<Hud>,
@@ -265,6 +265,9 @@ fn sync(
     let hud = &mut *hud;
     hud.event_tiles.update(state.map_source.event(), &assets.0);
     let stage = career.with(|c| c.stage());
+    if state.visible && state.map_source == MapSource::Stage {
+        presenter.0.prepare_map(&assets.0, hud.joined.world_texture(stage));
+    }
     let stem = resolve_stem(&state.map_source, stage, |v| hud.map_variants.contains(&v), hud.event_tiles.ready_stem());
     if let Some(minimap) = hud.binding.minimap_mut() {
         hud.joined.show(minimap, stem, &state, &assets.0);

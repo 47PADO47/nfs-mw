@@ -6,6 +6,7 @@ mod cut;
 mod fallback;
 mod mirror;
 mod pace;
+mod prepared_map;
 mod raster_cache;
 mod strings;
 
@@ -74,6 +75,7 @@ struct MaskedSlot {
 #[derive(Default)]
 pub struct BlackboxPresenter {
     uploaded: HashSet<u32>,
+    map: Option<prepared_map::Pending>,
     mirror_glass: mirror::GlassCache,
     masked: HashMap<MaskedKey, MaskedSlot>,
     /// Straight pictures/masks uploaded once; scrolling/rotation updates only small GPU commands.
@@ -98,14 +100,18 @@ fn vertex_colour(c: [u8; 4], additive: bool) -> [u8; 4] {
 }
 
 /// Queues a texture for upload: premultiplied alpha, and zero alpha for an additive texture (its colour is added).
-fn send(id: UiTextureId, mut image: Image, out: &mut UiOutput) {
+fn send(id: UiTextureId, image: Image, out: &mut UiOutput) {
+    out.patches.push(patch(id, image));
+}
+
+fn patch(id: UiTextureId, mut image: Image) -> OwnedPatch {
     mask::premultiply(&mut image);
     if image.blend == 2 {
         for px in image.rgba.as_chunks_mut::<4>().0 {
             px[3] = 0;
         }
     }
-    out.patches.push(OwnedPatch { id, offset: None, size: [image.width, image.height], rgba: image.rgba });
+    OwnedPatch { id, offset: None, size: [image.width, image.height], rgba: image.rgba }
 }
 
 struct MeshBuilder {
@@ -228,8 +234,10 @@ impl BlackboxPresenter {
         if !self.pace.admits() {
             return None;
         }
-        let image = assets.image(resolved)?;
-        send(id_of(resolved), image, out);
+        match self.take_map(assets, resolved) {
+            Some(patch) => out.patches.push(patch),
+            None => send(id_of(resolved), assets.image(resolved)?, out),
+        }
         self.uploaded.insert(resolved);
         Some((id_of(resolved), additive))
     }

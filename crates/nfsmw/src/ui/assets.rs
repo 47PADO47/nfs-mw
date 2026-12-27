@@ -399,6 +399,13 @@ impl UiAssets {
         if known { hash } else { self.aliases.get(&hash).copied().unwrap_or(hash) }
     }
 
+    /// A generated font or an active custom font with the same key still wins at the point of use.
+    pub(super) fn map_texture(&self, key: u32) -> Option<TextureRef<'_>> {
+        let texture = self.texture(key)?;
+        (!texture.data.is_empty() && self.custom_texture(key).is_none() && self.look.by_texture(key).is_none())
+            .then_some(texture)
+    }
+
     /// Decodes a texture to RGBA. `BASEPOLY` (a plain coloured polygon, not in any pack) is white.
     pub fn image(&self, hash: u32) -> Option<Image> {
         if hash == super::input_icons::ATLAS {

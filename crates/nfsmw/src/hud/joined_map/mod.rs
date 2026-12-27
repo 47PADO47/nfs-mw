@@ -21,7 +21,7 @@ mod raster;
 mod shores;
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use blackbox_feng::fe_hash_upper;
 use blackbox_minimap::Calibration;
@@ -141,6 +141,18 @@ impl JoinedMaps {
         };
     }
 
+    /// The same picture the free-roam map would open now. Avoid rebuilding the names every frame.
+    pub(super) fn world_texture(&self, stage: Option<u8>) -> u32 {
+        static KEYS: OnceLock<[[u32; 2]; 3]> = OnceLock::new();
+        let keys = KEYS.get_or_init(|| {
+            [MapVariant::Unlock1, MapVariant::Unlock2, MapVariant::Full]
+                .map(|v| [fe_hash_upper(v.world_map_texture()), fe_hash_upper(&world_name(v))])
+        });
+        let variant = super::minimap::variant_for_stage(stage);
+        let joined = self.ready().is_some_and(|map| map.variants.contains(&variant));
+        keys[variant.index() as usize][usize::from(joined)]
+    }
+
     /// The pictures, once they are in the assets.
     pub fn ready(&self) -> Option<&JoinedMap> {
         match &self.state {
@@ -216,6 +228,20 @@ mod tests {
         let extra = layout::extra_square(&ROCKPORT, 8, [[-9100.0, -2700.0], [-1440.0, 4300.0]]).unwrap();
         let world = layout::world_square(&ROCKPORT, &extra.calibration);
         JoinedMap { rockport: ROCKPORT, extra, world, variants: vec![MapVariant::Full] }
+    }
+
+    #[test]
+    fn prefetch_follows_the_stage_and_only_switches_to_available_joined_pictures() {
+        let mut maps = JoinedMaps::default();
+        for (stage, variant) in
+            [(None, MapVariant::Full), (Some(13), MapVariant::Unlock1), (Some(9), MapVariant::Unlock2)]
+        {
+            assert_eq!(maps.world_texture(stage), fe_hash_upper(variant.world_map_texture()));
+        }
+        let joined = Arc::new(map());
+        maps.state = State::Ready { map: joined.clone(), hashes: Vec::new() };
+        assert_eq!(Some(maps.world_texture(None)), joined.world_picture(MapVariant::Full));
+        assert_eq!(maps.world_texture(Some(13)), fe_hash_upper(MapVariant::Unlock1.world_map_texture()));
     }
 
     #[test]
