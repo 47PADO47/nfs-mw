@@ -91,6 +91,8 @@ impl Sound for ShapedSound {
             frame.left *= gains[0];
             frame.right *= gains[1];
         }
+        #[cfg(test)]
+        super::multichannel::audit::voice(out, wide && self.route.as_ref().is_some_and(|(_, p)| p.mono));
         if wide && let Some((panner, params)) = &mut self.route {
             panner.route(out, 0, params.place, params.azimuth, params.mono);
         }

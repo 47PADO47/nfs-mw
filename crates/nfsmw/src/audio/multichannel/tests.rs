@@ -226,6 +226,7 @@ fn installed_surround_chase_and_tunnel() {
     use glam::Vec3;
     let path = std::env::var_os("NFSMW_GAME_DIR").unwrap();
     let dir = game_install::GameDir::open(path).unwrap();
+    let mut reference = None;
     for channels in [2, 6, 8, WIDTH] {
         let mut audio =
             Audio::with_output(dir.clone(), Volumes { master: 0.35, ..Default::default() }, Some(graph(48000)));
@@ -249,11 +250,13 @@ fn installed_surround_chase_and_tunnel() {
         let mut totals = [0.; WIDTH];
         let mut peak = 0f32;
         let mut times = Vec::new();
+        audit::start();
         let dt = 1. / 60.;
         let view = AudioView::default();
         for tick in 0..360 {
             let t = tick as f32 * dt;
-            let position = |i: u32| Vec3::new(t * 12. - 36. + i as f32 * 2., if i % 2 == 0 { 4. } else { -4. }, 0.);
+            let position =
+                |i: u32| Vec3::new(t * 12. - 36. + i as f32 * 2., if i.is_multiple_of(2) { 4. } else { -4. }, 0.);
             let sources = (0..4)
                 .map(|id| SirenSource {
                     id: id + 1,
@@ -317,6 +320,10 @@ fn installed_surround_chase_and_tunnel() {
             peak = samples.iter().fold(peak, |m, v| m.max(v.abs()));
         }
         times.sort_unstable();
+        let isolated = audit::finish();
+        let delta = 10. * (isolated / *reference.get_or_insert(isolated)).log10();
+        println!("isolated dry voices {channels}ch before summing {isolated:.6}, delta {delta:.5} dB");
+        assert!(delta.abs() < 0.1);
         let late = times.iter().filter(|v| **v >= 16667).count();
         println!(
             "installed {channels}ch {totals:.4?} total {:.3} peak {peak:.4} us p50 {} p99 {} max {} late {late}/360",
@@ -425,4 +432,34 @@ fn rain_and_tunnel_height_preserve_energy() {
         assert_eq!(frame[objects::HEIGHT] != 0., height);
         assert!(frame[DYNAMIC..].iter().all(|v| *v == 0.));
     }
+}
+
+#[test]
+fn reconnect_and_rate_changes_preserve_the_same_playhead_and_group_controls() {
+    let mut output = graph(48000);
+    let mut mixer = Mixer::default();
+    let voice = output
+        .world
+        .play(ShapedData {
+            data: tone(330., 0.125),
+            wet: output.wet.sender(Group::World),
+            params: params(16384, Placement::Vehicle),
+        })
+        .unwrap();
+    let mut last = 0.;
+    for (rate, channels) in [(48000, 8), (44100, 6), (44100, 2), (96000, 8), (48000, 6)] {
+        let OutputManager::Replay(manager) = &mut output.manager else { unreachable!() };
+        manager.backend_mut().renderer.as_mut().unwrap().on_change_sample_rate(rate);
+        let data = render(&mut output, &mut mixer, rate as usize / 100, channels);
+        let p = power(data, channels);
+        assert!(p[channels - 1] > 1.);
+        assert!(p[0] < 0.001);
+        let position = voice.voice.position();
+        assert!((position - last).abs() < 0.011);
+        last = position;
+    }
+    assert!(last > 0.039);
+    output.world.set_volume(kira::Decibels::SILENCE, Tween::default());
+    render(&mut output, &mut mixer, 960, 8);
+    assert!(render(&mut output, &mut mixer, 256, 8).iter().all(|v| *v == 0.));
 }

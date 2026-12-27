@@ -3,6 +3,8 @@
 //! the parent. A routed child returns unity through the actual group fader. Its
 //! parent consumes that envelope and the group's wide samples together. Nothing
 //! from the child is also submitted to the stereo sum. Master works the same way.
+#[cfg(test)]
+pub(super) mod audit;
 pub(super) mod moment;
 pub(super) mod objects;
 mod pan;
@@ -111,7 +113,8 @@ impl Mixer {
             let count = dst.len() / stride;
             renderer.process(&mut gain[..count * 2], 2);
             active(|bus| {
-                for ((frame, row), master) in dst.chunks_exact_mut(stride).zip(&mut bus.main).zip(gain.chunks_exact(2))
+                for ((frame, row), master) in
+                    dst.chunks_exact_mut(stride).zip(&mut bus.main).zip(gain.as_chunks::<2>().0)
                 {
                     for (sample, value) in frame.iter_mut().zip(row.iter()) {
                         *sample = (*value * master[0]).clamp(-1., 1.);
@@ -202,7 +205,7 @@ pub(super) fn fold_object(samples: &mut [f32], slot: usize, [x, _, z]: [f32; 3])
     let fraction = x.atan2(-z) / std::f32::consts::TAU;
     let angle = (fraction * 65536.) as i32 as u16;
     let gains = pan::weights(8, angle, Placement::Point);
-    for frame in samples.chunks_exact_mut(WIDTH) {
+    for frame in samples.as_chunks_mut::<WIDTH>().0 {
         let mono = std::mem::take(&mut frame[DYNAMIC + slot]);
         for (dst, gain) in frame.iter_mut().zip(gains) {
             *dst = (*dst + mono * gain).clamp(-1., 1.);

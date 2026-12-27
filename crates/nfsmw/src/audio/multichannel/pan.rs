@@ -69,6 +69,7 @@ pub(super) fn diffuse(bed: &mut [f32], channels: usize, frame: Frame, height: bo
 #[derive(Default)]
 pub(in crate::audio) struct Panner {
     id: u64,
+    layout: usize,
     current: Bed,
     target: Bed,
     left: usize,
@@ -102,10 +103,14 @@ impl Panner {
                 None
             };
             let target = weights(bus.channels, azimuth, place);
+            // Do not fade from a side channel which no longer exists.
+            if self.layout != bus.channels {
+                self.current = target;
+                self.target = target;
+                self.layout = bus.channels;
+                self.left = 0;
+            }
             if self.target != target {
-                if self.target == [0.; 8] {
-                    self.current = target;
-                }
                 self.target = target;
                 self.left = 128;
             }

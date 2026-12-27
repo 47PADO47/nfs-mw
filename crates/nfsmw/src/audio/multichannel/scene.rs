@@ -24,7 +24,9 @@ impl Clip {
             for [l, r] in [[0, 2], [1, 5], [3, 4]] {
                 let frames = pcm
                     .samples
-                    .chunks_exact(6)
+                    .as_chunks::<6>()
+                    .0
+                    .iter()
                     .map(|s| Frame::new(f32::from(s[l]), f32::from(s[r])) * (1. / 32768.))
                     .collect();
                 lanes.push(StaticSoundData {
