@@ -381,8 +381,8 @@ impl App {
                 nfsmw_config::modding::other_games::KNOWN.iter().find(|g| g.id == id).map_or(id.as_str(), |g| g.name);
             widgets::quiet(ui, format!("Uses files from {game}"));
         }
-        if !item.requires.is_empty() {
-            widgets::quiet(ui, "See Installed mods for required game features.");
+        for feature in item.features() {
+            widgets::quiet(ui, feature_requirement(feature));
         }
         widgets::quiet(ui, format!("By {}   /   {}", item.authors.join(", "), item.license));
     }
@@ -393,5 +393,21 @@ fn size(n: u64) -> String {
         0..=1023 => format!("{n} B"),
         1024..=1048575 => format!("{:.1} KiB", n as f64 / 1024.),
         _ => format!("{:.1} MiB", n as f64 / 1048576.),
+    }
+}
+
+fn feature_requirement(feature: &str) -> String {
+    match feature {
+        "palmont" => "Needs Palmont on the map. Turn it on under Game files.".into(),
+        id => format!("Needs the {} feature.", id.replace(['-', '_'], " ")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names_the_feature_and_where_to_turn_it_on() {
+        assert_eq!(super::feature_requirement("palmont"), "Needs Palmont on the map. Turn it on under Game files.");
+        assert_eq!(super::feature_requirement("extra-roads"), "Needs the extra roads feature.");
     }
 }

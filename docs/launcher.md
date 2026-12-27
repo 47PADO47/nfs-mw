@@ -24,8 +24,8 @@ and keeps its folder. The Carbon tick also sets the Palmont map option. Mods are
 the launcher can still start the game when the list is unavailable.
 
 **Your screen** and **Settings** both change the game's `ui_style`. **Original** keeps the 2005
-interface and is the default. **Custom** uses the redesigned interface. **Remastered** has vertical
-menus and new gauges. The launcher leaves mod themes and the HUD palette alone.
+interface and is the default. **Custom** uses the redesigned interface. **Remastered** can be chosen
+in the game. The launcher shows that choice until you select another style. The launcher leaves mod themes and the HUD palette alone.
 
 Everything works with the mouse, the keyboard (arrows, Tab, Enter, Escape; Page Up and Page Down change page) and a
 controller (d-pad or stick, A, B, shoulder buttons).

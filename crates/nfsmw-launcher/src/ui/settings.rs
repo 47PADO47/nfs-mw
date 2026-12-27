@@ -9,10 +9,9 @@ use crate::actions::open;
 use crate::app::{App, Pick};
 use crate::paths::shown;
 
-const STYLES: [(&str, &str, &str); 3] = [
+const STYLES: [(&str, &str, &str); 2] = [
     ("original", "Original", "The 2005 menus and driving HUD."),
     ("custom", "Custom", "Redesigned menus and a modern driving HUD."),
-    ("remastered", "Remastered", "Vertical menus, new gauges and a new map."),
 ];
 
 fn interface(table: &toml::Table) -> Option<usize> {
@@ -22,6 +21,16 @@ fn interface(table: &toml::Table) -> Option<usize> {
     };
     let value = crate::config::text(table, "ui_style").unwrap_or(legacy);
     STYLES.iter().position(|style| style.0 == value)
+}
+
+fn interface_help(table: &toml::Table) -> &'static str {
+    match interface(table) {
+        Some(at) => STYLES[at].2,
+        None if crate::config::text(table, "ui_style") == Some("remastered") => {
+            "Current style is Remastered, set in the game."
+        }
+        None => "Set in the game.",
+    }
 }
 
 fn set_interface(table: &mut toml::Table, index: usize) {
@@ -104,8 +113,7 @@ impl App {
         if let Some(at) = ui.push_id("ui_style", |ui| widgets::choices(ui, labels, chosen)).inner {
             self.change(ui.ctx(), |table| set_interface(table, at));
         }
-        let help = interface(&self.config).map_or("Set in the game.", |at| STYLES[at].2);
-        widgets::quiet(ui, help);
+        widgets::quiet(ui, interface_help(&self.config));
         if self
             .config
             .get("mod_values")
@@ -196,13 +204,24 @@ mod tests {
     }
 
     #[test]
+    fn remastered_is_shown_until_the_player_chooses_a_launcher_style() {
+        let mut table: toml::Table = "ui_style='remastered'".parse().unwrap();
+        assert_eq!(STYLES.map(|s| s.1), ["Original", "Custom"]);
+        assert_eq!(interface(&table), None);
+        assert!(interface_help(&table).contains("Remastered"));
+        assert_eq!(table["ui_style"].as_str(), Some("remastered"));
+        set_interface(&mut table, 0);
+        assert_eq!(interface(&table), Some(0));
+    }
+
+    #[test]
     fn interface_defaults_to_original_and_preserves_a_mod_theme_and_legacy_settings() {
         assert_eq!(interface(&toml::Table::new()), Some(0));
         let mut table: toml::Table =
             "radio_hud='custom'\nui_theme='bevy'\n[mod_values.nfsmw]\nui_style_mod='example.a/night'".parse().unwrap();
         assert_eq!(interface(&table), Some(1));
         let before = table.clone();
-        for (index, value) in ["original", "custom", "remastered"].into_iter().enumerate() {
+        for (index, value) in ["original", "custom"].into_iter().enumerate() {
             set_interface(&mut table, index);
             assert_eq!(table["ui_style"].as_str(), Some(value));
             assert_eq!(interface(&table), Some(index));

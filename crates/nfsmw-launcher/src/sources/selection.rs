@@ -45,6 +45,10 @@ impl Entry {
                     .is_some_and(|req| Version::parse(&self.version).is_ok_and(|v| req.matches(&v))))
     }
 
+    pub fn features(&self) -> impl Iterator<Item = &str> {
+        self.requires.get("features").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str())
+    }
+
     pub fn missing_game(&self, places: &[Place]) -> Option<String> {
         let id = self.installs.keys().find(|id| !places.iter().any(|p| p.game.id == *id && p.found().is_some()))?;
         Some(KNOWN.iter().find(|g| g.id == id).map_or_else(|| id.clone(), |g| g.name.into()))
@@ -74,11 +78,7 @@ impl Catalog<'_> {
     /// The setup ticks restrict manual marks too. The regular page still permits manual installation.
     pub fn blocked_game(&self, entry: &Entry) -> Option<String> {
         let games = self.setup?;
-        let palmont = entry
-            .requires
-            .get("features")
-            .and_then(|v| v.as_array())
-            .is_some_and(|items| items.iter().any(|v| v == "palmont"));
+        let palmont = entry.features().any(|id| id == "palmont");
         let mut needs = entry.installs.keys().map(String::as_str).chain(palmont.then_some("nfsc"));
         let id = needs
             .find(|id| !games.selected(id) || !self.places.iter().any(|p| p.game.id == *id && p.found().is_some()))?;
