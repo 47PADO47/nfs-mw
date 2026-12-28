@@ -43,13 +43,22 @@ impl IconMenu {
         }
     }
 
-    /// The picture an icon gives its entry: the package's own texture, or for the control options the controller's glyph of
-    /// the input atlas. An icon with no texture has none.
-    fn picture(icon: &Icon) -> Option<MenuIcon> {
-        if icon.texture == 0 {
-            return None;
+    /// Only the Custom list changes its picture. The package strip keeps the installed badge.
+    pub(super) fn bind_blacklist_rank(&mut self) {
+        use nfsmw_career::settings::Flags;
+        for icon in &mut self.icons {
+            let Id::SafeHouseBlacklist(stage) = icon.id else { continue };
+            let won = crate::career::CareerHandle::shared().with(|c| {
+                let flags = c.settings.flags;
+                flags.contains(Flags::CAREER_COMPLETE)
+                    || (stage == 1 && nfsmw_career::story::final_resume::resume_final_race(&c.settings.nodes(), flags))
+            });
+            icon.texture = crate::ui::menu_art::blacklist(stage, won.unwrap_or(true));
         }
-        Some(MenuIcon { texture: icon.texture, uv: Self::icon_uv(icon).unwrap_or(super::WHOLE_IMAGE) })
+    }
+
+    fn picture(icon: &Icon) -> Option<MenuIcon> {
+        (icon.texture != 0).then_some(MenuIcon { texture: icon.texture, uv: super::WHOLE_IMAGE })
     }
 
     /// The pointer is over (`activate` false) or pressed (`activate` true) the entry `row` of the vertical list.

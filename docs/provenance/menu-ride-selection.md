@@ -38,3 +38,16 @@ act on an object. There is no test of its English text. In a no-alias Custom Rac
 header shows only the pictures and the counter. In two live car lot dumps both strings named
 0xD6D32016 (GUIDs 0xE283B and 0xF04B1) have bit 0 set and neither draws. In the host only the
 first was hidden. Handle both copies as part of the header, as My Cars already did.
+
+## Custom menu icons
+
+28 December 2026. Inspected the named texture inventory and alpha coverage from the same unmodified
+PC install using the menu asset reader. The Online lookup 0x20563D30 missed. A different picture,
+MAIN_ICON_GO_ONLINE (0x771849A5), is a network socket. The standard PC menu does not offer
+the host Online entry. The stock Options pictures are 64 px squares. The main Options picture
+(0x3058FE37) shows two complete gears. The Controls picture
+(0xA04A7B26) has a pair of gears behind a ring. VISUAL_PART_HUDS (0x028F88BC) supplies a gauge.
+The Top 15 picture (0x2C14AC23) has a fixed number in a small window between the arrow and
+the car. Its two digits fit inside columns 19 to 43 and rows 23 to 45 in the stock picture.
+A higher-resolution replacement tested with the same menu preserves the layout at four times
+the size. The host composes from the loaded images at runtime. No textures are included here.

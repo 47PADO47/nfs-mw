@@ -139,3 +139,29 @@ fn add_car_suppresses_vertical_navigation_sounds_but_the_grid_keeps_them() {
     assert_eq!(add.sound_trigger(&rt, package, PAD_ACCEPT, Some(4)), Some(4));
     assert_eq!(add.sound_trigger(&rt, package, PAD_LEFT, None), None);
 }
+
+#[test]
+#[ignore = "requires installed Showcase package and menu assets"]
+fn installed_showcase_uses_custom_identity_and_live_controls_only_in_custom() {
+    use crate::input::{Bindings, InputDevice};
+    use crate::settings::UiStyle;
+    use crate::ui::theme::{ElementId, MenuStyle};
+    for style in [UiStyle::Custom, UiStyle::Original, UiStyle::Remastered] {
+        let h = Harness::open_as(Page::Showcase, model(), style, false);
+        for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+            let shown = h.screens.presented(&Bindings::default(), device).pop().unwrap();
+            if style != UiStyle::Custom {
+                assert!(shown.slot.is_none() && shown.list.is_none());
+                continue;
+            }
+            assert_eq!(shown.slot, Some(ElementId::Garage));
+            let list = shown.list.unwrap();
+            assert_eq!(list.style, MenuStyle::Showcase);
+            assert!(!list.title.is_empty() && !list.message.is_empty());
+            assert!(list.entries.is_empty());
+            for label in ["Back", "View Car", "Zoom"] {
+                assert_eq!(list.hints.iter().filter(|h| h.label == label && !h.keys.is_empty()).count(), 1);
+            }
+        }
+    }
+}

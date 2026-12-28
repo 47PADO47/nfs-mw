@@ -94,13 +94,12 @@ impl Inspection {
         }
         let dt = dt.max(0.0);
         let mut yaw = -input.value(Action::OrbitX) * ORBIT_DEGREES_PER_PIXEL;
-        let mut pitch = input.value(Action::OrbitY) * ORBIT_DEGREES_PER_PIXEL;
+        // OrbitY is positive downward, while increasing the garage camera's pitch raises the eye.
+        let mut pitch = -input.value(Action::OrbitY) * ORBIT_DEGREES_PER_PIXEL;
         let axis = |plus, minus| input.value(plus) - input.value(minus);
         if self.showcase {
             yaw -= axis(Action::MenuRight, Action::MenuLeft) * DEGREES_PER_SECOND * dt;
-            // Up lowers the camera, as the right stick does: the recorded original Showcase drops toward the car's
-            // side while the stick is held up (UI-061). Camera inversion stays a right-stick/mouse look setting.
-            pitch -= axis(Action::MenuUp, Action::MenuDown) * DEGREES_PER_SECOND * dt;
+            pitch += axis(Action::MenuUp, Action::MenuDown) * DEGREES_PER_SECOND * dt;
         }
         let zoom = axis(Action::MenuZoomIn, Action::MenuZoomOut) * METRES_PER_SECOND * dt;
         if yaw.abs() + pitch.abs() + zoom.abs() > 0.0 {
@@ -197,8 +196,8 @@ mod tests {
         assert!((camera.pose().unwrap().yaw - (base.yaw + 30.0)).abs() < 0.0001);
     }
 
-    /// The pitch a held pad input leaves after a tenth of a second of Showcase, starting from the safe-house pose.
-    fn showcase_pitch(
+    /// The eye height a held pad input leaves after a tenth of a second of Showcase, starting from the safe-house pose.
+    fn showcase_height(
         axes: &[(bevy_input::gamepad::GamepadAxis, f32)],
         buttons: &[bevy_input::gamepad::GamepadButton],
     ) -> f32 {
@@ -211,17 +210,41 @@ mod tests {
         camera.set_showcase(true);
         camera.set_enabled(true);
         camera.update(&input, Some(SAFE_HOUSE), 0.1, false);
-        camera.pose().expect("held input inspects").pitch
+        camera.pose().expect("held input inspects").eye().z
     }
 
     #[test]
-    fn ui061_every_controller_up_input_lowers_the_showcase_camera_like_the_original_right_stick() {
+    fn up_raises_the_showcase_camera_on_both_sticks_and_the_dpad() {
         use bevy_input::gamepad::{GamepadAxis, GamepadButton};
-        let stick = showcase_pitch(&[(GamepadAxis::RightStickY, 1.0)], &[]);
-        let pad = showcase_pitch(&[], &[GamepadButton::DPadUp]);
-        let left = showcase_pitch(&[(GamepadAxis::LeftStickY, 1.0)], &[]);
-        for (name, pitch) in [("right stick", stick), ("D-pad", pad), ("left stick", left)] {
-            assert!(pitch < SAFE_HOUSE.pitch, "{name} Up must lower the camera: {pitch}");
+        for (direction, button) in [(1.0, GamepadButton::DPadUp), (-1.0, GamepadButton::DPadDown)] {
+            let stick = showcase_height(&[(GamepadAxis::RightStickY, direction)], &[]);
+            let pad = showcase_height(&[], &[button]);
+            let left = showcase_height(&[(GamepadAxis::LeftStickY, direction)], &[]);
+            for (name, height) in [("right stick", stick), ("D-pad", pad), ("left stick", left)] {
+                assert!((height - SAFE_HOUSE.eye().z) * direction > 0.0, "{name} {direction}: {height}");
+            }
+        }
+    }
+
+    #[test]
+    fn keyboard_and_garage_orbit_raise_the_eye_on_up_and_lower_it_on_down() {
+        use bevy_input::{gamepad::GamepadAxis, keyboard::KeyCode};
+        for direction in [-1.0, 1.0] {
+            for showcase in [true, false] {
+                let mut snapshot = crate::input::Snapshot { dt: 0.1, ..Default::default() };
+                if showcase {
+                    snapshot.keys.insert(if direction > 0.0 { KeyCode::ArrowUp } else { KeyCode::ArrowDown });
+                } else {
+                    snapshot.pad_axes.insert(GamepadAxis::RightStickY, direction);
+                }
+                let mut input = ActionState::default();
+                input.update(&crate::input::Bindings::default(), &snapshot, false);
+                let mut camera = Inspection::default();
+                camera.set_enabled(true);
+                camera.set_showcase(showcase);
+                camera.update(&input, Some(SAFE_HOUSE), 0.1, false);
+                assert!((camera.pose().unwrap().eye().z - SAFE_HOUSE.eye().z) * direction > 0.0);
+            }
         }
     }
 

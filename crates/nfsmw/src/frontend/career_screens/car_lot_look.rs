@@ -50,7 +50,7 @@ pub(super) struct Shown<'a> {
 
 /// The car of the shared car pool a row stands for (the pool holds the drivable cars with their folder, manufacturer and
 /// measured stats, which Quick Play and the custom race show too).
-pub(super) fn pool_car(name: &str) -> Option<(PoolCar, std::sync::Arc<CarPool>)> {
+pub(in crate::frontend) fn pool_car(name: &str) -> Option<(PoolCar, std::sync::Arc<CarPool>)> {
     let pool = pool::cars()?;
     let car = pool
         .cars
@@ -175,12 +175,6 @@ pub(crate) fn showcased() -> Option<ShowcaseCar> {
 pub(super) fn take_return() -> Option<(super::car_lot::Tab, usize)> {
     let car = SHOWCASE.lock().unwrap_or_else(|e| e.into_inner()).take()?;
     Some((car.tab, car.cursor))
-}
-
-/// The logos of a showcased car on the Showcase package, by the catalogue name.
-pub(crate) fn showcase_logos(assets: &crate::ui::UiAssets, name: &str) -> Option<(u32, u32)> {
-    let (car, _) = pool_car(name)?;
-    Some(logo_textures(assets, &car))
 }
 
 /// The lot's cars of `cars` at `stage` as rows: the offered ones in catalogue order, locked ones included, without the cars the

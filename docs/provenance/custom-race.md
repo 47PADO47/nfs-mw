@@ -89,3 +89,13 @@ The PC database tests mask 4 at 0x565da0 and 0x5765a0 for a quick race and mask
 sets both except when NeverInQuickRace suppresses mask 4. In the installed
 Blacklist, 3.3.1.r belongs to bin 2. Checking the numeric prefix alone would
 assign the same owner to distinct forward and reverse events.
+
+## Showcase vertical direction
+
+28 December 2026. One no-alias PC Black Edition 1.3 run (SHA-256
+`80774c2e5d619b4f120b48d4462896fd504c263399d203a238769cffde1d253c`) on the stock IS 300 in
+My Cars, with an isolated XInput controller. Positive right-stick Y showed the car from above.
+Negative Y lowered the camera until the underside was visible. Keyboard Up and Down held for
+one second each and short D-pad presses produced no clear tilt. The earlier modded
+[reference](../ui-parity-r1.md) showed the opposite right-stick direction. These observations
+do not establish the cause of the difference.

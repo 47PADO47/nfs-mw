@@ -35,6 +35,8 @@ pub enum Glyph {
     RightRight,
     Horizontal,
     Vertical,
+    // Last populated atlas cell, retained for the coverage check.
+    #[cfg(test)]
     Controller,
 }
 

@@ -420,7 +420,7 @@ impl ScreenLogic for Carousel {
     }
 
     fn rotate_pad(&self) -> bool {
-        self.shown.is_some()
+        self.page != Page::Showcase && self.shown.is_some()
     }
 
     fn sideways_filters(&self) -> bool {

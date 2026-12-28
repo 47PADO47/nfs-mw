@@ -92,3 +92,18 @@ fn a_press_lands_on_the_arrows() {
     assert_eq!(row_at(arrow(&frame, 1.0), &one, ASPECT, 1.0), None, "one car has no next");
     assert_eq!(Tabs::of(&one), None, "one list is no choice");
 }
+
+#[test]
+fn showcase_has_the_identity_and_controls_without_a_car_selector() {
+    let page = MenuList {
+        title: "Golf GTI".into(),
+        message: "Volkswagen".into(),
+        entries: Vec::new(),
+        ..list(MenuStyle::Showcase, 0)
+    };
+    let nodes = built(ElementId::Garage, page);
+    let shown = texts(&nodes);
+    assert!(shown.contains(&"VOLKSWAGEN") && shown.contains(&"GOLF GTI"));
+    assert!(shown.contains(&"BACK"));
+    assert!(!shown.iter().any(|text| text.contains('/') || text.contains("SPEED")));
+}

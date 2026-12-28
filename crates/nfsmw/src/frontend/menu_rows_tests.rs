@@ -1,4 +1,4 @@
-//! The icon rows of the career-parity menus: which icons each menu lists and what the pause menu names. No game data is needed.
+//! The icon rows of the career-parity menus: which icons each menu lists and what the pause menu names. The picture check uses the installed menu assets.
 
 #[test]
 fn the_quick_race_menu_lists_quick_play_custom_race_and_split_screen() {
@@ -101,4 +101,57 @@ fn the_restart_menu_after_a_bust_offers_only_restart_and_the_ways_out() {
     assert_eq!(ids(prologue), [Id::RestartRace, Id::Quit(QuitTo::Career)]);
     let quick = PauseCtx { quit: QuitTo::QuickRace, ..busted };
     assert_eq!(ids(quick), [Id::RestartRace, Id::Quit(QuitTo::QuickRace)]);
+}
+
+#[test]
+#[ignore = "requires installed menu textures"]
+fn installed_custom_icon_rows_have_visible_pictures_including_disabled_entries() {
+    use super::icon_items::{career_icons, icons_for, pause_icons, safehouse_icons};
+    use super::icon_menu::Kind;
+    use super::logic::{PauseCtx, QuitTo};
+    use crate::settings::UiStyle;
+    use crate::ui::menu_art::large as menu_texture;
+    use nfsmw_career::safehouse::menu::MenuItem;
+
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let assets = crate::ui::UiAssets::load(&dir).unwrap();
+    let mut entries = [
+        Kind::Main,
+        Kind::QuickRace,
+        Kind::CustomRace,
+        Kind::AliasManager,
+        Kind::Pause,
+        Kind::Categories { pause: false, mods: true },
+        Kind::Categories { pause: true, mods: true },
+    ]
+    .into_iter()
+    .flat_map(|kind| icons_for(kind, UiStyle::Custom))
+    .collect::<Vec<_>>();
+    entries.extend(career_icons(true, false, false));
+    entries.extend(career_icons(true, false, true));
+    entries.extend(safehouse_icons(&[
+        MenuItem::ResumeFreeRoam,
+        MenuItem::Blacklist(8),
+        MenuItem::CarSelect,
+        MenuItem::RapSheet,
+        MenuItem::Save,
+    ]));
+    for quit in [QuitTo::Main, QuitTo::QuickRace, QuitTo::Career] {
+        entries.extend(pause_icons(PauseCtx {
+            race: true,
+            free_roam: true,
+            blacklist: Some(8),
+            coop: true,
+            safe_house: Some(true),
+            tuning: Some(true),
+            quit,
+            ..Default::default()
+        }));
+    }
+    // Race Events and Challenge Rival appear on the Blacklist page outside the icon rows.
+    let blacklist = [0xEFC9_662E, 0x9F56_2D57];
+    for texture in entries.into_iter().map(|icon| menu_texture(icon.texture)).chain(blacklist) {
+        let image = assets.image(texture).unwrap_or_else(|| panic!("missing {texture:08x}"));
+        assert!(image.rgba.chunks_exact(4).any(|p| p[3] > 128), "empty {texture:08x}");
+    }
 }

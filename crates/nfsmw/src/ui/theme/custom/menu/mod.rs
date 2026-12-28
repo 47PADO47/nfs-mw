@@ -187,6 +187,7 @@ fn screen<'a, 'b>(slot: SlotId, list: &MenuList, cx: &'a LayoutCx<'b>, glide: &G
         MenuStyle::Rival => parts.rival_bio(list),
         MenuStyle::Letter => parts.letter(list),
         MenuStyle::Report => parts.report(list),
+        MenuStyle::Showcase => parts.showcase(list),
         MenuStyle::Showroom => parts.showroom(list, settled(showroom::ratings(list))),
         MenuStyle::Shop => {
             parts.garage(list, plate(selected_row(list).map(|row| parts.frame().row_y(row))));

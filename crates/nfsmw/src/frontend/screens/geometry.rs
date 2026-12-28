@@ -42,7 +42,14 @@ impl ListGeometry {
         let Self::Custom { text_size } = self else {
             return remastered_row_at(point, list, aspect);
         };
-        let told = [MenuStyle::Loading, MenuStyle::Letter, MenuStyle::Story, MenuStyle::Photo, MenuStyle::Splash];
+        let told = [
+            MenuStyle::Showcase,
+            MenuStyle::Loading,
+            MenuStyle::Letter,
+            MenuStyle::Story,
+            MenuStyle::Photo,
+            MenuStyle::Splash,
+        ];
         if told.contains(&list.style) {
             return None;
         }

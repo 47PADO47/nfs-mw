@@ -137,7 +137,8 @@ pub fn make(name: &str, args: Args, mod_rows: bool, style: crate::settings::UiSt
 }
 
 /// The packages of the garage's pages of parts, in lower case, without the ending of the backroom's.
-const GARAGE_PAGES: [&str; 14] = [
+const GARAGE_PAGES: [&str; 15] = [
+    "showcase",
     "pause_performance_tuning",
     "shoppingcart",
     "shoppingcart_qr",

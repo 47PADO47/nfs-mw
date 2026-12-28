@@ -24,16 +24,12 @@ pub const ORANGE: Colours = (0xFFFF_AE40, 0x00FF_AE40);
 #[derive(Clone, Copy, Debug)]
 pub struct Face {
     pub texture: u32,
-    /// The picture rectangle to draw it with; the one the package gave the object when none.
-    pub uv: Option<[f32; 4]>,
-    /// How much of its slot the picture fills.
-    pub art: f32,
     pub enabled: bool,
 }
 
 impl Face {
     pub fn new(texture: u32, enabled: bool) -> Self {
-        Self { texture, uv: None, art: 1.0, enabled }
+        Self { texture, enabled }
     }
 }
 
@@ -52,7 +48,7 @@ struct Slot {
     guid: u32,
     size: Vec2,
     offset: f32,
-    /// The picture rectangle the package gave the object, put back when a face names none.
+    /// The picture rectangle supplied by the package for this slot.
     uv: [f32; 4],
 }
 
@@ -217,7 +213,7 @@ impl IconStrip {
         for (k, slot) in self.slots.iter().enumerate() {
             let face = self.icon_at(self.base + k).map(|i| self.faces[i]);
             cx.rt.set_texture(slot.obj, face.map_or(ids::END_OF_SCROLLER, |f| f.texture));
-            cx.rt.set_uv(slot.obj, face.and_then(|f| f.uv).unwrap_or(slot.uv));
+            cx.rt.set_uv(slot.obj, slot.uv);
         }
     }
 
@@ -248,9 +244,8 @@ impl IconStrip {
             cx.rt.set_hidden(slot.obj, !at.visible);
             let scale = at.scale * fade;
             let face = self.icon_at(self.base + k).map(|i| self.faces[i]);
-            let art = face.map_or(1.0, |f| f.art);
             cx.rt.set_position_xy(slot.obj, at.x, self.center.y);
-            cx.rt.set_size_xy(slot.obj, slot.size.x * scale * art, slot.size.y * scale * art);
+            cx.rt.set_size_xy(slot.obj, slot.size.x * scale, slot.size.y * scale);
             let mut colour = scroller::fade_colour(self.colours.0, self.colours.1, scale);
             if face.is_some_and(|f| !f.enabled) {
                 colour[3] = colour[3].min(disabled::ICON_ALPHA);
