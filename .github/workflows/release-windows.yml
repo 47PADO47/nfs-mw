@@ -44,6 +44,9 @@ jobs:
           "STREAMLINE_SDK=$sdk" >> $env:GITHUB_ENV
       - name: Build native game and launcher
         shell: pwsh
+        env:
+          # Replaces the flags of .cargo/config.toml. A clean Windows has no Visual C++ runtime, so it is linked in.
+          RUSTFLAGS: -Zshare-generics=y -Ctarget-feature=+crt-static
         run: |
           cargo build --locked --release -p nfsmw --bin nfsmw --no-default-features --features mimalloc,multiplayer,native-dlss
           if ($LASTEXITCODE) { exit 1 }

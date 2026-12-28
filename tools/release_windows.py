@@ -20,6 +20,8 @@ LICENSES = ("LICENSE-MIT", "LICENSE-APACHE")
 FONTS = ("OFL-saira.txt", "OFL-saira-stencil-one.txt")
 LIMIT = 512 * 1024 * 1024
 ARCHIVE = "nfsmw-windows-x64.zip"
+# Import names of the Visual C++ runtime, which a clean Windows does not have.
+RUNTIME = re.compile(rb"(?:vcruntime|msvcp)[0-9a-z_]*\.dll\0", re.IGNORECASE)
 
 
 def check_tag(tag):
@@ -40,6 +42,9 @@ def build(binary_dir, output, tag, revision, crates):
     for name in FONTS:
         notice += b"\n\n" + (ROOT / "assets/fonts" / name).read_bytes()
     notice += b"\n\n" + crates.encode()
+    for name in PROGRAMS:
+        if RUNTIME.search((binary_dir / name).read_bytes()):
+            raise ValueError(f"{name} needs the Visual C++ runtime: build it with +crt-static")
     files = []
     total = 0
     with tempfile.TemporaryDirectory(dir=output) as temp:

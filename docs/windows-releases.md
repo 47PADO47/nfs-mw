@@ -14,6 +14,9 @@ files and `release.json`. The latter contains the stable version without its v p
 Git revision, and each payload file's name, byte size and SHA-256. The launcher reads the installed
 version from this file. No local build settings, private paths or test labels belong in the package.
 
+The release build links the Visual C++ runtime into both programs (`+crt-static`), because a clean
+Windows does not have it. The packager refuses a program that still imports it.
+
 ## Optional graphics files
 
 The workflow builds the [native bridge](native-dlss.md) with `native-dlss`. The build step
