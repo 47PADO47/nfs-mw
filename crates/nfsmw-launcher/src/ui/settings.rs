@@ -199,7 +199,11 @@ mod tests {
         let mut table = toml::Table::new();
         set_interface(&mut table, 1);
         assert!(nfsmw_config::settings::look::has_look(&table));
-        assert_eq!(table["graphics_look"].as_integer(), Some(1));
+        assert_eq!(
+            nfsmw_config::settings::look::of(&table),
+            Some(nfsmw_config::settings::look::table()),
+            "a new profile has today's look"
+        );
         assert_eq!(interface(&table), Some(1));
     }
 

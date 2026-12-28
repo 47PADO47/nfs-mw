@@ -219,9 +219,9 @@ fn the_renderer_rows_cycle_and_record_only_their_own_change() {
     assert_eq!(quality.data_in(&s, &full), shown("Quality"));
     for name in ["Balanced", "Performance", "Ultra Performance", "Auto", "DLAA", "Quality"] {
         quality.advance(&mut s, &mut c, true, &full);
-        // What Auto takes depends on the size of the picture, which another test may have set.
+        // What Auto takes depends on the size of the picture, which another test may have set or not.
         match quality.data_in(&s, &full) {
-            Data::Text(text) if name == "Auto" && text.starts_with("Auto (") => {}
+            Data::Text(text) if name == "Auto" && (text == "Auto" || text.starts_with("Auto (")) => {}
             data => assert_eq!(data, shown(name)),
         }
     }
