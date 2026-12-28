@@ -58,9 +58,17 @@ pub(super) fn filtered(lines: &[String]) -> String {
 
 fn describe(line: &str) -> String {
     let has = |needle: &&str| line.contains(*needle);
-    let level = ["error", "warn", "info", "debug", "trace"]
-        .into_iter()
-        .find(|level| line.split(|c: char| !c.is_ascii_alphabetic()).take(12).any(|s| s == *level));
+    let level =
+        line.split(|c: char| !c.is_ascii_alphabetic()).filter(|word| !word.is_empty()).take(10).find_map(|word| {
+            match word {
+                "error" => Some("ERROR"),
+                "warn" => Some("WARN"),
+                "info" => Some("INFO"),
+                "debug" => Some("DEBUG"),
+                "trace" => Some("TRACE"),
+                _ => None,
+            }
+        });
     let area = ["wgpu", "vulkan", "dx12", "dlss", "fsr", "renderer", "audio", "frontend", "world", "mods", "nfsmw"]
         .into_iter()
         .find(has);
@@ -96,9 +104,5 @@ fn describe(line: &str) -> String {
     ]
     .into_iter()
     .find_map(|(pattern, label)| line.contains(pattern).then_some(label));
-    [level.map(str::to_ascii_uppercase), area.map(str::to_owned), Some(event.unwrap_or("<text omitted>").into())]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join("  ")
+    [level, area, Some(event.unwrap_or("<text omitted>"))].into_iter().flatten().collect::<Vec<_>>().join("  ")
 }

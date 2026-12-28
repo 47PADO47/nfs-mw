@@ -7,6 +7,7 @@ fn no_free_text_from_the_log_survives() {
         r"[INFO nfsmw] install: D:\Users\Jane Doe\OneDrive - My Company\Game Data",
         r"ERROR renderer failed to open e:/uSeRs/JANE DOE/OneDrive /Documents/Game/profile",
         r"warn audio not found \\MY-PC\My Share\Private Name/a.mp3",
+        "[WARN renderer] pipeline validation error",
         r"info mods loaded /home/Jane Doe/.local/data/save.sav",
         "Player: Wild Racer / e-mail: jane@example.net / IPv4 192.0.2.1 / IPv6 2001:db8::1",
         "Authorization: Bearer ghp_123456abcdef\nsave contents are private",
@@ -16,7 +17,7 @@ fn no_free_text_from_the_log_survives() {
     .map(String::from);
     assert_eq!(
         log::filtered(&events),
-        "INFO  nfsmw  Install <game folder>\nERROR  renderer  Open failed\nWARN  audio  Not found\nINFO  mods  Loaded\n<text omitted>\nPanic"
+        "INFO  nfsmw  Install <game folder>\nERROR  renderer  Open failed\nWARN  audio  Not found\nWARN  renderer  Validation error\nINFO  mods  Loaded\n<text omitted>\nPanic"
     );
 }
 
