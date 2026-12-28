@@ -20,6 +20,7 @@ mod order;
 mod pad;
 mod paths;
 mod play;
+mod report;
 mod safe_path;
 mod shot;
 mod sources;

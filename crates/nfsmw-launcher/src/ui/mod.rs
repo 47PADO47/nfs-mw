@@ -12,6 +12,7 @@ pub mod mods;
 pub mod pictures;
 mod profiles;
 pub mod quality;
+pub mod report;
 mod requirements;
 pub mod settings;
 pub mod setup;

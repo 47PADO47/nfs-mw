@@ -17,6 +17,7 @@ choices of the Settings page) is in `crates/nfsmw-config`. Disc images are read 
   second page, and Export and Import keep or share the settings (both below).
 - **Mods**: see [mod-manager.md](specs/mod-manager.md) and [public mod sources](modding/sources.md).
 - **Updates**: see below.
+- **About** links to the GitHub project, contributors, credits and licenses.
 
 First start has four steps. Choose your game and screen settings, then review **Other games** and
 **Your mods**. Found games start ticked. Unticking one excludes its mods from setup selection
@@ -34,6 +35,18 @@ On Windows, **Your screen** and **Settings** offer NVIDIA DLSS and NVIDIA Reflex
 RTX systems. Direct3D 12 files are available by **Graphics system** in Advanced graphics.
 Read the licence terms before choosing whether to download. You can play without either
 download. See [optional graphics files](windows-releases.md#optional-graphics-files).
+
+## Reporting a bug
+
+Choose **Report a bug** below the menu or beside **Try again** after a crash. Check the preview
+for personal information. It lists system details, settings, enabled mods, the last exit code
+and any sign of a crash. The end of the log shows recognized events only. Free text is left out
+because it can contain personal details. **Copy raw log** on the crash screen skips this filter.
+
+**Copy** and **Save to file** use the text in the preview. **Open GitHub** copies that text and
+opens the project's bug form with the version and short system summary in the link. Paste the
+report under **Diagnostics** and review the issue before you submit it. Nothing is uploaded
+automatically. Issues are public. Keep game files, saves, crash dumps and raw logs private.
 
 ## Advanced graphics
 

@@ -26,40 +26,8 @@ use crate::ui::{self, dialog::Dialog};
 use crate::updates::{Answer, Build};
 use crate::{config, front, updates};
 
-/// The pages of the menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Page {
-    Play,
-    Files,
-    Settings,
-    Mods,
-    Updates,
-    About,
-}
-
-impl Page {
-    pub const ALL: [Self; 6] = [Self::Play, Self::Files, Self::Settings, Self::Mods, Self::Updates, Self::About];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Page::Play => "Play",
-            Page::Files => "Game files",
-            Page::Settings => "Settings",
-            Page::Mods => "Mods",
-            Page::Updates => "Updates",
-            Page::About => "About",
-        }
-    }
-
-    pub fn named(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|page| page.label().to_lowercase().starts_with(&name.to_lowercase()))
-    }
-
-    fn beside(self, by: isize) -> Self {
-        let at = Self::ALL.iter().position(|page| *page == self).unwrap_or(0) as isize;
-        Self::ALL[(at + by).rem_euclid(Self::ALL.len() as isize) as usize]
-    }
-}
+mod page;
+pub use page::Page;
 
 /// What a file dialog was opened for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,6 +128,7 @@ pub struct App {
     pub follow: String,
     pub running: Option<Running>,
     pub failure: Option<Failure>,
+    pub report: Option<ui::report::View>,
     art: Option<TextureHandle>,
     drawing: Option<Job<eframe::egui::ColorImage>>,
     pad: Option<Pad>,
@@ -214,6 +183,7 @@ impl App {
             follow: source.follow,
             running: None,
             failure: None,
+            report: None,
             art: None,
             drawing: Some(Job::start(ctx, |_| ui::art::draw())),
             pad: shot.is_none().then(|| Pad::listen(ctx)),
@@ -315,6 +285,7 @@ impl App {
         self.collect_xbox(ctx);
         self.collect_sources(ctx);
         self.watch_game(ctx);
+        self.collect_report(ctx);
     }
 
     fn watch_game(&mut self, ctx: &Context) {
@@ -332,6 +303,7 @@ impl App {
         self.failure = end.err();
         if self.failure.is_some() {
             self.page = Page::Play;
+            self.report = None;
         }
         ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Focus);
@@ -391,6 +363,7 @@ impl App {
             || self.reading.is_some()
             || self.checking.is_some()
             || self.upgrade.busy()
+            || self.report.as_ref().is_some_and(ui::report::View::busy)
             || self.graphics_files.busy()
             || self.art.is_none()
             || self.adding.is_some()
@@ -414,7 +387,7 @@ impl App {
         painter.image(art.id(), rect, uv, Color32::WHITE);
         // The picture is for the front page. Elsewhere it steps back behind the text.
         let front = self.setup.is_none() && self.page == Page::Play && self.failure.is_none();
-        if !front {
+        if !front || self.report.is_some() {
             painter.rect_filled(rect, 0.0, ui::theme::INK.gamma_multiply(0.45));
         }
     }
@@ -437,6 +410,12 @@ impl eframe::App for App {
         if modal || self.graphics_files.open() || self.gallery.is_some() || self.upgrade.busy() {
             return;
         }
+        if self.report.is_some() {
+            if ctx.input_mut(|input| input.consume_key(Default::default(), Key::Escape)) {
+                self.report = None;
+            }
+            return;
+        }
         self.keys(ctx);
         if !self.browser.installing() && !self.browser.reviewing() {
             self.take_dropped(ctx);
@@ -456,6 +435,11 @@ impl eframe::App for App {
             if self.graphics_files.open() {
                 ui.scope_builder(UiBuilder::new().max_rect(menu), ui::frame::name);
                 ui.scope_builder(UiBuilder::new().max_rect(page), |ui| self.graphics_files.overlay(ui));
+                return;
+            }
+            if self.report.is_some() {
+                ui.scope_builder(UiBuilder::new().max_rect(menu), ui::report::guide);
+                ui.scope_builder(UiBuilder::new().max_rect(page), |ui| self.show_report(ui));
                 return;
             }
             if let Some(step) = self.setup {

@@ -7,7 +7,7 @@ pub fn show(ui: &mut Ui, build: &Build) {
     widgets::title(ui, "About");
     ui.set_max_width(740.0);
     let repo = format!("https://github.com/{REPOSITORY}");
-    ui.visuals_mut().hyperlink_color = theme::TEXT;
+    ui.visuals_mut().hyperlink_color = theme::SIGNAL;
     ScrollArea::vertical().show(ui, |ui| {
         widgets::card(ui, |ui| {
             widgets::strong(ui, "Most Wanted Remake");
@@ -38,5 +38,7 @@ pub fn show(ui: &mut Ui, build: &Build) {
 }
 
 fn link(ui: &mut Ui, label: &str, url: &str) {
-    ui.hyperlink_to(RichText::new(label).font(theme::body(16.)).underline(), url);
+    if ui.link(RichText::new(label).font(theme::body(16.))).clicked() {
+        crate::actions::open(url);
+    }
 }
