@@ -69,7 +69,8 @@ along the height: wet and dark in a track, almost dry between two. A track and t
 sky from any angle, the edges of a track most, because running water is not flat. After the rain level ground dries in
 patches. Level porous ground also gets thin puddles: the road's threshold raised by 0.13, so there are fewer.
 
-The sheen follows the brightness of the picture, so dark gaps stay dark, and fades with distance on rough ground. It
+The sheen follows the brightness of the picture, so dark gaps stay dark, and fades with distance on rough ground. Colourful
+ground is leaves, grass or soil and takes a quarter of it, or it would turn grey. It
 reflects a smooth sky of the horizon colour, which is darker near the horizon where buildings and trees stand; it is no
 picture of the surroundings, so neon signs do not show in it. Normal variance inside a pixel widens the highlights, and nothing
 moves with time, so they do not sparkle. Normal-mapped scenery stretches lamps towards the eye on level ground as the road

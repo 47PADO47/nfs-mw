@@ -64,7 +64,8 @@ fn rain_open(world: vec3<f32>) -> f32 {
     return open;
 }
 
-// The raised edges of the tracks on a wall, which catch the sky.
+// How far a point of a wall is in a track, and the raised edges of the tracks, which catch the sky.
+var<private> rain_track: f32;
 var<private> rain_rim: f32;
 // How wet the rain makes a surface: level ones most, walls less and in runs, undersides not at all.
 fn rain_wetness(world: vec3<f32>, plane: vec3<f32>, kind: u32, footprint: f32) -> f32 {
@@ -84,18 +85,16 @@ fn rain_wetness(world: vec3<f32>, plane: vec3<f32>, kind: u32, footprint: f32) -
     if up > 0.7 { return wet; }
     // Water runs down a wall in tracks: broad ones, and close by the ragged threads they break into.
     let fine = 1.0 - smoothstep(0.06, 0.3, footprint);
-    var runs = 0.62 * rain_noise(world * vec3(1.1, 1.1, 0.10)) + 0.19;
-    if fine > 0.0 {
-        runs += fine * (0.34 * (rain_noise(world * vec3(4.3, 4.3, 0.25) + vec3(17.0)) - 0.5)
-            + 0.16 * (rain_noise(world * vec3(14.0, 14.0, 1.1) + vec3(41.0)) - 0.5));
-    }
+    var runs = 0.60 * rain_noise(world * vec3(0.9, 0.9, 0.24)) + 0.20;
+    if fine > 0.0 { runs += 0.42 * fine * (rain_noise(world * vec3(4.7, 4.7, 0.55) + vec3(17.0)) - 0.5); }
     // A wall that dries keeps its tracks longest.
     let dry = 0.05 * drying;
-    let soft = 0.06 + min(footprint, 0.1);
+    let soft = 0.13 + min(footprint, 0.1);
     let track = smoothstep(0.49 + dry - soft, 0.49 + dry + soft, runs);
     let wall = 1.0 - smoothstep(0.3, 0.7, up);
+    rain_track = track;
     rain_rim = 4.0 * track * (1.0 - track) * wall * fine;
-    return wet * mix(1.0, 0.12 + 1.15 * track, wall);
+    return wet * mix(1.0, 0.18 + 1.05 * track, wall);
 }
 
 // Thin puddles on level, porous ground: the road's patches (`pooled_coverage`), but fewer.
@@ -135,7 +134,7 @@ fn rain_film(world: vec3<f32>, plane: vec3<f32>, normal: vec3<f32>, kind: u32) -
         let level = smoothstep(0.5, 0.95, plane.z);
         let blur = smoothstep(0.2, 0.9, footprint);
         var patches = 0.5;
-        if blur < 1.0 { patches = mix(rain_noise(world * 1.3), 0.5, blur); }
+        if plane.z < 0.5 { patches = rain_track; } else if blur < 1.0 { patches = mix(rain_patches(world.xy * 1.3), 0.5, blur); }
         film.gloss = mix(mix(0.70, 0.62, level) * (0.25 + 1.5 * patches), 1.0, film.pool);
         film.streak = 0.7 * level;
         power = mix(16.0, 220.0, film.pool);
@@ -171,8 +170,9 @@ fn rain_shine(surface: vec3<f32>, film: RainFilm, normal: vec3<f32>, eye: vec3<f
     let shaped = normal / max(length(normal), 1e-4);
     let n = select(plane, shaped, dot(shaped, plane) > 0.8);
     let nv = clamp(abs(dot(n, v)), 0.0, 1.0);
+    let level = smoothstep(0.6, 0.9, plane.z);
     // A rough film never reaches the mirror of a smooth one, however flat one looks at it.
-    let edge = min(0.98 * pow(1.0 - nv, mix(mix(1.9, 3.2, smoothstep(0.3, 0.8, plane.z)), 5.0, smoothstep(0.75, 1.0, film.gloss))), mix(0.50, 0.98, smoothstep(0.35, 1.0, film.gloss)));
+    let edge = min(0.98 * pow(1.0 - nv, mix(mix(1.9, 3.2, smoothstep(0.3, 0.8, plane.z)), 5.0, smoothstep(0.75, 1.0, film.gloss))), mix(mix(0.50, 0.30, level), 0.98, smoothstep(0.35, 1.0, film.gloss)));
     // Running water is a skin of small waves that catches the sky from anywhere, most of all at its edges; so do the narrow
     // tops of walls and kerbs, where it gathers.
     let skin = 0.10 * (1.0 - smoothstep(0.90, 0.985, plane.z)) + 0.42 * rain_rim;
@@ -184,6 +184,10 @@ fn rain_shine(surface: vec3<f32>, film: RainFilm, normal: vec3<f32>, eye: vec3<f
     // Dark pores and gaps mirror little, so the sheen follows the picture instead of lying over it as a sheet. Far away
     // the rough parts of a field shade each other.
     let texture_share = clamp(6.0 * dot(surface, vec3(0.3, 0.6, 0.1)) - 0.1, 0.1, 1.6);
+    // Leaves, soil and grass on the ground are too rough for a sheet of sky: only paler ground takes that.
+    let bright = max(surface.r, max(surface.g, surface.b));
+    let loose = level * smoothstep(0.12, 0.35, (bright - min(surface.r, min(surface.g, surface.b))) / max(bright, 0.02));
+    sky *= 1.0 - 0.75 * loose * (1.0 - film.pool);
     sky *= mix(texture_share * (1.0 - 0.8 * smoothstep(40.0, 160.0, distance)), 1.0, film.pool);
     let night = rain_linear(mix(vec3(1.0), vec3(0.30, 0.35, 0.45), shadow_data.local_options.w));
     var shine = sky * night * reflectance * specular_occlusion(lit.ao, nv, mix(0.5, 0.1, film.gloss));

@@ -377,7 +377,7 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     // but let a continuous water layer approach dielectric reflectance within eligible regions.
     var water_mask = mix(mask,smoothstep(0.0,0.08,mask),pool+0.46*film_cover);
     // The authored mask of paving is made for a faint dry gloss; its water is as clear as the road's.
-    if paving { water_mask = max(water_mask,max(pool,saturation*(0.15+0.75*paving_film))); }
+    if paving { water_mask = max(water_mask,max(pool,saturation*0.9*paving_film)); }
     let reflectance = fresnel*(mix(mix(0.3,0.75,sheen),1.0,pool)+0.16*film_cover)*water_mask;
     // Receiver pixel size for the road march's origin bias. Derivatives must stay in uniform control flow.
     let world_footprint = ray_footprint;

@@ -40,16 +40,15 @@ fn paving_pool(world: vec2<f32>, footprint: f32, relief: f32, colour: vec3<f32>)
     let drying = road_drying();
     // Leaves and grass on the ground are no slab: they shed the water and keep their colour.
     let bright = max(colour.r, max(colour.g, colour.b));
-    let litter = smoothstep(0.20, 0.42, (bright - min(colour.r, min(colour.g, colour.b))) / max(bright, 0.05));
+    let litter = smoothstep(0.08, 0.20, (bright - min(colour.r, min(colour.g, colour.b))) / max(bright, 0.05));
     let crack = 1.0 - smoothstep(0.08, 0.24, road_luma(colour));
     let depth = field - light.wet_tuning.y + relief + 0.17 * grain + 0.045 * flecks + 0.06 * crack - 0.01 - 0.10 * drying;
     // The film is thickest around the puddles and dries from the high spots first.
-    let film = 0.62 * road_noise(world, 1.7, 53.0) + 0.38 * mix(0.5, road_noise(world, 0.42, 54.0), road_octave(footprint, 0.42))
-        + 0.22 * grain + 0.25 * flecks;
-    paving_film = smoothstep(0.26 + 0.18 * drying, 0.68, film + 0.4 * smoothstep(-0.16, 0.0, depth)) * (1.0 - 0.8 * litter);
+    let film = 0.62 * road_noise(world, 1.7, 53.0) + 0.19 + 0.60 * grain + 0.25 * flecks;
+    paving_film = smoothstep(0.26 + 0.18 * drying, 0.68, film + 0.4 * smoothstep(-0.16, 0.0, depth)) * (1.0 - litter);
     if light.wet_tuning.y < 0.0 { return 0.0; }
     let width = clamp(0.016 + 0.29 * footprint, 0.016, 0.15) + 0.03 * drying;
-    return smoothstep(-width, width, depth) * (0.6 + 0.4 * smoothstep(0.0, 0.10, depth)) * (1.0 - 0.6 * litter) * smoothstep(0.0, 0.76, light.water.y);
+    return smoothstep(-width, width, depth) * (0.6 + 0.4 * smoothstep(0.0, 0.10, depth)) * (1.0 - litter) * smoothstep(0.0, 0.76, light.water.y);
 }
 
 // The rain on scenery beside the road (`rain_film.wgsl`). Roads keep `wet_surface` alone. Sidewalks and plazas have its
