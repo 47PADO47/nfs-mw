@@ -192,6 +192,8 @@ hud-marker-miles = { $mi } mi
 
 # Single-player Custom Race time trials
 hud-trial-vs-last = vs. Last Run
+hud-trial-vs-car = vs. Best With This Car
+hud-trial-car-record = New Best With This Car
 hud-trial-vs-best = vs. Personal Best
 hud-trial-ahead = { $value } ahead
 hud-trial-behind = { $value } behind

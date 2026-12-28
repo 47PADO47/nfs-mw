@@ -7,22 +7,32 @@ use super::super::{drive::CarRig, race::Stage};
 use super::{Look, Sample, WorldScene, presets};
 
 pub(in crate::scenes::world) struct Model {
+    car: String,
     look: Look,
     rig: Option<CarRig>,
     parts: Vec<Instance>,
 }
 
 impl WorldScene {
-    fn load_trial_rig(&mut self, renderer: &mut dyn RenderBackend, look: &Look) -> anyhow::Result<CarRig> {
-        let folder = self.last_car.clone();
+    fn load_trial_rig(
+        &mut self,
+        renderer: &mut dyn RenderBackend,
+        folder: &str,
+        look: &Look,
+    ) -> anyhow::Result<CarRig> {
+        // The folder comes from disk, never let it redirect a load outside CARS.
+        anyhow::ensure!(
+            !folder.is_empty() && !folder.contains(['/', '\\', ':']) && !folder.trim_end_matches(['.', ' ']).is_empty(),
+            "invalid ghost car"
+        );
         let options = LoadOptions { lod: 'A', all_parts: false, preset: look.preset.clone() };
         let model = match look.preset {
-            Some(_) => car::load_driving(&self.dir, &folder, &options)?,
+            Some(_) => car::load_driving(&self.dir, folder, &options)?,
             None => {
-                self.discover_garage_parts(&folder)?;
+                self.discover_garage_parts(folder)?;
                 let saved = presets::restore(&look.setup, &self.garage)?.selection;
-                anyhow::ensure!(saved.car.eq_ignore_ascii_case(&folder), "recorded car unavailable");
-                let mut model = car::load_customized_driving(&self.dir, &folder, &options, &saved.parts)?;
+                anyhow::ensure!(saved.car.eq_ignore_ascii_case(folder), "recorded car unavailable");
+                let mut model = car::load_customized_driving(&self.dir, folder, &options, &saved.parts)?;
                 if let Some(rgb) = saved.color {
                     model.set_body_color(rgb)?;
                 }
@@ -49,18 +59,20 @@ impl WorldScene {
             return;
         };
         let Some(reference) = &trial.reference else { return };
-        if self.trial_model.as_ref().is_none_or(|model| model.look != reference.look) {
+        if self.trial_model.as_ref().is_none_or(|model| model.car != reference.key.car || model.look != reference.look)
+        {
             let look = reference.look.clone();
-            let different = look != trial.record.look;
+            let car = reference.key.car.clone();
+            let different = car != trial.record.key.car || look != trial.record.look;
             self.clear_trial_model(renderer);
             let rig = match different {
                 true => self
-                    .load_trial_rig(renderer, &look)
+                    .load_trial_rig(renderer, &car, &look)
                     .map_err(|why| log::warn!("time trial: using current car: {why:#}"))
                     .ok(),
                 false => None,
             };
-            self.trial_model = Some(Box::new(Model { look, rig, parts: Vec::new() }));
+            self.trial_model = Some(Box::new(Model { car, look, rig, parts: Vec::new() }));
         }
         let Some(sample) = self.trial_pose() else {
             renderer.set_translucent_model(&[], 0.);

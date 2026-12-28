@@ -66,11 +66,20 @@ impl ReportRacer {
     }
 }
 
+/// The record a completed time trial set, independent of the playback target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrialResult {
+    PersonalBest,
+    CarBest,
+    Finished,
+    Unsaved,
+}
+
 /// What a finish photo reports. The backdrop selects the layout independently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhotoKind {
-    /// The signed difference from the previous best for this car, if one existed.
-    TimeTrial { saved: bool, delta_ms: Option<i32> },
+    /// The signed difference from the previous track or model record, if one existed.
+    TimeTrial { result: TrialResult, delta_ms: Option<i32> },
     /// Time and finishing speed.
     Sprint,
     /// Time and finishing speed with the strip's default backdrop.
@@ -90,11 +99,12 @@ pub const PHOTO_PICTURES: [&str; 4] =
 
 impl PhotoKind {
     pub fn trial_summary(self) -> Option<(String, Option<String>)> {
-        let Self::TimeTrial { saved, delta_ms } = self else { return None };
-        let title = match (saved, delta_ms) {
-            (false, _) => t!("hud-trial-unsaved"),
-            (true, Some(d)) if d >= 0 => t!("options-time-trial"),
-            _ => t!("hud-trial-record"),
+        let Self::TimeTrial { result, delta_ms } = self else { return None };
+        let title = match result {
+            TrialResult::Unsaved => t!("hud-trial-unsaved"),
+            TrialResult::Finished => t!("options-time-trial"),
+            TrialResult::PersonalBest => t!("hud-trial-record"),
+            TrialResult::CarBest => t!("hud-trial-car-record"),
         };
         Some((title, delta_ms.map(|ms| t!("hud-trial-difference", delta = format!("{:+.2}", ms as f32 / 1000.0)))))
     }

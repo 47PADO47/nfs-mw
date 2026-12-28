@@ -212,6 +212,7 @@ fn target_tile(parts: &mut Parts<'_>, row: Rect, target: TrialTarget) -> Rect {
     let (caption, time) = match target {
         TrialTarget::FirstRun => return edges(row.min_x(), row.min_y(), row.min_x(), row.max_y()),
         TrialTarget::PersonalBest(t) => (t!("options-ghost-best"), t),
+        TrialTarget::CarBest(t) => (t!("trial-car-best"), t),
         TrialTarget::LastRun(t) => (t!("options-ghost-last"), t),
     };
     let value = crate::frontend::custom_race::records::time_text(Some(time));

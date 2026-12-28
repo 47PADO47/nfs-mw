@@ -283,22 +283,25 @@ Career, Quick Play, split screen and the stock rules do not start a trial.
 - Car Select shows the track best across cars and the best with this model. A Circuit time covers
   the whole race, including its start. Each lap count is separate. The track list still shows the
   original records, including times set before recordings were available.
-- **Personal Best** follows this model's fastest completed run. **Last Run** follows the latest
-  finish. **Off** hides the car and keeps the splits against the personal best. A first run has
-  no reference. Quitting or restarting leaves both slots alone.
+- **Personal Best** (default) follows the fastest completed run in any car. **Best With This Car**
+  follows only the selected model. **Last Run** follows the latest finish in any car. **Off** hides
+  the ghost and keeps personal best splits. A missing target gives no ghost or splits. Quitting or
+  restarting leaves all records alone.
 - The Custom HUD shows the reference time in place of the position, or only progress and time on a
   first run. The Original HUD hides the position and its backing. Both use their regular center
   messages for splits and the finish. Color blind palettes add the words ahead or behind.
 - Splits compare elapsed times at quarters of a Sprint and every half lap of a Circuit, excluding
-  the finish. Negative green means ahead, positive red means behind. The finish compares against
-  the personal best even when following the last run.
+  the finish. Negative green means ahead, positive red means behind. A new track best takes priority
+  at the finish. Otherwise a first or faster run with this model earns a car best. The improvement
+  always compares with the previous record of that kind, regardless of the ghost setting.
 - These are local records, shared like the other track records. Upgrades, transmission, assists
   and installed mods can affect times and share the same model record. Changing cars, tuning or
   performance during a run, or using unlimited nitrous or Speedbreaker, prevents saving it.
 
 ### Recordings
 
-Each track and lap count in `time-trial-v1` has a best and last file per car model. Each file
+Each track and lap count in `time-trial-v1` has one best file per car model and one shared
+`track.last`. Until the first shared finish, Last Run reads the newest per-model last file. Each file
 starts with the eight bytes `TIMETR01`, then two little-endian 32-bit words giving the JSON header
 length and CRC-32. The header includes the full key, finish, splits, garage setup, preset and a
 separate CRC-32 of the remaining bytes. A damaged pose stream leaves the times readable. A file with
