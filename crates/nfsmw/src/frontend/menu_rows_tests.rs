@@ -152,6 +152,6 @@ fn installed_custom_icon_rows_have_visible_pictures_including_disabled_entries()
     let blacklist = [0xEFC9_662E, 0x9F56_2D57];
     for texture in entries.into_iter().map(|icon| menu_texture(icon.texture)).chain(blacklist) {
         let image = assets.image(texture).unwrap_or_else(|| panic!("missing {texture:08x}"));
-        assert!(image.rgba.chunks_exact(4).any(|p| p[3] > 128), "empty {texture:08x}");
+        assert!(image.rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 128), "empty {texture:08x}");
     }
 }

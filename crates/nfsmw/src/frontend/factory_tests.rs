@@ -118,12 +118,11 @@ fn the_pages_of_parts_share_the_garages_slot() {
         "Spoilers_BACKROOM.fng",
         "CustomizePerformance_BACKROOM.fng",
         "Numbers.fng",
+        "Showcase.fng",
     ] {
         assert_eq!(slot_for(name, &plain()), Some(ElementId::Garage), "{name}");
     }
-    for name in ["CustomHUD.fng", "Showcase.fng"] {
-        assert_eq!(slot_for(name, &plain()), None, "{name}");
-    }
+    assert_eq!(slot_for("CustomHUD.fng", &plain()), None);
 }
 
 #[test]

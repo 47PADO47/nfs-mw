@@ -39,7 +39,7 @@ fn installed_menu_art_keeps_the_badge_and_gears() {
         let badge = assets.image(blacklist(stage, false)).unwrap();
         assert_eq!((badge.width, badge.height), (original.width, original.height));
         let scale = badge.width as usize / 64;
-        for (i, (old, new)) in original.rgba.chunks_exact(4).zip(badge.rgba.chunks_exact(4)).enumerate() {
+        for (i, (old, new)) in original.rgba.as_chunks::<4>().0.iter().zip(badge.rgba.as_chunks::<4>().0).enumerate() {
             let x = i % badge.width as usize / scale;
             let y = i / badge.width as usize / scale;
             if stage == 15 || !(19..44).contains(&x) || !(23..46).contains(&y) || (stage >= 10 && x < 30) {
@@ -53,7 +53,7 @@ fn installed_menu_art_keeps_the_badge_and_gears() {
         let icon = assets.image(id).unwrap();
         assert_eq!(icon.width, base.width);
         let top = (base.width * base.height / 5 * 4) as usize;
-        let teeth = icon.rgba[..top].chunks_exact(4).filter(|p| p[0] > 170 && p[3] > 175).count();
+        let teeth = icon.rgba[..top].as_chunks::<4>().0.iter().filter(|p| p[0] > 170 && p[3] > 175).count();
         assert!(teeth > 12);
         if id == HUD {
             assert_eq!(base.rgba[..top], icon.rgba[..top]);
