@@ -1,5 +1,6 @@
 use super::*;
-use crate::frontend::options::shown;
+use crate::frontend::graphics_page::PageSetting;
+use crate::frontend::options::{Setting, shown};
 use crate::settings::{look, test_caps};
 
 const ALL: [Switch; 12] = [
@@ -22,6 +23,26 @@ fn rtx() -> Capabilities {
     caps.upscalers.insert(Upscaler::Dlss);
     caps.ray_tracing = RtSupport::Available { denoiser: Some(Denoiser::DlssRr) };
     caps
+}
+
+fn on(rays: RaySession) -> Running {
+    Running { caps: rtx(), rays, hdr: false }
+}
+
+#[test]
+fn a_new_player_can_turn_on_ray_reconstruction_and_sees_what_it_needs() {
+    let row = Setting::Page(PageSetting::Switch(Switch::RayReconstruction));
+    let (mut s, mut changed, running) = (look::standard(), Partial::default(), on(RaySession::On));
+    s.upscaler = UpscaleMode::Auto;
+    s.appearance.lighting.ray_sun_shadows = false;
+    assert!(!row.advance_on(&mut s, &mut changed, true, &running));
+    let help = crate::frontend::options_about::help(row, &s, &running);
+    assert!(help.starts_with("Turn on RT sun shadows first."), "{help}");
+    s.appearance.lighting.ray_sun_shadows = true;
+    let before = s.appearance.ray_reconstruction.enabled;
+    assert!(row.advance_on(&mut s, &mut changed, true, &running), "Auto took DLSS");
+    assert_ne!(s.appearance.ray_reconstruction.enabled, before);
+    assert_eq!(s.upscaler, UpscaleMode::Auto);
 }
 
 #[test]
@@ -56,12 +77,12 @@ fn ray_reconstruction_needs_dlss_and_traced_shadows() {
     let mut s = look::standard();
     s.upscaler = UpscaleMode::Dlss;
     s.appearance.lighting.ray_sun_shadows = false;
-    assert!(!Switch::RayReconstruction.enabled(&s, RaySession::On));
+    assert!(Switch::RayReconstruction.missing(&s, &on(RaySession::On)).is_some());
     s.appearance.lighting.ray_sun_shadows = true;
-    assert!(Switch::RayReconstruction.enabled(&s, RaySession::On));
+    assert!(Switch::RayReconstruction.missing(&s, &on(RaySession::On)).is_none());
     s.upscaler = UpscaleMode::Fsr3;
-    assert!(!Switch::RayReconstruction.enabled(&s, RaySession::On));
-    assert!(!Switch::RayShadows.enabled(&s, RaySession::Unsupported));
+    assert!(Switch::RayReconstruction.missing(&s, &on(RaySession::On)).is_some());
+    assert!(Switch::RayShadows.missing(&s, &on(RaySession::Unsupported)).is_some());
 }
 
 #[test]
@@ -69,8 +90,8 @@ fn a_ray_switched_on_in_a_session_a_launcher_started_lasts() {
     let (mut s, mut changed) = (look::standard(), Partial::default());
     s.ray_tracing = RayTracingLevel::Off;
     s.appearance.lighting.ray_sun_shadows = false;
-    assert!(!Switch::RayShadows.enabled(&s, RaySession::Off), "ray tracing comes first");
-    assert!(Switch::RayShadows.enabled(&s, RaySession::On));
+    assert!(Switch::RayShadows.missing(&s, &on(RaySession::Off)).is_some(), "ray tracing comes first");
+    assert!(Switch::RayShadows.missing(&s, &on(RaySession::On)).is_none());
     Switch::RayShadows.step(&mut s, &mut changed, true);
     assert_eq!(changed.ray_tracing, Some(RayTracingLevel::High));
     let mut changed = Partial::default();

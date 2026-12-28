@@ -32,18 +32,19 @@ const BACK_HALF: Vec2 = Vec2::new(50.0, 20.0);
 /// The box's centre on the screen (FEng units, y points down), where the window's text is placed.
 const BOX_CENTRE_Y: f32 = -11.0;
 
-/// The credits file's lines, read once when the front end starts (`prime`). Empty when the install has none.
+/// The credits file's lines, read once when the front end starts (`prime`). Remake credits follow the original roll.
 static LINES: OnceLock<Vec<String>> = OnceLock::new();
 
-/// Read the installed roll unchanged and keep the optional remake credit separate.
+/// Read the installed roll unchanged and append the remake credits.
 pub fn prime(dir: &GameDir) {
-    let lines = match read_text(dir) {
+    let mut lines = match read_text(dir) {
         Ok(text) => text.lines().map(str::to_owned).collect(),
         Err(e) => {
             log::warn!("the credits have no text: {e}");
             Vec::new()
         }
     };
+    lines.extend([String::new(), "Remake by 47PADO47, meneerprins and all contributors.".into()]);
     #[cfg(all(windows, feature = "native-dlss"))]
     let lines = with_graphics_credit(lines);
     let _ = LINES.set(lines);

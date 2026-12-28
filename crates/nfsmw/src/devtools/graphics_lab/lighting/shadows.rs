@@ -13,9 +13,7 @@ pub(in crate::devtools::graphics_lab) fn show(ui: &mut egui::Ui, lab: &mut Graph
         kit::toggle(ui, "Original blob shadows", &mut lab.options.original_shadows, d.original_shadows, help);
         contact(ui, lab, settings, &d);
         kit::heading(ui, "Ray tracing");
-        kit::needs(ui, lab.ray_reflections_available, "Needs a session started with ray tracing.", |ui| {
-            rays(ui, lab, &d)
-        });
+        rule(ui, lab.missing_switch(settings, Switch::RayShadows), |ui| rays(ui, lab, &d));
         kit::group(ui, "Shadow cascades", |ui| {
             let ready = lab.options.sun_shadows && lab.options.shadow_projection.is_none();
             kit::needs(ui, ready, "For the cascade shadow system.", |ui| cascades(ui, lab, &d));

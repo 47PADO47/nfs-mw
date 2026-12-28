@@ -210,6 +210,8 @@ pub enum MenuStyle {
     Rival,
     /// A car select: a single `MenuValue::Car` entry, with `message` what an empty list says.
     Showroom,
+    /// The inspection camera, with the model in the title and its maker in the message.
+    Showcase,
     /// A page of the garage: `MenuValue::Part` entries, the selected one with the card about it.
     Shop,
     /// The inbox: the same entries, one per message, the selected one with the card about it.

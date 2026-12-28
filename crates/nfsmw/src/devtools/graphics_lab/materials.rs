@@ -16,6 +16,7 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     let name = |filtering: &TextureFiltering| filtering.label().to_owned();
     let value = &mut settings.texture_filtering;
     kit::pick_named(ui, "Texture filtering", value, &TextureFiltering::ALL, all.texture_filtering, name, help);
+    let worn = lab.missing_page(settings, PageSetting::Wear);
     let o = &mut lab.options;
     let help = match surfaces::any_maps() {
         true => "Repeating walls and ground differ from place to place, with some wear. Nothing in the picture moves.",
@@ -24,7 +25,9 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     kit::toggle(ui, "Surface variation", &mut o.surface_variation, d.surface_variation, help);
     if o.surface_variation {
         let help = "How strong the stains, streaks and patches are.";
-        kit::slider(ui, "Surface wear", &mut o.surface_wear, 0.0..=2.0, d.surface_wear, Fmt::TIMES, help);
+        rule(ui, worn, |ui| {
+            kit::slider(ui, "Surface wear", &mut o.surface_wear, 0.0..=2.0, d.surface_wear, Fmt::TIMES, help);
+        });
     }
     kit::needs(ui, !o.surface_variation, "Turn off Surface variation to use this older way.", |ui| {
         let help = "The older way: slides the picture along the wall.";

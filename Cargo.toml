@@ -82,6 +82,7 @@ publish = false
 
 [workspace.dependencies]
 rayon = "=1.11.0"
+regex = "1"
 blackbox-trace = { path = "libs/blackbox-trace" }
 # Engine-generic libraries (libs/)
 chameleon-anim = { path = "libs/chameleon-anim" }

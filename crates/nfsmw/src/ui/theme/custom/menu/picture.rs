@@ -9,6 +9,7 @@ use blackbox_ui::{Component, DEFAULT_Z, Image, Rect};
 
 use super::Parts;
 use super::list::row_colour;
+use crate::ui::menu_art::large as menu_texture;
 use crate::ui::theme::custom::notify::icon::{icon, painted};
 use crate::ui::theme::{MenuEntry, MenuList};
 
@@ -17,11 +18,6 @@ pub(super) const SIZE: f32 = 22.0;
 const GAP: f32 = 9.0;
 /// The id of the icon an entry with no picture draws: the ringed dot.
 const FALLBACK: &str = "entry";
-/// The game's picture of the Blacklist has a 15 on it, whatever the rank in the row's own words: the list pictogram takes
-/// its place.
-const RANKED: u32 = 0x2C14_AC23;
-const LIST: &str = "list";
-
 /// Whether `list` shows pictures: any of its entries has one.
 pub(super) fn shows(list: &MenuList) -> bool {
     list.entries.iter().any(|entry| entry.icon.is_some())
@@ -47,15 +43,12 @@ impl Parts<'_, '_> {
             self.add(icon(FALLBACK, rect_of(rect, 0.7), tint, DEFAULT_Z));
             return;
         };
-        if icon_texture.texture == RANKED {
-            self.add(icon(LIST, rect_of(rect, 0.82), tint, DEFAULT_Z));
-            return;
-        }
-        if let Some(own) = painted(icon_texture.texture, rect_of(rect, 0.82), tint, DEFAULT_Z) {
+        let texture = menu_texture(icon_texture.texture);
+        if let Some(own) = painted(texture, rect_of(rect, 0.82), tint, DEFAULT_Z) {
             self.add(own);
             return;
         }
-        let mut image = Image::raw(icon_texture.texture).with_uv(icon_texture.uv).with_tint(tint);
+        let mut image = Image::raw(texture).with_uv(icon_texture.uv).with_tint(tint);
         image.layout(self.cx(), rect);
         self.add(image);
     }
@@ -122,5 +115,18 @@ mod tests {
         assert!(!shows(&list(MenuStyle::Main, 0)));
         assert_eq!(shift(&list(MenuStyle::Main, 0), 1.0), 0.0);
         assert!(shift(&pictured(), 1.0) > 0.0);
+    }
+
+    #[test]
+    fn disabled_online_and_the_blacklist_have_distinct_menu_art() {
+        use crate::ui::menu_art::{ONLINE, TOP_15};
+        let mut menu = pictured();
+        menu.entries[0] = with_picture("Online", ONLINE);
+        menu.entries[0].enabled = false;
+        menu.entries[1] = with_picture("Blacklist", TOP_15);
+        let nodes = built(ElementId::MainMenu, menu);
+        assert_eq!(textured(&nodes, menu_texture(ONLINE)), 1);
+        assert_eq!(textured(&nodes, ONLINE), 0);
+        assert_eq!(textured(&nodes, TOP_15), 1);
     }
 }

@@ -5,7 +5,8 @@ brands of rims, the groups of vinyls, the places of decals, the parts themselves
 specified in [../garage-game-ui.md](../garage-game-ui.md), [../garage-shop.md](../garage-shop.md) and
 [../garage-part-order.md](../garage-part-order.md).
 
-The showcase keeps its package. The race number is a page of parts whose rows are the values of a digit, 9 on top so that up
+Showcase uses the [inspection overlay](car-select.md#showcase) in Custom and keeps its package in Original and Remastered.
+The race number is a page of parts whose rows are the values of a digit, 9 on top so that up
 counts up as in the package, and whose tabs are the two digits (`garage_ui/numbers/page.rs`). The gauges are not offered (section 2). Add Car is a car select ([car-select.md](car-select.md)).
 
 ## 1. The data

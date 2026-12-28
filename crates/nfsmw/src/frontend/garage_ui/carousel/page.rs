@@ -37,10 +37,9 @@ const SPOILERS: [u32; 4] = [0x01f0_e2b2, 0x0205_b328, 0x0991_2746, 0x0e74_16fc];
 const DECALS: [u32; 2] = [0x41f0_a3a5, 0x436a_98e9];
 
 impl Carousel {
-    /// Whether the look in use draws this page itself. The gauges are shown by their package's own sample and Showcase
-    /// has no rows, so both keep their packages.
+    /// Only the gauge preview needs its package's sample.
     pub(super) fn takes_list(&self, cx: &Cx) -> bool {
-        let kept = matches!(self.page, Page::Showcase | Page::Choices { row: Row::Gauge, .. });
+        let kept = matches!(self.page, Page::Choices { row: Row::Gauge, .. });
         !kept && cx.screen_list_look(ListScreen::Garage)
     }
 
@@ -75,6 +74,12 @@ impl Carousel {
 
     fn list_of(&self, state: &State, first: usize) -> MenuList {
         let model = &state.model;
+        if self.page == Page::Showcase {
+            let names = model
+                .selected()
+                .map(|car| crate::car_names::display(&car.folder, &car.manufacturer, &[], &crate::i18n::game));
+            return crate::frontend::car_card::showcase(names.unwrap_or_default());
+        }
         let mut standing = Standings::new(state);
         let mut entries: Vec<_> = self.entries.iter().map(|item| self.entry(item, model, &mut standing)).collect();
         // Numbers and the finish of a paint are only told apart on the car that wears them: the selected choice is compared

@@ -24,21 +24,16 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     kit::pick_named(ui, "Texture filtering", value, &TextureFiltering::ALL, d.texture_filtering, name, help);
     let light = &d.appearance.lighting;
     kit::heading(ui, "Ray tracing");
-    kit::needs(
-        ui,
-        lab.ray_reflections_available,
-        "Turn on Ray tracing on the Overview page, save and restart.",
-        |ui| {
-            rays(ui, &mut lab.options, light);
-        },
-    );
-    kit::heading(ui, "Shadows and light");
-    kit::needs(ui, settings.has_levels(), "Not in the Original PC style.", |ui| {
-        sun(ui, &mut lab.options, light);
+    let textures = lab.missing_switch(settings, Switch::RayTextures);
+    rule(ui, lab.missing_switch(settings, Switch::RayReflections), |ui| {
+        rays(ui, &mut lab.options, light);
+        rule(ui, textures, |ui| reflections::texture_detail(ui, &mut lab.options, light));
     });
+    kit::heading(ui, "Shadows and light");
+    rule(ui, lab.missing_switch(settings, Switch::SoftShadows), |ui| sun(ui, &mut lab.options, light));
+    rule(ui, lab.missing_switch(settings, Switch::ContactShadows), |ui| air(ui, &mut lab.options, light));
     kit::heading(ui, "Wet roads");
-    let ready = lab.caps.is_some_and(|caps| caps.projected_reflections) && lab.options.original_world_materials;
-    kit::needs(ui, ready, "Needs the native renderer and the original road materials.", |ui| {
+    rule(ui, lab.missing_switch(settings, Switch::WetRoads), |ui| {
         wet(ui, &mut lab.options, settings, d);
     });
 }
@@ -56,17 +51,16 @@ fn rays(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     });
     let help = "Light that bounces off streets and walls. Low frame rate cost.";
     kit::toggle(ui, "RT global illumination", &mut o.bounce_light, d.bounce_light, help);
-    reflections::texture_detail(ui, o, d);
 }
 
 fn sun(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
-    let cascades = o.sun_shadows && o.shadow_projection.is_none();
-    kit::needs(ui, cascades, "Turn on the shadows first.", |ui| {
-        let help = "Sharp where a shadow touches, soft farther away. Low frame rate cost.";
-        kit::toggle(ui, "Soft shadows", &mut o.soft_shadows, d.soft_shadows, help);
-        let help = "Beams of sunlight through the air. Hardly any frame rate cost.";
-        kit::toggle(ui, "Sun shafts", &mut o.sun_shafts, d.sun_shafts, help);
-    });
+    let help = "Sharp where a shadow touches, soft farther away. Low frame rate cost.";
+    kit::toggle(ui, "Soft shadows", &mut o.soft_shadows, d.soft_shadows, help);
+    let help = "Beams of sunlight through the air. Hardly any frame rate cost.";
+    kit::toggle(ui, "Sun shafts", &mut o.sun_shafts, d.sun_shafts, help);
+}
+
+fn air(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     let help = "Fine shade where things touch the ground. Hardly any frame rate cost.";
     kit::toggle(ui, "Contact shadows", &mut o.contact_shadows, d.contact_shadows, help);
     let help = "Air lit by the lamps, more of it in mist and rain. 0 is off. Low frame rate cost.";

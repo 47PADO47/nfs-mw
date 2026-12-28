@@ -9,12 +9,21 @@ use crate::frontend::graphics_options::GraphicsSetting;
 use crate::frontend::graphics_page::PageSetting;
 use crate::frontend::graphics_switches::Switch;
 use crate::frontend::input_options::InputSetting;
+use crate::frontend::needs::Running;
 use crate::frontend::post_options::PostSetting;
 use crate::frontend::renderer_options::RendererSetting;
 use crate::i18n::t;
 use crate::settings::MinimapContext;
+use crate::settings::Settings;
 use crate::settings::game_moments::MomentKind;
 use crate::settings::levels::Group;
+
+/// The help of a row as it is now: why it cannot be changed, if so, and what it does. The reason is first, because a
+/// narrow screen has room for one line.
+pub fn help(setting: Setting, s: &Settings, running: &Running) -> String {
+    let reason = setting.missing(s, running).map(|need| need.text()).unwrap_or_default();
+    [reason, about(setting)].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ")
+}
 
 /// What `setting` does; empty for a row with nothing to say about it (a mod's, a section title, a race's rule).
 pub fn about(setting: Setting) -> String {

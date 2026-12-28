@@ -408,6 +408,9 @@ impl UiAssets {
 
     /// Decodes a texture to RGBA. `BASEPOLY` (a plain coloured polygon, not in any pack) is white.
     pub fn image(&self, hash: u32) -> Option<Image> {
+        if let Some(image) = super::menu_art::image(self, hash) {
+            return Some(image);
+        }
         if hash == super::input_icons::ATLAS {
             return Some(Image {
                 width: self.input_atlas.width,

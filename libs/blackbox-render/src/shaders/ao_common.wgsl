@@ -49,8 +49,11 @@ fn derivative(pixel: vec2<i32>, axis: vec2<i32>, center: vec3<f32>) -> vec3<f32>
     return right - center;
 }
 fn depth_normal(pixel: vec2<i32>, center: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
-    var normal = safe_normal(cross(derivative(pixel, vec2<i32>(1, 0), center),
-                                  derivative(pixel, vec2<i32>(0, 1), center)), fallback);
+    // Measure the steps in pixel footprints. In world units their product falls below safe_normal's limit close to
+    // the camera at 4K, and the view direction would replace the normal of a plain floor.
+    let scale = params.sizes.y / max(-center.z, 1e-4);
+    var normal = safe_normal(cross(derivative(pixel, vec2<i32>(1, 0), center) * scale,
+                                  derivative(pixel, vec2<i32>(0, 1), center) * scale), fallback);
     if dot(normal, fallback) < 0.0 { normal = -normal; }
     return normal;
 }

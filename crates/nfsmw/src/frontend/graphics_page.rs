@@ -10,6 +10,7 @@ use blackbox_render::RaySession;
 use super::graphics_options::GraphicsSetting;
 use super::graphics_switches::Switch;
 use super::ids::{LABEL_OFF, LABEL_ON};
+use super::needs::{Need, Running, unless};
 use super::options::{Data, Title, message};
 use super::post_options::pick;
 use crate::i18n::t;
@@ -130,20 +131,25 @@ impl PageSetting {
         }
     }
 
-    pub fn enabled(self, s: &Settings) -> bool {
+    /// What the row still needs before it can be changed. `s` has the upscaler that runs in it, not Auto.
+    pub fn missing(self, s: &Settings, running: &Running) -> Option<Need> {
         match self {
-            Self::Level(group) if !s.has_levels() => Self::plain(group).is_some_and(|row| row.enabled(s)),
-            Self::RayTracing => blackbox_render::ray_session() != RaySession::Unsupported,
-            Self::NightBrightness => s.has_levels() && s.appearance.lighting.full_day_night,
-            Self::Bloom | Self::Wear => s.has_levels(),
-            Self::ColourStrength => s.colour_strength().is_some(),
-            Self::MotionBlurStrength => s.motion_blur,
-            Self::Resolution => s.window_mode != WindowMode::Borderless,
-            Self::DlssModel => s.upscaler == UpscaleMode::Dlss,
-            Self::Reflex => s.frame_generation.0 == 0,
-            Self::HdrBrightness => s.appearance.display.mode != DisplayMode::Off,
-            Self::Switch(switch) => switch.enabled(s, blackbox_render::ray_session()),
-            _ => true,
+            Self::Level(group) if !s.has_levels() => {
+                Self::plain(group).map_or(Some(Need::EnhancedStyle), |row| row.missing(s))
+            }
+            Self::RayTracing => unless(running.rays != RaySession::Unsupported, Need::RayCard),
+            Self::NightBrightness => unless(s.has_levels() && s.appearance.lighting.full_day_night, Need::DayAndNight),
+            Self::Bloom | Self::Wear => unless(s.has_levels(), Need::EnhancedStyle),
+            Self::ColourStrength => unless(s.colour_strength().is_some(), Need::TreatmentWithStrength),
+            Self::MotionBlurStrength => unless(s.motion_blur, Need::MotionBlur),
+            Self::Resolution => unless(s.window_mode != WindowMode::Borderless, Need::OwnWindowSize),
+            Self::DlssModel => unless(s.upscaler == UpscaleMode::Dlss, Need::Dlss),
+            Self::Reflex => unless(running.caps.reflex, Need::NvidiaCard)
+                .or_else(|| unless(s.frame_generation.0 == 0, Need::NoGeneration)),
+            Self::HdrBrightness => unless(running.hdr, Need::HdrScreen)
+                .or_else(|| unless(s.appearance.display.mode != DisplayMode::Off, Need::Hdr)),
+            Self::Switch(switch) => switch.missing(s, running),
+            _ => None,
         }
     }
 
@@ -204,11 +210,9 @@ impl PageSetting {
         }
     }
 
-    /// Moves to the next (or previous) value and records the change for the config file.
+    /// Moves to the next (or previous) value and records the change for the config file. Whether it may is for the caller
+    /// (`Setting::advance`): these settings are as stored, where the upscaler can be Auto.
     pub fn step(self, s: &mut Settings, changed: &mut Partial, forward: bool) -> bool {
-        if !self.enabled(s) {
-            return false;
-        }
         let before = *s;
         match self {
             Self::AllSettings => return false,

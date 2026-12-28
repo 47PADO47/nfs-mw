@@ -16,6 +16,8 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
         let help = "The street around the car in its paint. Higher updates it more often.";
         kit::pick(ui, "Car reflections", &mut settings.reflections, &ReflectionQuality::ALL, all.reflections, help);
     });
+    let traced = lab.missing_switch(settings, Switch::RayReflections);
+    let textures = lab.missing_switch(settings, Switch::RayTextures);
     let o = &mut lab.options;
     kit::needs(ui, local, "Needs the native renderer.", |ui| {
         let help = "Mirrors what is on screen where it can.";
@@ -23,7 +25,10 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
         let help = "Updates 60, 20 or 10 times a second (high, medium, low) in place of every frame.";
         kit::toggle(ui, "Limit reflection update rate", &mut o.cached_reflections, d.cached_reflections, help);
     });
-    kit::needs(ui, lab.ray_reflections_available, "Needs a session started with ray tracing.", |ui| rays(ui, o, &d));
+    rule(ui, traced, |ui| {
+        rays(ui, o, &d);
+        rule(ui, textures, |ui| texture_detail(ui, o, &d));
+    });
     kit::heading(ui, "Cars at night");
     let help = "1 is as bright as the street it mirrors; higher looks glossier.";
     let value = &mut o.car_night_reflections;
@@ -52,7 +57,6 @@ fn rays(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     kit::toggle(ui, "RT car reflections", &mut o.ray_car_reflections, d.ray_car_reflections, help);
     let help = "Lights what a reflection shows as the world is lit: dark at night, with pools of lamp light.";
     kit::toggle(ui, "Night lighting in RT reflections", &mut o.car_rt_lamp_lighting, d.car_rt_lamp_lighting, help);
-    texture_detail(ui, o, d);
     kit::slider(ui, "RT reflection distance", &mut o.ray_car_range, 40.0..=800.0, d.ray_car_range, Fmt::METRES, "");
     let help = "0 shows only the simpler surroundings, 1 the traced ones.";
     kit::slider(ui, "RT reflection strength", &mut o.ray_car_blend, 0.0..=1.0, d.ray_car_blend, Fmt::NUMBER, help);

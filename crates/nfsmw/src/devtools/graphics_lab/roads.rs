@@ -68,8 +68,8 @@ fn asphalt(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) 
 fn wet(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings, d: &Settings) {
     let light = &d.appearance.lighting;
     kit::heading(ui, "Rain and puddles");
-    let supported = lab.caps.is_some_and(|caps| caps.projected_reflections) && lab.options.original_world_materials;
-    kit::needs(ui, supported, "Needs the native renderer and the original road materials.", |ui| {
+    let rays = lab.missing_switch(settings, Switch::RayReflections);
+    rule(ui, lab.missing_switch(settings, Switch::WetRoads), |ui| {
         let o = &mut lab.options;
         let help = "Damp asphalt, puddles that stay in place and dry up, and reflections in both. Off: the original's road mirror.";
         kit::toggle(ui, "Enhanced wet roads", &mut o.enhanced_wet_surfaces, light.enhanced_wet_surfaces, help);
@@ -80,7 +80,7 @@ fn wet(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings, d: &Se
         if kit::toggle(ui, "Road reflections", &mut on, true, "The street mirrored in a wet road.") {
             settings.road_reflections = RoadReflections::switched(on, true);
         }
-        kit::needs(ui, lab.ray_reflections_available, "Needs a session started with ray tracing.", |ui| {
+        rule(ui, rays, |ui| {
             let help = "Traced reflections also show what is outside the picture. Off uses what is on screen.";
             kit::toggle(ui, "RT road reflections", &mut o.ray_road_reflections, light.ray_road_reflections, help);
         });
@@ -102,11 +102,11 @@ fn wet(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings, d: &Se
             Fmt::TIMES,
             help,
         );
-        kit::group(ui, "Puddle and reflection details", |ui| puddles(ui, lab, light));
+        kit::group(ui, "Puddle and reflection details", |ui| puddles(ui, lab, light, rays.is_none()));
     });
 }
 
-fn puddles(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments) {
+fn puddles(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments, rays: bool) {
     let o = &mut lab.options;
     kit::toggle(
         ui,
@@ -124,7 +124,7 @@ fn puddles(ui: &mut egui::Ui, lab: &mut GraphicsLab, d: &RenderExperiments) {
     let help = "The share of that distance over which reflections fade.";
     let value = &mut o.road_reflection_fade;
     kit::slider(ui, "Road reflection fade", value, 0.1..=0.9, d.road_reflection_fade, Fmt::NUMBER, help);
-    kit::needs(ui, lab.ray_reflections_available && o.ray_road_reflections, "For RT road reflections.", |ui| {
+    kit::needs(ui, rays && o.ray_road_reflections, "For RT road reflections.", |ui| {
         let help = "0 shows only the simpler surroundings, 1 the traced ones.";
         kit::slider(
             ui,

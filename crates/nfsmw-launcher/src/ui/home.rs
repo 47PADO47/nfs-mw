@@ -28,6 +28,10 @@ impl App {
                 self.message = None;
             }
         }
+        ui.add_space(10.0);
+        if widgets::button_sized(ui, Tone::Plain, "Report a bug", 16.).clicked() {
+            self.report = Some(Default::default());
+        }
         let version = self.build.label();
         let at = ui.max_rect().left_bottom();
         ui.painter().text(at, Align2::LEFT_BOTTOM, version, theme::body(13.5), QUIET);
@@ -122,8 +126,8 @@ impl App {
         widgets::title(ui, "That went wrong");
         ui.add_space(4.0);
         widgets::hazard(ui);
-        widgets::text(ui, failure.told);
-        let room = ui.available_height() - 70.0;
+        ScrollArea::vertical().id_salt("failure").max_height(90.).show(ui, |ui| widgets::text(ui, failure.told));
+        let room = ui.available_height() - 78.0;
         widgets::card(ui, |ui| {
             ScrollArea::both().max_height(room.max(120.0)).auto_shrink([false, false]).stick_to_bottom(true).show(
                 ui,
@@ -139,15 +143,18 @@ impl App {
             );
         });
         let ctx = ui.ctx().clone();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing = vec2(12.0, 0.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(10.0, 6.0);
             if widgets::button(ui, Tone::Main, "Try again").clicked() {
                 self.play(&ctx);
             }
-            if widgets::button(ui, Tone::Plain, "Copy the text").clicked() {
+            if widgets::button(ui, Tone::Plain, "Report a bug").clicked() {
+                self.report = Some(Default::default());
+            }
+            if widgets::button(ui, Tone::Plain, "Copy raw log").clicked() {
                 ctx.copy_text(failure.lines.join("\n"));
             }
-            if widgets::button(ui, Tone::Plain, "Open the logs").clicked() {
+            if widgets::button(ui, Tone::Plain, "Open logs").clicked() {
                 open(&failure.folder.display().to_string());
             }
             if widgets::button(ui, Tone::Plain, "Back").clicked() {
