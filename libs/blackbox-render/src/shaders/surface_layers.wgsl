@@ -116,8 +116,12 @@ fn hex_strongest(tile: HexTile) -> vec2<f32> {
     return select(tile.c, tile.b, tile.w.y >= tile.w.z);
 }
 
+// Only the tangent-space material pass consumes these. The other passes only need colour.
+var<private> decal_slope: vec3<f32>;
+var<private> decal_specular: vec2<f32>;
+
 // The decals on this surface point, over its display-encoded colour. `wx` and `wy` are the pixel's steps in the world.
-fn surface_decals(s: sampler, world: vec3<f32>, wx: vec3<f32>, wy: vec3<f32>, camera: vec3<f32>, bias: f32, base: vec3<f32>) -> vec3<f32> {
+fn surface_decals(s: sampler, world: vec3<f32>, wx: vec3<f32>, wy: vec3<f32>, camera: vec3<f32>, bias: f32, base: vec3<f32>, detailed: bool) -> vec3<f32> {
     let cell = vec2<i32>(floor(world.xy / DECAL_CELL));
     let key = layer_hash(vec3(cell, 0));
     let slot = i32(key & 16383u);
@@ -145,11 +149,30 @@ fn surface_decals(s: sampler, world: vec3<f32>, wx: vec3<f32>, wy: vec3<f32>, ca
         let gx = vec2(dot(wx, right.xyz), -dot(wx, up.xyz)) * bias;
         let gy = vec2(dot(wy, right.xyz), -dot(wy, up.xyz)) * bias;
         let kind = i32(centre.w);
-        let p = textureSampleGrad(decal_pictures, s, vec2(u + 0.5, 0.5 - v), kind & 63, gx, gy);
+        var uv = vec2(u + 0.5, 0.5 - v);
+        var detail = vec4(0.0);
+        if up.w > 0.0 && detailed {
+            // One shallow parallax step in metres. Clamp the slope at grazing angles and
+            // stay inside the transparent border even with a repeating material sampler.
+            let layer = i32(up.w) - 1;
+            let h = textureSampleGrad(decal_pictures, s, uv, layer, gx, gy).a - 0.5;
+            let view = camera - world;
+            let ray = view / max(dot(view, normal.xyz), max(0.25 * length(view), 1e-5));
+            uv += 0.012 * h * vec2(dot(ray, right.xyz), -dot(ray, up.xyz));
+            if any(abs(uv - 0.5) >= vec2(0.5)) { continue; }
+            detail = textureSampleGrad(decal_pictures, s, uv, layer, gx, gy);
+        }
+        let p = textureSampleGrad(decal_pictures, s, uv, kind & 127, gx, gy);
         let packed = u32(normal.w);
         let tint = vec3(f32(packed & 255u), f32((packed >> 8u) & 255u), f32(packed >> 16u)) / 255.0;
         let cover = p.a * right.w;
-        if kind >= 64 {
+        if up.w > 0.0 && detailed {
+            let xy = detail.rg * 2.0 - 1.0;
+            let tilt = normalize(right.xyz) * xy.x - normalize(up.xyz) * xy.y;
+            decal_slope = mix(decal_slope, tilt, cover);
+            decal_specular = mix(decal_specular, vec2(detail.b, 1.0), cover);
+        }
+        if kind >= 128 {
             colour *= mix(vec3(1.0), p.rgb * tint, cover);
         } else {
             colour = mix(colour, p.rgb * tint, cover);
@@ -182,7 +205,7 @@ fn layered_diffuse(map: texture_2d<f32>, s: sampler, uv: vec2<f32>, world: vec3<
     if varies {
         texel = vec4(texel.rgb * map_gain(layers, s, uv, gx, gy) * layer_wear(world, layer_upright(wx, wy), max(length(wx), length(wy)), code, layers), texel.a);
     }
-    if takes_decals(layers) { texel = vec4(surface_decals(s, world, wx, wy, camera, bias, texel.rgb), texel.a); }
+    if takes_decals(layers) { texel = vec4(surface_decals(s, world, wx, wy, camera, bias, texel.rgb, false), texel.a); }
     return texel;
 }
 fn layer_upright(wx: vec3<f32>, wy: vec3<f32>) -> f32 {

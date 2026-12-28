@@ -3,6 +3,7 @@ use super::*;
 fn decal(centre: [f32; 3], size: [f32; 2]) -> SurfaceDecal {
     SurfaceDecal {
         picture: 1,
+        relief: None,
         stain: true,
         centre,
         normal: [0.0, 1.0, 0.0],
@@ -23,7 +24,7 @@ fn a_decal_is_listed_in_every_cell_it_touches() {
     let texels = pack(&[decal([7.0, 4.0, 2.0], [4.0, 1.0]), decal([4.0, 4.0, 0.0], [1.0, 1.0])], 2);
     assert_eq!((listed(&texels, 0, 0), listed(&texels, 1, 0), listed(&texels, 3, 3)), (2, 1, 0));
     let at = texels[bucket(1, 0).0][0] as usize;
-    assert_eq!(texels[at], [7.0, 4.0, 2.0, 65.0]);
+    assert_eq!(texels[at], [7.0, 4.0, 2.0, 129.0]);
     assert_eq!(texels[at + 1], [-0.25, 0.0, 0.0, 0.5]);
     assert_eq!(texels[at + 3][3], (255 + (255 << 16)) as f32);
     assert_eq!(texels.len() % ROW, 0);
@@ -35,6 +36,18 @@ fn decals_without_a_picture_or_a_size_are_left_out() {
     assert_eq!(listed(&lost, 0, 0), 0);
     let flat = pack(&[decal([4.0; 3], [f32::NAN, 1.0]), decal([4.0; 3], [0.0, 1.0])], 2);
     assert_eq!(listed(&flat, 0, 0), 0);
+}
+
+#[test]
+fn a_relief_layer_is_one_based_and_must_be_present() {
+    let mut mark = decal([4.0; 3], [1.0; 2]);
+    mark.relief = Some(255);
+    let at = |pictures| {
+        let data = pack(&[mark], pictures);
+        data[data[bucket(0, 0).0][0] as usize + 2][3]
+    };
+    assert_eq!(at(256), 256.0);
+    assert_eq!(at(255), 0.0);
 }
 
 #[test]
@@ -72,7 +85,7 @@ fn distant_cells_sharing_a_slot_keep_distinct_presence_bits() {
 fn the_last_picture_and_the_stain_flag_fit_the_packed_kind() {
     let mut d = decal([0.0; 3], [1.0; 2]);
     d.picture = (MAX_PICTURES - 1) as u8;
-    assert_eq!(texels_of(&d)[0][3], 127.0);
+    assert_eq!(texels_of(&d)[0][3], 255.0);
     d.stain = false;
-    assert_eq!(texels_of(&d)[0][3], 63.0);
+    assert_eq!(texels_of(&d)[0][3], 127.0);
 }

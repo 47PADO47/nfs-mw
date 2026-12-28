@@ -176,7 +176,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     var road = RoadShading(0.0, 0.0);
     let road_on = road_surface_on();
     if road_on { road = road_surface(in, relief, &tex, &spec_tex, &n); }
-    tex = vec4(material_decals(in.world,tex.rgb),tex.a);
+    tex = vec4(material_decals(in.world, tex.rgb, in.tangent, in.binormal, &n, &spec_tex),tex.a);
     let film = scenery_film(in,n,receive_ao);
     if film.wet > 0.0 { tex = vec4(rain_albedo(tex.rgb,film),tex.a); }
     let l = unit(in.light);

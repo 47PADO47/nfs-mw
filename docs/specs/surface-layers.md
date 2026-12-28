@@ -51,8 +51,24 @@ multiplies it.
   distant picture onto a different surface.
 - Only the main view and the colour guide of Ray Reconstruction draw them, not reflection captures.
 
+## Relief and gloss
+
+A normal-mapped receiver can also sample a companion BC3 layer. The packed placement holds a
+seven-bit colour index and the stain bit in the centre texel. The up texel's fourth component
+holds the one-based companion layer, zero for colour alone. Companion layers follow the colour
+pictures in the existing array. A missing companion consumes no layer and disables relief for
+that picture. The colour-only passes keep their original projection.
+
+After the plane and rectangle tests, a companion's alpha offsets the projected UV along the view ray
+by up to 6 mm of signed height. Limit grazing slopes to four and reject samples beyond the border.
+Sample both pictures at this UV with the original gradients. Red and green give right and down
+normal components. Rotate them with the placement, then project the result onto the material's
+tangent frame and renormalise. Blue replaces specular intensity. Composite both in placement order
+with the colour coverage before wet shading. This local parallax does not change silhouettes or
+cast shadows.
+
 ## Resources
 
 Two texture arrays and one list texture in the shadow receiver group (three more sampled textures per stage, 21; 22 with
 hardware rays), and in the depth prepass while it draws the surface colour. Each map and each BC3 decal picture (1024 x 1024) uses about 1.4 MB of video memory.
-The arrays hold up to 64 maps and 64 pictures.
+The arrays hold up to 64 maps and 128 colour pictures, each with at most one optional companion of the same size.
