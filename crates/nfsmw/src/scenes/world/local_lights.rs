@@ -29,13 +29,22 @@ pub(super) mod searchlight;
 mod selection;
 mod spill_shadows;
 mod taillights;
+mod traffic_tail;
 pub(super) use fixtures::{Fixture, FixturePlace};
-pub(super) use light_bars::{LightBar, siren_colour};
+pub(super) use light_bars::siren_colour;
 pub(super) use selection::StreetGlow;
 use selection::{Candidate, Switches};
 
 /// Glass emission power by owning placement.
 pub(super) type Emission = HashMap<InstanceKey, f32, foldhash::fast::FixedState>;
+
+/// One vehicle's lamps in the frame used for its body and flares.
+pub(super) struct VehicleLamps<'a> {
+    pub key: u32,
+    pub lamps: &'a super::car_lights::CarLights,
+    pub transform: glam::Mat4,
+    pub state: super::car_lights::LampState,
+}
 
 /// The light scan's per-frame lists, kept between frames so a warmed-up frame allocates nothing.
 #[derive(Default)]
@@ -229,6 +238,17 @@ impl WorldScene {
         lights.append(bars);
         let remaining = selection::remaining_slots(options.local_light_limit, lights.len());
         lights.extend(tail.drain(..).take(remaining));
+        // Only spend slots left after all beams, police, street lamps and the player's rear lights.
+        let spare = selection::remaining_slots(options.local_light_limit, lights.len());
+        if options.local_tail_lights
+            && (options.full_day_night || options.experimental_night)
+            && traffic_strength > 0.0
+            && spare >= 2
+            && let Some(cars) = &self.traffic
+        {
+            let lens = self.gameplay_lens(renderer.aspect_ratio());
+            traffic_tail::emit(cars.rear_lamps(), lens, traffic_strength, spare, lights);
+        }
         // Submit once the frame has its actual player exhaust volumes (effects/world.rs).
         self.local_scratch = scratch;
     }

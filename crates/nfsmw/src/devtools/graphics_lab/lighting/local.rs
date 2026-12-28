@@ -23,8 +23,8 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
         d.local_headlights,
         "Beams from your car's own lamps.",
     );
-    let help = "A red glow behind your car, brighter while braking.";
-    kit::toggle(ui, "Player tail lights", &mut o.local_tail_lights, d.local_tail_lights, help);
+    let help = "Red light behind your car and, at night, nearby cars ahead. Brighter while braking.";
+    kit::toggle(ui, "Tail lights", &mut o.local_tail_lights, d.local_tail_lights, help);
     let help = "Beams of the nearest cars.";
     kit::toggle(ui, "Traffic headlights", &mut o.local_traffic_headlights, d.local_traffic_headlights, help);
     let help = "Up to four police cars flash red and blue onto the road and the cars around them.";

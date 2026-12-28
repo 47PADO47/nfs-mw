@@ -79,7 +79,7 @@ fn the_nearest_bars_light_within_range_and_budget() {
     let bars = |xs: &[f32]| {
         xs.iter()
             .enumerate()
-            .map(|(key, &x)| LightBar {
+            .map(|(key, &x)| VehicleLamps {
                 key: key as u32,
                 lamps: &lamps,
                 transform: Mat4::from_translation(Vec3::new(x, 0.0, 0.0)),
