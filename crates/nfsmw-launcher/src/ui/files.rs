@@ -56,7 +56,7 @@ impl App {
                 self.use_game(&ctx, &install.dir);
             }
         }
-        if self.game.is_none() && !copies.is_empty() {
+        if self.game.is_none() && self.game_fixed_by.is_none() && !copies.is_empty() {
             widgets::strong(ui, "Press the copy you want to play from, or pick another folder.");
         }
         if self.searching.is_some() {

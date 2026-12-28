@@ -234,12 +234,9 @@ impl App {
             Ok(table) => (self.config, self.config_error) = (table, None),
             Err(error) => self.config_error = Some(format!("{error:#}")),
         }
-        let found = game_install::discover(&SPEC, None).ok();
-        self.game_fixed_by = found.as_ref().and_then(|found| match found.source {
-            game_install::Source::ConfigFile(_) | game_install::Source::Registry(_) => None,
-            ref other => Some(other.to_string()),
-        });
-        self.game = found.map(|found| game_files::assess(&found.path));
+        let found = game_install::discover(&SPEC, None);
+        self.game_fixed_by = game_files::fixed_by(&found);
+        self.game = found.ok().map(|found| game_files::assess(&found.path));
         let env = |name: &str| std::env::var(name).ok();
         self.places = other_games::find(&self.config, &env, self.game_dir().unwrap_or(Path::new("")));
         self.read_library(ctx);
@@ -264,6 +261,7 @@ impl App {
     fn collect(&mut self, ctx: &Context) {
         if let Some(found) = take(&mut self.searching) {
             self.found = found;
+            self.use_found(ctx);
         }
         if let Some(library) = take(&mut self.reading) {
             self.library = Rc::new(library);

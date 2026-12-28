@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use game_install::GameDir;
+use game_install::{DiscoverError, Discovered, GameDir, Source};
 use nfsmw_data::game::SPEC;
 
 /// What a folder turned out to be.
@@ -125,6 +125,26 @@ pub fn search() -> Vec<Install> {
     found
 }
 
+/// The first copy the game can run from.
+pub fn first_ready(found: &[Install]) -> Option<&Path> {
+    found.iter().find(|install| install.is_ready()).map(|install| install.dir.as_path())
+}
+
+/// What names the game's folder in a way that wins over a choice made in the launcher, if anything does. A folder that is gone counts
+/// too: the game would not start, whatever the player chose.
+pub fn fixed_by(found: &Result<Discovered, DiscoverError>) -> Option<String> {
+    let (source, gone) = match found {
+        Ok(found) => (&found.source, None),
+        Err(DiscoverError::NotADirectory { path, origin }) => (origin, Some(path)),
+        Err(DiscoverError::NotFound { .. }) => return None,
+    };
+    if matches!(source, Source::ConfigFile(_) | Source::Registry(_)) {
+        return None;
+    }
+    let gone = gone.map(|path| format!(" ({}, which does not exist)", path.display())).unwrap_or_default();
+    Some(format!("{source}{gone}"))
+}
+
 /// A folder inside another is looked at only when its name says it could be the game.
 fn is_likely(dir: &Path) -> bool {
     let name = dir.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -193,5 +213,24 @@ pub mod tests {
         std::fs::write(carbon.join("STREAML5RA.BUN"), b"x").unwrap();
         assert_eq!(assess(&root.join("Carbon")).verdict, Verdict::OtherGame("Need for Speed: Carbon"));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_first_complete_copy_is_taken() {
+        let install = |dir: &str, verdict| Install { dir: dir.into(), verdict };
+        let broken = install("a", Verdict::Incomplete(vec!["TRACKS/L2RA.BUN"]));
+        assert_eq!(first_ready(std::slice::from_ref(&broken)), None);
+        let found = [broken, install("b", Verdict::Ready), install("c", Verdict::Ready)];
+        assert_eq!(first_ready(&found), Some(Path::new("b")));
+    }
+
+    #[test]
+    fn a_folder_fixed_elsewhere_is_named_even_when_it_is_gone() {
+        let gone = |origin| Err(DiscoverError::NotADirectory { path: "Z:/gone".into(), origin });
+        let told = fixed_by(&gone(Source::Environment(SPEC.env_var))).unwrap();
+        assert!(told.contains(SPEC.env_var) && told.contains("Z:/gone"), "{told}");
+        assert_eq!(fixed_by(&gone(Source::ConfigFile("config.toml".into()))), None, "the launcher can change that one");
+        let kept = Discovered { path: "game".into(), source: Source::Environment(SPEC.env_var) };
+        assert!(fixed_by(&Ok(kept)).is_some());
     }
 }

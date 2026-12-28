@@ -168,6 +168,15 @@ impl App {
         self.reload(ctx);
     }
 
+    /// On the first start, take the first complete copy the search found, so "Next" works right away. The player can still press another.
+    pub fn use_found(&mut self, ctx: &Context) {
+        if self.setup.is_none() || self.is_ready() || self.game_fixed_by.is_some() {
+            return;
+        }
+        let Some(dir) = game_files::first_ready(&self.found).map(Path::to_path_buf) else { return };
+        self.use_game(ctx, &dir);
+    }
+
     pub fn copy_discs(&mut self, ctx: &Context, into: PathBuf) {
         let discs = self.discs.clone();
         self.message = None;
