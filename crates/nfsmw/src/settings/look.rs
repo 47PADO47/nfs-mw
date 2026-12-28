@@ -64,6 +64,12 @@ pub(super) fn under(path: Option<&Path>) -> Partial {
     text.parse().map(|file| of_file(&file)).unwrap_or_default()
 }
 
+/// The settings the file at `path` gives by itself.
+pub fn saved(path: &Path) -> Settings {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    resolve(file::parse(&text, "the settings file"), under(Some(path)))
+}
+
 /// `set`, with the look under it. A named preset on the command line or in the file goes between them.
 pub(super) fn resolve(set: Partial, look: Partial) -> Settings {
     let mut preset = set.graphics_preset.unwrap_or_default().layer();

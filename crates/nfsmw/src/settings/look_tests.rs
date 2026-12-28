@@ -2,8 +2,9 @@ use nfsmw_config::settings::look::MARK;
 use nfsmw_config::settings::shared::flat;
 
 use super::*;
+use crate::devtools::{ShowMetrics, ShowReadout};
 use crate::settings::levels::{Group, Level};
-use crate::settings::{GraphicsPreset, GraphicsQuality, UpscaleQuality, VisualStyle, write};
+use crate::settings::{GraphicsPreset, GraphicsQuality, UpscaleQuality, VisualStyle, WindowMode, write};
 
 fn folder(name: &str) -> std::path::PathBuf {
     let folder = std::env::temp_dir().join(format!("nfsmw-look-{name}-{}", std::process::id()));
@@ -14,8 +15,7 @@ fn folder(name: &str) -> std::path::PathBuf {
 
 /// The settings a file at `path` gives, as the game loads them.
 fn read(path: &Path) -> Settings {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    resolve(file::parse(&text, "test"), under(Some(path)))
+    saved(path)
 }
 
 #[test]
@@ -27,6 +27,8 @@ fn a_new_profile_has_the_standard_look_and_keeps_it_when_something_is_saved() {
     assert_eq!((fresh.motion_blur, fresh.motion_blur_strength), (true, 0.2));
     assert_eq!(fresh.appearance.treatment_strength, Some(0.4));
     assert_eq!((fresh.vsync, fresh.modern_blur.enabled), (false, true));
+    assert_eq!((fresh.window_mode, fresh.traffic_lights), (WindowMode::Borderless, true));
+    assert_eq!((fresh.show_metrics, fresh.show_readout), (ShowMetrics::Off, ShowReadout::Off), "no debug text");
     assert_eq!(fresh.master_volume, crate::settings::Percent(100), "the sound stays as in the original");
     std::fs::write(&path, "game_dir = 'C:/game'\nmods = 'all'\n").unwrap();
     assert_eq!(read(&path), standard(), "the setup writes the folder of the game first");
@@ -42,6 +44,7 @@ fn a_profile_from_before_the_look_keeps_what_it_showed() {
     let path = folder.join("config.toml");
     std::fs::write(&path, "master_volume = 40\n").unwrap();
     let before = Settings::from(file::parse("master_volume = 40", "test"));
+    assert_eq!((before.window_mode, before.show_readout), (WindowMode::Windowed, ShowReadout::Minimal));
     assert_eq!(read(&path), before);
     write::write(&path, &Partial { vsync: Some(!before.vsync), ..Partial::default() }).unwrap();
     assert!(!std::fs::read_to_string(&path).unwrap().contains(MARK));
@@ -63,7 +66,7 @@ fn the_standard_look_is_the_ultra_preset_of_the_enhanced_style() {
 #[test]
 fn the_look_says_nothing_about_the_pc_it_was_made_on() {
     let table = table();
-    for key in ["game_dir", "window_mode", "resolution", "monitor", "max_fps", "backend", "reflex", "language"] {
+    for key in ["game_dir", "resolution", "monitor", "max_fps", "backend", "reflex", "language"] {
         assert!(!table.contains_key(key), "{key}");
     }
     let new = standard();
@@ -78,6 +81,7 @@ fn a_profile_with_the_first_look_keeps_what_it_showed() {
     std::fs::write(&path, "graphics_look = 1\nmaster_volume = 40\n").unwrap();
     let before = read(&path);
     assert_eq!((before.upscaler, before.vsync), (UpscaleMode::Fsr1, true));
+    assert_eq!((before.window_mode, before.show_readout), (WindowMode::Windowed, ShowReadout::Minimal));
     assert_eq!((before.appearance.treatment_strength, before.modern_blur.enabled), (Some(0.34), false));
     assert_eq!(
         (before.visual_style(), before.overall_quality()),

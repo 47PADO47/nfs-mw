@@ -125,8 +125,8 @@ bevy_winit window ─► PreUpdate: input/ resolves devices into actions (Action
 - **Scene readout:** `Scene::readout(level)` gives the scene's debug lines, which the overlay draws clear of the HUD
   whatever the metrics level is. `--show-readout <off|minimal|full>` (env `NFSMW_SHOW_READOUT`, config
   `show_readout`, console `set readout full`) chooses how much. The original HUD already shows speed, rpm, gear and
-  nitrous, so the default `minimal` is one line that adds to it (the car and where it is; "free camera" in the free
-  camera); `full` is the old two-line readout (speed, rpm, gear, nitrous, a scripted run) for when the HUD is off.
+  nitrous, so `minimal` is one line that adds to it (the car and where it is; "free camera" in the free camera); `full`
+  is the old two-line one (speed, rpm, gear, nitrous, a scripted run). New profiles have `off`, older ones `minimal`.
 - **Order of a frame:** `Prepare` (renderer, cursor, size) → `SceneUpdate` → `Ui` (egui pass) → `Draw`
   (the bridge uploads texture patches, sets the layer, renders). `--screenshot` runs a few frames first so
   the overlay is in the picture.

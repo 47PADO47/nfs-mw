@@ -26,6 +26,7 @@ pub(super) fn show(ui: &mut egui::Ui, view: &mut View, asks: &mut Vec<Ask>) {
         asks.push(Ask::CopyShot);
     }
     kit::heading(ui, "Car");
+    let usual = crate::settings::look::standard().show_readout;
     let all = [ShowReadout::Off, ShowReadout::Minimal, ShowReadout::Full];
     let name = |level: &ShowReadout| match level {
         ShowReadout::Off => "Off".to_owned(),
@@ -34,7 +35,7 @@ pub(super) fn show(ui: &mut egui::Ui, view: &mut View, asks: &mut Vec<Ask>) {
     };
     let help =
         "Text at the top left: the car and where it is, or also its speed, revs and gear. Shot info replaces Place.";
-    kit::pick_named(ui, "Car readout", &mut settings.show_readout, &all, ShowReadout::default(), name, help);
+    kit::pick_named(ui, "Car readout", &mut settings.show_readout, &all, usual, name, help);
     kit::heading(ui, "Size");
     let help = "Of the panels and overlays. They already grow with the resolution.";
     kit::slider(ui, "Panel size", &mut prefs.scale, SCALES, d.scale, Fmt::TIMES, help);
