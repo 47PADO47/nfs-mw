@@ -41,6 +41,15 @@ class WindowsRelease(unittest.TestCase):
                 for font in release.FONTS:
                     self.assertIn((release.ROOT / "assets/fonts" / font).read_bytes(), archive.read("NOTICE"))
 
+    def test_programs_that_need_the_visual_c_runtime_are_refused(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "nfsmw.exe").write_bytes(b"KERNEL32.dll\0")
+            (root / "nfsmw-launcher.exe").write_bytes(b"KERNEL32.dll\0VCRUNTIME140_1.dll\0")
+            with self.assertRaisesRegex(ValueError, "nfsmw-launcher.exe"):
+                release.build(root, root / "dist", "v1.0.0", "a" * 40, "")
+            self.assertFalse((root / "dist" / release.ARCHIVE).exists())
+
     def test_crate_notices_skip_test_only_crates_and_repeat_no_text(self):
         with tempfile.TemporaryDirectory() as work:
             def package(name, source="registry+x"):

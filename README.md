@@ -7,13 +7,19 @@ You can start a career, work your way up the Blacklist, customize cars, race, es
 and explore Rockport in free roam. Quick Race and the Challenge Series are playable too.
 The rewrite is still in development. Some events, cutscenes and menu transitions differ from the original.
 
-## Quick start
+## Download and play
 
-1. Keep the launcher and the game in the same folder. If you have the source, [build both](#build-and-check) first.
-2. Open `nfsmw-launcher.exe` on Windows or `nfsmw-launcher` on Linux.
-3. Under **Your game**, select the folder containing `speed.exe`. The launcher checks for missing files.
+You need Windows 10 or 11 (64-bit) and your own PC copy of Most Wanted.
+
+1. Download `nfsmw-windows-x64.zip` from the [latest release](https://github.com/47PADO47/nfs-mw/releases/latest).
+2. Extract the whole ZIP to a new folder, outside the original game's folder.
+3. Open `nfsmw-launcher.exe`. The files are not signed, so Windows may show a SmartScreen warning.
+4. Under **Your game**, select the folder containing `speed.exe`. The launcher checks for missing files.
    You can change the folder later under **Game files**.
-4. Choose your screen settings, skip any extras you don't need and select **Play**.
+5. Choose your screen settings, skip any extras you don't need and select **Play**.
+
+The launcher can also install mods and updates, and download the optional DLSS files for RTX cards.
+On Linux, [build from source](#build-and-check) and open `nfsmw-launcher`.
 
 You can also run `nfsmw setup` in a terminal, then start `nfsmw` directly.
 See [setup](docs/setup.md) and [command-line options](docs/command-line.md).
