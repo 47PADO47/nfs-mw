@@ -197,3 +197,19 @@ fn the_strip_draws_while_racing_and_leaves_at_the_results_or_with_race_info_off(
     let off = HudSettings { race_info: false, ..settings };
     assert_eq!(strip_nodes(racing(RaceType::Sprint, None), off), 0);
 }
+
+#[test]
+fn time_trial_strip_drops_the_place_and_adds_only_a_saved_target() {
+    use crate::hud::TrialTarget;
+    let settings = HudSettings::default();
+    let mut state = racing(RaceType::Sprint, None);
+    let normal = strip_nodes(state.clone(), settings);
+    state.trial = Some(TrialTarget::FirstRun);
+    let first = strip_nodes(state.clone(), settings);
+    assert!(first > 0 && first < normal);
+    state.trial = Some(TrialTarget::PersonalBest(114.81));
+    let best = strip_nodes(state.clone(), settings);
+    assert!(best > first);
+    state.trial = Some(TrialTarget::LastRun(119.51));
+    assert_eq!(strip_nodes(state, settings), best);
+}

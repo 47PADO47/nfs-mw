@@ -37,6 +37,8 @@ pub fn about(setting: Setting) -> String {
         Setting::AudioOutput => t!("options-about-audio-output"),
         Setting::SpeakerTest => t!("options-about-speaker-test"),
         Setting::MovieSurround => t!("options-about-movie-surround"),
+        Setting::Custom(Row::TimeTrial) => t!("options-time-trial-help"),
+        Setting::Custom(Row::Ghost) => t!("options-ghost-help"),
         Setting::Custom(Row::Heat) => t!("options-about-race-police"),
         Setting::Custom(Row::Time) => t!("options-about-race-time"),
         Setting::Custom(Row::Weather) => t!("options-about-race-weather"),

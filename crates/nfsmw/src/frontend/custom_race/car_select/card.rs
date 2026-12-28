@@ -34,12 +34,18 @@ impl CarSelect {
             return MenuList { message: game(label).unwrap_or_default(), ..page(title, String::new(), empty) };
         };
         let (name, maker) = names(&entry.car);
+        let mut facts = Vec::new();
+        if let Some(times) = &self.trial {
+            facts.push(fact(t!("trial-track-best"), times.track_text()));
+            facts.push(fact(t!("trial-car-best"), times.car_text()));
+        }
+        facts.extend(owner(entry));
         let card = CarCard {
             maker,
             place: self.at + 1,
             count: self.entries.len(),
             ratings: ratings(pool, &entry.car, entry.package),
-            facts: owner(entry).into_iter().collect(),
+            facts,
             locked: entry.locked.then(|| unlock_sentence(entry).unwrap_or_default()),
             ..empty
         };

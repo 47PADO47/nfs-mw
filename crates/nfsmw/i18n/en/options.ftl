@@ -146,6 +146,12 @@ options-game-music-volume = Game Music Volume
 ## Custom Race
 
 # Our own rows below the original's: the time of day and the weather of the one race.
+options-time-trial = Time Trial
+options-time-trial-help = Race alone at noon in clear weather. Beat your best time for this car and lap count.
+options-ghost = Ghost
+options-ghost-best = Personal Best
+options-ghost-last = Last Run
+options-ghost-help = Follow this car's best or last run. Off hides the ghost and keeps personal best splits.
 options-race-time = Time of Day
 options-race-weather = Weather
 # Of either row: as the world has it.

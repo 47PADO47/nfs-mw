@@ -99,6 +99,7 @@ mod texture_resize;
 mod textures;
 mod thread_priority;
 mod timing;
+mod translucent;
 mod ui;
 mod upscale;
 mod variants;
@@ -203,6 +204,7 @@ pub struct Renderer {
     normal: Option<normal::Normal>,
     ray_reflections: Option<ray_reflections::Scene>,
     window: Option<window::Window>,
+    translucent: translucent::Layer,
     ui: ui::Ui,
     /// Texture slot -> slot drawn in its place (animated textures).
     redirects: redirects::Redirects,

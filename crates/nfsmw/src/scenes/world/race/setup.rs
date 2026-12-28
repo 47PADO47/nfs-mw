@@ -20,6 +20,8 @@ const QUICK_SKILL_PLAIN: [f32; 3] = [0.15, 0.40, 0.80];
 /// What a quick race or a command may change about a race.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct RaceOptions {
+    /// Only a single-player Custom Race can request a Time Trial.
+    pub time_trial: Option<crate::frontend::custom_race::settings::Ghost>,
     pub laps: Option<u32>,
     pub opponents: Option<usize>,
     pub difficulty: Option<i32>,

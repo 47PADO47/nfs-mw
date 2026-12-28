@@ -90,6 +90,9 @@ impl Renderer {
         self.time(&mut encoder, super::timing::pair::POST, true);
         self.encode_post(&mut encoder, (scene, frame), &post_view, size, false);
         self.time(&mut encoder, super::timing::pair::POST, false);
+        if !self.translucent.is_empty() {
+            self.encode_translucent(&mut encoder, frame, scene, &post_view, size);
+        }
         let output_view = match self.output_view(&mut encoder, onscreen, given.as_ref(), &mut acquired) {
             Ok(Some(view)) => view,
             result => return self.skip_frame(aa, result),

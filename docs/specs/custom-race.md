@@ -272,3 +272,41 @@ collections without a bin. Use the owner for sorting and lock text. In a loaded
 profile honour the quick-race flag 0x04 for that precise event. A career-only 0x08
 does not by itself open a custom event. Preserve initial unlocks and progress-based
 availability for saves without a complete score table, including the last completed bin.
+
+## 10. Time Trial [ours]
+
+Turn on **Time Trial** in Custom Race options for a single-player Sprint or Circuit. The only other
+choices are the number of laps (Circuit) and **Ghost**. There are no opponents, traffic or police.
+The clock stays at noon in clear weather. Turning the option off restores the previous race options.
+Career, Quick Play, split screen and the stock rules do not start a trial.
+
+- Car Select shows the track best across cars and the best with this model. A Circuit time covers
+  the whole race, including its start. Each lap count is separate. The track list still shows the
+  original records, including times set before recordings were available.
+- **Personal Best** follows this model's fastest completed run. **Last Run** follows the latest
+  finish. **Off** hides the car and keeps the splits against the personal best. A first run has
+  no reference. Quitting or restarting leaves both slots alone.
+- The Custom HUD shows the reference time in place of the position, or only progress and time on a
+  first run. The Original HUD hides the position and its backing. Both use their regular center
+  messages for splits and the finish. Color blind palettes add the words ahead or behind.
+- Splits compare elapsed times at quarters of a Sprint and every half lap of a Circuit, excluding
+  the finish. Negative green means ahead, positive red means behind. The finish compares against
+  the personal best even when following the last run.
+- These are local records, shared like the other track records. Upgrades, transmission, assists
+  and installed mods can affect times and share the same model record. Changing cars, tuning or
+  performance during a run, or using unlimited nitrous or Speedbreaker, prevents saving it.
+
+### Recordings
+
+Each track and lap count in `time-trial-v1` has a best and last file per car model. Each file
+starts with the eight bytes `TIMETR01`, then two little-endian 32-bit words giving the JSON header
+length and CRC-32. The header includes the full key, finish, splits, garage setup, preset and a
+separate CRC-32 of the remaining bytes. A damaged pose stream leaves the times readable. A file with
+an unreadable header is left in place. The writer flushes a sibling file before replacing the slot.
+
+Each 58-byte little-endian sample stores race seconds and XYZ as four floats, two signed 16-bit
+unit quaternions (body and tilt), four wheel triples (steer, spin, travel), signed byte steering
+and a lamp, nitrous and cut mask. Sampling follows physics ticks. Playback uses the interpolated
+race clock, cuts at resets and never advances during a pause. The native renderer blends the
+visible skin after temporal effects, using the scene depth only for occlusion. No actor, lights,
+shadows, reflections, audio or effects are registered for the recording.

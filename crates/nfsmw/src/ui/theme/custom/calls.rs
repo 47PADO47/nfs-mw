@@ -51,6 +51,7 @@ pub struct Line {
     pub size: f32,
     pub key: &'static str,
     pub mark: &'static str,
+    pub value_key: &'static str,
 }
 
 /// One place for a call: the line in it, and the one before it.
@@ -97,9 +98,18 @@ pub fn lines(feed: &CustomFeed) -> [Option<Line>; 3] {
         let busted = message.kind == MessageKind::Busted && hud.context.pursuit_end.is_some();
         busted || message.wreck.is_some() || matches!(message.kind, MessageKind::SpeedTrap { .. })
     };
-    let said = |serial, text, size| Line { serial, text, size, key: keys::TEXT, mark: keys::ACCENT };
+    let said =
+        |serial, text, size| Line { serial, text, size, key: keys::TEXT, mark: keys::ACCENT, value_key: keys::TEXT };
     let message = hud.message.as_ref().filter(|message| !message.text.is_empty() && !told(message));
-    let race = message.map(|message| said(message.serial, message.text.clone(), CALL_SIZE));
+    let race = message.map(|message| {
+        let mut line = said(message.serial, message.text.clone(), CALL_SIZE);
+        if hud.trial.is_some()
+            && let MessageKind::Split { ahead } = message.kind
+        {
+            line.value_key = if ahead { keys::SUCCESS } else { keys::DANGER };
+        }
+        line
+    });
     // The escape card has the total on its second line.
     let escaped = hud.context.pursuit_end.as_ref().is_some_and(|end| end.reason == EndReason::Evaded);
     let total = feed.total_bounty.filter(|_| !escaped && !hud.score_hidden).map(|(total, _)| {
@@ -216,7 +226,7 @@ fn words(parts: &mut Parts<'_>, line: &Line, whole: Rect, rise: f32) {
     parts.text(label, edges(whole.min_x(), whole.min_y(), whole.max_x(), foot));
     let second = split(&line.text).1;
     if !second.is_empty() {
-        let label = Label::heading(second.to_uppercase(), CALL_LINE_SIZE).colour(keys::TEXT).justify(centred());
+        let label = Label::heading(second.to_uppercase(), CALL_LINE_SIZE).colour(line.value_key).justify(centred());
         let label = parts.fitted(label, 0.86 * whole.w);
         parts.text(label, edges(whole.min_x(), foot - 4.0 * s, whole.max_x(), whole.max_y()));
     }
@@ -242,8 +252,28 @@ fn split(text: &str) -> (String, String) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn only_a_time_trial_tints_the_second_line_of_a_split() {
+        let mut feed = CustomFeed::default();
+        for (ahead, key) in [(true, keys::SUCCESS), (false, keys::DANGER)] {
+            let hud = std::sync::Arc::make_mut(&mut feed.hud);
+            hud.message = Some(Message::of(9, "vs. Last Run\n+0.12", MessageKind::Split { ahead }));
+            hud.trial = Some(crate::hud::TrialTarget::LastRun(77.));
+            assert_eq!(lines(&feed)[0].as_ref().unwrap().value_key, key);
+            std::sync::Arc::make_mut(&mut feed.hud).trial = None;
+            assert_eq!(lines(&feed)[0].as_ref().unwrap().value_key, keys::TEXT);
+        }
+    }
+
     fn line(serial: u32, text: &str) -> Option<Line> {
-        Some(Line { serial, text: text.into(), size: CALL_SIZE, key: keys::TEXT, mark: keys::ACCENT })
+        Some(Line {
+            serial,
+            text: text.into(),
+            size: CALL_SIZE,
+            key: keys::TEXT,
+            mark: keys::ACCENT,
+            value_key: keys::TEXT,
+        })
     }
 
     #[test]

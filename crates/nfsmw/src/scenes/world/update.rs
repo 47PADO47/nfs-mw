@@ -188,6 +188,7 @@ impl WorldScene {
             {
                 let _t = blackbox_trace::scope("World: update / race");
                 self.update_race(renderer, input, dt);
+                self.update_trial_model(renderer);
             }
         }
         if systems.entry {

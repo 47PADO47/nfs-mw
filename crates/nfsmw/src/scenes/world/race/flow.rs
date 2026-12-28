@@ -140,6 +140,9 @@ impl WorldScene {
                 },
             ));
         }
+        if let Some(trial) = &mut session.trial {
+            trial.tick(self, engine, dt);
+        }
         events.extend(self.step_racers(session, dt));
         events.extend(self.coop_dnf(session));
         self.count_collisions(session, &events);
@@ -303,7 +306,9 @@ impl WorldScene {
                 RaceEvent::Lap { racer: 0, .. } => {
                     if let Some(now) = session.engine.as_ref().map(Race::elapsed) {
                         let lap = now - std::mem::replace(&mut session.lap_mark, now);
-                        crate::frontend::custom_race::records::note_lap(&session.event, lap);
+                        if session.trial.is_none() {
+                            crate::frontend::custom_race::records::note_lap(&session.event, lap);
+                        }
                         super::lines::lap(session, lap);
                     }
                 }
@@ -416,7 +421,7 @@ pub(super) fn flash(banner: &mut Banner, text: String, secs: f32) {
 }
 
 /// Presentation identities survive race restarts and stay below the reserved result-message range.
-fn next_banner_serial() -> u32 {
+pub(in crate::scenes::world) fn next_banner_serial() -> u32 {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed) & ((1 << 30) - 1)

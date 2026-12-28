@@ -124,3 +124,18 @@ fn the_advanced_strip_with_the_gap_makes_the_line_needless() {
     let original = Settings { ui_style: UiStyle::Original, ..settings };
     assert!(!gap_is_on_strip(&original, &state));
 }
+
+#[test]
+fn time_trial_gap_uses_its_own_clock_and_optional_direction_words() {
+    let mut splits = Splits::default();
+    let mut state = racing(15., [25., 25.]);
+    state.trial = Some(crate::hud::TrialTarget::PersonalBest(63.));
+    let line = Message::of(17, "vs. Personal Best\n-2.02", MessageKind::Split { ahead: true });
+    state.message = Some(line.clone());
+    splits.advance(&mut state, SplitTime::On, 5.);
+    assert_eq!(state.message, Some(line));
+    assert_eq!(splits.timer, SplitTimer::default());
+    describe_gap(&mut state);
+    let text = &state.message.as_ref().unwrap().text;
+    assert!(text.contains("-2.02") && text.contains("ahead"), "{text}");
+}

@@ -1,6 +1,7 @@
 //! What a finished race tells the post-race screen (`PostRace_Results.fng`, `frontend/post_race.rs`), and what the
 //! screen answers. Plain data: the world builds it, the front end shows it.
 
+use crate::i18n::t;
 use blackbox_pursuit::InfractionLog;
 use blackbox_race::{RacerStats, StageMark};
 use nfsmw_career::milestones::StatType;
@@ -68,6 +69,8 @@ impl ReportRacer {
 /// What a finish photo reports. The backdrop selects the layout independently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhotoKind {
+    /// The signed difference from the previous best for this car, if one existed.
+    TimeTrial { saved: bool, delta_ms: Option<i32> },
     /// Time and finishing speed.
     Sprint,
     /// Time and finishing speed with the strip's default backdrop.
@@ -86,10 +89,20 @@ pub const PHOTO_PICTURES: [&str; 4] =
     ["PHOTOFINISH_SPRINT", "PHOTOFINISH_RIVAL", "PHOTOFINISH_DRAG", "PHOTOFINISH_TOOBOOTH"];
 
 impl PhotoKind {
+    pub fn trial_summary(self) -> Option<(String, Option<String>)> {
+        let Self::TimeTrial { saved, delta_ms } = self else { return None };
+        let title = match (saved, delta_ms) {
+            (false, _) => t!("hud-trial-unsaved"),
+            (true, Some(d)) if d >= 0 => t!("options-time-trial"),
+            _ => t!("hud-trial-record"),
+        };
+        Some((title, delta_ms.map(|ms| t!("hud-trial-difference", delta = format!("{:+.2}", ms as f32 / 1000.0)))))
+    }
+
     /// The backdrop the kind takes when its race names none the pack has.
     pub fn default_picture(self) -> Option<&'static str> {
         match self {
-            PhotoKind::Sprint | PhotoKind::SpeedTotal => Some(PHOTO_PICTURES[0]),
+            PhotoKind::TimeTrial { .. } | PhotoKind::Sprint | PhotoKind::SpeedTotal => Some(PHOTO_PICTURES[0]),
             PhotoKind::Drag => Some(PHOTO_PICTURES[2]),
             PhotoKind::Tollbooth => Some(PHOTO_PICTURES[3]),
             PhotoKind::SpeedTrap => None,

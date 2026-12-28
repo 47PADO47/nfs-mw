@@ -61,6 +61,7 @@ pub struct Shown {
     pub cooldown: bool,
     /// A race runs: the race information group (place, clock) shows.
     pub race: bool,
+    pub trial: bool,
     /// A countdown step is up: the `321_GO_GROUP` shows.
     pub countdown: bool,
     /// A line of the generic message group is up.
@@ -106,6 +107,7 @@ pub struct Layout {
     infractions: Vec<usize>,
     race: Vec<usize>,
     race_lap: Vec<usize>,
+    position: Vec<usize>,
     countdown: Vec<usize>,
     message: Vec<usize>,
     /// The leaderboard's group, the objects of each row, and the online headset icons (held hidden: no online game).
@@ -168,6 +170,7 @@ impl Layout {
             total_bounty: find(&[super::total_bounty::GROUP]),
             infractions: find(&infraction_roots()),
             race: find(&super::race::root_hashes()),
+            position: find(&super::race::position_hashes()),
             race_lap: find(&[super::race::lap_hash()]),
             countdown: find(&[super::race::count_hash()]),
             message: find(&super::race::message_roots()),
@@ -282,8 +285,9 @@ impl Layout {
         // The parts without a bound feed stay hidden under whatever shows around them.
         for (i, slot) in shown.iter_mut().enumerate() {
             // The lap group is the tollbooth milestone group (not bound); a lap count shows in the progress group.
-            let race_part =
-                self.is_under_any(i, &self.race_lap) || (!want.countdown && self.is_under_any(i, &self.countdown));
+            let race_part = self.is_under_any(i, &self.race_lap)
+                || (want.trial && self.is_under_any(i, &self.position))
+                || (!want.countdown && self.is_under_any(i, &self.countdown));
             // The rows past the racers are hidden, and the online headsets always (there is no online game).
             let unused_row = self
                 .leader_rows

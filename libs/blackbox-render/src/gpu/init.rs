@@ -448,6 +448,7 @@ fn assemble(
         normal: None,
         ray_reflections,
         window: None,
+        translucent: Default::default(),
         ui,
         redirects: Default::default(),
         draw_list: Default::default(),

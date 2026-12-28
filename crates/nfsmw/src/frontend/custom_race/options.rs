@@ -2,7 +2,7 @@
 //! section 4). The values live in [`state`](super::state), not in the settings.
 
 use super::mode::Mode;
-use super::settings::{Row, Settings, rows as rows_of, split_rows};
+use super::settings::{Ghost, Row, Settings, rows as rows_of, split_rows};
 use super::state;
 use crate::frontend::ids::{LABEL_OFF, LABEL_ON};
 use crate::frontend::options::{Data, message};
@@ -17,6 +17,15 @@ pub fn rows() -> Vec<Row> {
     };
     if crate::parity::stock_rules() {
         rows.retain(|row| !row.added());
+        return rows;
+    }
+    if !split && matches!(mode, Mode::Sprint | Mode::Circuit) {
+        if state::with(|s| s.settings().time_trial) {
+            rows.retain(|row| *row == Row::Laps);
+            rows.extend([Row::TimeTrial, Row::Ghost]);
+            return rows;
+        }
+        rows.insert(3, Row::TimeTrial);
     }
     rows
 }
@@ -43,6 +52,12 @@ pub fn data(row: Row) -> Data {
 /// The value of a row: a number or a language label **[exe]**.
 pub fn value(row: Row, settings: &Settings) -> Data {
     match row {
+        Row::TimeTrial => Data::Label(if settings.time_trial { LABEL_ON } else { LABEL_OFF }),
+        Row::Ghost => match settings.ghost {
+            Ghost::Off => Data::Label(LABEL_OFF),
+            Ghost::PersonalBest => message("options-ghost-best"),
+            Ghost::LastRun => message("options-ghost-last"),
+        },
         Row::Laps => Data::Text(settings.laps.to_string()),
         Row::Opponents => Data::Text(settings.opponents.to_string()),
         Row::Difficulty => Data::Label(DIFFICULTY[usize::from(settings.difficulty.min(2))]),

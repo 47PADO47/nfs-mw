@@ -20,16 +20,18 @@ const RESET_QUESTION: u32 = 0x8AEF_5AE8;
 
 pub struct TrackOptions {
     menu: WidgetMenu,
+    trial: bool,
 }
 
 impl Default for TrackOptions {
     fn default() -> Self {
-        Self { menu: WidgetMenu::new(Args { category: Category::CustomRace, ..Args::default() }) }
+        Self { trial: false, menu: WidgetMenu::new(Args { category: Category::CustomRace, ..Args::default() }) }
     }
 }
 
 impl ScreenLogic for TrackOptions {
     fn start(&mut self, cx: &mut Cx) {
+        self.trial = state::with(|s| s.settings().time_trial);
         self.menu.start(cx);
         // The header is a string of its own in this package: `<mode> options`.
         let title = state::mode().options_title();
@@ -74,6 +76,11 @@ impl ScreenLogic for TrackOptions {
     }
 
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
+        let trial = state::with(|s| s.settings().time_trial);
+        if self.trial != trial {
+            self.trial = trial;
+            self.menu.reload_choices(cx);
+        }
         self.menu.tick(cx, dt);
     }
 

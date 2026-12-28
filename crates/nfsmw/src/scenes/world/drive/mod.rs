@@ -142,14 +142,14 @@ pub struct Drive {
     pub flames: ExhaustFlames,
     pub tail_trails: super::tail_light_trails::TailLightTrails,
     tail_style: crate::settings::TailTrailStyle,
-    rig: CarRig,
+    pub(super) rig: CarRig,
     /// The rider of a bike, loaded from the mod's rider files the first frame the bike is drawn (`rider/mod.rs`).
     rider: rider::Rider,
     physics: CarPhysics,
     sim: Option<CarSim>,
     /// Set while the car waits for a road: the physics does not run.
     request: Option<SpawnRequest>,
-    alpha: f32,
+    pub(super) alpha: f32,
     frame_input: DriveInput,
     /// The input of a network seat, which replaces the devices' input while it is set (`remote.rs`).
     remote_input: Option<DriveInput>,

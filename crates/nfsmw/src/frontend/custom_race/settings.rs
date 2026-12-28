@@ -19,12 +19,16 @@ pub enum Row {
     Heat,
     Time,
     Weather,
+    TimeTrial,
+    Ghost,
 }
 
 impl Row {
     /// The row's title: the original's language label **[exe]**, or our own for the rows it has not.
     pub fn title(self) -> Title {
         match self {
+            Row::TimeTrial => Title::Key("options-time-trial"),
+            Row::Ghost => Title::Key("options-ghost"),
             Row::Laps => Title::Label(0x4849_4E83),
             Row::Traffic => Title::Label(0xEB9D_FC09),
             Row::Opponents => Title::Label(0x3384_A679),
@@ -38,7 +42,7 @@ impl Row {
 
     /// Whether the original's quick race does not have what the row sets, so that the stock rules leave it out.
     pub fn added(self) -> bool {
-        matches!(self, Row::Heat | Row::Time | Row::Weather)
+        matches!(self, Row::TimeTrial | Row::Ghost | Row::Heat | Row::Time | Row::Weather)
     }
 }
 
@@ -98,9 +102,20 @@ fn beside<T: Copy + PartialEq>(choices: &[T], now: T, forward: bool) -> T {
     choices[(at + step) % choices.len()]
 }
 
+/// Playback target for a solo Time Trial. Off still measures splits against the best.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ghost {
+    Off,
+    #[default]
+    PersonalBest,
+    LastRun,
+}
+
 /// What the options of one mode are set to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
+    pub time_trial: bool,
+    pub ghost: Ghost,
     pub laps: u8,
     pub opponents: u8,
     /// 0 Easy, 1 Medium, 2 Hard.
@@ -120,6 +135,8 @@ impl Default for Settings {
     /// minimum traffic, catch up on, minimum heat.
     fn default() -> Self {
         Self {
+            time_trial: false,
+            ghost: Ghost::default(),
             laps: 1,
             opponents: DEFAULT_OPPONENTS,
             difficulty: 1,
@@ -156,6 +173,8 @@ impl Settings {
             false => at - 1,
         };
         match row {
+            Row::TimeTrial => self.time_trial = !self.time_trial,
+            Row::Ghost => self.ghost = beside(&[Ghost::Off, Ghost::PersonalBest, Ghost::LastRun], self.ghost, forward),
             Row::Laps if mode == Mode::Knockout => {}
             Row::Laps => self.laps = cycle(self.laps, 1, MAX_LAPS),
             Row::Opponents => self.opponents = cycle(self.opponents, 0, MAX_OPPONENTS),
@@ -181,6 +200,19 @@ impl Settings {
         };
         let has = |row: Row| rows(mode).contains(&row);
         let stock = crate::parity::stock_rules();
+        if !stock && self.time_trial && matches!(mode, Mode::Sprint | Mode::Circuit) {
+            return RaceOptions {
+                time_trial: Some(self.ghost),
+                laps: Some(laps.unwrap_or(1)),
+                opponents: Some(0),
+                traffic: Some(0),
+                heat: Some(0),
+                catch_up: Some(false),
+                time: Some(DayTime::Noon),
+                weather: Some(WeatherMode::Clear),
+                ..Default::default()
+            };
+        }
         RaceOptions {
             laps,
             opponents: has(Row::Opponents).then_some(usize::from(self.opponents)),

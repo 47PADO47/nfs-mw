@@ -14,6 +14,9 @@ use blackbox_gfx::{
 use super::Renderer;
 
 impl RenderBackend for Renderer {
+    fn set_translucent_model(&mut self, instances: &[Instance], opacity: f32) {
+        self.translucent.set(instances, opacity);
+    }
     fn set_night_blend(&mut self, blend: Option<f32>) {
         self.take_night_blend(blend);
     }

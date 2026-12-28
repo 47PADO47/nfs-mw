@@ -205,7 +205,7 @@ impl WorldScene {
     /// Move the day clock and update the sun, without changing player headlights. While the full day/night cycle is
     /// on, the world owns the sun mode: the cycle follows the custom clock whatever mode was last selected.
     pub(super) fn update_day(&mut self, sim_dt: f32, frozen: bool) {
-        let held = frozen || self.day.held();
+        let held = frozen || self.day.held() || self.race.as_ref().is_some_and(|s| s.trial.is_some());
         let cycle = self.sun.cycle().is_some();
         if cycle && !self.day.story_orbit {
             self.day.follow_custom_clock();

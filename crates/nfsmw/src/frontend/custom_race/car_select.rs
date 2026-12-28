@@ -26,6 +26,7 @@ use crate::frontend::logic::{Args, Command, CustomStart, Cx, Footer, ListScreen,
 use crate::frontend::look::Look;
 use crate::frontend::quick_play::fill::logo_textures;
 use crate::frontend::quick_play::pool::{self, CarPool, PROLOGUE_STAGE};
+use crate::i18n::t;
 use crate::settings::Transmission;
 use crate::ui::theme::MenuList;
 use crate::ui::{Text, UiAssets};
@@ -48,6 +49,8 @@ const MODEL_LOGO: u32 = 0xB05D_D708;
 const NUMBER: u32 = 0x6F25_A248;
 const NUMBER_OF: u32 = 0xB203_7BDC;
 const LOCKED_GROUP: u32 = 0xD0F7_C7CC;
+/// The lock and its backing circle are separate from the information strip.
+const LOCK_BADGE: u32 = 0xE584_F534;
 const LOCKED_TEXT: u32 = 0x2D25_B2C4;
 /// The console Accept button, the heat meter and the lot's lines.
 const HIDDEN: [u32; 6] = [0x64F6_D21F, 0xBDE6_E3BA, 0x1939_8802, 0x1930_B057, 0x20D1_13DC, 0x20C8_3C31];
@@ -85,6 +88,7 @@ pub struct CarSelect {
     lan: bool,
     /// Whether the look in use draws the screen itself (`ListScreen::Cars`).
     listed: bool,
+    trial: Option<crate::scenes::world::time_trial::Times>,
 }
 
 /// The Blacklist position, the career's win and the developer's switch, which open the cars.
@@ -120,6 +124,7 @@ impl CarSelect {
             player,
             lan: args.lan,
             listed: false,
+            trial: None,
         }
     }
 
@@ -157,7 +162,21 @@ impl CarSelect {
                 pick.name = Some(entry.key.clone());
             });
         }
+        self.trial = self.trial_times();
         self.refresh(cx);
+    }
+
+    fn trial_times(&self) -> Option<crate::scenes::world::time_trial::Times> {
+        if self.lan || self.is_split() {
+            return None;
+        }
+        let car = &self.entry()?.car.folder;
+        let (track, laps) = state::with(|s| {
+            let options = s.settings().race_options(s.mode);
+            options.time_trial?;
+            Some((s.event()?.to_owned(), options.laps?))
+        })?;
+        Some(crate::scenes::world::time_trial::times(&track, laps, car))
     }
 
     fn step_car(&mut self, cx: &mut Cx, by: isize) {
@@ -221,6 +240,22 @@ impl CarSelect {
     /// The locked notice: shown with its sentence for a locked car, hidden otherwise (the group's own scripts).
     fn show_unlock(&self, cx: &mut Cx, entry: &Entry) {
         let sentence = Some(entry).filter(|entry| entry.locked).and_then(card::unlock_sentence);
+        let trial = self.trial.as_ref().filter(|_| !entry.locked && !self.listed);
+        cx.hide(LOCK_BADGE, trial.is_some());
+        if let Some(times) = trial {
+            cx.script(LOCKED_GROUP, SCRIPT_SHOW);
+            cx.text_object(
+                LOCKED_TEXT,
+                &format!(
+                    "{}  {}     {}  {}",
+                    t!("trial-track-best"),
+                    times.track_text(),
+                    t!("trial-car-best"),
+                    times.car_text()
+                ),
+            );
+            return;
+        }
         let script = if entry.locked { SCRIPT_SHOW } else { SCRIPT_HIDE };
         cx.script(LOCKED_GROUP, script);
         cx.text_object(LOCKED_TEXT, &sentence.unwrap_or_default());

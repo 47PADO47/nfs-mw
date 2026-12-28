@@ -164,6 +164,17 @@ fn the_race_readout_binds_the_single_race_hud_objects() {
     let tree = rt.tree(id);
     let progress = tree.nodes.iter().find(|n| n.name_hash == 0x9CB5_C95D).unwrap();
     assert_eq!(progress.text.as_deref(), Some("99 %"), "progress");
+    // A trial hides the complete position tile. The same binding can show a normal race again.
+    let mut state = HudState { race: Some(sprint), trial: Some(super::TrialTarget::FirstRun), ..Default::default() };
+    for trial in [true, false] {
+        state.trial = trial.then_some(super::TrialTarget::FirstRun);
+        binding.apply(&mut rt, &state);
+        let tree = rt.tree(id);
+        let visible = |hash| tree.nodes.iter().find(|n| n.name_hash == hash).unwrap().visible;
+        assert_eq!(visible(0x4113_01E3), !trial);
+        assert_eq!(visible(0x9C18_3BF8), !trial);
+        assert!(visible(fe_hash_upper("CurrentLapTime")) && visible(0xE3DD_CD09));
+    }
     // Out of the race the group goes away again.
     let idle = HudState::default();
     binding.apply(&mut rt, &idle);
