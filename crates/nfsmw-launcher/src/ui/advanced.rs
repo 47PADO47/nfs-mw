@@ -65,6 +65,9 @@ impl App {
         if !setting.help.is_empty() {
             widgets::quiet(ui, setting.help);
         }
+        if setting.key == "backend" {
+            self.vendor_row(ui, crate::vendor::Kit::DirectX);
+        }
         ui.add_space(8.0);
     }
 }

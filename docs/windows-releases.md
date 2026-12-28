@@ -8,37 +8,87 @@ access. Only the job that creates the draft has write access. Review the files, 
 before publishing. Pick a stable, increasing version and check the target revision.
 
 [The packager](../tools/release_windows.py) reads only the two executables, the project's MIT and
-Apache-2.0 licences, NOTICE and the two SIL Open Font licences appended to NOTICE. It ignores
+Apache-2.0 licences, NOTICE and the Streamline header and two SIL Open Font notices appended to it. It ignores
 everything else in the build directory. It writes a flat `nfsmw-windows-x64.zip` with these five
 files and `release.json`. The latter contains the stable version without its v prefix, the full
 Git revision, and each payload file's name, byte size and SHA-256. The launcher reads the installed
 version from this file. No local build settings, private paths or test labels belong in the package.
 
-## Runtime libraries
+## Optional graphics files
 
-This package uses Vulkan. It does not redistribute optional graphics DLLs. Systems without a suitable
-Vulkan driver cannot use this package. The omissions are deliberate.
+The workflow builds the [native bridge](native-dlss.md) with `native-dlss`. The build step
+[downloads](../tools/streamline_headers.py) the official Streamline archive, checks the length
+and SHA-256 from the [same pins as the launcher](../crates/nfsmw-launcher/src/vendor/pins.json)
+and extracts only build headers. It excludes the separate Nsight Perf header. The bridge
+loads the runtime dynamically. The public ZIP contains no vendor DLL, SDK archive or headers.
 
-- [Streamline 2.14.16](https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16)
-  has a [permissive core licence](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/license.txt)
-  with a notice requirement. The SDK also ships separate `nvngx_dlss.license.txt` and
-  `reflex.license.txt` agreements. The [RTX terms](https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt)
-  and the Reflex distribution terms require protections for the vendor and restrict redistribution.
-  The project has no end-user agreement implementing those conditions. Leave out the entire optional
-  group, including the otherwise unused core and plugins. That covers `sl.interposer.dll`,
-  `sl.common.dll`, `sl.dlss.dll`, `sl.dlss_g.dll`, `sl.dlss_d.dll`, `sl.pcl.dll`, `sl.reflex.dll`,
-  `nvngx_dlss.dll`, `nvngx_dlssd.dll`, `nvngx_dlssg.dll` and `NvLowLatencyVk.dll`. The workflow
-  disables [native DLSS](native-dlss.md), including frame generation and Reflex.
-- [Microsoft's Windows DXC binary distribution](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611)
-  includes `LICENSE-MS.txt`, `LICENSE-LLVM.txt` and `LICENCE-MIT.txt`. The Microsoft terms for
-  distributable code require identified binaries, protective terms for downstream users and
-  distributors, and indemnification. The reviewed archive does not identify a separate list of
-  redistributables. Leave out both `dxcompiler.dll` and the signed `dxil.dll` validator.
-  The open-source compiler licence alone cannot establish permission for the entire binary pair.
-  Without these files the game skips Direct3D 12.
+The optional downloads come from the vendors on GitHub. No vendor request happens on startup.
+**Read licence terms** retrieves only the licence entries. **Accept licences and download**
+requests the files for the player's own Windows installation. Skipping or cancelling leaves
+the game playable on Vulkan. Remove the files on the same Settings page.
 
-Recheck the terms for any SDK change. Adding third-party binaries also requires updating the
-package allowlist, file validation, notices and upgrade and rollback compatibility.
+- **NVIDIA DLSS and NVIDIA Reflex** appears on Your screen and in Settings for an RTX card.
+  Unknown hardware gets the Settings option only. The launcher checks all adapters, including
+  a discrete GPU on a laptop. A complete copy alongside the game takes precedence.
+- **Direct3D 12 files** appears by Graphics system under Advanced graphics. The player's
+  selection of graphics API stays unchanged.
+- The launcher first requests the compressed ranges for the pinned files, checks the returned
+  offsets and decoded sizes and verifies each file's SHA-256. A server without range support
+  requires the full ZIP. In that case the launcher checks its exact size and SHA-256 before
+  extracting the same files. DLLs must also pass Windows Authenticode and the publisher check.
+  Only HTTPS from GitHub with at most one redirect to its release asset host is allowed.
+- Verified files are installed together under a version-specific `.nfsmw-graphics` subfolder.
+  Play checks the file list and hashes and sets `STREAMLINE_PLUGIN_DIR` and the DLL search
+  path only for the child process. An older version stays separate for rollback. Neither
+  the updater nor Go back manages these folders. Start through the launcher to use them.
+- With the game's Auto upscaler, a supported RTX device can switch to DLSS at the next
+  start. Without DLSS the game can select FSR 3 if supported. The launcher never overwrites
+  an explicit upscaler choice.
+
+## Vendor terms and attribution
+
+**NVIDIA DLSS and NVIDIA Reflex via NVIDIA Streamline.** The
+[Streamline licence](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/license.txt)
+requires the copyright and permission notice for included code. The Windows NOTICE includes
+the [header notice](streamline-header-notice.md), the NVIDIA source notice and the credit above.
+The launcher names the features in setup and Settings and includes the credit under Updates.
+The README and the game's Windows native DLSS credit roll also carry it. There are no NVIDIA
+logos, no new splash branding and no separate About box.
+
+The agreements reviewed are the copies in the
+[2.14.16 archive](https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16).
+The launcher retains `license.txt` as `streamline.license.txt`, plus
+`bin/x64/nvngx_dlss.license.txt` and `bin/x64/reflex.license.txt`.
+The SDK agreements grant installation and use subject to their terms. Redistribution is
+a separate grant with downstream requirements. The project does not host or redistribute
+the runtime. The launcher takes only the production files `sl.interposer.dll`, `sl.common.dll`,
+`sl.dlss.dll`, `sl.dlss_g.dll`, `sl.dlss_d.dll`, `sl.pcl.dll`, `sl.reflex.dll`,
+`nvngx_dlss.dll`, `nvngx_dlssd.dll`, `nvngx_dlssg.dll` and `NvLowLatencyVk.dll`.
+
+The [RTX supplement](https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt) in the pinned
+archive (March 14, 2024) covers more than redistribution. Sections 7.1(b) and 7.2(c)
+call for attribution and NVIDIA marks on splash screens, in any About box and in game
+credits for applications incorporating DLSS or NGX, with proposed mark uses submitted
+at least two weeks ahead for prior written approval. Silence is not approval.
+Section 4 calls for [notice before commercial release](https://developer.nvidia.com/sw-notification).
+Section 6 covers over-the-air updates and timely attention to material integration issues.
+The Reflex supplement section 3.1 requires NVIDIA Reflex attribution under its UI guidelines.
+Both supplements limit the relevant functionality to NVIDIA GPU systems.
+
+The text-only approach follows examples from
+[Pinyon Shift](https://github.com/arcanite24/pinyon-shift/blob/main/docs/LEGAL.md) and
+[ryGT7](https://github.com/RyGT-Team/rygt7/blob/main/plugins/dlss/README.md).
+Pinyon Shift reports agreement with NVIDIA for its own implementation. That approval does
+not cover this project. A player accepting the SDK terms does not establish approval of
+this game's attribution. The maintainers must assess how these clauses apply to this
+Streamline integration and decide whether to seek NVIDIA's written confirmation.
+
+[Microsoft DXC v1.10.2611](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611)
+includes a Windows installation and use grant and separate conditions for redistribution.
+The player receives `dxcompiler.dll`, `dxil.dll`, `LICENSE-MS.txt`, `LICENSE-LLVM.txt` and
+`LICENCE-MIT.txt` from Microsoft. The public ZIP contains none of those files.
+Recheck the agreements, binary signatures, hashes, byte offsets and bridge compatibility
+on every SDK change.
 
 ## What the launcher trusts
 

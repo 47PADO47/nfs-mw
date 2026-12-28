@@ -53,6 +53,7 @@ pub struct Failure {
 fn command(paths: &Paths, own: &Own, rays: bool) -> Command {
     let mut command = Command::new(&paths.game);
     command.arg("play").current_dir(&paths.build);
+    crate::vendor::configure(&mut command, &paths.build);
     if let Some(mods) = &own.mods_dir {
         command.arg("--mods-dir").arg(mods);
     }

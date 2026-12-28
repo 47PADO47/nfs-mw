@@ -364,7 +364,10 @@ See docs/provenance/psychov.md for defaults, conversion and numerical fixtures.
   https://github.com/clshortfuse/renodx
 NVIDIA Streamline 2.14.16 integration guidance (MIT-licensed SDK headers and documentation):
 https://github.com/NVIDIA-RTX/Streamline
+NVIDIA DLSS and NVIDIA Reflex via NVIDIA Streamline.
+This software contains source code provided by NVIDIA Corporation.
 The optional native renderer bridge uses SDK headers supplied separately at build time.
+Their copyright and permission notice is in docs/streamline-header-notice.md and appended to the Windows notices.
 The Reflex, PCL, Frame Generation and separate UI recomposition integration follows
 the SDK's corresponding programming guides. Vulkan presentation flow was also
 checked against NVIDIA's Apache-2.0 vk_streamline sample:

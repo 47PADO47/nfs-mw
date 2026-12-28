@@ -152,6 +152,7 @@ pub struct App {
     pub message: Option<(Mark, String)>,
     pub checking: Option<Job<updates::News>>,
     pub upgrade: ui::updates::Upgrade,
+    pub graphics_files: ui::vendor::GraphicsFiles,
     pub answer: Option<Result<Answer, String>>,
     pub repository: String,
     pub follow: String,
@@ -205,6 +206,7 @@ impl App {
             message: None,
             checking: None,
             upgrade: ui::updates::Upgrade::new(&paths.build),
+            graphics_files: ui::vendor::GraphicsFiles::new(ctx, &paths.build),
             answer: None,
             repository: source.repository,
             follow: source.follow,
@@ -387,6 +389,7 @@ impl App {
             || self.reading.is_some()
             || self.checking.is_some()
             || self.upgrade.busy()
+            || self.graphics_files.busy()
             || self.art.is_none()
             || self.adding.is_some()
             || self.xbox.checking.is_some()
@@ -427,7 +430,9 @@ impl eframe::App for App {
 
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.collect(ctx);
-        if self.gallery.is_some() || self.upgrade.busy() {
+        let modal = self.graphics_files.open();
+        self.graphics_files.collect(ctx);
+        if modal || self.graphics_files.open() || self.gallery.is_some() || self.upgrade.busy() {
             return;
         }
         self.keys(ctx);
@@ -446,6 +451,11 @@ impl eframe::App for App {
         let menu = Rect::from_min_max(whole.min + vec2(40.0, 64.0), pos2(whole.left() + 330.0, whole.bottom() - 24.0));
         let page = Rect::from_min_max(pos2(menu.right() + 22.0, whole.top() + 64.0), whole.max - vec2(40.0, 24.0));
         ui.add_enabled_ui(!enlarged && self.dialog.is_none(), |ui| {
+            if self.graphics_files.open() {
+                ui.scope_builder(UiBuilder::new().max_rect(menu), ui::frame::name);
+                ui.scope_builder(UiBuilder::new().max_rect(page), |ui| self.graphics_files.overlay(ui));
+                return;
+            }
             if let Some(step) = self.setup {
                 self.show_setup(ui, menu, page, step);
                 return;

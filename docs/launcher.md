@@ -30,6 +30,11 @@ in the game. The launcher shows that choice until you select another style. The 
 Everything works with the mouse, the keyboard (arrows, Tab, Enter, Escape; Page Up and Page Down change page) and a
 controller (d-pad or stick, A, B, shoulder buttons).
 
+On Windows, **Your screen** and **Settings** offer NVIDIA DLSS and NVIDIA Reflex on eligible
+RTX systems. Direct3D 12 files are available by **Graphics system** in Advanced graphics.
+Read the licence terms before choosing whether to download. You can play without either
+download. See [optional graphics files](windows-releases.md#optional-graphics-files).
+
 ## Advanced graphics
 
 The page shows the settings that cost the most speed or depend on the screen and the graphics card, and the quality

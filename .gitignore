@@ -64,6 +64,7 @@
 !/crates/nfsmw/build.rs
 # Draws the launcher's icon.
 !/crates/nfsmw-launcher/build.rs
+!/crates/nfsmw-launcher/src/vendor/pins.json
 # The rewrite's own translation catalogue (docs/decisions/0012-localization.md). Never game text.
 !/crates/nfsmw/i18n/*/*.ftl
 # Patched copies of crates.io crates (vendor/README.md).

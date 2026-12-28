@@ -1,0 +1,170 @@
+{
+  "streamline": {
+    "version": "2.14.16",
+    "url": "https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip",
+    "size": 276016170,
+    "sha256": "32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b",
+    "files": [
+      {
+        "path": "bin/x64/NvLowLatencyVk.dll",
+        "name": "NvLowLatencyVk.dll",
+        "offset": 693023,
+        "compressed": 28693,
+        "size": 57840,
+        "sha256": "2a77dc3e1c724b7eea5755be0ae7423752e79a2459fae72181a9f00e3507e5d6"
+      },
+      {
+        "path": "bin/x64/nvngx_dlss.dll",
+        "name": "nvngx_dlss.dll",
+        "offset": 2278997,
+        "compressed": 31123363,
+        "size": 58956912,
+        "sha256": "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e"
+      },
+      {
+        "path": "bin/x64/nvngx_dlss.license.txt",
+        "name": "nvngx_dlss.license.txt",
+        "offset": 33402420,
+        "compressed": 9256,
+        "size": 26727,
+        "sha256": "3027f23ca5a46dd9cb8183fbd522983a86f64d7daac5982912bf9f214671f294"
+      },
+      {
+        "path": "bin/x64/nvngx_dlssd.dll",
+        "name": "nvngx_dlssd.dll",
+        "offset": 33411729,
+        "compressed": 21565260,
+        "size": 48343664,
+        "sha256": "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee"
+      },
+      {
+        "path": "bin/x64/nvngx_dlssg.dll",
+        "name": "nvngx_dlssg.dll",
+        "offset": 54977042,
+        "compressed": 3740014,
+        "size": 7506544,
+        "sha256": "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7"
+      },
+      {
+        "path": "bin/x64/reflex.license.txt",
+        "name": "reflex.license.txt",
+        "offset": 58717112,
+        "compressed": 7617,
+        "size": 20504,
+        "sha256": "ebf83c07fb3b2939908c3795d887afde3161c89a28ba391724efc784ce1bdabe"
+      },
+      {
+        "path": "bin/x64/sl.common.dll",
+        "name": "sl.common.dll",
+        "offset": 58724780,
+        "compressed": 390611,
+        "size": 843904,
+        "sha256": "38eea3b4209afc455636ea372b5933d65fcc13becec6c84d101dcfc4d8648f75"
+      },
+      {
+        "path": "bin/x64/sl.dlss_d.dll",
+        "name": "sl.dlss_d.dll",
+        "offset": 59461468,
+        "compressed": 198398,
+        "size": 437376,
+        "sha256": "8dff36fd063094eb1f659e8d4dcd52c7423859a9c4a3df3796084c48412d60ac"
+      },
+      {
+        "path": "bin/x64/sl.dlss_g.dll",
+        "name": "sl.dlss_g.dll",
+        "offset": 59659917,
+        "compressed": 291415,
+        "size": 637056,
+        "sha256": "3ed9538df724993bea8a050195a6a78b9c8c8a566d5b05ade477aab3c390e90f"
+      },
+      {
+        "path": "bin/x64/sl.dlss.dll",
+        "name": "sl.dlss.dll",
+        "offset": 59951381,
+        "compressed": 194963,
+        "size": 422016,
+        "sha256": "18871eea87c90345da97d8109faa81ea7d5840e8d99b51b55b0e46cfa177f84e"
+      },
+      {
+        "path": "bin/x64/sl.interposer.dll",
+        "name": "sl.interposer.dll",
+        "offset": 60146399,
+        "compressed": 284521,
+        "size": 652928,
+        "sha256": "b1d7395aebd7b9722841d64dcf7433680020b6a8e421f851c16d5ba0c2182edf"
+      },
+      {
+        "path": "bin/x64/sl.pcl.dll",
+        "name": "sl.pcl.dll",
+        "offset": 61120315,
+        "compressed": 167273,
+        "size": 360064,
+        "sha256": "5698c38e722318681f215c9fe68e45b9bedd51378acc699d8eee26e961e57770"
+      },
+      {
+        "path": "bin/x64/sl.reflex.dll",
+        "name": "sl.reflex.dll",
+        "offset": 61287639,
+        "compressed": 180986,
+        "size": 388736,
+        "sha256": "443577e869352436ff7ec8f4d9c90418d3e95368436ce219261e0f4f07a38122"
+      },
+      {
+        "path": "license.txt",
+        "name": "streamline.license.txt",
+        "offset": 275824029,
+        "compressed": 883,
+        "size": 1591,
+        "sha256": "7b6f23e7d6f3ad6292f9308d2b42cdc3d82ae4e9b2abb55f230279d83bedd43d"
+      }
+    ]
+  },
+  "dxc": {
+    "version": "1.10.2611",
+    "url": "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip",
+    "size": 32522444,
+    "sha256": "c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113",
+    "files": [
+      {
+        "path": "bin/x64/dxcompiler.dll",
+        "name": "dxcompiler.dll",
+        "offset": 11435046,
+        "compressed": 9779001,
+        "size": 22462304,
+        "sha256": "518cca724267f5d89e1ab5610b70cdcb29311ed65bb9f20ce956f451e7245238"
+      },
+      {
+        "path": "bin/x64/dxil.dll",
+        "name": "dxil.dll",
+        "offset": 21214093,
+        "compressed": 923628,
+        "size": 2070824,
+        "sha256": "5f85c590a2580c261c8969d1667b8ffeb9bd4bb4e983e067ec880ae4e7039b85"
+      },
+      {
+        "path": "LICENCE-MIT.txt",
+        "name": "LICENCE-MIT.txt",
+        "offset": 32513293,
+        "compressed": 638,
+        "size": 1093,
+        "sha256": "903df5512f7d02609fed0c780a9b704f5a3eeb6e4d84ebe42a29845c81899a3c"
+      },
+      {
+        "path": "LICENSE-LLVM.txt",
+        "name": "LICENSE-LLVM.txt",
+        "offset": 32513977,
+        "compressed": 926,
+        "size": 1979,
+        "sha256": "729615317e28dd03907e46f0fc3b5e88f7853cee61d1a1471d2749335516b46f"
+      },
+      {
+        "path": "LICENSE-MS.txt",
+        "name": "LICENSE-MS.txt",
+        "offset": 32514947,
+        "compressed": 5325,
+        "size": 13163,
+        "sha256": "734f72f239fe7b07b4c7203f294c1a7ce27095687278bab7e56d630d7c672963"
+      }
+    ]
+  }
+}

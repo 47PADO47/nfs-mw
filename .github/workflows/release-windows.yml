@@ -35,10 +35,17 @@ jobs:
           python -c "from tools.release_windows import check_tag; import os; check_tag(os.environ['TAG'])"
           if ($LASTEXITCODE) { exit 1 }
           "tag=$env:TAG" >> $env:GITHUB_OUTPUT
+      - name: Verify the Streamline SDK and extract build headers
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP "streamline"
+          python tools/streamline_headers.py "$sdk"
+          if ($LASTEXITCODE) { exit 1 }
+          "STREAMLINE_SDK=$sdk" >> $env:GITHUB_ENV
       - name: Build native game and launcher
         shell: pwsh
         run: |
-          cargo build --locked --release -p nfsmw --bin nfsmw --no-default-features --features mimalloc,multiplayer
+          cargo build --locked --release -p nfsmw --bin nfsmw --no-default-features --features mimalloc,multiplayer,native-dlss
           if ($LASTEXITCODE) { exit 1 }
           cargo build --locked --release -p nfsmw-launcher
       - name: Package verified files

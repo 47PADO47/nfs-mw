@@ -31,6 +31,7 @@ def build(binary_dir, output, tag, revision):
     if package.exists():
         raise FileExistsError(package)
     notice = (ROOT / "NOTICE").read_bytes()
+    notice += b"\n\n" + (ROOT / "docs/streamline-header-notice.md").read_bytes()
     for name in FONTS:
         notice += b"\n\n" + (ROOT / "assets/fonts" / name).read_bytes()
     files = []
