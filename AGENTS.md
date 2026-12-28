@@ -95,7 +95,7 @@ or leave placeholder text.
 ## Issues
 
 When an agent opens an issue it must use the matching issue template from
-`.github/ISSUE_TEMPLATE/`. Pick `bug_report.md` for bugs and `feature_request.md`
+`.github/ISSUE_TEMPLATE/`. Pick `bug_report.yml` for bugs and `feature_request.md`
 for enhancements. Fill in every section.
 
 ## Tools
