@@ -39,6 +39,7 @@ pub(crate) fn native_capabilities(
         colour_cube: true,
         radial_blur: true,
         frame_generation: false,
+        reflex: false,
         local_reflections: true,
         projected_reflections: api != GraphicsApi::Gl,
         ambient_occlusion,

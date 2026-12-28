@@ -18,6 +18,7 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
 
 fn world(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
     let d = profiles::defaults(settings).appearance.lighting;
+    let rays = lab.missing_switch(settings, Switch::BounceLight);
     let o = &mut lab.options;
     kit::heading(ui, "World");
     let help = "Blue light from the sky and warm light from the ground in place of one flat ambient. Lets light into trees and hedges.";
@@ -30,7 +31,7 @@ fn world(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
     if o.world_skylight && o.shadow_projection.is_some() {
         kit::warn(ui, "Directional ambient light needs the Enhanced style or the cascade shadow system.");
     }
-    kit::needs(ui, lab.ray_reflections_available, "Needs a session started with ray tracing.", |ui| {
+    rule(ui, rays, |ui| {
         let help = "Traces the light surfaces send each other: darker under bridges, tinted beside sunlit walls, lit by lamps at night.";
         kit::toggle(ui, "RT global illumination", &mut o.bounce_light, d.bounce_light, help);
         if o.bounce_light {

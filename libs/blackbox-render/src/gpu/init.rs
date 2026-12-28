@@ -38,6 +38,7 @@ fn attach_dlss(renderer: &mut Renderer, runtime: DlssRuntime) {
                 renderer.presentation.status = super::dlss::presentation::capabilities(&renderer.device);
             }
             renderer.caps.frame_generation = renderer.presentation.status.max_generated_frames > 0;
+            renderer.caps.reflex = renderer.presentation.status.reflex_available;
             if runtime.supported && renderer.hdr_format == targets::HDR_FORMAT {
                 renderer.caps.upscalers.insert(blackbox_gfx::Upscaler::Dlss);
                 if renderer.caps.ray_tracing.is_available() && renderer.reconstruction_supported() {

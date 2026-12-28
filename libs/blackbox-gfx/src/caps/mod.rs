@@ -63,6 +63,8 @@ pub struct Capabilities {
     /// Frame generation (DLSS or FSR 3 interpolating frames). No renderer has it yet; the menu row reads
     /// "Unavailable" until one reports it.
     pub frame_generation: bool,
+    /// NVIDIA Reflex.
+    pub reflex: bool,
     /// Scenery captures for local environment-map reflections.
     pub local_reflections: bool,
     pub projected_reflections: bool,
@@ -98,6 +100,7 @@ impl Capabilities {
             colour_cube: false,
             radial_blur: false,
             frame_generation: false,
+            reflex: false,
             local_reflections: false,
             projected_reflections: false,
             ambient_occlusion: false,

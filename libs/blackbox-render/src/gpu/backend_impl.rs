@@ -101,7 +101,6 @@ impl RenderBackend for Renderer {
     }
     fn experiment_stats(&self) -> blackbox_gfx::ExperimentStats {
         let mut stats = self.experiment_stats;
-        stats.ray_reconstruction = self.reconstruction_supported();
         if let Some(sample) = self.timing.as_ref().and_then(|t| t.latest) {
             stats.gpu_frame_ms = Some(sample[0]);
             stats.gpu_shadow_ms = Some(sample[1]);

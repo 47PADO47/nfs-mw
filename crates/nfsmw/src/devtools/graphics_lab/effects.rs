@@ -1,16 +1,17 @@
 //! Particle and camera effects are independent of visual style and quality presets.
 use super::kit::{self, Fmt};
+use super::{GraphicsLab, PageSetting, Setting, rule};
 use crate::settings::{
     BlurStyle, CarShading, RendererKind, Settings, SmokeQuality, SparkStyle, SpeedTrailStyle, TailPreview,
     TailTrailStyle, TrailPreset, TrailShape,
 };
 
-pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Option<TailPreview>) {
+pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
     let d = super::profiles::defaults(settings);
     let native = settings.renderer == RendererKind::Blackbox;
     kit::heading(ui, "Tires");
     kit::toggle(ui, "Tire smoke", &mut settings.tire_smoke, d.tire_smoke, "");
-    kit::needs(ui, settings.tire_smoke, "Tire smoke is off.", |ui| {
+    rule(ui, lab.missing(settings, Setting::SmokeQuality), |ui| {
         let all = [SmokeQuality::Standard, SmokeQuality::High];
         kit::pick(ui, "Smoke quality", &mut settings.smoke_quality, &all, d.smoke_quality, "");
     });
@@ -38,13 +39,13 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
         let help = "Use each cutscene camera’s focus distance to soften the foreground and background.";
         kit::toggle(ui, "Depth of field", &mut settings.scene_depth_of_field, d.scene_depth_of_field, help);
     });
-    motion_blur(ui, settings, &d);
+    motion_blur(ui, lab, settings, &d);
     kit::toggle(ui, "Speed trails", &mut settings.speed_trails, d.speed_trails, "Streaks past the car at high speed.");
     kit::needs(ui, settings.speed_trails, "Speed trails is off.", |ui| {
         let all = [SpeedTrailStyle::Streaks, SpeedTrailStyle::Car];
         kit::pick(ui, "Speed trail style", &mut settings.speed_trail_style, &all, d.speed_trail_style, "");
     });
-    tail_trails(ui, &mut settings.tail_trail_style, &d.tail_trail_style, preview);
+    tail_trails(ui, &mut settings.tail_trail_style, &d.tail_trail_style, &mut lab.tail_preview);
     kit::heading(ui, "World");
     kit::pick(
         ui,
@@ -90,9 +91,9 @@ pub(super) fn reset(settings: &mut Settings, d: &Settings) {
     settings.scene_depth_of_field = d.scene_depth_of_field;
 }
 
-fn motion_blur(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
+fn motion_blur(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Settings) {
     blur_style(ui, settings, d);
-    kit::needs(ui, settings.motion_blur, "Motion blur is off.", |ui| match settings.blur_style() {
+    rule(ui, lab.missing_page(settings, PageSetting::MotionBlurStrength), |ui| match settings.blur_style() {
         BlurStyle::Modern => {
             let (blur, usual) = (&mut settings.modern_blur, &d.modern_blur);
             let help = "How long the streaks are. Full is a shutter of 1/60 second at any frame rate.";

@@ -39,6 +39,7 @@ pub fn native() -> Capabilities {
         colour_cube: true,
         radial_blur: true,
         frame_generation: false,
+        reflex: false,
         local_reflections: true,
         projected_reflections: true,
         ambient_occlusion: true,

@@ -1,8 +1,11 @@
 //! Output state and calibration are separate from artistic colour treatment.
 use super::kit::{self, Fmt};
+use super::{GraphicsLab, PageSetting, rule};
 use crate::settings::{Settings, appearance::display::DisplayMode};
 
-pub(super) fn show(ui: &mut egui::Ui, status: blackbox_gfx::DisplayStatus, settings: &mut Settings) {
+pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings) {
+    let status = lab.display;
+    let missing = lab.missing_page(settings, PageSetting::HdrBrightness);
     kit::heading(ui, "HDR");
     let d = crate::settings::Appearance::default().display;
     let tuning = &mut settings.appearance.display;
@@ -15,7 +18,7 @@ pub(super) fn show(ui: &mut egui::Ui, status: blackbox_gfx::DisplayStatus, setti
             false => "SDR",
         },
     );
-    kit::needs(ui, status.supported, "This display has no HDR.", |ui| {
+    rule(ui, missing, |ui| {
         let mut automatic = tuning.peak_nits == 0.0;
         if kit::toggle(
             ui,
@@ -73,8 +76,9 @@ mod tests {
             let before = settings.appearance.display;
             let status =
                 blackbox_gfx::DisplayStatus { supported, active: supported, peak_nits: 1350.0, ..Default::default() };
+            let lab = GraphicsLab { display: status, ..Default::default() };
             for _ in 0..3 {
-                let mut output = ctx.run_ui(Default::default(), |ui| show(ui, status, &mut settings));
+                let mut output = ctx.run_ui(Default::default(), |ui| show(ui, &lab, &mut settings));
                 output.textures_delta.clear();
                 assert_eq!(
                     settings.appearance.display, before,

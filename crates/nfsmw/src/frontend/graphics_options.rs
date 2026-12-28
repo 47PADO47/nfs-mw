@@ -2,6 +2,7 @@
 
 use blackbox_gfx::Capabilities;
 
+use super::needs::{Need, unless};
 #[cfg(test)]
 use super::options::Data;
 use crate::settings::reflection_extra::{cycle, step_brightness};
@@ -82,6 +83,15 @@ impl GraphicsSetting {
             | Self::WorldDetail
             | Self::CarGeometry => true,
         }
+    }
+
+    /// What the row still needs before it can be changed.
+    pub fn missing(self, s: &Settings) -> Option<Need> {
+        let reason = match s.car_shading {
+            CarShading::Simple => Need::GlossyCars,
+            _ => Need::Other,
+        };
+        unless(self.enabled(s), reason)
     }
 
     pub fn enabled(self, s: &Settings) -> bool {
