@@ -177,9 +177,9 @@ Cars, traffic and dynamic scenery share a [fixed physics clock](docs/physics-tim
 Full original-game interaction parity remains in progress.
 
 ## Credits and license
-
-NVIDIA DLSS and NVIDIA Reflex via NVIDIA Streamline. The optional Windows runtimes come directly from
-the vendors. See [Windows releases](docs/windows-releases.md) for terms and notices.
+NVIDIA DLSS and NVIDIA Reflex via NVIDIA Streamline. On Windows, the launcher can download the
+optional files directly from NVIDIA after you accept the licences. See
+[Windows releases](docs/windows-releases.md) for terms and notices.
 
 Built on a lot of community reverse-engineering work, listed with licenses in [NOTICE](NOTICE) and
 [docs/research.md](docs/research.md). Rules for contributors: [CONTRIBUTING.md](CONTRIBUTING.md).
