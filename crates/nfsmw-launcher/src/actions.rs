@@ -170,7 +170,7 @@ impl App {
 
     /// On the first start, take the first complete copy the search found, so "Next" works right away. The player can still press another.
     pub fn use_found(&mut self, ctx: &Context) {
-        if self.setup.is_none() || self.is_ready() || self.game_fixed_by.is_some() {
+        if self.setup.is_none() || self.is_ready() {
             return;
         }
         let Some(dir) = game_files::first_ready(&self.found).map(Path::to_path_buf) else { return };
@@ -351,7 +351,7 @@ impl App {
             return;
         }
         self.failure = None;
-        let started = play::start(&self.paths, &self.own, self.is_shot());
+        let started = play::start(&self.paths, &self.own, self.game_dir(), self.is_shot());
         if let Some(running) = self.say(started, "") {
             self.running = Some(running);
             self.setup = None;

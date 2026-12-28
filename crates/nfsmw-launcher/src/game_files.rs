@@ -4,8 +4,11 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use game_install::{DiscoverError, Discovered, GameDir, Source};
+use game_install::GameDir;
 use nfsmw_data::game::SPEC;
+use toml::Table;
+
+use crate::config;
 
 /// What a folder turned out to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,19 +133,13 @@ pub fn first_ready(found: &[Install]) -> Option<&Path> {
     found.iter().find(|install| install.is_ready()).map(|install| install.dir.as_path())
 }
 
-/// What names the game's folder in a way that wins over a choice made in the launcher, if anything does. A folder that is gone counts
-/// too: the game would not start, whatever the player chose.
-pub fn fixed_by(found: &Result<Discovered, DiscoverError>) -> Option<String> {
-    let (source, gone) = match found {
-        Ok(found) => (&found.source, None),
-        Err(DiscoverError::NotADirectory { path, origin }) => (origin, Some(path)),
-        Err(DiscoverError::NotFound { .. }) => return None,
-    };
-    if matches!(source, Source::ConfigFile(_) | Source::Registry(_)) {
-        return None;
-    }
-    let gone = gone.map(|path| format!(" ({}, which does not exist)", path.display())).unwrap_or_default();
-    Some(format!("{source}{gone}"))
+/// The copy to play from: the one chosen in the launcher while it is complete, else what the game itself would find. The choice comes
+/// before `NFSMW_GAME_DIR` and `.env`, since an old value there would make every press do nothing.
+pub fn current(config: &Table) -> Option<Install> {
+    let chosen = config::text(config, "game_dir").map(|dir| assess(Path::new(dir)));
+    chosen
+        .filter(Install::is_ready)
+        .or_else(|| game_install::discover(&SPEC, None).ok().map(|found| assess(&found.path)))
 }
 
 /// A folder inside another is looked at only when its name says it could be the game.
@@ -225,12 +222,12 @@ pub mod tests {
     }
 
     #[test]
-    fn a_folder_fixed_elsewhere_is_named_even_when_it_is_gone() {
-        let gone = |origin| Err(DiscoverError::NotADirectory { path: "Z:/gone".into(), origin });
-        let told = fixed_by(&gone(Source::Environment(SPEC.env_var))).unwrap();
-        assert!(told.contains(SPEC.env_var) && told.contains("Z:/gone"), "{told}");
-        assert_eq!(fixed_by(&gone(Source::ConfigFile("config.toml".into()))), None, "the launcher can change that one");
-        let kept = Discovered { path: "game".into(), source: Source::Environment(SPEC.env_var) };
-        assert!(fixed_by(&Ok(kept)).is_some());
+    fn a_complete_choice_is_the_copy_to_play_from() {
+        let game = std::env::temp_dir().join(format!("nfsmw-launcher-chosen-{}", std::process::id()));
+        fake_game(&game);
+        let mut config = Table::new();
+        config.insert("game_dir".into(), game.display().to_string().into());
+        assert_eq!(current(&config).map(|install| install.dir), Some(game.clone()));
+        std::fs::remove_dir_all(game).unwrap();
     }
 }

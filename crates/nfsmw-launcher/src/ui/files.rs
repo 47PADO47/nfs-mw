@@ -44,10 +44,6 @@ impl App {
             }
             return;
         }
-        if let Some(by) = &self.game_fixed_by {
-            let line = format!("{by} says where the game is, and wins over a choice made here.");
-            widgets::marked(ui, Mark::Caution, &line);
-        }
         let mut copies: Vec<Install> = self.game.iter().cloned().collect();
         copies.extend(self.found.iter().filter(|found| self.game_dir() != Some(found.dir.as_path())).cloned());
         for install in copies.iter().take(6) {
@@ -56,7 +52,7 @@ impl App {
                 self.use_game(&ctx, &install.dir);
             }
         }
-        if self.game.is_none() && self.game_fixed_by.is_none() && !copies.is_empty() {
+        if self.game.is_none() && !copies.is_empty() {
             widgets::strong(ui, "Press the copy you want to play from, or pick another folder.");
         }
         if self.searching.is_some() {
