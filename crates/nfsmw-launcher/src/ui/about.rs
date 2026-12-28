@@ -5,7 +5,7 @@ use eframe::egui::{RichText, ScrollArea, Ui};
 
 pub fn show(ui: &mut Ui, build: &Build) {
     widgets::title(ui, "About");
-    ui.set_max_width(740.0);
+    ui.set_max_width(ui.available_width().min(740.));
     let repo = format!("https://github.com/{REPOSITORY}");
     ui.visuals_mut().hyperlink_color = theme::SIGNAL;
     ScrollArea::vertical().show(ui, |ui| {
@@ -38,7 +38,7 @@ pub fn show(ui: &mut Ui, build: &Build) {
 }
 
 fn link(ui: &mut Ui, label: &str, url: &str) {
-    if ui.link(RichText::new(label).font(theme::body(16.))).clicked() {
+    if ui.link(RichText::new(label).font(theme::body(16.)).color(theme::SIGNAL)).clicked() {
         crate::actions::open(url);
     }
 }

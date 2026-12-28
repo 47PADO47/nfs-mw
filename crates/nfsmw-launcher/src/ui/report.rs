@@ -27,7 +27,7 @@ pub fn guide(ui: &mut Ui) {
     widgets::section(ui, "Before you share");
     widgets::text(ui, "Check the report for personal details. Nothing is sent automatically.");
     ui.add_space(8.);
-    widgets::quiet(ui, "Open GitHub fills in the first two lines and copies the full report.");
+    widgets::quiet(ui, "Open GitHub sends the first two lines to GitHub and copies the full report to your clipboard.");
     widgets::quiet(ui, "Paste it under Diagnostics. Add what happened and the steps to repeat it.");
     ui.add_space(8.);
     widgets::quiet(ui, "GitHub issues are public. Keep game files, saves and raw logs private.");
@@ -72,7 +72,7 @@ impl View {
 
     fn show(&mut self, ui: &mut Ui, shot: bool, pick: Option<PathBuf>) -> bool {
         widgets::title(ui, "Report a bug");
-        ui.set_max_width(820.);
+        ui.set_max_width(ui.available_width().min(820.));
         let Some(report) = &self.ready else {
             match self.failed {
                 true => widgets::marked(ui, Mark::Bad, "Could not prepare the report. Try again."),
