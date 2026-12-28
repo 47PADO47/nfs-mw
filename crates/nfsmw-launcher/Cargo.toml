@@ -14,6 +14,7 @@ blackbox-hash.workspace = true
 blackbox-tpk.workspace = true
 ea-compress.workspace = true
 rayon.workspace = true
+regex.workspace = true
 blackbox-modding = { workspace = true, features = ["host"] }
 disc-image.workspace = true
 eframe.workspace = true
@@ -40,7 +41,7 @@ rfd = { workspace = true, features = ["xdg-portal"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", default-features = false, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging",
-    "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Security_WinTrust",
+    "Win32_System_SystemInformation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Security_WinTrust",
     "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip"] }
 
 [build-dependencies]

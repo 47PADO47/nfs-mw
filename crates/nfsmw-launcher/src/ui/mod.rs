@@ -1,5 +1,6 @@
 //! What the window shows.
 
+pub mod about;
 pub mod advanced;
 pub mod art;
 pub mod dialog;
@@ -11,6 +12,7 @@ pub mod mods;
 pub mod pictures;
 mod profiles;
 pub mod quality;
+pub mod report;
 mod requirements;
 pub mod settings;
 pub mod setup;

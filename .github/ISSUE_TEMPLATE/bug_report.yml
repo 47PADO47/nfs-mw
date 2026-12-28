@@ -1,0 +1,61 @@
+name: Report a bug
+description: Tell us what went wrong in the game or launcher.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be public. Remove personal details before posting.
+        Please don't upload game files, saves, crash dumps, or raw logs.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Include any error message and tell us where you saw it.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      placeholder: |
+        1. Start the game.
+        2. Open ...
+        3. Choose ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Game and launcher version
+      description: Check the bottom left of the launcher. For a local build, give the commit if you know it.
+    validations:
+      required: true
+  - type: dropdown
+    id: mods
+    attributes:
+      label: Does it also happen without mods?
+      options:
+        - "Yes"
+        - "No"
+        - I don't use mods
+        - I haven't checked
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: In the launcher, choose Report a bug and review the details. Choose Copy and paste the text here.
+      render: text
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or video
+      description: Add a picture or short clip if it helps. Hide personal details first.

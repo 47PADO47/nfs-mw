@@ -23,12 +23,18 @@ fn interface(table: &toml::Table) -> Option<usize> {
     STYLES.iter().position(|style| style.0 == value)
 }
 
+pub fn interface_name(table: &toml::Table) -> &'static str {
+    match interface(table) {
+        Some(at) => STYLES[at].1,
+        None if crate::config::text(table, "ui_style") == Some("remastered") => "Remastered",
+        None => "Unknown",
+    }
+}
+
 fn interface_help(table: &toml::Table) -> &'static str {
     match interface(table) {
         Some(at) => STYLES[at].2,
-        None if crate::config::text(table, "ui_style") == Some("remastered") => {
-            "Current style is Remastered, set in the game."
-        }
+        None if interface_name(table) == "Remastered" => "Current style is Remastered, set in the game.",
         None => "Set in the game.",
     }
 }

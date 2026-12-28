@@ -4792,6 +4792,7 @@ dependencies = [
  "nfsmw-config",
  "nfsmw-data",
  "rayon",
+ "regex",
  "rfd",
  "semver",
  "serde",

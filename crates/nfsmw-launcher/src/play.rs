@@ -1,6 +1,7 @@
 //! Starting the game, and saying what went wrong when it does not come up.
 
 use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -16,7 +17,10 @@ use crate::paths::Paths;
 const START: Duration = Duration::from_secs(60);
 const SHOWN_LINES: usize = 60;
 /// What the game writes to its output. Not a `.log`: the game clears those it does not know from this folder when it starts.
-const OUTPUT: &str = "launcher-game.txt";
+pub const OUTPUT: &str = "launcher-game.txt";
+
+/// Only the last exit status, kept across launcher restarts alongside the captured output.
+pub const EXIT: &str = "launcher-exit.txt";
 
 /// Without this, Windows opens a terminal window for a program that writes text, since the launcher has none to share.
 pub fn without_terminal(command: &mut Command) -> &mut Command {
@@ -81,6 +85,7 @@ pub fn start(paths: &Paths, own: &Own, hidden: bool) -> Result<Running> {
     }
     command.stdin(Stdio::null()).stdout(file.try_clone()?).stderr(file);
     let child = without_terminal(&mut command).spawn().with_context(|| format!("starting {}", name(&paths.game)))?;
+    let _ = std::fs::remove_file(paths.logs.join(EXIT));
     front::offer(child.id());
     Ok(Running { child, since: Instant::now(), output, log: paths.logs.join("nfsmw.log"), launcher_open: true })
 }
@@ -93,6 +98,9 @@ impl Running {
     /// `None` while the game runs; then whether it ended well.
     pub fn poll(&mut self) -> Option<Result<(), Failure>> {
         let status = self.child.try_wait().ok()??;
+        if let Some(code) = status.code() {
+            let _ = std::fs::write(self.output.with_file_name(EXIT), code.to_string());
+        }
         if status.success() {
             return Some(Ok(()));
         }
@@ -108,10 +116,23 @@ impl Running {
 
 /// The last lines of a log, without colour codes.
 fn tail(path: &Path) -> Vec<String> {
-    let bytes = std::fs::read(path).unwrap_or_default();
-    let text = String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(64 * 1024)..]).into_owned();
+    recent(path, SHOWN_LINES)
+}
+
+/// A long backtrace can push the panic itself off the short crash screen.
+pub fn recent(path: &Path, count: usize) -> Vec<String> {
+    let Ok(mut file) = File::open(path) else { return Vec::new() };
+    let length = file.metadata().map_or(0, |m| m.len());
+    let mut bytes = Vec::new();
+    const LIMIT: u64 = 64 * 1024;
+    if file.seek(SeekFrom::Start(length.saturating_sub(LIMIT))).is_err()
+        || file.take(LIMIT).read_to_end(&mut bytes).is_err()
+    {
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&bytes);
     let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
-    lines[lines.len().saturating_sub(SHOWN_LINES)..].iter().map(|line| plain(line)).collect()
+    lines[lines.len().saturating_sub(count)..].iter().map(|line| plain(line)).collect()
 }
 
 fn plain(line: &str) -> String {
