@@ -1,0 +1,12 @@
+{
+  "ignoredFiles": [
+    "assets/**",
+    "discord.png",
+    "three-fire.png",
+    "kenney-xbox.png",
+    "background.jpg",
+    "mod-manager.png",
+    "rider-gear.png",
+    "asphalt-detail.png"
+  ]
+}
