@@ -227,8 +227,12 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     return result;
 }
 
+const RETRO_PAINT = 0u;
+const RETRO_STUD = 1u;
+const RETRO_SHEET = 2u;
+
 // Incident light returned toward the observer by a retroreflective surface.
-fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f32, headlights_only: bool) -> vec3<f32> {
+fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f32, kind: u32) -> vec3<f32> {
     let v = view / max(length(view), 1e-5);
     let nn = normal / max(length(normal), 1e-5);
     var sum = vec3(0.0);
@@ -248,12 +252,22 @@ fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f
         let d = sqrt(distance2);
         let l = delta / d;
         let along = dot(l, v);
-        if headlights_only && shadow_data.local_uppers[i].w < 0.5 { continue; }
+        let upper = shadow_data.local_uppers[i];
+        if kind == RETRO_STUD && upper.w < 0.5 { continue; }
+        if kind == RETRO_SHEET && upper.w < 2.5 { continue; }
         if along < 1.0 - 6.0 * width || dot(nn, l) <= 0.0 { continue; }
         var cone = smoothstep(shadow_data.local_directions[i].w, shadow_data.local_colors[i].w,
             dot(-l, shadow_data.local_directions[i].xyz));
-        if shadow_data.local_uppers[i].w > 0.5 {
-            cone *= cutoff_gain(-l,shadow_data.local_directions[i].xyz,shadow_data.local_uppers[i]);
+        if upper.w > 0.5 {
+            var profile = cutoff_gain(-l,shadow_data.local_directions[i].xyz,upper);
+            if kind == RETRO_SHEET {
+                // Weak spill above the dipped cutoff reaches overhead panels within the headlamp cone.
+                // The long-throw cutoff plane encodes vertical slope at 3.2 units per radian.
+                // High gantries on a descent can sit 20 degrees above the dipped axis at 40 m.
+                let spill = 0.22 * (1.0 - smoothstep(0.78, 1.94, dot(-l,upper.xyz)));
+                profile = max(profile, spill) * smoothstep(0.12, 0.84, dot(nn,l)) * smoothstep(5.0, 17.0, d);
+            }
+            cone *= profile;
         }
         if cone <= 0.0 { continue; }
         var visibility = 1.0;
@@ -271,4 +285,20 @@ fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f
       }
     }
     return sum;
+}
+
+// Recover the low bits below the rain finish in TextureVariation::layer_code.
+fn sheet_return(layers: f32, world: vec3<f32>, normal: vec3<f32>, eye: vec3<f32>, ink: vec3<f32>, lit: vec3<f32>) -> vec3<f32> {
+    let grade = fract(max(-layers, 0.0) * 8.0);
+    let night = shadow_data.local_options.w;
+    if grade == 0.0 || night <= 0.0 || shadow_data.local_options.x < 0.5 { return vec3(0.0); }
+    let incident = retro_incident(world, normal, eye, 0.0028, RETRO_SHEET);
+    var strength = night * select(0.68, 1.0, grade > 0.2);
+    if shadow_data.wet.x > 0.0 {
+        strength *= 1.0 - shadow_data.wet.x * (0.08 + 0.16 * rain_noise(world * vec3(1.7,1.7,0.6)));
+    }
+    // Preserve the print and roll off below white even where the ordinary beam already lights the panel.
+    let gain = 240.0 * incident;
+    let headroom = max(vec3(0.94) - lit, vec3(0.0));
+    return headroom * strength * ink * gain / (1.0 + gain);
 }

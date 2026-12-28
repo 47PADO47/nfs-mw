@@ -127,10 +127,11 @@ pub(crate) fn of_upload(name: &str, blend: BlendMode) -> Option<TextureVariation
     let decals = surfaces::any_decals() && takes_decals(name, blend);
     let rain = super::rain_finish::of(name);
     let variation = of(name);
-    if map == 0 && !decals && rain == RainFinish::Porous {
+    let sheeting = super::signs::sheeting(name);
+    if map == 0 && !decals && rain == RainFinish::Porous && sheeting == blackbox_gfx::Sheeting::None {
         return variation;
     }
-    Some(TextureVariation { map, decals, rain, ..variation.unwrap_or_default() })
+    Some(TextureVariation { map, decals, rain, sheeting, ..variation.unwrap_or_default() })
 }
 
 fn takes_decals(name: &str, blend: BlendMode) -> bool {

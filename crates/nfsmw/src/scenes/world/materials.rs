@@ -60,6 +60,7 @@ mod installed_surface_tests;
 pub(super) mod plants;
 mod rain_finish;
 pub(crate) mod road_surface;
+mod signs;
 pub(crate) mod surface_finish;
 #[cfg(test)]
 mod tests;
