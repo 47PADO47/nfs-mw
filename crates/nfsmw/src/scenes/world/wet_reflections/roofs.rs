@@ -1,12 +1,15 @@
 //! The roads that lie under a roof, which the renderer keeps dry (`docs/specs/enhanced-wet-surfaces.md`).
 
-use blackbox_gfx::{MAX_SHELTERED_ROADS, ShelteredRoad};
+use blackbox_gfx::{FogShelter, MAX_SHELTERED_ROADS, ShelteredRoad};
 use glam::{Vec2, Vec3};
 
+use super::super::{WorldScene, effects::fog_shelters};
 use super::WetRoad;
 
 /// Roofs further away than this are too small to see under, metres.
 const REACH: f32 = 700.0;
+/// The same for the scenery under them: every wet pixel tests each roof it gets.
+const SCENERY_REACH: f32 = 250.0;
 
 impl WetRoad {
     pub fn with_roofs(roofs: Vec<ShelteredRoad>) -> Self {
@@ -28,6 +31,16 @@ impl WetRoad {
             near.truncate(MAX_SHELTERED_ROADS);
         }
         near.into_iter().map(|(_, road)| road).collect()
+    }
+}
+
+impl WorldScene {
+    /// The tunnels, garages and overpasses near the camera, for the scenery under them. None while it is dry anyway.
+    pub(super) fn rain_roofs(&self, aspect: f32) -> Vec<FogShelter> {
+        if self.wet_road.water().dampness <= 0.0 {
+            return Vec::new();
+        }
+        fog_shelters(&self.camera_environment.regions, self.gameplay_lens(aspect).position, SCENERY_REACH)
     }
 }
 

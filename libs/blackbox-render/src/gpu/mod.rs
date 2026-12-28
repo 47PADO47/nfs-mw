@@ -63,6 +63,7 @@ mod prewarm_bench;
 mod prewarm_tests;
 mod projected;
 mod queued;
+mod rain_film;
 mod ray_reflections;
 mod ray_shadows;
 mod redirects;
@@ -151,6 +152,7 @@ pub struct Renderer {
     experiments: blackbox_gfx::RenderExperiments,
     road_looks: [blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS],
     sheltered_roads: Vec<blackbox_gfx::ShelteredRoad>,
+    rain_roofs: Vec<blackbox_gfx::FogShelter>,
     experiment_stats: blackbox_gfx::ExperimentStats,
     shadows: Option<shadows::Shadows>,
     local_shadows: Option<shadows::local::Local>,

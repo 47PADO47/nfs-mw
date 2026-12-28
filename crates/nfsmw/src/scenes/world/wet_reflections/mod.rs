@@ -26,6 +26,7 @@ impl WorldScene {
         self.update_ray_scene(renderer, aspect);
         renderer.set_surface_water(self.surface_water());
         renderer.set_sheltered_roads(&self.wet_road.roofs_near(self.gameplay_lens(aspect).position));
+        renderer.set_rain_roofs(self.rain_roofs(aspect));
         renderer.set_road_looks(&crate::modding::content::roads::looks());
         let options = renderer.render_experiments();
         let active = renderer.capabilities().projected_reflections

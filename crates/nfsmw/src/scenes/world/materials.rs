@@ -58,6 +58,7 @@ mod gpu_install_tests;
 #[cfg(test)]
 mod installed_surface_tests;
 pub(super) mod plants;
+mod rain_finish;
 pub(crate) mod road_surface;
 pub(crate) mod surface_finish;
 #[cfg(test)]

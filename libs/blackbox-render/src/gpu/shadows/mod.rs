@@ -42,6 +42,10 @@ mod upload;
 #[cfg(test)]
 mod wide_tests;
 
+/// Bytes of the receiver uniform: the cascades, the local lights and the rain on the scenery.
+const RECEIVER_BYTES: usize =
+    size_of::<fit::Params>() + size_of::<local::Params>() + size_of::<super::rain_film::Params>();
+
 use super::{Renderer, instances::InstanceBuffer};
 use blackbox_gfx::{BlendMode, ExperimentStats, FrameParams, Instance, Shading};
 use bytemuck::Zeroable;

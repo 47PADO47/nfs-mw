@@ -33,12 +33,13 @@ fn entry_points(name: &str) -> Vec<String> {
             crate::texture_variation_source(2, crate::LAYER_BINDING)
         ),
         "normal" => format!(
-            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             source,
             crate::shadow_receiver_source("2"),
             include_str!("shaders/road_reflection.wgsl"),
             include_str!("shaders/road_probe.wgsl"),
             include_str!("shaders/road_surface.wgsl"),
+            include_str!("shaders/wet_ground.wgsl"),
             include_str!("shaders/road_variation.wgsl"),
             crate::texture_variation_source(2, crate::LAYER_BINDING),
             include_str!("shaders/normal_maps.wgsl")

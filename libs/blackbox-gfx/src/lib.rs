@@ -48,7 +48,7 @@ mod variation;
 pub use surface_layers::{
     LAYER_PICTURE_SIZE, MAX_PICTURES, MAX_VARIATION_MAPS, SurfaceDecal, SurfaceLayers, VARIATION_MAP_SIZE,
 };
-pub use variation::{TextureVariation, VariationAxis, VariationTone};
+pub use variation::{RainFinish, TextureVariation, VariationAxis, VariationTone};
 pub mod water;
 pub mod window;
 pub use water::SurfaceWater;

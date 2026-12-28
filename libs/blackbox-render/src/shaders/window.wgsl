@@ -101,9 +101,14 @@ fn room_seed(world: vec3<f32>, uv: vec2<f32>) -> f32 {
 
 fn shade(v: Output) -> vec4<f32> {
     if CLIP_PLANE && dot(globals.clip_plane, vec4<f32>(v.world, 1.0)) < 0.0 { discard; }
-    let tex = textureSampleBias(diffuse_texture,material_sampler,v.uv,globals.fog_range.z);
+    var tex = textureSampleBias(diffuse_texture,material_sampler,v.uv,globals.fog_range.z);
 
     let plane = receiver_normal(v.world,v.normal);
+    if rain_falls(globals.fog_range.w) {
+        // The wall around the glass; the glass itself already reflects.
+        let film = rain_film(v.world,plane,v.normal,0u);
+        tex = vec4(mix(rain_albedo(tex.rgb,film),tex.rgb,smoothstep(0.02,0.55,tex.a)),tex.a);
+    }
     if globals.fog_range.w<0.5 && shadow_data.debug.x>0.5 {
         return vec4<f32>(lighting_debug_colour(v.world,plane,v.clip.xy),1.0);
     }

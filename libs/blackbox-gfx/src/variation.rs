@@ -24,6 +24,20 @@ pub enum VariationAxis {
     V,
 }
 
+/// How a scenery texture takes rain (`RenderExperiments::enhanced_wet_surfaces`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RainFinish {
+    /// Concrete, brick, rock, soil and bark: they soak it up and go darker.
+    #[default]
+    Porous,
+    /// Metal, paint, tiles and signs: a film that shines.
+    Hard,
+    /// Grass and leaves: slightly darker, hardly a shine.
+    Plant,
+    /// Water, lights and backdrops.
+    Never,
+}
+
 /// What texture variation may do to one texture. The default leaves it as authored.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct TextureVariation {
@@ -41,12 +55,20 @@ pub struct TextureVariation {
     pub map: u8,
     /// Decals lie on surfaces drawn with this texture.
     pub decals: bool,
+    pub rain: RainFinish,
 }
 
 impl TextureVariation {
-    /// The second value the texture and material data carry: minus (the decals flag, plus 2 times the map). 0 is none.
+    /// The second value the texture and material data carry: minus (the decals flag, plus 2 times the map, plus the rain
+    /// finish in eighths). 0 is none.
     pub fn layer_code(self) -> f32 {
-        -f32::from(u16::from(self.decals) + 2 * u16::from(self.map))
+        let finish = match self.rain {
+            RainFinish::Porous => 0,
+            RainFinish::Hard => 1,
+            RainFinish::Plant => 2,
+            RainFinish::Never => 3,
+        };
+        -(f32::from(u16::from(self.decals) + 2 * u16::from(self.map)) + f32::from(finish as u8) / 8.0)
     }
 
     /// The value the backend's texture and material data carry: the cell, plus 8 times the axis, the tone (*4), the stains
@@ -72,6 +94,14 @@ impl TextureVariation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rain_finish_travels_beside_the_decals_and_the_map() {
+        let sign = TextureVariation { rain: RainFinish::Hard, ..Default::default() };
+        assert_eq!((sign.code(), sign.layer_code()), (0.0, -0.125));
+        let hedge = TextureVariation { map: 100, decals: true, rain: RainFinish::Never, ..Default::default() };
+        assert_eq!(hedge.layer_code(), -201.375);
+    }
 
     #[test]
     fn the_code_keeps_the_parts_apart_and_the_default_is_off() {
