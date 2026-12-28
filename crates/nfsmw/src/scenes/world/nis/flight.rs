@@ -111,7 +111,7 @@ impl Flights {
             if flight.air[0].is_none() {
                 let bank = (spot.rotation * Vec3::Y).z;
                 flight.departure =
-                    (spec.is_some() && climb < 0.0 && run > SLOWEST * dt).then(|| (bank, -FALL * dt / run));
+                    (spec.is_some() && climb < 0.0 && run > SLOWEST * dt).then_some((bank, -FALL * dt / run));
             }
             let front = fly(0, flight.air[0].unwrap_or(climb));
             flight.height[0] = front.map_or(road[0], |f| f.0);
