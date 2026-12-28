@@ -155,9 +155,9 @@ fn no_two_placements_of_the_two_cities_share_a_number() {
     let mut stream = dir.open_file(&index.stream_file).unwrap();
     let mut owners = HashMap::<u32, usize>::new();
     let mut clashes = Vec::new();
-    for i in 0..index.sections.len() {
+    for (i, section) in index.sections.iter().enumerate() {
         let data = match i < first {
-            true => load_section(&mut stream, i, &index.sections[i]).unwrap(),
+            true => load_section(&mut stream, i, section).unwrap(),
             false => sections.load(i).unwrap(),
         };
         for spawner in &data.spawners {

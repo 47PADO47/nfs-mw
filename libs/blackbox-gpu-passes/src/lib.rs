@@ -7,6 +7,9 @@
 //!
 //! See the README for the call sequence of each pass.
 
+// Proving that wgpu handles are Send and Sync nests deeper than the default limit on Linux.
+#![recursion_limit = "256"]
+
 mod batch;
 mod bind_cache;
 mod colour_cube;

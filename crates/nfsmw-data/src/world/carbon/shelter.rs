@@ -203,7 +203,7 @@ mod tests {
         let depth_at = |x: f32| {
             let depth = |road: &ShelteredRoad| {
                 let ([a, b], [from, to]) = (road.ends.map(|end| end[0]), road.depths);
-                (a..=b).contains(&x).then(|| from + (to - from) * (x - a) / (b - a))
+                (a..=b).contains(&x).then_some(from + (to - from) * (x - a) / (b - a))
             };
             pieces.iter().find_map(depth)
         };
