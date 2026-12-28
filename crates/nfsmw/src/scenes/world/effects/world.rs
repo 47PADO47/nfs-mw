@@ -8,7 +8,11 @@ use super::rain::RainView;
 use super::windblown::LeafLight;
 use super::{entry_marks, entry_rings};
 
-fn fog_shelters(zones: &blackbox_roads::TrackZones, camera: glam::Vec3, range: f32) -> Vec<blackbox_gfx::FogShelter> {
+pub(in crate::scenes::world) fn fog_shelters(
+    zones: &blackbox_roads::TrackZones,
+    camera: glam::Vec3,
+    range: f32,
+) -> Vec<blackbox_gfx::FogShelter> {
     let point = camera.truncate();
     let mut nearby: Vec<_> = zones
         .zones

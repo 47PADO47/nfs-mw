@@ -14,7 +14,7 @@
 //!
 //! A mod's texture says so itself, with the end of its name (`docs/modding/api-replace.md`, "Texture variation").
 
-use blackbox_gfx::{BlendMode, TextureVariation, VariationAxis, VariationTone};
+use blackbox_gfx::{BlendMode, RainFinish, TextureVariation, VariationAxis, VariationTone};
 
 use VariationAxis::{U, V};
 
@@ -120,16 +120,17 @@ const BUILT_TONE: [&str; 10] = [
 const BARE: [&str; 9] = ["WINDOW", "GLASS", "WATER", "FLORA", "TREE", "LEAF", "HEDGE", "BUSH", "SKY"];
 
 /// What the renderer may do to a texture that is uploaded for the world: its variation, the mods' variation map for it
-/// and whether decals lie on it. `None` when that is nothing.
+/// whether decals lie on it and how it takes rain. `None` when that is nothing.
 pub(crate) fn of_upload(name: &str, blend: BlendMode) -> Option<TextureVariation> {
     use crate::modding::content::surfaces;
     let map = surfaces::map_of(name);
     let decals = surfaces::any_decals() && takes_decals(name, blend);
+    let rain = super::rain_finish::of(name);
     let variation = of(name);
-    if map == 0 && !decals {
+    if map == 0 && !decals && rain == RainFinish::Porous {
         return variation;
     }
-    Some(TextureVariation { map, decals, ..variation.unwrap_or_default() })
+    Some(TextureVariation { map, decals, rain, ..variation.unwrap_or_default() })
 }
 
 fn takes_decals(name: &str, blend: BlendMode) -> bool {
