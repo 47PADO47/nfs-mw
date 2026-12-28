@@ -92,6 +92,10 @@ struct Material {
 }
 
 impl Glossy {
+    pub(super) fn diffuse(&self, handle: GlossyMaterialHandle) -> Option<[f32; 4]> {
+        self.materials.get(handle.raw()).map(|m| m.source.diffuse_min)
+    }
+
     pub(super) fn original_material(&self, handle: GlossyMaterialHandle) -> bool {
         self.materials.get(handle.raw()).is_some_and(|m| m.original)
     }

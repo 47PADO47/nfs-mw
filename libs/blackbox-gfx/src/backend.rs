@@ -256,6 +256,10 @@ pub trait RenderBackend {
     /// Supply persistent surface water independently of reflection capture quality.
     fn set_surface_water(&mut self, _water: crate::SurfaceWater) {}
 
+    /// A translucent model drawn over the main view, testing scene depth but excluded from
+    /// lighting, motion history and secondary views. An empty slice clears the model.
+    fn set_translucent_model(&mut self, _instances: &[Instance], _opacity: f32) {}
+
     // --- layers ----------------------------------------------------------------------------------
 
     /// Replace the world effects drawn in every following frame, until replaced again.
