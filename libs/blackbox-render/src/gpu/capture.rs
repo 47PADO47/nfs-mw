@@ -6,6 +6,9 @@ use super::{Renderer, targets::SceneTargets};
 use crate::{FrameParams, Instance, RenderError};
 use blackbox_gfx::{CaptureId, RgbaImage};
 
+#[cfg(feature = "presented-frames")]
+mod presented;
+
 /// Captures this renderer finished and nobody has polled for yet. The renderer reads a frame back
 /// before `request_capture` returns, so the first poll always finds it.
 #[derive(Default)]

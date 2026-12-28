@@ -107,6 +107,7 @@ epaint_default_fonts = "0.36.2"
 winres = "0.1"
 
 [features]
+flicker = ["blackbox-render/presented-frames"]
 native-dlss = ["blackbox-render/streamline"]
 # mimalloc as the global allocator (src/main.rs): 3-5 % less CPU per frame than the system allocator in the world frame cost
 # benchmark (docs/profiling.md). Needs a C compiler; `--no-default-features` leaves it out.

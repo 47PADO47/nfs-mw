@@ -116,6 +116,8 @@ pub(super) fn run(
         "tp" => tp(scene, args),
         "goto" => goto(scene, args),
         "cam" => super::camera_pose::command(scene, args),
+        #[cfg(feature = "flicker")]
+        "flicker-step" => flicker_step(scene, args),
         "gps" => gps(scene, args),
         "race" => super::race::race_command(scene, args),
         "nis" => super::nis::nis_command(scene, args),
@@ -263,6 +265,17 @@ fn gps(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
         true => Ok(format!("GPS route to ({x:.0}, {y:.0})")),
         false => Err(format!("no GPS route to ({x:.0}, {y:.0}): not driving, or no way to it")),
     }
+}
+
+#[cfg(feature = "flicker")]
+fn flicker_step(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
+    let delta = Vec3::from_array(numbers::<3>(args, "flicker-step dx dy dz")?);
+    if scene.view != View::Fly || !delta.is_finite() || delta.length() > 0.1 {
+        return Err("use cam first and steps of at most 10 cm".into());
+    }
+    // A slow pan must keep the previous view. Setting another absolute pose arms a camera cut.
+    scene.camera.position += delta;
+    Ok(String::new())
 }
 
 fn goto(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {

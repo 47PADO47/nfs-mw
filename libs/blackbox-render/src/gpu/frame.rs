@@ -83,6 +83,10 @@ impl Renderer {
                 matches!(config.present_mode, wgpu::PresentMode::AutoVsync | wgpu::PresentMode::Fifo),
             )?;
         }
+        #[cfg(feature = "presented-frames")]
+        if let Some(output) = &presented {
+            self.save_presented(output.view().texture(), frame, reuse);
+        }
         match presented.and_then(Acquired::into_surface) {
             Some(t) => self.queue.present(t),
             // Nothing presents a headless frame, so let the device retire finished work itself.
