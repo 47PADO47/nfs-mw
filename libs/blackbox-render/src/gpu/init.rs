@@ -405,6 +405,7 @@ fn assemble(
         experiments: Default::default(),
         road_looks: Default::default(),
         sheltered_roads: Vec::new(),
+        rain_roofs: Vec::new(),
         experiment_stats: blackbox_gfx::ExperimentStats { supported: api != GraphicsApi::Gl, ..Default::default() },
         shadows: None,
         local_shadows: None,

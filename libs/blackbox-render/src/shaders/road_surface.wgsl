@@ -422,6 +422,26 @@ fn drop_wave(p:vec2<f32>, time:f32)->vec2<f32> {
     return delta/max(radius,0.001)*sin(6.283185*front)*envelope;
 }
 
+// The rain on scenery beside the road (`rain_film.wgsl`). Roads keep `wet_surface` alone. Sidewalks and plazas have its
+// puddles too, but soak up more of the water than asphalt.
+fn scenery_film(in: Output, n: vec3<f32>, opaque: bool) -> RainFilm {
+    var film = NO_FILM;
+    if !opaque || uv_offset.material.y > 0.5 || !rain_falls(globals.fog_range.w) { return film; }
+    let plane = unit(in.normal);
+    film = rain_film(in.world, plane, in.tangent*n.x+in.binormal*n.y+in.normal*n.z, rain_kind(uv_offset.material.w));
+    if uv_offset.value.z > 0.5 {
+        let level = smoothstep(0.82,0.90,plane.z);
+        film.wet *= 1.0-0.4*level;
+        film.pool *= 1.0-level;
+        film.gloss *= 1.0-0.5*level;
+    }
+    return film;
+}
+// Water fills the relief of the normal map: partly as a film, all of it in a puddle.
+fn film_normal(in: Output, bumpy: vec3<f32>, film: RainFilm) -> vec3<f32> {
+    return mix(bumpy, unit(in.normal), max(0.4, film.pool));
+}
+
 // How much of the weather reaches the road: 1 in the open, 0 well inside a tunnel (`RenderBackend::set_sheltered_roads`).
 // `light.shelter` is how many pieces there are and the circle that holds them; each piece is its two ends with how far in
 // from the open they are, then its half width and height.

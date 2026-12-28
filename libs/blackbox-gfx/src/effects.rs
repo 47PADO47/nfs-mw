@@ -114,7 +114,7 @@ pub struct LightHaze {
 }
 
 /// A covered world region that reduces weather-driven fog below its ceiling.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FogShelter {
     pub bounds: [f32; 4],
     pub ceiling: f32,

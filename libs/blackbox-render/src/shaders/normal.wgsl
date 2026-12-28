@@ -177,6 +177,8 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     let road_on = road_surface_on();
     if road_on { road = road_surface(in, relief, &tex, &spec_tex, &n); }
     tex = vec4(material_decals(in.world,tex.rgb),tex.a);
+    let film = scenery_film(in,n,receive_ao);
+    if film.wet > 0.0 { tex = vec4(rain_albedo(tex.rgb,film),tex.a); }
     let l = unit(in.light);
     let v = unit(in.eye);
     let d = dot(n,l);
@@ -232,8 +234,12 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         surface *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     }
     if globals.fog_range.w < 0.5 {
-        if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,0.0,alpha2,0.0,vec2(0.0)); }
+        if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,film.power,alpha2,0.0,vec2(film.streak,0.0)); }
         surface += 2.0*tex.rgb*local.diffuse + spec_tex.rgb*local.specular;
+        if film.wet > 0.0 {
+            surface = rain_shine(surface,film,film_normal(in,shading_normal,film),globals.camera_pos.xyz-in.world,
+                RainLight(-globals.light_dir.xyz,diffuse_light,globals.fog_color.rgb,local.glint,q,ao));
+        }
         if road_paint > 0.0 { surface += road_retroreflection(in.world,shading_normal,globals.camera_pos.xyz-in.world,tex.rgb); }
     }
     let clear = clamp(2.0-globals.scatter_rayleigh.w,0.0,1.0);

@@ -195,6 +195,10 @@ pub trait RenderBackend {
     /// most [`crate::MAX_SHELTERED_ROADS`] count; none by default.
     fn set_sheltered_roads(&mut self, _roads: &[crate::ShelteredRoad]) {}
 
+    /// The roofs near the camera, nearest first, under which rain never wets the scenery
+    /// (`RenderExperiments::enhanced_wet_surfaces`). None by default.
+    fn set_rain_roofs(&mut self, _roofs: Vec<crate::FogShelter>) {}
+
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle;
     fn destroy_mesh(&mut self, handle: MeshHandle);
 

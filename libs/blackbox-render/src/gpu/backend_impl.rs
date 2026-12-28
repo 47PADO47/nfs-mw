@@ -376,6 +376,9 @@ impl RenderBackend for Renderer {
     fn set_sheltered_roads(&mut self, roads: &[blackbox_gfx::ShelteredRoad]) {
         self.sheltered_roads = roads.to_vec();
     }
+    fn set_rain_roofs(&mut self, roofs: Vec<blackbox_gfx::FogShelter>) {
+        self.take_rain_roofs(roofs);
+    }
 
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle {
         self.touch_scene();

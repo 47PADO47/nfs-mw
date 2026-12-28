@@ -1,5 +1,4 @@
 //! Shared receiver bindings. Disabled shadows use a tiny placeholder; quality sizes the real atlas.
-use super::fit::Params;
 use wgpu::util::DeviceExt;
 
 pub(in crate::gpu) struct Maps {
@@ -77,7 +76,7 @@ impl Maps {
         let bounce = crate::gpu::bounce::placeholder(device);
         let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("shadow receiver data"),
-            contents: &vec![0; size_of::<Params>() + size_of::<super::local::Params>()],
+            contents: &vec![0; super::RECEIVER_BYTES],
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {

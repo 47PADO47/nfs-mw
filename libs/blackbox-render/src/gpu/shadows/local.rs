@@ -118,6 +118,7 @@ impl Renderer {
             glossy.sync_sky_night(&self.queue, night);
         }
         let offset = size_of::<super::fit::Params>() as u64;
+        self.write_rain_film(frame, offset + size_of::<Params>() as u64);
         // With no lights `options.x` stays zero, which the shader treats as "skip all local lighting".
         if self.local_lights.is_empty() || !matches!(frame.projection, Projection::PerspectiveInfiniteReverse { .. }) {
             self.queue.write_buffer(&self.shared.shadows.buffer, offset, bytemuck::bytes_of(&params));
